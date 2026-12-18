@@ -3,8 +3,8 @@ module github.com/hecatehq/hecate
 go 1.26.5
 
 require (
-	github.com/chromedp/cdproto v0.159.2
-	github.com/chromedp/chromedp v0.23.0
+	github.com/chromedp/cdproto v0.162.1
+	github.com/chromedp/chromedp v0.24.8
 	github.com/coder/acp-go-sdk v0.13.5
 	github.com/go-json-experiment/json v1.27.0
 	github.com/gobwas/ws v1.5.0
@@ -12,7 +12,7 @@ require (
 	github.com/hecatehq/cairnline v0.1.0-alpha.6.0.20260719233717-aecf5281e3dd
 	github.com/hecatehq/claude-code-acp-adapter v0.3.1
 	github.com/hecatehq/codex-acp-adapter v0.2.2
-	github.com/jackc/pgx/v5 v5.12.0
+	github.com/jackc/pgx/v5 v5.13.0
 	github.com/ncruces/zenity v0.10.15
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/spf13/cobra v1.10.2
@@ -31,11 +31,11 @@ require (
 	go.opentelemetry.io/otel/trace v1.47.0
 	go.opentelemetry.io/proto/otlp v1.11.1
 	golang.org/x/image v0.47.0
-	golang.org/x/sys v0.49.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.43.0
 	google.golang.org/grpc v1.84.0
 	google.golang.org/protobuf v1.36.12
-	modernc.org/sqlite v1.61.1
+	modernc.org/sqlite v1.64.0
 	mvdan.cc/sh/v3 v3.14.1
 )
 
@@ -66,7 +66,7 @@ require (
 	golang.org/x/sync v0.24.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
-	modernc.org/libc v1.79.0 // indirect
+	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )

@@ -223,7 +223,7 @@ func (i *ChromiumInspector) RunFlow(ctx context.Context, request FlowRequest) (r
 			_, err := chromedp.CallBrowser(actionCtx, browser.SetDownloadBehavior, browser.SetDownloadBehaviorParams{Behavior: browser.SetDownloadBehaviorBehaviorDeny, EventsEnabled: new(true)})
 			return err
 		}),
-		protocolAction(page.SetInterceptFileChooserDialog, page.SetInterceptFileChooserDialogParams{Enabled: true, Cancel: new(true)}),
+		cancelFileChoosers(),
 		protocolAction(network.Enable, network.EnableParams{MaxTotalBufferSize: new(int64(browserResponseCancellationThresholdBytes)), MaxResourceBufferSize: new(int64(browserResponseCancellationThresholdBytes))}),
 		protocolAction(network.SetCacheDisabled, network.SetCacheDisabledParams{CacheDisabled: true}),
 		protocolAction(network.SetBypassServiceWorker, network.SetBypassServiceWorkerParams{Bypass: true}),
@@ -310,6 +310,20 @@ func (i *ChromiumInspector) RunFlow(ctx context.Context, request FlowRequest) (r
 		return result, ErrFlowPolicyViolation
 	}
 	return result, nil
+}
+
+// Older Chromium ignores mode and needs cancel:true to dispatch a cancel
+// event rather than leaving the page waiting for a file selection. Send both
+// forms in one command so either protocol revision cancels immediately.
+func cancelFileChoosers() chromedp.Action[chromedp.Void] {
+	type params struct {
+		page.SetInterceptFileChooserDialogParams
+		Cancel bool `json:"cancel"`
+	}
+	return protocolAction(cdp.Command[params, cdp.Empty]{Method: page.CommandSetInterceptFileChooserDialog}, params{
+		SetInterceptFileChooserDialogParams: page.SetInterceptFileChooserDialogParams{Enabled: true, Mode: page.SetInterceptFileChooserDialogModeCancel},
+		Cancel:                              true,
+	})
 }
 
 func flowScriptPolicyWasViolated(ctx context.Context) (bool, error) {

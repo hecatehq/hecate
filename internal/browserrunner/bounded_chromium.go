@@ -551,6 +551,8 @@ func boundedBrowserAllocator(ctx context.Context, process *boundedChromiumProces
 	if process == nil || process.websocketURL() == "" {
 		return nil, nil, fmt.Errorf("%w: browser process", ErrInspectionFailed)
 	}
-	allocatorCtx, cancel := remote.NewAllocator(ctx, process.websocketURL(), remote.NoModifyURL, remote.WithDialTimeout(inspectionTimeRemaining(ctx)))
+	// Pass the relay's full loopback WebSocket path. A bare address instead
+	// makes the remote allocator attempt HTTP endpoint discovery.
+	allocatorCtx, cancel := remote.NewAllocator(ctx, process.websocketURL(), remote.WithDialTimeout(inspectionTimeRemaining(ctx)))
 	return allocatorCtx, cancel, nil
 }

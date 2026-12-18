@@ -562,8 +562,8 @@ func TestChromiumBrowserFlowSmokeCancelsFileChooserAndDeniesDownload(t *testing.
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = fmt.Fprint(w, `<!doctype html><html><body>
-<input id="file" type="file" hidden>
-<button aria-label="Choose file" onclick="document.getElementById('file').click(); setTimeout(() => { document.getElementById('no-file').hidden=false }, 100)">Choose file</button>
+<input id="file" type="file" hidden oncancel="if (!this.files.length) document.getElementById('no-file').hidden=false">
+<button aria-label="Choose file" onclick="document.getElementById('file').click()">Choose file</button>
 <div id="no-file" role="status" aria-label="No file selected" hidden>No file selected</div>
 <a id="download" href="/download" download="blocked.txt">download</a>
 <button aria-label="Download file" onclick="document.getElementById('download').click()">Download file</button>
