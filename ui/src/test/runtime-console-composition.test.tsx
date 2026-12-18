@@ -3891,7 +3891,7 @@ describe("useRuntimeConsole", () => {
       expect(result.current.state.settingsError).toBe("");
     });
 
-    it("setProviderAPIKey clear (empty key) sends PUT and reads 'API key cleared.'", async () => {
+    it("setProviderAPIKey clear (empty key) confirms only the saved key was cleared", async () => {
       let putBody = "";
       fetchMock.mockImplementation(async (input, init) => {
         const url = String(input);
@@ -3911,7 +3911,9 @@ describe("useRuntimeConsole", () => {
       await act(async () => {
         await result.current.actions.setProviderAPIKey("openai", "");
       });
-      await waitFor(() => expect(result.current.state.notice?.message).toBe("API key cleared."));
+      await waitFor(() =>
+        expect(result.current.state.notice?.message).toBe("Saved API key cleared."),
+      );
       expect(JSON.parse(putBody)).toEqual({ key: "" });
     });
 
@@ -4091,7 +4093,7 @@ describe("useRuntimeConsole", () => {
       );
       expect(result.current.state.notice).toEqual({
         kind: "success",
-        message: "Provider removed.",
+        message: "Saved connection removed.",
       });
     });
 

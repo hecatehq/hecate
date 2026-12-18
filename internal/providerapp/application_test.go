@@ -107,6 +107,25 @@ func TestCreateAlibabaRequiresWorkspaceEndpoint(t *testing.T) {
 	}
 }
 
+func TestLegacyAlibabaEndpointCanBeKeptButNotRedirected(t *testing.T) {
+	t.Parallel()
+	store := controlplane.NewMemoryStore()
+	legacy := "https://dashscope.aliyuncs.com/compatible-mode/v1"
+	if _, err := store.UpsertProvider(t.Context(), controlplane.Provider{ID: "alibaba", Name: "alibaba", PresetID: "alibaba", BaseURL: legacy}, nil); err != nil {
+		t.Fatal(err)
+	}
+	runtime := &recordingRuntime{}
+	app := New(Options{ControlPlane: store, Runtime: runtime})
+	label := "Primary"
+	if _, err := app.UpdateProvider(t.Context(), UpdateProviderCommand{ID: "alibaba", CustomName: &label, BaseURL: &legacy}); err != nil {
+		t.Fatal(err)
+	}
+	other := "https://another.example.test"
+	if _, err := app.UpdateProvider(t.Context(), UpdateProviderCommand{ID: "alibaba", BaseURL: &other}); !IsValidationError(err) || len(runtime.upsertCalls) != 1 {
+		t.Fatalf("unexpected endpoint change: %v", err)
+	}
+}
+
 func TestApplication_CreateProviderRejectsLocalProviderInRemoteRuntimeByDefault(t *testing.T) {
 	t.Parallel()
 

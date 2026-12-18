@@ -26,7 +26,7 @@ type RuleRouter struct {
 
 type routeCandidate struct {
 	Provider         providers.Provider
-	ProviderPreset   string
+	ProviderAliases  []string
 	ProviderInstance types.ProviderInstanceIdentity
 	Name             string
 	Kind             providers.Kind
@@ -75,7 +75,7 @@ func (r *RuleRouter) Route(ctx context.Context, req types.ChatRequest) (types.Ro
 
 	return types.RouteDecision{
 		Provider:         candidate.Name,
-		ProviderPreset:   candidate.ProviderPreset,
+		ProviderAliases:  candidate.ProviderAliases,
 		ProviderKind:     string(candidate.Kind),
 		ProviderInstance: candidate.ProviderInstance,
 		Model:            candidate.Model,
@@ -130,7 +130,7 @@ func (r *RuleRouter) Fallbacks(ctx context.Context, req types.ChatRequest, curre
 
 		out = append(out, types.RouteDecision{
 			Provider:         provider.Name,
-			ProviderPreset:   policyPreset(provider),
+			ProviderAliases:  provider.ProviderAliases,
 			ProviderKind:     string(provider.Kind),
 			ProviderInstance: provider.ProviderInstance,
 			Model:            model,
@@ -176,7 +176,7 @@ func (r *RuleRouter) routeExplicitProvider(ctx context.Context, req types.ChatRe
 
 	return types.RouteDecision{
 		Provider:         entry.Name,
-		ProviderPreset:   policyPreset(entry),
+		ProviderAliases:  entry.ProviderAliases,
 		ProviderKind:     string(entry.Kind),
 		ProviderInstance: entry.ProviderInstance,
 		Model:            routedModel,
@@ -351,21 +351,10 @@ func orderedEntriesByName(entries []catalog.Entry) []catalog.Entry {
 	return out
 }
 
-// A custom endpoint can speak a vendor's protocol without belonging to its
-// preset. Only carry a former route name advertised as a stable alias.
-func policyPreset(entry catalog.Entry) string {
-	for _, alias := range entry.ProviderAliases {
-		if alias == entry.ProviderFamily {
-			return alias
-		}
-	}
-	return ""
-}
-
 func newRouteCandidate(entry catalog.Entry, model, reason string) routeCandidate {
 	return routeCandidate{
 		Provider:         entry.Provider,
-		ProviderPreset:   policyPreset(entry),
+		ProviderAliases:  entry.ProviderAliases,
 		ProviderInstance: entry.ProviderInstance,
 		Name:             entry.Name,
 		Kind:             entry.Kind,

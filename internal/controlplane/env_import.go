@@ -9,10 +9,13 @@ import (
 	"github.com/hecatehq/hecate/internal/config"
 )
 
+// ProviderID is the stable key used by both persisted and bootstrap connections.
+func ProviderID(name string) string { return canonicalID("", name) }
+
 // MatchesEnvProvider binds environment-only settings to the original destination.
 // Neither a family alias nor an edited endpoint may inherit another route's key.
 func MatchesEnvProvider(p Provider, base config.OpenAICompatibleProviderConfig) bool {
-	return p.ID != "" && p.ID == base.Name && p.BaseURL != "" && p.BaseURL == base.BaseURL &&
+	return p.ID != "" && p.ID == ProviderID(base.Name) && p.BaseURL != "" && p.BaseURL == base.BaseURL &&
 		p.Kind == base.Kind && p.Protocol == base.Protocol
 }
 
@@ -38,16 +41,13 @@ func AutoImportEnvProviders(ctx context.Context, logger *slog.Logger, store Stor
 		if id := strings.TrimSpace(p.ID); id != "" {
 			existing[id] = struct{}{}
 		}
-		if name := strings.TrimSpace(p.Name); name != "" && p.PresetID == "" {
-			existing[name] = struct{}{}
-		}
 	}
 	importCtx := WithActor(ctx, "system:env-import")
 	for _, c := range configs {
 		if !localProvidersAllowed && strings.EqualFold(strings.TrimSpace(c.Kind), "local") {
 			continue
 		}
-		id := strings.TrimSpace(c.Name)
+		id := ProviderID(c.Name)
 		if id == "" {
 			continue
 		}
@@ -56,7 +56,7 @@ func AutoImportEnvProviders(ctx context.Context, logger *slog.Logger, store Stor
 		}
 		provider := Provider{
 			ID:           id,
-			Name:         id,
+			Name:         c.Name,
 			Kind:         c.Kind,
 			Protocol:     c.Protocol,
 			BaseURL:      c.BaseURL,
@@ -64,8 +64,8 @@ func AutoImportEnvProviders(ctx context.Context, logger *slog.Logger, store Stor
 			DefaultModel: c.DefaultModel,
 			Enabled:      true,
 		}
-		if _, ok := config.BuiltInProviderByID(id); ok {
-			provider.PresetID = id
+		if preset, ok := config.BuiltInProviderByID(id); ok {
+			provider.PresetID = preset.ID
 		}
 		if _, err := store.UpsertProvider(importCtx, provider, nil); err != nil {
 			logger.Warn("auto-import provider failed",

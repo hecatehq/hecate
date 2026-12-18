@@ -851,6 +851,32 @@ describe("ModelPicker", () => {
     expect(within(menu as HTMLElement).getByText("No models match")).toBeTruthy();
   });
 
+  it("keeps a shared model selectable unless every connection is disabled", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    const duplicates = ["dev", "prod"].map((provider) => ({
+      id: "shared",
+      owned_by: provider,
+      metadata: { provider },
+    }));
+    const disabled = new Map([["dev", "Missing key"]]);
+    const { rerender } = render(
+      <ModelPicker value="" onChange={onChange} models={duplicates} disabledProviders={disabled} />,
+    );
+    await user.click(screen.getByRole("button"));
+    await user.click(screen.getByRole("option", { name: /shared Automatic/ }));
+    expect(onChange).toHaveBeenCalledWith("shared");
+    disabled.set("prod", "Missing key");
+    rerender(
+      <ModelPicker value="" onChange={onChange} models={duplicates} disabledProviders={disabled} />,
+    );
+    await user.click(screen.getByRole("button"));
+    expect(screen.getByRole("option", { name: /shared Automatic/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
   it("greys out and blocks selection of disabled-provider rows", async () => {
     const onChange = vi.fn();
     const user = userEvent.setup();

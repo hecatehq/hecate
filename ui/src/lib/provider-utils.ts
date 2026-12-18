@@ -70,6 +70,23 @@ export function resolvedBaseURL(
   return presets?.find((p) => p.id === presetID)?.base_url ?? "";
 }
 
+export function providerRemovalHint(
+  provider: Pick<ConfiguredProviderRecord, "id" | "credential_source">,
+  action: "connection" | "key",
+): string {
+  if (provider.credential_source === "env") {
+    const prefix = "PROVIDER_" + provider.id.toUpperCase().replace(/[-.]/g, "_");
+    const scope =
+      action === "connection"
+        ? "The environment can keep this connection active."
+        : "Saving a key here overrides the environment key.";
+    return `${scope} To disable it, unset ${prefix}_PRECONFIGURED and ${prefix}_API_KEY, then restart Hecate.`;
+  }
+  return action === "connection"
+    ? "If a matching connection is configured in the environment, Hecate will restore it on reload."
+    : "Clearing the saved key restores the matching environment key, if configured.";
+}
+
 export function providerDotColor(enabled: boolean, healthy: boolean): "green" | "amber" | "red" {
   if (!enabled) return "red";
   if (healthy) return "green";

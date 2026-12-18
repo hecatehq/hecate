@@ -627,6 +627,32 @@ describe("NewTaskSlideOver submit", () => {
     expect(payload.working_directory).toBeUndefined();
   });
 
+  it("offers a shared model once without pinning a connection in Any provider mode", async () => {
+    const onCreate = vi.fn();
+    const routes = ["ollama-dev", "ollama-prod"];
+    const { render, user } = setup({
+      onCreate,
+      models: routes.map((provider) => ({
+        id: "shared",
+        owned_by: provider,
+        metadata: { provider, provider_kind: "local", default: true },
+      })),
+      providers: routes.map((name) => ({ name, kind: "local", healthy: true, status: "ready" })),
+    });
+    render();
+    await user.click(screen.getByRole("button", { name: "Agent loop" }));
+    await user.type(screen.getByPlaceholderText(/describe the task/i), "show git diff");
+    await user.click(screen.getByRole("button", { name: /Model picker:/i }));
+    const option = screen.getByRole("option", { name: /shared/i });
+    expect(option).toHaveTextContent("Automatic");
+    expect(option).not.toHaveTextContent(/ollama-/);
+    expect(option).toHaveAttribute("aria-selected", "true");
+    await user.click(option);
+    await user.click(screen.getByRole("button", { name: /create task & start run/i }));
+    expect(onCreate.mock.calls[0][0].requested_model).toBe("shared");
+    expect(onCreate.mock.calls[0][0].requested_provider).toBeUndefined();
+  });
+
   it("submits the visible provider-scoped model when the operator pins a provider", async () => {
     const onCreate = vi.fn();
     const { render, user } = setup({

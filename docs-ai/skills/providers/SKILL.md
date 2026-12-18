@@ -25,7 +25,8 @@ Test helpers live in `provider_test_helpers_test.go` and `tooluse_test.go` (the 
 
 ## Connection identity
 
-Keep a saved preset's ID as the runtime route, even for disabled rows. A
+Keep every saved connection's ID as the runtime route, including custom
+endpoints, environment imports and disabled rows. A
 family is a capability and deny-policy key, not an allowlist grant. Resolve
 aliases with `catalog.ResolveProviderIdentity`; never select the first family
 match or share credentials across names. Keep the environment destination

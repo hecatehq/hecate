@@ -235,8 +235,10 @@ export function NewTaskSlideOver({
     const modelHint = selectedAgentPreset.model_hint.trim();
     if (!explicitProvider) return modelHint;
     if (policyProvider && policyProvider !== explicitProvider) return "";
-    const catalogModel = models.find((model) => model.id === modelHint);
-    return !catalogModel || catalogModel.metadata?.provider === explicitProvider ? modelHint : "";
+    const matches = models.filter((model) => model.id === modelHint);
+    return !matches.length || matches.some((model) => model.metadata?.provider === explicitProvider)
+      ? modelHint
+      : "";
   }, [explicitProvider, models, policyProvider, selectedAgentPreset, standardNativeAgentLoop]);
   const effectiveTaskModel = useMemo(() => {
     if (taskModel) return taskModel;
@@ -1001,7 +1003,7 @@ export function NewTaskSlideOver({
               // Hide the per-row provider suffix when a specific
               // provider is already pinned — every row would carry
               // the same suffix.
-              showProvider={taskProvider === "auto"}
+              showProvider={!routingProvider}
               // Non-blocking ⚠ marker on models that probably
               // can't tool-call (agent_loop only). The runtime
               // error message we ship is friendly, but flagging

@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -738,15 +739,15 @@ func TestRuleRouterCarriesPresetRestrictionsAcrossRoutes(t *testing.T) {
 	registry := providers.NewRegistry(named("ollama-dev"), named("ollama-prod"))
 	router := NewRuleRouter("shared", catalog.NewRegistryCatalog(registry, nil))
 	auto, err := router.Route(t.Context(), types.ChatRequest{Model: "shared"})
-	if err != nil || auto.ProviderPreset != "ollama" {
+	if err != nil || !slices.Contains(auto.ProviderAliases, "ollama") {
 		t.Fatalf("auto route = %+v, %v", auto, err)
 	}
 	others := router.Fallbacks(t.Context(), types.ChatRequest{Model: "shared"}, auto)
-	if len(others) != 1 || others[0].ProviderPreset != "ollama" || others[0].Provider == auto.Provider {
+	if len(others) != 1 || !slices.Contains(others[0].ProviderAliases, "ollama") || others[0].Provider == auto.Provider {
 		t.Fatalf("fallbacks = %+v", others)
 	}
 	pinned, err := router.Route(t.Context(), types.ChatRequest{Model: "shared", Scope: types.RequestScope{ProviderHint: "ollama-prod"}})
-	if err != nil || pinned.Provider != "ollama-prod" || pinned.ProviderPreset != "ollama" {
+	if err != nil || pinned.Provider != "ollama-prod" || !slices.Contains(pinned.ProviderAliases, "ollama") {
 		t.Fatalf("pinned route = %+v, %v", pinned, err)
 	}
 }

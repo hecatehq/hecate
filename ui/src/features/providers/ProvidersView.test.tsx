@@ -169,6 +169,70 @@ describe("ProvidersView empty state", () => {
 });
 
 describe("ProvidersView delete", () => {
+  it("explains how to disable environment credentials in both key controls and the removal dialog", async () => {
+    const provider = makeConfigured("anthropic", {
+      credential_configured: true,
+      credential_source: "env",
+    });
+    const state = createRuntimeConsoleFixture({
+      session: localSession,
+      providerPresets: presets,
+      settingsConfig: { ...emptySettingsConfig(), providers: [provider] },
+    });
+    render(
+      withRuntimeConsole(<ProvidersView />, { state, actions: createRuntimeConsoleActions() }),
+    );
+    const user = userEvent.setup();
+    const guidance =
+      /PROVIDER_ANTHROPIC_PRECONFIGURED and PROVIDER_ANTHROPIC_API_KEY, then restart Hecate/;
+    const shortcut = within(screen.getByTestId("anthropic-provider-key-card"));
+    expect(shortcut.getByText(guidance)).toBeTruthy();
+    expect(shortcut.queryByRole("button", { name: "Clear saved key" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Provider Anthropic" }));
+    const details = within(screen.getByRole("dialog"));
+    expect(details.getByText(guidance)).toBeTruthy();
+    expect(details.getByRole("button", { name: "Save override" })).toBeDisabled();
+    expect(details.queryByRole("button", { name: "Clear saved key" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByTitle("Remove Anthropic"));
+    expect(within(screen.getByRole("dialog")).getByText(guidance)).toBeTruthy();
+  });
+
+  it("targets a named custom connection's saved key without inheriting sibling status", async () => {
+    const setProviderAPIKey = vi.fn(async () => undefined);
+    const providers = ["dev", "prod"].map((id) =>
+      makeConfigured("proxy-" + id, {
+        name: "Proxy",
+        custom_name: id,
+        credential_configured: true,
+        credential_source: "vault",
+      }),
+    );
+    const state = createRuntimeConsoleFixture({
+      session: localSession,
+      providerPresets: presets,
+      settingsConfig: { ...emptySettingsConfig(), providers },
+      providers: [
+        makeStatus("proxy-dev", { model_count: 7 }),
+        makeStatus("proxy-prod", { model_count: 2 }),
+      ],
+    });
+    render(
+      withRuntimeConsole(<ProvidersView />, {
+        state,
+        actions: { ...createRuntimeConsoleActions(), setProviderAPIKey },
+      }),
+    );
+    const user = userEvent.setup();
+    const prod = screen.getByRole("button", { name: "Provider Proxy (prod)" });
+    expect(within(prod.closest("tr")!).getByText("2")).toBeTruthy();
+    await user.click(prod);
+    const clear = screen.getByRole("button", { name: "Clear saved key" });
+    expect(clear).toHaveAccessibleDescription(/restores the matching environment key/);
+    await user.click(clear);
+    expect(setProviderAPIKey).toHaveBeenCalledWith("proxy-prod", "");
+  });
+
   it("calls deleteProvider with the correct id when the trash button is clicked", async () => {
     const deleteProvider = vi.fn(async () => undefined);
     const actions = { ...createRuntimeConsoleActions(), deleteProvider };
@@ -191,6 +255,7 @@ describe("ProvidersView delete", () => {
 
     expect(screen.getByRole("dialog", { name: "Remove provider?" })).toBeTruthy();
     expect(screen.getByText(/Existing chats stay in history/)).toBeTruthy();
+    expect(screen.getByText(/matching connection is configured in the environment/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Remove provider" }));
 
     await waitFor(() => {

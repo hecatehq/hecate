@@ -28,6 +28,7 @@ import {
   providerRepairActionLabel,
 } from "../../lib/provider-readiness";
 import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
+import { providerRemovalHint } from "../../lib/provider-utils";
 import type {
   AgentAdapterCapability,
   AgentAdapterExecutableIdentity,
@@ -721,6 +722,7 @@ function AnthropicProviderKeyCard({
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const configured = provider.credential_configured;
+  const fromEnv = provider.credential_source === "env";
 
   async function save() {
     const trimmed = key.trim();
@@ -768,7 +770,7 @@ function AnthropicProviderKeyCard({
             letterSpacing: "0.04em",
           }}
         >
-          {configured ? "saved" : "missing"}
+          {fromEnv ? "from env" : configured ? "saved" : "missing"}
         </span>
       </div>
       <div style={{ fontSize: 11, color: "var(--t3)", lineHeight: 1.45, marginBottom: 12 }}>
@@ -777,6 +779,11 @@ function AnthropicProviderKeyCard({
         {provider.custom_name ? ` (${provider.custom_name})` : ""}. This is separate from Claude
         Code's local CLI sign-in.
       </div>
+      {configured && (
+        <div className="add-provider-hint" style={{ marginBottom: 8 }}>
+          {providerRemovalHint(provider, "key")}
+        </div>
+      )}
       <div className="anthropic-provider-key-controls" style={{ display: "flex", gap: 8 }}>
         <input
           value={key}
@@ -794,16 +801,22 @@ function AnthropicProviderKeyCard({
           onClick={() => void save()}
           disabled={disabled || saving || key.trim() === ""}
         >
-          {saving ? "Saving..." : configured ? "Update key" : "Save key"}
+          {saving
+            ? "Saving..."
+            : fromEnv
+              ? "Save override"
+              : configured
+                ? "Update key"
+                : "Save key"}
         </button>
-        {configured && (
+        {configured && !fromEnv && (
           <button
             type="button"
             className="btn btn-danger btn-sm"
             onClick={() => void clear()}
             disabled={disabled || saving}
           >
-            Remove
+            Clear saved key
           </button>
         )}
       </div>

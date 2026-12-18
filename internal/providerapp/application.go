@@ -186,6 +186,11 @@ func (app *Application) UpdateProvider(ctx context.Context, cmd UpdateProviderCo
 		if trimmed == "" {
 			return nil, Validation(errors.New("base_url cannot be empty"))
 		}
+		if trimmed != existing.BaseURL {
+			if err := validateProviderEndpoint(*existing, trimmed); err != nil {
+				return nil, err
+			}
+		}
 		updated.BaseURL = trimmed
 	}
 	if cmd.Name != nil {
@@ -238,6 +243,13 @@ func (app *Application) SetAPIKey(ctx context.Context, cmd SetAPIKeyCommand) (*P
 	return &ProviderResult{Provider: provider, State: state}, nil, nil
 }
 
+func validateProviderEndpoint(provider controlplane.Provider, url string) error {
+	if preset, ok := builtInProviderForControlPlaneProvider(provider); ok && preset.ID == "alibaba" && !alibabaWorkspaceURL.MatchString(url) {
+		return Validation(errors.New("enter the Alibaba Cloud Model Studio workspace endpoint for your region"))
+	}
+	return nil
+}
+
 func (app *Application) CreateProvider(ctx context.Context, cmd CreateProviderCommand) (*ProviderResult, error) {
 	if app == nil || app.controlPlane == nil {
 		return nil, ErrControlPlaneNotConfigured
@@ -249,7 +261,7 @@ func (app *Application) CreateProvider(ctx context.Context, cmd CreateProviderCo
 	if customName := strings.TrimSpace(cmd.CustomName); customName != "" {
 		idSource = idSource + " " + customName
 	}
-	id := slugify(idSource)
+	id := controlplane.ProviderID(idSource)
 	if id == "" {
 		return nil, Validation(errors.New("provider name is required"))
 	}
@@ -264,9 +276,8 @@ func (app *Application) CreateProvider(ctx context.Context, cmd CreateProviderCo
 		}
 	}
 	baseURL := strings.TrimSpace(cmd.BaseURL)
-	preset, hasPreset := builtInProviderForControlPlaneProvider(controlplane.Provider{ID: id, Name: cmd.Name, PresetID: cmd.PresetID})
-	if hasPreset && preset.ID == "alibaba" && !alibabaWorkspaceURL.MatchString(baseURL) {
-		return nil, Validation(errors.New("enter the Alibaba Cloud Model Studio workspace endpoint for your region"))
+	if err := validateProviderEndpoint(controlplane.Provider{ID: id, Name: cmd.Name, PresetID: cmd.PresetID}, baseURL); err != nil {
+		return nil, err
 	}
 	if baseURL != "" {
 		for _, provider := range state.Providers {
@@ -382,7 +393,7 @@ func buildProviderRecords(cfg config.Config, state controlplane.State) []Provide
 	envByID := make(map[string]config.OpenAICompatibleProviderConfig)
 	for _, pc := range cfg.Providers.OpenAICompatible {
 		if pc.APIKey != "" {
-			envByID[pc.Name] = pc
+			envByID[controlplane.ProviderID(pc.Name)] = pc
 		}
 	}
 
@@ -489,12 +500,4 @@ func normalizeProviderAccountID(accountID string) (string, error) {
 		return "", errors.New("account_id cannot contain /, ?, or #")
 	}
 	return accountID, nil
-}
-
-func slugify(name string) string {
-	s := strings.ToLower(name)
-	re := regexp.MustCompile(`[^a-z0-9]+`)
-	s = re.ReplaceAllString(s, "-")
-	s = strings.Trim(s, "-")
-	return s
 }

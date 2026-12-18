@@ -1563,7 +1563,8 @@ Create a connection with `name`, `kind`, `protocol` and, as applicable,
 ```
 
 The `201 settings_provider` response's `data.id` (here `ollama-dev`) is
-the route for that preset connection. A later label change retains the ID.
+the route for that connection, including custom endpoints. A later label
+change retains the ID.
 Duplicate IDs or explicit endpoints return `409`. Use the saved ID rather
 than inferring it from a display name or assuming it equals `preset_id`.
 

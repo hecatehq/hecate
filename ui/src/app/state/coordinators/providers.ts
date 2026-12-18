@@ -55,7 +55,7 @@ export function useProviderActions(params: UseProviderActionsParams) {
   // An empty `key` clears the existing credential; non-empty sets/replaces it.
   async function setProviderAPIKey(id: string, key: string) {
     await params.runSettingsMutation({
-      successMessage: key === "" ? "API key cleared." : "API key saved.",
+      successMessage: key === "" ? "Saved API key cleared." : "API key saved.",
       errorMessage: key === "" ? "Failed to clear API key." : "Failed to save API key.",
       failureDetail:
         key === "" ? "failed to clear provider api key" : "failed to save provider api key",
@@ -124,7 +124,7 @@ export function useProviderActions(params: UseProviderActionsParams) {
 
     try {
       await deleteProviderRequest(id);
-      params.setNoticeMessage("success", "Provider removed.");
+      params.setNoticeMessage("success", "Saved connection removed.");
       void params.loadDashboard();
     } catch (error) {
       params.setSettingsConfig((current) => {
