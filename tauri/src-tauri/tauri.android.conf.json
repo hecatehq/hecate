@@ -25,7 +25,7 @@
     "icon": [],
     "android": {
       "minSdkVersion": 26,
-      "versionCode": 800099
+      "versionCode": 900099
     }
   },
   "plugins": {
