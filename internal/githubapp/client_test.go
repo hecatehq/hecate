@@ -262,6 +262,7 @@ func TestClient_InspectRequiresCompleteCheckEvidence(t *testing.T) {
 		name, checks, statuses  string
 		checkLinks, statusLinks []string
 		wantState               string // Empty means reject malformed evidence.
+		wantSingleState         string
 	}{
 		{name: "missing checks", checks: `{}`, statuses: statuses},
 		{name: "missing check count", checks: `{"check_runs":[]}`, statuses: statuses},
@@ -273,17 +274,27 @@ func TestClient_InspectRequiresCompleteCheckEvidence(t *testing.T) {
 		{name: "fractional count", checks: `{"total_count":1.5,"check_runs":[]}`, statuses: statuses},
 		{name: "check count too small", checks: strings.Replace(checks, `"total_count":1`, `"total_count":0`, 1), statuses: statuses},
 		{name: "missing check name", checks: strings.Replace(checks, `"name":"test",`, "", 1), statuses: statuses},
+		{name: "empty check name", checks: strings.Replace(checks, "test", "", 1), statuses: statuses},
+		{name: "whitespace check name", checks: strings.Replace(checks, "test", ` \t\u00a0`, 1), statuses: statuses},
+		{name: "sanitized blank check name", checks: strings.Replace(checks, "test", `\u0000\u202e`, 1), statuses: statuses},
+		{name: "truncated blank check name", checks: strings.Replace(checks, "test", strings.Repeat(" ", 200)+"test", 1), statuses: statuses},
 		{name: "missing status count", checks: checks, statuses: statusPrefix + `"statuses":[]}`},
 		{name: "null status count", checks: checks, statuses: statusPrefix + `"total_count":null,"statuses":[]}`},
 		{name: "missing status array", checks: checks, statuses: statusPrefix + `"total_count":0}`},
 		{name: "null status array", checks: checks, statuses: statusPrefix + `"total_count":0,"statuses":null}`},
 		{name: "status count too small", checks: checks, statuses: strings.Replace(statuses, `"total_count":1`, `"total_count":0`, 1)},
 		{name: "null status context", checks: checks, statuses: strings.Replace(statuses, `"build"`, "null", 1)},
+		{name: "empty status context", checks: checks, statuses: strings.Replace(statuses, "build", "", 1)},
+		{name: "whitespace status context", checks: checks, statuses: strings.Replace(statuses, "build", ` \t\u00a0`, 1)},
+		{name: "sanitized blank status context", checks: checks, statuses: strings.Replace(statuses, "build", `\u0000\u202e`, 1)},
+		{name: "truncated blank status context", checks: checks, statuses: strings.Replace(statuses, "build", strings.Repeat(" ", 200)+"build", 1)},
 		{name: "more statuses than rows", checks: checks, statuses: strings.Replace(statuses, `"total_count":1`, `"total_count":2`, 1), wantState: "incomplete"},
 		{name: "check next page", checks: checks, statuses: statuses, checkLinks: []string{last + ", " + next}, wantState: "incomplete"},
 		{name: "status next page", checks: checks, statuses: statuses, statusLinks: []string{last, `<https://example.test/never-fetch>; REL = Next`}, wantState: "incomplete"},
 		{name: "explicit empty checks", checks: emptyChecks, statuses: statuses, statusLinks: []string{last}, wantState: "success"},
 		{name: "explicit empty statuses", checks: checks, statuses: emptyStatuses, wantState: "success"},
+		{name: "skipped only", checks: strings.Replace(checks, "success", "skipped", 1), statuses: emptyStatuses, wantState: "success", wantSingleState: "skipped"},
+		{name: "neutral only", checks: strings.Replace(checks, "success", "neutral", 1), statuses: emptyStatuses, wantState: "success", wantSingleState: "skipped"},
 		{name: "both empty", checks: emptyChecks, statuses: emptyStatuses, wantState: "not_reported"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -321,6 +332,9 @@ func TestClient_InspectRequiresCompleteCheckEvidence(t *testing.T) {
 			}
 			if err != nil || got.ChecksState != tt.wantState || got.Complete != (tt.wantState != "incomplete") {
 				t.Fatalf("expected %s, got %+v, error %v", tt.wantState, got, err)
+			}
+			if tt.wantSingleState != "" && (len(got.Checks) != 1 || got.Checks[0].State != tt.wantSingleState) {
+				t.Fatalf("expected one %s check, got %+v", tt.wantSingleState, got.Checks)
 			}
 		})
 	}

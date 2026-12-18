@@ -102,7 +102,15 @@ it("uses the system browser on desktop and offers a copyable destination on fail
   expect(inspectGitHubPullRequest).not.toHaveBeenCalled();
 });
 
-it("inspects only on request and distinguishes absent checks from success", async () => {
+const skipped = { name: "test", source: "check", state: "skipped" } as const;
+const passed = { name: "build", source: "status", state: "success" } as const;
+
+it.each([
+  { checks: [], message: "No checks have been reported" },
+  { checks: [skipped], message: "All reported checks were skipped or neutral" },
+  { checks: [passed], message: "Reported checks passed" },
+  { checks: [skipped, passed], message: "Reported checks passed" },
+])("inspects only on request and reports $message for $checks", async ({ checks, message }) => {
   vi.mocked(inspectGitHubPullRequest).mockResolvedValue({
     object: "github_pull_request",
     data: {
@@ -115,8 +123,8 @@ it("inspects only on request and distinguishes absent checks from success", asyn
       draft: false,
       merged: false,
       complete: true,
-      checks_state: "not_reported",
-      checks: [],
+      checks_state: checks.length ? "success" : "not_reported",
+      checks,
       observed_at: "2026-10-27T12:00:00Z",
     },
   });
@@ -127,14 +135,14 @@ it("inspects only on request and distinguishes absent checks from success", asyn
     "https://github.com/owner/repo/pull/7",
   );
   await user.click(screen.getByRole("button", { name: "Inspect pull request" }));
-  expect(await screen.findByText("No checks have been reported")).toBeVisible();
+  expect(await screen.findByText(message)).toHaveAttribute("role", "status");
   expect(inspectGitHubPullRequest).toHaveBeenCalledWith(
     "https://github.com/owner/repo/pull/7",
     expect.any(AbortSignal),
   );
   expect(screen.getByText(/not proof that required checks passed/)).toBeVisible();
   await user.clear(screen.getByLabelText("Pull request URL"));
-  expect(screen.queryByText("No checks have been reported")).not.toBeInTheDocument();
+  expect(screen.queryByText(message)).not.toBeInTheDocument();
 });
 
 it("aborts an inspection on unmount and ignores its late result", async () => {

@@ -271,7 +271,8 @@ func (c *Client) Inspect(ctx context.Context, rawURL string) (_ Inspection, resu
 		return Inspection{}, err
 	}
 	for _, run := range checks.Runs {
-		if run.Name == nil || !strings.EqualFold(run.HeadSHA, pr.Head.SHA) {
+		name := displayName(run.Name)
+		if name == "" || !strings.EqualFold(run.HeadSHA, pr.Head.SHA) {
 			return Inspection{}, ErrResponse
 		}
 		state := "pending"
@@ -289,7 +290,7 @@ func (c *Client) Inspect(ctx context.Context, rawURL string) (_ Inspection, resu
 		} else if run.Status != "queued" && run.Status != "in_progress" && run.Status != "waiting" && run.Status != "pending" && run.Status != "requested" {
 			state = "unknown"
 		}
-		result.Checks = append(result.Checks, Check{Name: displayName(*run.Name), Source: "check", State: state})
+		result.Checks = append(result.Checks, Check{Name: name, Source: "check", State: state})
 	}
 	var statuses struct {
 		SHA        string `json:"sha"`
@@ -312,7 +313,8 @@ func (c *Client) Inspect(ctx context.Context, rawURL string) (_ Inspection, resu
 	}
 	result.Complete = checksComplete && statusesComplete
 	for _, status := range statuses.Statuses {
-		if status.Context == nil {
+		name := displayName(status.Context)
+		if name == "" {
 			return Inspection{}, ErrResponse
 		}
 		state := status.State
@@ -323,7 +325,7 @@ func (c *Client) Inspect(ctx context.Context, rawURL string) (_ Inspection, resu
 		default:
 			state = "unknown"
 		}
-		result.Checks = append(result.Checks, Check{Name: displayName(*status.Context), Source: "status", State: state})
+		result.Checks = append(result.Checks, Check{Name: name, Source: "status", State: state})
 	}
 	var current pullRequest
 	if _, err := c.request(ctx, http.MethodGet, prPath, credential.Token, nil, &current); err != nil {
@@ -392,17 +394,24 @@ func summarize(checks []Check, complete bool) string {
 	return state
 }
 
-func displayName(value string) string {
-	runes := []rune(value)
+func displayName(value *string) string {
+	if value == nil {
+		return ""
+	}
+	runes := []rune(*value)
 	if len(runes) > 200 {
 		runes = runes[:200]
 	}
-	return strings.Map(func(r rune) rune {
+	name := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) {
 			return ' '
 		}
 		return r
 	}, string(runes))
+	if strings.TrimSpace(name) == "" {
+		return ""
+	}
+	return name
 }
 
 func (c *Client) jwt() (string, error) {

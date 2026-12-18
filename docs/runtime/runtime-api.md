@@ -7424,9 +7424,15 @@ They neither mutate repositories nor expose credentials or host key paths.
   `repository`, `number`, `head_sha`, `base_sha`, `state`, `draft`, `merged`,
   `checks`, `checks_state`, `complete`, and `observed_at`.
   Each check contains inert `name`, `source` (`check` or `status`), and `state`.
+  Inspection rejects a missing, null, or blank check name or status context.
+  Names must contain non-whitespace after truncation to 200 Unicode code
+  points and replacement of control and format characters with spaces.
+  Both neutral and skipped conclusions map to `state: "skipped"`.
   Overall states are `success`, `failure`, `pending`, `unknown`, `incomplete`,
-  and `not_reported`. `success` describes reported results only; required-check
-  coverage and mergeability are not evaluated.
+  and `not_reported`. A complete, nonempty set of only skipped or neutral
+  results still has `checks_state: "success"`; look for an individual
+  `state: "success"` to confirm that anything passed. A complete empty set is
+  `not_reported`. Required-check coverage and mergeability are not evaluated.
 
 Malformed requests return `400`; unconfigured connections `503`; repositories
 outside the configured allowlist `403 github.repository_not_enabled`;
