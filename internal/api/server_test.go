@@ -6471,13 +6471,8 @@ func TestTaskRunLifecycleEventsForSuccessfulRun(t *testing.T) {
 		t.Fatalf("latest_run_id = %q, want %q", task.Data.LatestRunID, started.Data.ID)
 	}
 
-	runTrace := mustRequestJSON[TraceResponse](newAPITestClient(t, handler), http.MethodGet, "/hecate/v1/traces?request_id="+completed.Data.RequestID, "")
-	runTraceEvents := make(map[string]TraceEventRecord)
-	for _, span := range runTrace.Data.Spans {
-		for _, event := range span.Events {
-			runTraceEvents[event.Name] = event
-		}
-	}
+	// run.finished is durable before the worker records its final trace events.
+	runTraceEvents := waitForTraceEvent(tasks, completed.Data.RequestID, telemetry.EventQueueAcked)
 	for _, eventName := range []string{
 		telemetry.EventQueueClaimed,
 		telemetry.EventOrchestratorRunStarted,
@@ -8893,6 +8888,26 @@ func waitForRunEvent(t *testing.T, handler http.Handler, taskID, runID, eventTyp
 	}
 	t.Fatalf("timed out waiting for run %s event %q", runID, eventType)
 	return TaskRunEventsResponse{}
+}
+
+func waitForTraceEvent(client apiTestClient, requestID, name string) map[string]TraceEventRecord {
+	client.t.Helper()
+	deadline := time.Now().Add(asyncWaitTimeout)
+	for time.Now().Before(deadline) {
+		trace := mustRequestJSON[TraceResponse](client, http.MethodGet, "/hecate/v1/traces?request_id="+requestID, "")
+		events := make(map[string]TraceEventRecord)
+		for _, span := range trace.Data.Spans {
+			for _, event := range span.Events {
+				events[event.Name] = event
+			}
+		}
+		if _, ok := events[name]; ok {
+			return events
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	client.t.Fatalf("timed out waiting for request %s trace event %q", requestID, name)
+	return nil
 }
 
 func assertEventOrder(t *testing.T, events []eventprotocol.Envelope, want []string) {
