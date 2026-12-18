@@ -31,6 +31,25 @@ func TestStaticGovernorCheckRoutePolicy(t *testing.T) {
 	}
 }
 
+func TestNamedProviderCannotBypassRestrictionsOrInheritGrants(t *testing.T) {
+	t.Parallel()
+	decision := types.RouteDecision{Provider: "ollama-dev", ProviderPreset: "ollama", Model: "shared"}
+	for _, cfg := range []config.GovernorConfig{
+		{DeniedProviders: []string{"ollama"}},
+		{DeniedProviders: []string{"ollama-dev"}},
+		{AllowedProviders: []string{"ollama"}},
+		{PolicyRules: []config.PolicyRuleConfig{{Action: "deny", Providers: []string{"ollama"}}}},
+	} {
+		if err := NewStaticGovernor(cfg, nil, nil).CheckRoute(t.Context(), types.ChatRequest{}, decision, "local", 0); err == nil {
+			t.Fatalf("route admitted by %+v", cfg)
+		}
+	}
+	cfg := config.GovernorConfig{AllowedProviders: []string{"ollama-dev"}, DeniedProviders: []string{"ollama-prod"}}
+	if err := NewStaticGovernor(cfg, nil, nil).CheckRoute(t.Context(), types.ChatRequest{}, decision, "local", 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestStaticGovernorCheckCountsImageOnlyPrompts(t *testing.T) {
 	t.Parallel()
 

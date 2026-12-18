@@ -283,7 +283,10 @@ type CostBreakdown struct {
 }
 
 type RouteDecision struct {
-	Provider         string
+	Provider string
+	// ProviderPreset preserves the former family-wide restriction key when
+	// routing through a named connection. It is never an allowlist grant.
+	ProviderPreset   string `json:"-"`
 	ProviderKind     string
 	ProviderInstance ProviderInstanceIdentity `json:"-"`
 	Model            string

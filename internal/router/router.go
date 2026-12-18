@@ -26,6 +26,7 @@ type RuleRouter struct {
 
 type routeCandidate struct {
 	Provider         providers.Provider
+	ProviderPreset   string
 	ProviderInstance types.ProviderInstanceIdentity
 	Name             string
 	Kind             providers.Kind
@@ -74,6 +75,7 @@ func (r *RuleRouter) Route(ctx context.Context, req types.ChatRequest) (types.Ro
 
 	return types.RouteDecision{
 		Provider:         candidate.Name,
+		ProviderPreset:   candidate.ProviderPreset,
 		ProviderKind:     string(candidate.Kind),
 		ProviderInstance: candidate.ProviderInstance,
 		Model:            candidate.Model,
@@ -128,6 +130,7 @@ func (r *RuleRouter) Fallbacks(ctx context.Context, req types.ChatRequest, curre
 
 		out = append(out, types.RouteDecision{
 			Provider:         provider.Name,
+			ProviderPreset:   policyPreset(provider),
 			ProviderKind:     string(provider.Kind),
 			ProviderInstance: provider.ProviderInstance,
 			Model:            model,
@@ -145,7 +148,7 @@ func (r *RuleRouter) Fallbacks(ctx context.Context, req types.ChatRequest, curre
 func (r *RuleRouter) routeExplicitProvider(ctx context.Context, req types.ChatRequest, explicitProvider, model string) (types.RouteDecision, error) {
 	entry, ok, ambiguous := r.lookupProvider(ctx, explicitProvider, req.Requirements.ExactProvider)
 	if ambiguous {
-		return types.RouteDecision{}, fmt.Errorf("provider %q matches multiple configured providers", explicitProvider)
+		return types.RouteDecision{}, catalog.ProviderAmbiguityError{Provider: explicitProvider}
 	}
 	if !ok {
 		return types.RouteDecision{}, fmt.Errorf("provider %q not found", explicitProvider)
@@ -173,6 +176,7 @@ func (r *RuleRouter) routeExplicitProvider(ctx context.Context, req types.ChatRe
 
 	return types.RouteDecision{
 		Provider:         entry.Name,
+		ProviderPreset:   policyPreset(entry),
 		ProviderKind:     string(entry.Kind),
 		ProviderInstance: entry.ProviderInstance,
 		Model:            routedModel,
@@ -347,9 +351,21 @@ func orderedEntriesByName(entries []catalog.Entry) []catalog.Entry {
 	return out
 }
 
+// A custom endpoint can speak a vendor's protocol without belonging to its
+// preset. Only carry a former route name advertised as a stable alias.
+func policyPreset(entry catalog.Entry) string {
+	for _, alias := range entry.ProviderAliases {
+		if alias == entry.ProviderFamily {
+			return alias
+		}
+	}
+	return ""
+}
+
 func newRouteCandidate(entry catalog.Entry, model, reason string) routeCandidate {
 	return routeCandidate{
 		Provider:         entry.Provider,
+		ProviderPreset:   policyPreset(entry),
 		ProviderInstance: entry.ProviderInstance,
 		Name:             entry.Name,
 		Kind:             entry.Kind,

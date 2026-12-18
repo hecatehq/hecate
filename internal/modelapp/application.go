@@ -16,7 +16,7 @@ import (
 
 var (
 	ErrServiceNotConfigured  = errors.New("model service is not configured")
-	ErrProviderAmbiguous     = errors.New("provider identity is ambiguous")
+	ErrProviderAmbiguous     = catalog.ErrProviderAmbiguous
 	ErrToolProbeUnavailable  = errors.New("model tool capability probing is unavailable")
 	ErrToolProbeNotNeeded    = errors.New("model tool capability is already known")
 	ErrToolProbeRouteChanged = errors.New("model tool capability probe route changed")
@@ -80,17 +80,7 @@ type ToolProbeResult struct {
 
 // ProviderAmbiguityError identifies an operator-supplied provider key that
 // cannot safely select one configured runtime provider.
-type ProviderAmbiguityError struct {
-	Provider string
-}
-
-func (e ProviderAmbiguityError) Error() string {
-	return fmt.Sprintf("provider %q matches multiple configured providers", e.Provider)
-}
-
-func (e ProviderAmbiguityError) Unwrap() error {
-	return ErrProviderAmbiguous
-}
+type ProviderAmbiguityError = catalog.ProviderAmbiguityError
 
 func (e ReadinessError) Error() string {
 	if e.Cause == nil {

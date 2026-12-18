@@ -39,6 +39,21 @@ func TestAutoImportEnvProviders_AddsMissing(t *testing.T) {
 	}
 }
 
+func TestAutoImportEnvProviders_NamedInstanceDoesNotHideBase(t *testing.T) {
+	store := NewMemoryStore()
+	if _, err := store.UpsertProvider(t.Context(), Provider{ID: "ollama-dev", PresetID: "ollama", Name: "ollama", Kind: "local", BaseURL: "http://localhost:9001/v1"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	preset, _ := config.BuiltInProviderByID("ollama")
+	if err := AutoImportEnvProviders(t.Context(), newImportTestLogger(), store, []config.OpenAICompatibleProviderConfig{preset.RuntimeConfig()}, true); err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.Snapshot(t.Context())
+	if err != nil || len(state.Providers) != 2 {
+		t.Fatalf("expected both named and default providers, got %d: %v", len(state.Providers), err)
+	}
+}
+
 func TestAutoImportEnvProviders_PreservesExisting(t *testing.T) {
 	store := NewMemoryStore()
 	ctx := context.Background()

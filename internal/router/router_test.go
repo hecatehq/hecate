@@ -726,6 +726,31 @@ func TestRuleRouterCanonicalProviderNameWinsAliasCollision(t *testing.T) {
 	}
 }
 
+type namedPresetProvider struct{ *fakeProvider }
+
+func (*namedPresetProvider) CapabilityFamily() string { return "ollama" }
+
+func TestRuleRouterCarriesPresetRestrictionsAcrossRoutes(t *testing.T) {
+	t.Parallel()
+	named := func(name string) *namedPresetProvider {
+		return &namedPresetProvider{&fakeProvider{name: name, aliases: []string{"ollama"}, kind: providers.KindLocal, defaultModel: "shared", supportedModels: []string{"shared"}}}
+	}
+	registry := providers.NewRegistry(named("ollama-dev"), named("ollama-prod"))
+	router := NewRuleRouter("shared", catalog.NewRegistryCatalog(registry, nil))
+	auto, err := router.Route(t.Context(), types.ChatRequest{Model: "shared"})
+	if err != nil || auto.ProviderPreset != "ollama" {
+		t.Fatalf("auto route = %+v, %v", auto, err)
+	}
+	others := router.Fallbacks(t.Context(), types.ChatRequest{Model: "shared"}, auto)
+	if len(others) != 1 || others[0].ProviderPreset != "ollama" || others[0].Provider == auto.Provider {
+		t.Fatalf("fallbacks = %+v", others)
+	}
+	pinned, err := router.Route(t.Context(), types.ChatRequest{Model: "shared", Scope: types.RequestScope{ProviderHint: "ollama-prod"}})
+	if err != nil || pinned.Provider != "ollama-prod" || pinned.ProviderPreset != "ollama" {
+		t.Fatalf("pinned route = %+v, %v", pinned, err)
+	}
+}
+
 func TestRuleRouterRejectsAmbiguousProviderAlias(t *testing.T) {
 	t.Parallel()
 

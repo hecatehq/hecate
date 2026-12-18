@@ -34,7 +34,8 @@ flowchart TD
     Validate --> Governor["Governor<br/>(deny rules)"]
     Governor -->|"denied"| ErrDenied["403 forbidden"]
     Governor --> Rewrite["Policy model rewrite<br/>(optional)"]
-    Rewrite --> Router["Router<br/>(provider/model selection)"]
+    Rewrite --> Router["Router<br/>(connection ID and model)"]
+    Router -->|"ambiguous provider alias"| ErrAlias["422 provider_ambiguous"]
     Router --> Preflight["Route preflight<br/>(policy + route gates)"]
     Preflight -->|"denied"| ErrRoute["403 route_denied"]
     Preflight --> Provider["Provider call<br/>(OpenAI-compat or Anthropic)"]
@@ -46,6 +47,11 @@ flowchart TD
 ```
 
 Key invariants:
+
+- **A preset is not a connection.** A saved preset's stable ID keys its
+  models, readiness and execution. Resolve aliases across the entire catalog
+  before dispatch. Preserve the preset for capability lookup and deny rules;
+  never use a family match to share credentials or grant access.
 
 - **Local operator boundary.** Hecate defaults to `127.0.0.1:8765` and rejects cross-origin browser requests. That same-origin check is browser protection, not a network security boundary. If you bind the gateway beyond the local machine, put your own access controls, firewall, or reverse proxy in front.
 - **Policy can deny without an upstream call.** Deny rules, provider/model

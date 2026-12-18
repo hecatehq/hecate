@@ -37,13 +37,14 @@ func FireworksModelsPath(accountID string) string {
 
 var builtInProviders = []BuiltInProvider{
 	{
-		ID:          "alibaba",
-		Name:        "Alibaba Cloud Qwen",
-		Kind:        "cloud",
-		Protocol:    "openai",
-		BaseURL:     "https://dashscope.aliyuncs.com/compatible-mode/v1",
+		ID:       "alibaba",
+		Name:     "Alibaba Cloud Qwen",
+		Kind:     "cloud",
+		Protocol: "openai",
+		// New connections must supply the workspace and region. Never guess
+		// where to send a key or move an existing installation between regions.
 		APIKeyEnv:   "PROVIDER_ALIBABA_API_KEY",
-		DocsURL:     "https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope",
+		DocsURL:     "https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope",
 		Description: "Alibaba Cloud Model Studio through DashScope's OpenAI-compatible endpoint. Hosts Qwen, Qwen-Coder, and other Alibaba-served models.",
 	},
 	{
@@ -83,6 +84,8 @@ var builtInProviders = []BuiltInProvider{
 		Kind:        "cloud",
 		Protocol:    "openai",
 		BaseURL:     "https://api.deepinfra.com/v1/openai",
+		ChatPath:    "/chat/completions",
+		ModelsPath:  "/models",
 		APIKeyEnv:   "PROVIDER_DEEPINFRA_API_KEY",
 		DocsURL:     "https://docs.deepinfra.com/chat/overview",
 		Description: "DeepInfra OpenAI-compatible chat completions for hosted open-weight models, including DeepSeek, Qwen, Llama, and coding-focused variants.",
@@ -114,6 +117,8 @@ var builtInProviders = []BuiltInProvider{
 		Kind:        "cloud",
 		Protocol:    "openai",
 		BaseURL:     "https://generativelanguage.googleapis.com/v1beta/openai",
+		ChatPath:    "/chat/completions",
+		ModelsPath:  "/models",
 		APIKeyEnv:   "PROVIDER_GEMINI_API_KEY",
 		DocsURL:     "https://ai.google.dev/gemini-api/docs/openai",
 		Description: "Google Gemini through the OpenAI-compatible endpoint. Long-context (1M+ token) and multimodal models from the Gemini family.",
@@ -257,7 +262,7 @@ var builtInProviders = []BuiltInProvider{
 		Name:        "Together AI",
 		Kind:        "cloud",
 		Protocol:    "openai",
-		BaseURL:     "https://api.together.xyz/v1",
+		BaseURL:     "https://api.together.ai/v1",
 		APIKeyEnv:   "PROVIDER_TOGETHER_AI_API_KEY",
 		DocsURL:     "https://docs.together.ai/docs/inference-models",
 		Description: "Together AI inference. Broad catalog of open-weight models at competitive per-token pricing.",
@@ -288,6 +293,8 @@ var builtInProviders = []BuiltInProvider{
 		Kind:        "cloud",
 		Protocol:    "openai",
 		BaseURL:     "https://api.z.ai/api/paas/v4",
+		ChatPath:    "/chat/completions",
+		ModelsPath:  "/models",
 		APIKeyEnv:   "PROVIDER_ZAI_API_KEY",
 		DocsURL:     "https://docs.z.ai/guides/llm/glm-4.6",
 		Description: "Zhipu's z.ai. International-facing API for the GLM family of Chinese-trained models; OpenAI-shaped.",

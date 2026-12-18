@@ -23,6 +23,17 @@ mutable_registry.go       control-plane mutation surface
 
 Test helpers live in `provider_test_helpers_test.go` and `tooluse_test.go` (the `newAnthropicTestProvider` helper is there, not in `anthropic_test.go`).
 
+## Connection identity
+
+Keep a saved preset's ID as the runtime route, even for disabled rows. A
+family is a capability and deny-policy key, not an allowlist grant. Resolve
+aliases with `catalog.ResolveProviderIdentity`; never select the first family
+match or share credentials across names. Keep the environment destination
+check identical in status and reload. Test two servers advertising the same
+model through both Chat and the gateway (`TestNamedPresetConnections`).
+For nonstandard OpenAI-compatible roots, assert the actual discovery and
+completion request paths, not only the configured base URL.
+
 ## The capital/lowercase parallel-struct rule
 
 `internal/api/openai.go` defines `OpenAIChatMessage`, `OpenAIMessageContent`, `OpenAIContentBlock` (capital).
