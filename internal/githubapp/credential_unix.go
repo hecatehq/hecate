@@ -18,5 +18,10 @@ func openCredentialFile(path string) (*os.File, error) {
 		_ = unix.Close(fd)
 		return nil, ErrCredential
 	}
+	// Verify permissions on the opened file, not just the pre-open path.
+	if info, err := file.Stat(); err != nil || info.Mode().Perm()&0o077 != 0 {
+		_ = file.Close()
+		return nil, ErrCredential
+	}
 	return file, nil
 }

@@ -49,6 +49,18 @@ func TestClient_RejectsFIFOWithoutBlocking(t *testing.T) {
 	}
 }
 
+func TestClient_RejectsSharedCredential(t *testing.T) {
+	c, _ := testClient(t)
+	for _, mode := range []os.FileMode{0o640, 0o604, 0o620} {
+		if err := os.Chmod(c.config.PrivateKeyFile, mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.jwt(); !errors.Is(err, ErrCredential) {
+			t.Fatalf("accepted shared key mode %o: %v", mode, err)
+		}
+	}
+}
+
 func TestClient_RejectsSymlinkCredential(t *testing.T) {
 	c, _ := testClient(t)
 	path := filepath.Join(t.TempDir(), "credential")

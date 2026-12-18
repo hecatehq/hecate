@@ -2,7 +2,16 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { getGitHubConnection, inspectGitHubPullRequest } from "../../lib/api";
+import { openDesktopExternalURL } from "../../lib/external-url";
+import { isTauriRuntime, isMobileTauriRuntime, isRemoteDesktopTauriRuntime } from "../../lib/tauri";
 import { GitHubConnectionSection } from "./GitHubConnectionSection";
+
+vi.mock("../../lib/external-url", () => ({ openDesktopExternalURL: vi.fn() }));
+vi.mock("../../lib/tauri", () => ({
+  isTauriRuntime: vi.fn(),
+  isMobileTauriRuntime: vi.fn(),
+  isRemoteDesktopTauriRuntime: vi.fn(),
+}));
 
 vi.mock("../../lib/api", async (original) => ({
   ...(await original<typeof import("../../lib/api")>()),
@@ -11,6 +20,10 @@ vi.mock("../../lib/api", async (original) => ({
 }));
 
 beforeEach(() => {
+  vi.mocked(isTauriRuntime).mockReturnValue(false);
+  vi.mocked(isMobileTauriRuntime).mockReturnValue(false);
+  vi.mocked(isRemoteDesktopTauriRuntime).mockReturnValue(false);
+  vi.mocked(openDesktopExternalURL).mockReset();
   vi.mocked(getGitHubConnection).mockReset();
   vi.mocked(inspectGitHubPullRequest).mockReset();
   vi.mocked(getGitHubConnection).mockResolvedValue({
@@ -24,15 +37,34 @@ beforeEach(() => {
   });
 });
 
+it("does not read local installation settings in a remote browser", () => {
+  render(<GitHubConnectionSection allowRuntime={false} />);
+  expect(screen.getByRole("link", { name: "Connect GitHub" })).toBeVisible();
+  expect(getGitHubConnection).not.toHaveBeenCalled();
+});
+
+it.each(["mobile", "remote desktop"])(
+  "gives a copyable destination on %s without invoking the local bridge",
+  (host) => {
+    vi.mocked(isMobileTauriRuntime).mockReturnValue(host === "mobile");
+    vi.mocked(isRemoteDesktopTauriRuntime).mockReturnValue(host === "remote desktop");
+    render(<GitHubConnectionSection allowRuntime={false} />);
+    expect(screen.getByText("https://console.hecatehq.com/console?view=github")).toBeVisible();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(openDesktopExternalURL).not.toHaveBeenCalled();
+    expect(getGitHubConnection).not.toHaveBeenCalled();
+  },
+);
+
 it("loads passive settings without inspecting a pull request", async () => {
-  render(<GitHubConnectionSection />);
+  render(<GitHubConnectionSection allowRuntime />);
   expect(await screen.findByLabelText("Pull request URL")).toBeVisible();
   expect(inspectGitHubPullRequest).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Inspect pull request" })).toBeDisabled();
   expect(screen.getByText(/cannot change code, rerun checks, or merge/)).toBeVisible();
 });
 
-it("explains runtime setup without requesting a private key in the browser", async () => {
+it("opens personal GitHub setup in Cloud without sending runtime data", async () => {
   vi.mocked(getGitHubConnection).mockResolvedValue({
     object: "github_connection",
     data: {
@@ -42,13 +74,32 @@ it("explains runtime setup without requesting a private key in the browser", asy
       setup_hint: "Configure the runtime.",
     },
   });
-  render(<GitHubConnectionSection />);
-  expect(await screen.findByText(/Keep the App private key on the runtime host/)).toBeVisible();
+  render(<GitHubConnectionSection allowRuntime />);
+  const link = await screen.findByRole("link", { name: "Connect GitHub" });
+  expect(link).toHaveAttribute("href", "https://console.hecatehq.com/console?view=github");
+  expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(screen.queryByText(/private key/i)).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "GitHub App setup guide" })).toHaveAttribute(
-    "href",
-    "https://github.com/hecatehq/hecate/blob/master/docs/operator/github.md",
+  expect(inspectGitHubPullRequest).not.toHaveBeenCalled();
+});
+
+it("uses the system browser on desktop and offers a copyable destination on failure", async () => {
+  vi.mocked(isTauriRuntime).mockReturnValue(true);
+  vi.mocked(openDesktopExternalURL).mockRejectedValue(new Error("private diagnostic"));
+  const user = userEvent.setup();
+  render(<GitHubConnectionSection allowRuntime />);
+  await screen.findByLabelText("Pull request URL");
+  expect(openDesktopExternalURL).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("link", { name: "Open GitHub in Cloud" }));
+  expect(openDesktopExternalURL).toHaveBeenCalledWith(
+    "https://console.hecatehq.com/console?view=github",
   );
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "https://console.hecatehq.com/console?view=github",
+  );
+  expect(screen.queryByText(/private diagnostic/)).not.toBeInTheDocument();
+  expect(inspectGitHubPullRequest).not.toHaveBeenCalled();
 });
 
 it("inspects only on request and distinguishes absent checks from success", async () => {
@@ -70,7 +121,7 @@ it("inspects only on request and distinguishes absent checks from success", asyn
     },
   });
   const user = userEvent.setup();
-  render(<GitHubConnectionSection />);
+  render(<GitHubConnectionSection allowRuntime />);
   await user.type(
     await screen.findByLabelText("Pull request URL"),
     "https://github.com/owner/repo/pull/7",
@@ -89,7 +140,7 @@ it("inspects only on request and distinguishes absent checks from success", asyn
 it("aborts an inspection on unmount and ignores its late result", async () => {
   vi.mocked(inspectGitHubPullRequest).mockReturnValue(new Promise(() => {}));
   const user = userEvent.setup();
-  const { unmount } = render(<GitHubConnectionSection />);
+  const { unmount } = render(<GitHubConnectionSection allowRuntime />);
   await user.type(
     await screen.findByLabelText("Pull request URL"),
     "https://github.com/owner/repo/pull/7",
@@ -104,7 +155,7 @@ it("aborts an inspection on unmount and ignores its late result", async () => {
 it("keeps failures visible without retrying automatically", async () => {
   vi.mocked(inspectGitHubPullRequest).mockRejectedValue(new Error("Repository is not enabled."));
   const user = userEvent.setup();
-  render(<GitHubConnectionSection />);
+  render(<GitHubConnectionSection allowRuntime />);
   await user.type(
     await screen.findByLabelText("Pull request URL"),
     "https://github.com/owner/repo/pull/7",

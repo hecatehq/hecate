@@ -1,6 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { getGitHubConnection, inspectGitHubPullRequest } from "../../lib/api";
+import { openDesktopExternalURL } from "../../lib/external-url";
+import { isTauriRuntime, isMobileTauriRuntime, isRemoteDesktopTauriRuntime } from "../../lib/tauri";
 import type { GitHubConnectionResponse, GitHubPullRequestResponse } from "../../types/github";
+
+// Never pass a runtime URL, repository or session into the browser handoff.
+const cloudGitHubURL = "https://console.hecatehq.com/console?view=github";
 
 const labels = {
   success: "Reported checks passed",
@@ -11,16 +16,24 @@ const labels = {
   not_reported: "No checks have been reported",
 };
 
-export function GitHubConnectionSection() {
+export function GitHubConnectionSection({ allowRuntime }: { allowRuntime: boolean }) {
+  const manual = isMobileTauriRuntime() || isRemoteDesktopTauriRuntime();
+  const local = allowRuntime && !manual;
+  return <GitHubConnectionContent key={String(local)} local={local} manual={manual} />;
+}
+
+function GitHubConnectionContent({ local, manual }: { local: boolean; manual: boolean }) {
   const id = useId();
   const [connection, setConnection] = useState<GitHubConnectionResponse["data"] | null>(null);
   const [url, setURL] = useState("");
   const [result, setResult] = useState<GitHubPullRequestResponse["data"] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
   const inspection = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    if (!local) return;
     const controller = new AbortController();
     void getGitHubConnection(controller.signal)
       .then((response) => {
@@ -34,7 +47,7 @@ export function GitHubConnectionSection() {
       controller.abort();
       inspection.current?.abort();
     };
-  }, []);
+  }, [local]);
 
   async function inspect(event: FormEvent) {
     event.preventDefault();
@@ -75,29 +88,40 @@ export function GitHubConnectionSection() {
         GitHub
       </h2>
       <p>
-        Inspect pull requests through a repository-scoped GitHub App. This connection cannot change
-        code, rerun checks, or merge.
+        Choose repositories and inspect pull requests in Hecate Cloud. Your connection stays in
+        Cloud and does not give this runtime or its agents access to your account.
       </p>
-      {!connection && !error && <p role="status">Loading connection settings…</p>}
-      {connection && !connection.configured && (
-        <>
-          <p>{connection.setup_hint} Keep the App private key on the runtime host, not in chat.</p>
-          <p>
-            <a
-              href="https://github.com/hecatehq/hecate/blob/master/docs/operator/github.md"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              GitHub App setup guide
-            </a>
-          </p>
-        </>
+      {manual ? (
+        <p>
+          Open in your browser: <code style={{ userSelect: "all" }}>{cloudGitHubURL}</code>
+        </p>
+      ) : (
+        <a
+          className="btn btn-ghost btn-sm"
+          href={cloudGitHubURL}
+          rel="noopener noreferrer"
+          target="_blank"
+          onClick={(event) => {
+            if (!isTauriRuntime()) return;
+            event.preventDefault();
+            setOpenFailed(false);
+            void openDesktopExternalURL(cloudGitHubURL).catch(() => setOpenFailed(true));
+          }}
+        >
+          {connection?.configured ? "Open GitHub in Cloud" : "Connect GitHub"}
+        </a>
       )}
+      {openFailed && (
+        <p role="alert">Could not open your browser. Open {cloudGitHubURL} manually.</p>
+      )}
+      {local && !connection && !error && <p role="status">Loading connection settings…</p>}
       {connection?.configured && (
         <>
+          <h3 style={{ fontSize: 12, margin: "14px 0 4px" }}>Runtime GitHub App</h3>
           <p>
-            Configured for {connection.repositories.join(", ")}. Access is verified only when you
-            inspect a pull request.
+            This separate connection can inspect {connection.repositories.join(", ")}. It cannot
+            change code, rerun checks, or merge. Access is verified only when you inspect a pull
+            request.
           </p>
           <form onSubmit={(event) => void inspect(event)} aria-busy={busy}>
             <label htmlFor={`${id}-url`}>Pull request URL</label>

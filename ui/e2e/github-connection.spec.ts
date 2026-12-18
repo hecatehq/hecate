@@ -1,5 +1,35 @@
 import { expect, test } from "./fixtures";
 
+test("personal GitHub setup sends no runtime context to Cloud", async ({ page, context }) => {
+  let visits = 0;
+  await context.route("https://console.hecatehq.com/**", async (route) => {
+    visits++;
+    expect(route.request().headers().referer).toBeUndefined();
+    await route.fulfill({ contentType: "text/html", body: "GitHub setup" });
+  });
+  await page.route("/hecate/v1/settings/github", (route) =>
+    route.fulfill({
+      json: {
+        object: "github_connection",
+        data: { configured: false, mode: "read_only", repositories: [], setup_hint: "" },
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.locator(".hecate-activitybar [aria-label^='Connections']").click();
+  const section = page.getByRole("region", { name: "GitHub", exact: true });
+  const link = section.getByRole("link", { name: "Connect GitHub" });
+  await expect(link).toBeVisible();
+  await expect(section.getByRole("textbox")).toHaveCount(0);
+  expect(visits).toBe(0);
+  const popup = page.waitForEvent("popup");
+  await link.click();
+  const opened = await popup;
+  await expect(opened).toHaveURL("https://console.hecatehq.com/console?view=github");
+  expect(visits).toBe(1);
+  await opened.close();
+});
+
 test("GitHub inspection is explicit and missing checks are not successful", async ({ page }) => {
   let inspections = 0;
   await page.route("/hecate/v1/settings/github", (route) =>

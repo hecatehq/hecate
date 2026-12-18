@@ -1,11 +1,44 @@
 # GitHub App connection
 
-Hecate can inspect a GitHub pull request and its reported checks from
-**Connections → GitHub**. The runtime uses an operator-configured GitHub App;
-opening Connections reads local configuration only. Inspection is an explicit
-network action and does not invoke an agent or charge a model provider.
+## Connect your GitHub account
 
-## Set up the runtime
+1. In **Connections → GitHub**, choose **Connect GitHub** (or **Open GitHub
+   in Cloud** if your runtime already has a separate App). This opens the
+   [personal GitHub view](https://console.hecatehq.com/console?view=github)
+   in Hecate Cloud. Sign in if needed. On mobile and in a remote desktop
+   window, copy the displayed address into your browser.
+2. Choose **Connect GitHub** in Cloud. Select the account and installation.
+   If necessary, install Hecate on GitHub for only the repositories you need.
+3. Select and save the repositories in Cloud. Pick a repository and enter
+   the pull request number to inspect its current head and checks.
+
+The managed connection belongs to your Cloud user, not your whole organization.
+No App private key is needed. Inspection and disconnect happen in Cloud. A
+browser handoff does not configure the local runtime, supply credentials to
+agents or import results into Chat. If Cloud says the integration is
+unavailable, the Cloud operator needs to enable the managed App first.
+
+```mermaid
+sequenceDiagram
+    participant Operator
+    participant Hecate
+    participant Cloud
+    participant GitHub
+    Operator->>Hecate: Connect GitHub
+    Hecate->>Cloud: Open fixed personal view in browser
+    Operator->>Cloud: Sign in and authorize account
+    Cloud->>GitHub: Verify user and installation access
+    Operator->>Cloud: Save repositories and inspect one PR
+    Cloud->>GitHub: Recheck access and read current checks
+    Cloud-->>Operator: Show evidence in browser
+```
+
+## Optional self-managed runtime App
+
+Only use this path if the runtime operator wants to provide a separate App
+to trusted runtime users. It is independent of the personal Cloud connection.
+Opening Connections reads local configuration only. Inspection is an explicit
+network action and does not invoke an agent or charge a model provider.
 
 1. Register a GitHub App with repository permissions **Checks: read**,
    **Commit statuses: read**, and **Pull requests: read**. GitHub includes
@@ -26,13 +59,15 @@ All four settings are required together. The allowlist accepts exact
 unencrypted RSA PEM key (PKCS#1 or PKCS#8), 2048–8192 bits, at most 64 KiB,
 at an absolute path to a regular file (not a symlink or special file).
 GitHub Enterprise Server is not supported by this first connection contract.
-The same configuration works in local and hosted runtimes; hosted operators
-must mount the secret into their isolated runtime, not the browser client.
+On Unix, the key must have no group or other permissions (use mode `0600`).
+The local App is unavailable in hosted runtimes and through remote access to
+a desktop. Use the personal Cloud flow instead. The local allowlist identifies
+repositories by name; review it after a rename, deletion or transfer.
 
 **Configured** is not a successful authentication claim. The runtime reads the
 key and verifies repository access only when you press **Inspect pull request**.
 
-## What inspection means
+### Inspect through the runtime
 
 Enter a URL such as `https://github.com/owner/repository/pull/123` without query
 parameters or a fragment. Hecate requests a short-lived token restricted to

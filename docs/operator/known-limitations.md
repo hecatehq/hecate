@@ -21,9 +21,10 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 
 ## Provider Lifecycle
 
-- The [GitHub App connection](github.md) supports explicit read-only PR/check
-  inspection for allowlisted GitHub.com repositories. It does not yet monitor
-  checks, publish repairs, create/merge PRs, or execute lifecycle hooks. Reported
+- The [personal GitHub connection](github.md) opens in Hecate Cloud. It does
+  not authorize a runtime or import evidence into Chat. A separate local-only
+  App can inspect allowlisted GitHub.com repositories. Neither path monitors
+  checks, publishes repairs, creates/merges PRs, or executes lifecycle hooks. Reported
   check success is not a branch-protection or merge-readiness decision.
 
 - Operators add providers from the built-in preset catalog or an
