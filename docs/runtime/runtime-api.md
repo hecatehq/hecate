@@ -1567,6 +1567,9 @@ the route for that connection, including custom endpoints. A later label
 change retains the ID.
 Duplicate IDs or explicit endpoints return `409`. Use the saved ID rather
 than inferring it from a display name or assuming it equals `preset_id`.
+Updating a label preserves the effective credential source (`vault` or
+`env`). A `PATCH` that would move a saved key to a different endpoint is
+rejected. Add a new connection with a key for the new destination instead.
 
 ### `GET /hecate/v1/settings/providers/local-discovery`
 
