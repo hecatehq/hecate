@@ -3,7 +3,7 @@ import type {
   ProviderReadinessCheckRecord,
   ProviderRecord,
 } from "../types/provider";
-import { configuredProviderAliases, configuredProviderRouteKey } from "./provider-utils";
+import { runtimeProviderForConfigured } from "./provider-utils";
 import { describeRoutingBlockedReason } from "./runtime-routing";
 
 export type ProviderRepairHint = {
@@ -237,23 +237,12 @@ export function providerFleetRepairHint(
   >,
   statusByName: Map<string, ProviderRecord>,
 ): ProviderRepairHint | null {
-  const statusForProvider = (
-    provider: Pick<ConfiguredProviderRecord, "id" | "name" | "preset_id">,
-  ): ProviderRecord | undefined => {
-    for (const alias of [
-      ...configuredProviderAliases(provider),
-      configuredProviderRouteKey(provider),
-    ]) {
-      const status = statusByName.get(alias);
-      if (status) return status;
-    }
-    return undefined;
-  };
+  const runtimeProviders = [...statusByName.values()];
 
   for (const provider of providers) {
     const hint = providerRepairHint({
       configuredProvider: provider,
-      runtimeProvider: statusForProvider(provider),
+      runtimeProvider: runtimeProviderForConfigured(provider, runtimeProviders, providers),
     });
     if (hint.tone !== "muted") return hint;
   }

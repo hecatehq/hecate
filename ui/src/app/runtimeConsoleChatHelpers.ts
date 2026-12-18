@@ -16,7 +16,6 @@ import type {
 } from "../types/chat";
 import {
   configuredProviderForKey,
-  configuredProviderMatches,
   configuredProviderRouteKey,
   providerAliasesForKey,
   providerKeyMatches,
@@ -165,6 +164,7 @@ function configuredDefaultModelForProvider(
 ): string {
   if (provider === "auto") return "";
   const configured = configuredProviderForKey(provider, configuredProviders);
+  if (!configured && !providerAliasesForKey(provider, configuredProviders).size) return "";
   const presetID = configured?.preset_id || provider;
   const preset = providerPresets.find((entry) => entry.id === presetID);
   return configured?.default_model || preset?.default_model || "";
@@ -179,11 +179,10 @@ export function withConfiguredDefaultModels(
   if (configuredProviders.length === 0) return models;
   const out = [...models];
   const seen = new Set(out.map((entry) => `${entry.metadata?.provider ?? ""}\0${entry.id}`));
-  const includeProvider = (configured: ConfiguredStateResponse["data"]["providers"][number]) =>
-    provider === "auto" || configuredProviderMatches(configured, provider);
+  const selected = configuredProviderForKey(provider, configuredProviders);
 
   for (const configured of configuredProviders) {
-    if (!includeProvider(configured)) continue;
+    if (provider !== "auto" && selected !== configured) continue;
     const routeKey = configuredProviderRouteKey(configured);
     const modelID = configuredDefaultModelForProvider(
       routeKey,
@@ -220,16 +219,15 @@ export function defaultProviderForChat(
   const configuredSource = configuredUsable.length > 0 ? configuredUsable : configuredProviders;
   const configuredAliases = new Set<string>();
   for (const configured of configuredSource) {
-    for (const alias of providerAliasesForKey(configuredProviderRouteKey(configured), [
-      configured,
-    ])) {
+    for (const alias of providerAliasesForKey(
+      configuredProviderRouteKey(configured),
+      configuredProviders,
+    )) {
       configuredAliases.add(alias);
     }
   }
   const configuredProviderForRoute = (provider: string | undefined) =>
-    provider
-      ? configuredSource.find((configured) => configuredProviderMatches(configured, provider))
-      : undefined;
+    configuredProviderForKey(provider, configuredProviders);
 
   const preferredModelProvider = models.find((entry) => {
     const provider = entry.metadata?.provider;
@@ -315,7 +313,7 @@ export function providerHasChatRouteEvidence(
     return true;
   }
   return (
-    configuredProviders.some((entry) => configuredProviderMatches(entry, provider)) ||
+    Boolean(configuredProviderForKey(provider, configuredProviders)) ||
     models.some((entry) =>
       providerKeyMatches(
         entry.metadata?.provider,

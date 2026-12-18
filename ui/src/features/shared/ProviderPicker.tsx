@@ -31,6 +31,7 @@ import { useFloatingMenu } from "./useFloatingMenu";
 // provider exists but understands the gap.
 export type ProviderOption = {
   id: string;
+  brand?: string;
   name: string;
   healthy?: boolean;
   kind?: string;
@@ -155,7 +156,12 @@ export function ProviderPicker({
       >
         {variant !== "composer" &&
           (selected ? (
-            <BrandAvatar brand={selected.id} fallback={selected.name} boxed={false} size={16} />
+            <BrandAvatar
+              brand={selected.brand || selected.id}
+              fallback={selected.name}
+              boxed={false}
+              size={16}
+            />
           ) : (
             <Icon d={Icons.providers} size={13} />
           ))}
@@ -300,7 +306,7 @@ export function ProviderPicker({
                     keeps its red color, so the operator's eye lands
                     on it as the reason for the disabled state. */}
                 <BrandAvatar
-                  brand={o.id}
+                  brand={o.brand || o.id}
                   fallback={o.name}
                   boxed={false}
                   size={16}

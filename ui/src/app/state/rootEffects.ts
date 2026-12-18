@@ -38,6 +38,7 @@ import {
 } from "./externalAgentObserver";
 import { ApiError, streamChatSession } from "../../lib/api";
 import type { ConfiguredStateResponse } from "../../types/provider";
+import { configuredProviderForKey, configuredProviderMatches } from "../../lib/provider-utils";
 
 function chatSessionIsExternal(session: { agent_id?: string } | null): boolean {
   return Boolean(session?.agent_id && session.agent_id !== "hecate");
@@ -543,6 +544,19 @@ export function RootEffects() {
     if (!settingsConfig) return;
     if (providerFilter === "auto") return;
     const configuredProviders = settingsConfig.providers ?? [];
+    const selected = configuredProviderForKey(providerFilter, configuredProviders);
+    if (selected?.preset_id && selected.id !== providerFilter) {
+      // Preserve old unique family selections as explicit instance IDs.
+      setProviderFilter(selected.id);
+      return;
+    }
+    // A legacy alias shared by several connections requires an explicit
+    // choice. Treating it as a removed provider would silently reroute chat.
+    if (
+      !selected &&
+      configuredProviders.some((entry) => configuredProviderMatches(entry, providerFilter))
+    )
+      return;
     const hasProviderEvidence = providerHasChatRouteEvidence(
       providerFilter,
       models,

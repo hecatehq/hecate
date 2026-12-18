@@ -2490,7 +2490,7 @@ describe("ChatView input", () => {
     await waitFor(() => expect(setProviderFilter).toHaveBeenCalledWith("ollama"));
   });
 
-  it("quick-add skips duplicate local provider endpoints", async () => {
+  it("quick-add asks which app owns a shared port and selects its saved ID", async () => {
     vi.mocked(discoverLocalProviders).mockResolvedValueOnce({
       object: "local_provider_discovery",
       data: [
@@ -2522,7 +2522,7 @@ describe("ChatView input", () => {
         },
       ],
     });
-    const createProvider = vi.fn(async () => undefined);
+    const createProvider = vi.fn(async () => "llama-cpp");
     const loadDashboard = vi.fn(async () => undefined);
     const setProviderFilter = vi.fn();
     const { state, actions } = setup(
@@ -2566,7 +2566,15 @@ describe("ChatView input", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /Add selected/i }));
+    expect(await screen.findByText(/Several apps share an endpoint/)).toBeTruthy();
+    expect(screen.getAllByText("Responding")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Select LocalAI" }));
+    await user.click(screen.getByRole("button", { name: "Select llama.cpp" }));
+    expect(screen.getByRole("button", { name: "Select LocalAI" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await user.click(screen.getByRole("button", { name: /Add selected/i }));
 
     await waitFor(() => expect(createProvider).toHaveBeenCalledTimes(1));
     await waitFor(() => {
@@ -2580,7 +2588,7 @@ describe("ChatView input", () => {
       );
     });
     await waitFor(() => expect(loadDashboard).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(setProviderFilter).toHaveBeenCalledWith("llamacpp"));
+    await waitFor(() => expect(setProviderFilter).toHaveBeenCalledWith("llama-cpp"));
   });
 
   it("quick-add refreshes dashboard after partial provider creation failures", async () => {

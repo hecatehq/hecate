@@ -723,12 +723,17 @@ function QuickLocalProviderAdd({
   onRefresh: () => void;
 }) {
   const candidates = discoveries.filter((discovery) => discovery.preset_id != null);
-  const candidateKeys = candidates.map(localProviderDiscoveryKey).join("\u0000");
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(
-    () => new Set(candidates.map(localProviderDiscoveryKey)),
-  );
+  const shared = (item: LocalProviderDiscoveryRecord) =>
+    Boolean(item.base_url) &&
+    candidates.some((other) => other !== item && other.base_url === item.base_url);
+  const candidateKeys = candidates
+    .map((item) => `${localProviderDiscoveryKey(item)}:${item.base_url}`)
+    .join("\u0000");
+  const defaultSelection = () =>
+    new Set(candidates.filter((item) => !shared(item)).map(localProviderDiscoveryKey));
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(defaultSelection);
   useEffect(() => {
-    setSelectedKeys(new Set(candidates.map(localProviderDiscoveryKey)));
+    setSelectedKeys(defaultSelection());
   }, [candidateKeys]);
   const selectedCandidates = candidates.filter((discovery) =>
     selectedKeys.has(localProviderDiscoveryKey(discovery)),
@@ -771,6 +776,8 @@ function QuickLocalProviderAdd({
           <div style={{ fontSize: 12, color: "var(--t3)", lineHeight: 1.45, marginTop: 3 }}>
             Hecate found local inference tools on this machine. Add them now, then pull or load
             models in the provider app if needed.
+            {candidates.some(shared) &&
+              " Several apps share an endpoint. Select the app you started; a response alone cannot identify it."}
           </div>
         </div>
         {loading && (
@@ -800,7 +807,7 @@ function QuickLocalProviderAdd({
               const preset = presets.find((preset) => preset.id === discovery.preset_id);
               const key = localProviderDiscoveryKey(discovery);
               const selected = selectedKeys.has(key);
-              const status = localProviderReadiness(discovery);
+              const status = localProviderReadiness(discovery, shared(discovery));
               const modelCount = discovery.model_count ?? discovery.models?.length ?? 0;
               const detail = discovery.http_available
                 ? `${discovery.base_url} · ${modelCount} model${modelCount === 1 ? "" : "s"}`
@@ -817,6 +824,12 @@ function QuickLocalProviderAdd({
                       if (next.has(key)) {
                         next.delete(key);
                       } else {
+                        if (shared(discovery)) {
+                          for (const other of candidates) {
+                            if (other.base_url === discovery.base_url)
+                              next.delete(localProviderDiscoveryKey(other));
+                          }
+                        }
                         next.add(key);
                       }
                       return next;
@@ -947,7 +960,10 @@ function localProviderDiscoveryKey(discovery: LocalProviderDiscoveryRecord): str
   return discovery.preset_id || discovery.base_url || discovery.name;
 }
 
-function localProviderReadiness(discovery: LocalProviderDiscoveryRecord): {
+function localProviderReadiness(
+  discovery: LocalProviderDiscoveryRecord,
+  shared: boolean,
+): {
   label: string;
   title: string;
   color: string;
@@ -959,7 +975,7 @@ function localProviderReadiness(discovery: LocalProviderDiscoveryRecord): {
       ? ` · ${discovery.model_count} model${discovery.model_count === 1 ? "" : "s"}`
       : "";
     return {
-      label: "Running",
+      label: shared ? "Responding" : "Running",
       title: `HTTP probe passed at ${discovery.probe_url}${models}`,
       color: "var(--green)",
       background: "var(--green-bg)",

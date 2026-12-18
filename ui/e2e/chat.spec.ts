@@ -369,6 +369,67 @@ test("selecting a model closes the picker and updates the button label", async (
   await expect(modelBtn).toContainText("claude-opus-4-7");
 });
 
+test("named local connections submit their own provider and model", async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.addInitScript(() => {
+    window.localStorage.setItem("hecate.chatToolsEnabled", "false");
+    window.localStorage.setItem("hecate.providerFilter", "ollama");
+  });
+  const primary = MOCK_SETTINGS_CONFIG_WITH_PROVIDERS.providers.find(
+    (entry) => entry.id === "ollama",
+  )!;
+  const dev = {
+    ...primary,
+    id: "ollama-dev",
+    custom_name: "Dev",
+    base_url: "http://127.0.0.1:11435/v1",
+  };
+  const gateway = await mockGatewayAPIs(page, {
+    settingsConfig: { ...MOCK_SETTINGS_CONFIG_WITH_PROVIDERS, providers: [dev, primary] },
+    models: [primary, dev].map(({ id }) => ({
+      id: id + "-model",
+      owned_by: id,
+      metadata: { provider: id, provider_kind: "local", default: true },
+    })),
+  });
+  await page.route("/hecate/v1/providers/status*", (route) =>
+    route.fulfill({
+      json: {
+        object: "provider_status",
+        data: [primary, dev].map(({ id }) => ({
+          name: id,
+          kind: "local",
+          healthy: true,
+          status: "healthy",
+          routing_ready: true,
+          default_model: id + "-model",
+          models: [id + "-model"],
+        })),
+      },
+    }),
+  );
+  await page.goto("/");
+  await startHecateChat(page);
+  const picker = page.getByRole("button", { name: /provider picker/i });
+  await picker.click();
+  await page.getByRole("option", { name: "Ollama", exact: true }).click();
+  await expect(picker).toHaveAccessibleName("Provider picker: Ollama");
+  await expect(page.getByRole("button", { name: /model picker/i })).toContainText("ollama-model");
+  await picker.click();
+  await page.getByRole("option", { name: /Ollama \(Dev\)/ }).click();
+  await expect(page.getByRole("button", { name: /model picker/i })).toContainText(
+    "ollama-dev-model",
+  );
+  await page.getByRole("textbox", { name: "Message" }).fill("Check this route");
+  await page.locator("button[type='submit']").click();
+  await expect
+    .poll(() => gateway.chatMessagePayloads[0])
+    .toMatchObject({
+      provider: "ollama-dev",
+      model: "ollama-dev-model",
+    });
+});
+
 test("provider picker shows healthy providers", async ({ page }) => {
   await switchToModel(page, false);
   const healthyProviders = MOCK_PROVIDERS.filter((p) => p.healthy);

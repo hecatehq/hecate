@@ -32,35 +32,27 @@ import "./provider-mobile.css";
 
 const PROVIDER_POLL_INTERVAL_MS = 30_000;
 
-// Health is the runtime status only — circuit state, last probe outcome.
-// Credentials are tracked in a separate column so a freshly-saved key
-// doesn't have to wait for the next probe to flip the cell.
-function resolveHealthBadge(
+function resolveReadinessBadge(
   rt: ProviderRecord | undefined,
   credentialConfigured: boolean,
 ): { status: string; label: string } {
+  if (!credentialConfigured) return { status: "degraded", label: "Missing key" };
   if (!rt) return { status: "disabled", label: "Not checked" };
   const status = rt.status;
   if (status === "open" || status === "unhealthy") return { status: "down", label: "Down" };
   if (status === "degraded" || status === "half_open")
     return { status: "degraded", label: "Degraded" };
-  // routing_ready=false on an otherwise-healthy provider means something
-  // upstream of routing isn't satisfied — usually no_models, sometimes
-  // credential_missing on the very first poll. Surface the specific reason
-  // instead of the generic "Blocked" label so the operator doesn't have
-  // to open the detail panel to find out why.
-  //
-  // Suppress credential_missing when the CP store already has the key —
-  // the runtime's blocked-reason lags by one health probe, so without this
-  // the Health cell contradicts the Credentials cell for ~30s after a
-  // save. Once the next probe runs, routing_ready flips to true on its own.
-  if (rt.routing_ready === false) {
-    if (rt.routing_blocked_reason === "credential_missing" && credentialConfigured) {
+  // A just-saved key can take one runtime health cycle to appear.
+  if (rt.routing_ready === false || rt.routing_blocked_reason) {
+    if (rt.routing_blocked_reason === "credential_missing") {
       return { status: "healthy", label: "Checking" };
     }
     return { status: "degraded", label: describeRoutingBlockedReason(rt.routing_blocked_reason) };
   }
-  if (status === "healthy" || rt.healthy) return { status: "healthy", label: "Healthy" };
+  if (rt.readiness?.status === "blocked") return { status: "degraded", label: "Blocked" };
+  if (rt.readiness?.status === "warning") return { status: "degraded", label: "Warning" };
+  if (rt.routing_ready || status === "healthy" || rt.healthy)
+    return { status: "healthy", label: "Ready" };
   return { status: "disabled", label: status || "Unknown" };
 }
 
@@ -160,16 +152,18 @@ export function ProvidersView() {
   const configuredByID = new Map(configuredProviders.map((p) => [p.id, p]));
   const runtimeStatusForID = (id: string): ProviderRecord | undefined => {
     const configured = configuredByID.get(id);
-    return configured ? runtimeProviderForConfigured(configured, providers) : statusByName.get(id);
+    return configured
+      ? runtimeProviderForConfigured(configured, providers, configuredProviders)
+      : statusByName.get(id);
   };
 
   const presetOrder = new Map(providerPresets.map((p, i) => [p.id, i]));
   const stableSort = (a: string, b: string) => {
-    const ar = configuredProviderRouteKey(configuredByID.get(a)) || a;
-    const br = configuredProviderRouteKey(configuredByID.get(b)) || b;
+    const ar = configuredByID.get(a)?.preset_id || a;
+    const br = configuredByID.get(b)?.preset_id || b;
     const ai = presetOrder.get(ar) ?? 999;
     const bi = presetOrder.get(br) ?? 999;
-    return ai !== bi ? ai - bi : ar.localeCompare(br);
+    return ai !== bi ? ai - bi : a.localeCompare(b);
   };
 
   const cloudIDs = configuredProviders
@@ -181,15 +175,15 @@ export function ProvidersView() {
     .map((p) => p.id)
     .sort(stableSort);
   const readyProviderCount = configuredProviders.filter((provider) =>
-    isProviderRoutingReady(provider, runtimeProviderForConfigured(provider, providers)),
+    isProviderRoutingReady(provider, runtimeStatusForID(provider.id)),
   ).length;
   const blockedProviderCount = configuredProviders.filter((provider) =>
-    isProviderNeedsAttention(provider, runtimeProviderForConfigured(provider, providers)),
+    isProviderNeedsAttention(provider, runtimeStatusForID(provider.id)),
   ).length;
   const discoveredModelCount =
     models.length ||
     configuredProviders.reduce((sum, provider) => {
-      const status = runtimeProviderForConfigured(provider, providers);
+      const status = runtimeStatusForID(provider.id);
       return sum + (status?.model_count ?? status?.models?.length ?? 0);
     }, 0);
   const fleetRepair = providerFleetRepairHint(configuredProviders, statusByName);
@@ -222,6 +216,14 @@ export function ProvidersView() {
   const selectedConfig = selectedID ? (configuredByID.get(selectedID) ?? null) : null;
   const selectedStatus = selectedID ? (runtimeStatusForID(selectedID) ?? null) : null;
   const selectedRouteKey = configuredProviderRouteKey(selectedConfig) || selectedID || "";
+  const selectedURL =
+    selectedConfig?.base_url ||
+    selectedStatus?.base_url ||
+    resolvedBaseURL(selectedRouteKey, selectedConfig ?? undefined, providerPresets);
+  const selectedCredential = resolveCredentialBadge(
+    selectedConfig?.kind || "cloud",
+    selectedConfig ?? undefined,
+  );
   const selectedDisplayName = selectedID
     ? providerDisplayName(selectedRouteKey, configuredProviders, providerPresets, providers)
     : "";
@@ -249,48 +251,21 @@ export function ProvidersView() {
     const cp = configuredByID.get(id);
     const routeKey = configuredProviderRouteKey(cp) || id;
     const rt = runtimeStatusForID(id);
-    const preset = providerPresets.find((p) => p.id === routeKey || p.id === id);
     const displayName = providerDisplayName(
       routeKey,
       configuredProviders,
       providerPresets,
       providers,
     );
-    const baseURL = rt?.base_url || resolvedBaseURL(routeKey, cp ?? undefined, providerPresets);
     const modelCount = rt?.model_count ?? rt?.models?.length ?? 0;
-    const modelBadge =
-      modelCount > 0
-        ? null
-        : cp && !rt
-          ? { status: "degraded", label: "Not checked" }
-          : { status: "degraded", label: "No models" };
-    const protocol = cp?.protocol || preset?.protocol || "—";
     const isSelected = selectedID === id;
-
-    // Credentials: CP store is the source of truth (the secret was just saved
-    // there); runtime status lags by one health-check cycle so we don't read it.
-    const cred = resolveCredentialBadge(cp?.kind ?? "cloud", cp);
-    // Health passes the CP credential state in so it can suppress
-    // "Missing credentials" when CP knows we have a key but the runtime
-    // hasn't re-probed yet — otherwise the two columns contradict.
-    const health = resolveHealthBadge(rt, cp?.kind === "local" || !!cp?.credential_configured);
+    const health = resolveReadinessBadge(rt, cp?.kind === "local" || !!cp?.credential_configured);
 
     return (
       <tr
         key={id}
         className="connections-provider-row"
-        onClick={() => setSelectedID((s) => (s === id ? null : id))}
-        role="button"
-        tabIndex={0}
-        aria-label={`Provider ${displayName}`}
-        aria-expanded={isSelected}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setSelectedID((s) => (s === id ? null : id));
-          }
-        }}
+        onClick={() => setSelectedID(id)}
         style={{
           background: isSelected ? "var(--teal-bg)" : undefined,
           borderBottom: isLast ? undefined : "1px solid var(--border)",
@@ -299,84 +274,26 @@ export function ProvidersView() {
       >
         {/* Name */}
         <td className="provider-cell-name" style={{ padding: "8px 12px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <BrandAvatar brand={routeKey} fallback={displayName} size={22} />
-            <span
-              className="provider-cell-name-text"
-              style={{ fontSize: 13, fontWeight: 500, color: "var(--t0)" }}
-            >
-              {displayName}
-            </span>
-            {cp?.custom_name && (
-              <span
-                className="provider-cell-custom-name"
-                style={{
-                  fontSize: 11,
-                  color: "var(--t3)",
-                  fontStyle: "italic",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  minWidth: 0,
-                }}
-              >
-                {cp.custom_name}
-              </span>
-            )}
-          </div>
-        </td>
-
-        {/* Health */}
-        <td
-          className="provider-cell-health"
-          data-label="Health"
-          style={{ padding: "8px 12px", whiteSpace: "nowrap" }}
-        >
-          <Badge status={health.status} label={health.label} />
-        </td>
-
-        {/* Protocol */}
-        <td
-          className="provider-cell-detail"
-          data-label="Protocol"
-          style={{ padding: "8px 12px", whiteSpace: "nowrap" }}
-        >
-          <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--t2)" }}>
-            {protocol}
-          </span>
-        </td>
-
-        {/* URL */}
-        <td
-          className="provider-cell-detail provider-cell-endpoint"
-          data-label="Endpoint"
-          style={{ padding: "8px 12px", maxWidth: 240 }}
-        >
-          <span
-            title={baseURL || undefined}
-            style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: 11,
-              color: "var(--t2)",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              display: "block",
+          <button
+            type="button"
+            className="btn btn-ghost provider-cell-open"
+            aria-label={`Provider ${displayName}`}
+            aria-haspopup="dialog"
+            onClick={(event) => {
+              event.stopPropagation();
+              setSelectedID(id);
             }}
           >
-            {baseURL || "—"}
-          </span>
+            <BrandAvatar brand={cp?.preset_id || routeKey} fallback={displayName} size={22} />
+            <span className="provider-cell-name-text" title={displayName}>
+              {displayName}
+            </span>
+            <Icon d={Icons.chevR} size={11} />
+          </button>
         </td>
-
-        {/* Credentials */}
-        <td
-          className="provider-cell-detail"
-          data-label="Credentials"
-          style={{ padding: "8px 12px", whiteSpace: "nowrap" }}
-        >
-          <Badge status={cred.status} label={cred.label} />
+        <td className="provider-cell-health" data-label="Readiness" style={{ padding: "8px 12px" }}>
+          <Badge status={health.status} label={health.label} />
         </td>
-
         {/* Models */}
         <td
           className="provider-cell-detail provider-cell-models"
@@ -392,23 +309,8 @@ export function ProvidersView() {
               : undefined
           }
         >
-          {modelBadge ? (
-            <Badge status={modelBadge.status} label={modelBadge.label} />
-          ) : (
-            <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--t0)" }}>
-              {modelCount}
-            </span>
-          )}
-        </td>
-
-        {/* Last checked */}
-        <td
-          className="provider-cell-detail"
-          data-label="Last checked"
-          style={{ padding: "8px 12px", whiteSpace: "nowrap" }}
-        >
-          <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--t3)" }}>
-            {rt?.last_checked_at ? formatLocaleTime(rt.last_checked_at) : "—"}
+          <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--t0)" }}>
+            {rt ? modelCount : "—"}
           </span>
         </td>
 
@@ -463,25 +365,25 @@ export function ProvidersView() {
             style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}
           >
             <colgroup>
-              <col style={{ width: "22%" }} />
+              <col style={{ width: "43%" }} />
+              <col style={{ width: "28%" }} />
+              <col style={{ width: "16%" }} />
               <col style={{ width: "13%" }} />
-              <col style={{ width: "9%" }} />
-              <col style={{ width: "22%" }} />
-              <col style={{ width: "12%" }} />
-              <col style={{ width: "8%" }} />
-              <col style={{ width: "10%" }} />
-              <col style={{ width: "4%" }} />
             </colgroup>
             <thead>
               <tr style={{ borderBottom: "1px solid var(--border)", background: "var(--bg2)" }}>
-                <th style={thStyle}>Provider</th>
-                <th style={thStyle}>Health</th>
-                <th style={thStyle}>Protocol</th>
-                <th style={thStyle}>Endpoint</th>
-                <th style={thStyle}>Credentials</th>
-                <th style={{ ...thStyle, textAlign: "right" }}>Models</th>
-                <th style={thStyle}>Last checked</th>
-                <th style={{ ...thStyle, textAlign: "right" }}></th>
+                <th scope="col" style={thStyle}>
+                  Name
+                </th>
+                <th scope="col" style={thStyle}>
+                  Readiness
+                </th>
+                <th scope="col" style={{ ...thStyle, textAlign: "right" }}>
+                  Models
+                </th>
+                <th scope="col" style={{ ...thStyle, textAlign: "right" }}>
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody>{ids.map((id, i) => renderRow(id, i === ids.length - 1))}</tbody>
@@ -664,25 +566,22 @@ export function ProvidersView() {
             className="provider-edit-content"
             style={{ display: "flex", flexDirection: "column", gap: 14 }}
           >
-            {/* Header strip: brand initial + base URL */}
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <BrandAvatar brand={selectedRouteKey} fallback={selectedDisplayName} size={32} />
-              {selectedConfig.base_url && (
-                <span
-                  style={{
-                    fontFamily: "var(--font-mono)",
-                    fontSize: 11,
-                    color: "var(--t3)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    flex: 1,
-                    minWidth: 0,
-                  }}
-                >
-                  {selectedConfig.base_url}
-                </span>
-              )}
+            <div className="provider-edit-identity">
+              <BrandAvatar
+                brand={selectedConfig.preset_id || selectedRouteKey}
+                fallback={selectedDisplayName}
+                size={32}
+              />
+              <div>
+                <div>
+                  ID: {selectedRouteKey} · Protocol: {selectedConfig.protocol}
+                </div>
+                {selectedURL && <div>{selectedURL}</div>}
+              </div>
+            </div>
+            <div className="provider-edit-credentials">
+              Credentials{" "}
+              <Badge status={selectedCredential.status} label={selectedCredential.label} />
             </div>
 
             {/* Circuit-open banner */}
@@ -718,9 +617,10 @@ export function ProvidersView() {
                   ["Health", selectedStatus?.status || "unknown"],
                   [
                     "Route",
-                    selectedStatus?.routing_ready === false
-                      ? describeRoutingBlockedReason(selectedStatus.routing_blocked_reason)
-                      : "Ready",
+                    resolveReadinessBadge(
+                      selectedStatus ?? undefined,
+                      selectedConfig.kind === "local" || selectedConfig.credential_configured,
+                    ).label,
                   ],
                   ["Models", selectedStatus?.model_count ?? selectedStatus?.models?.length ?? "—"],
                   [
@@ -1422,6 +1322,7 @@ function isProviderRoutingReady(
   provider: ConfiguredProviderRecord,
   status: ProviderRecord | undefined,
 ): boolean {
+  if (provider.kind === "cloud" && !provider.credential_configured) return false;
   if (status?.readiness?.status) {
     return status.readiness.status === "ok" || status.readiness.status === "warning";
   }

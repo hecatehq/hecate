@@ -44,22 +44,21 @@ export function buildSelectedModelIssue({
   providerFilter,
   selectableModels,
   configuredProvider,
+  configuredProviders = configuredProvider ? [configuredProvider] : [],
   runtimeProvider,
 }: {
   model: string;
   providerFilter: string;
   selectableModels: ModelRecord[];
   configuredProvider?: ConfiguredProviderRecord;
+  configuredProviders?: ConfiguredProviderRecord[];
   runtimeProvider?: ProviderRecord;
 }): SelectedModelIssue | null {
   if (!model) {
     return null;
   }
   const matchingModels = selectableModels.filter((entry) => entry.id === model);
-  const providerAliases = providerAliasesForKey(
-    providerFilter,
-    configuredProvider ? [configuredProvider] : [],
-  );
+  const providerAliases = providerAliasesForKey(providerFilter, configuredProviders);
   if (runtimeProvider?.name) {
     providerAliases.add(runtimeProvider.name.toLowerCase());
   }
@@ -69,7 +68,10 @@ export function buildSelectedModelIssue({
       : matchingModels.filter((entry) =>
           providerKeyMatches(entry.metadata?.provider, providerAliases),
         );
-  const readinessCandidates = providerMatches.length > 0 ? providerMatches : matchingModels;
+  const readinessCandidates =
+    providerMatches.length > 0
+      ? providerMatches
+      : matchingModels.filter((entry) => !entry.metadata?.provider);
   if (readinessCandidates.length > 0) {
     const readyCandidate = readinessCandidates.find(
       (entry) => entry.metadata?.readiness?.ready !== false,
@@ -84,7 +86,7 @@ export function buildSelectedModelIssue({
           ? readiness.matched_provider || readiness.provider || "All providers"
           : providerDisplayName(
               providerFilter,
-              configuredProvider ? [configuredProvider] : [],
+              configuredProviders,
               [],
               runtimeProvider ? [runtimeProvider] : [],
             );
@@ -132,7 +134,7 @@ export function buildSelectedModelIssue({
       ? "All providers"
       : providerDisplayName(
           providerFilter,
-          configuredProvider ? [configuredProvider] : [],
+          configuredProviders,
           [],
           runtimeProvider ? [runtimeProvider] : [],
         );

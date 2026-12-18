@@ -26,11 +26,7 @@ test.beforeEach(async ({ page }) => {
   await expectConnectionsWorkspace(page);
 });
 
-// Locator helpers — the preset cards' accessible names include the brand
-// initial and the description, so name-based regex matches are brittle.
-// Click via the inner text label (an exact-match span) instead, scoped to
-// the open dialog so the same card text in the providers table doesn't
-// collide.
+// Scope preset labels to the dialog; the same names may be in the table.
 function dialog(page: Page) {
   return page.getByRole("dialog");
 }
@@ -229,7 +225,7 @@ test("Add provider modal opens on the Local tab by default", async ({ page }) =>
   // Ollama is a Local preset — its visibility proves the Local tab is
   // active without depending on a tab-specific aria attribute.
   await expect(dialog(page).getByText("Ollama", { exact: true })).toBeVisible();
-  await expect(dialog(page).getByText("Running")).toBeVisible();
+  await expect(dialog(page).getByText("Running", { exact: true })).toBeVisible();
 });
 
 test("switching to the Cloud tab swaps the preset list", async ({ page }) => {
@@ -241,6 +237,68 @@ test("switching to the Cloud tab swaps the preset list", async ({ page }) => {
   await expect(dialog(page).getByText("Anthropic", { exact: true })).toBeVisible();
   // Ollama is a Local preset — should not be visible on the Cloud tab.
   await expect(dialog(page).getByText("Ollama", { exact: true })).not.toBeVisible();
+});
+
+test("cloud shortcuts, disclosures and alias search work from the keyboard", async ({ page }) => {
+  await page
+    .getByRole("button", { name: /add provider/i })
+    .first()
+    .click();
+  const picker = dialog(page);
+  await expect(picker.locator(".add-provider-picker-grid button")).toHaveCount(4);
+  await expect(picker.getByText(/share port 8080/)).toBeVisible();
+  await picker.getByRole("button", { name: "Cloud", exact: true }).click();
+  const cards = picker.locator(".add-provider-picker-grid button");
+  await expect(cards).toHaveCount(6);
+  for (const name of ["OpenAI", "Anthropic", "Google Gemini", "OpenRouter", "DeepSeek", "Groq"]) {
+    await expect(picker.getByText(name, { exact: true })).toBeVisible();
+  }
+  const platforms = picker.getByRole("button", { name: /Inference platforms/ });
+  await expect(platforms).toHaveAttribute("aria-expanded", "false");
+  await platforms.press("Enter");
+  await expect(picker.getByText("Fireworks AI")).toBeVisible();
+  await platforms.press("Space");
+  await expect(picker.getByText("Fireworks AI")).toHaveCount(0);
+  const search = picker.getByRole("searchbox", { name: "Search providers" });
+  await search.fill("missing-provider");
+  await expect(picker.getByRole("status")).toHaveText(/No matching providers/);
+  await expect(picker.getByText("Custom", { exact: true })).toBeVisible();
+  await search.fill("KiMi");
+  await expect(cards).toHaveCount(1);
+  await search.press("Tab");
+  await expect(cards).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(picker.getByLabel("Name", { exact: true })).toHaveValue("Moonshot AI");
+  await picker.getByRole("button", { name: "All providers" }).click();
+  await expect(search).toHaveValue("KiMi");
+  await expect(cards).toBeFocused();
+  await search.fill("");
+});
+
+test("mobile setup requires Alibaba's own workspace endpoint", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("button", { name: /add provider/i })
+    .first()
+    .click();
+  const picker = dialog(page);
+  await picker.getByRole("button", { name: "Cloud", exact: true }).click();
+  await picker.getByRole("searchbox").fill("Qwen");
+  await pickPreset(page, "Alibaba Cloud Qwen");
+  const url = picker.getByLabel("Endpoint URL");
+  await expect(url).toBeFocused();
+  await expect(url).toHaveValue("");
+  await expect(picker.getByRole("link", { name: "Alibaba Cloud Model Studio" })).toHaveAttribute(
+    "href",
+    /^https:\/\/www\.alibabacloud\.com\/help\//,
+  );
+  const add = picker.getByRole("button", { name: "Add provider", exact: true });
+  await expect(add).toBeDisabled();
+  await url.fill("https://dashscope.aliyuncs.com/compatible-mode/v1");
+  await expect(add).toBeDisabled();
+  await url.fill("https://ws-123.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1");
+  await expect(add).toBeEnabled();
+  expect(await picker.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
 
 test("adding an Anthropic preset surfaces the row in the Cloud table", async ({ page }) => {
@@ -272,14 +330,14 @@ test("adding a custom local provider surfaces the row with the entered URL", asy
   await pickPreset(page, "Custom");
 
   // Custom on Local: Name + Endpoint URL are editable, no API key.
-  const inputs = dialog(page).locator("input[type='text']");
-  await inputs.nth(0).fill("My Local");
-  await inputs.nth(1).fill("http://127.0.0.1:9000/v1");
+  await dialog(page).getByLabel("Name", { exact: true }).fill("My Local");
+  await dialog(page).getByLabel("Endpoint URL").fill("http://127.0.0.1:9000/v1");
 
   await dialog(page).getByRole("button", { name: "Add provider", exact: true }).click();
 
   await expect(page.getByText("Local inference")).toBeVisible();
-  await expect(page.locator("tbody tr", { hasText: "My Local" })).toBeVisible();
+  await page.getByRole("button", { name: "Provider My Local", exact: true }).click();
+  await expect(dialog(page).getByLabel("Endpoint URL")).toHaveValue("http://127.0.0.1:9000/v1");
 });
 
 test("duplicate preset prompts for custom name but still blocks duplicate endpoint", async ({

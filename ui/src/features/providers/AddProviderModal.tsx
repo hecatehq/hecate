@@ -11,6 +11,9 @@ import { resolvedBaseURL } from "../../lib/provider-utils";
 import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
 import type { LocalProviderDiscoveryRecord, ProviderPresetRecord } from "../../types/provider";
 import { BrandAvatar, Icon, Icons, InlineError, Modal } from "../shared/ui";
+import { isTauriRuntime } from "../../lib/tauri";
+import { openDesktopExternalURL } from "../../lib/external-url";
+import { alibabaDocsURL, cloudProviderCatalog, isAlibabaWorkspaceURL } from "./provider-catalog";
 import "./provider-mobile.css";
 
 type Props = {
@@ -40,6 +43,8 @@ export function AddProviderModal({ open, onClose }: Props) {
   const localProvidersAllowed = !isRemoteRuntimeSession(runtime.state.sessionInfo);
   const [step, setStep] = useState<"pick" | "form">("pick");
   const [pickTab, setPickTab] = useState<"cloud" | "local">("local");
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState("");
   const [preset, setPreset] = useState<ProviderPresetRecord | null>(null);
   const [form, setForm] = useState<AddFormState>(emptyAddForm("cloud"));
   const [error, setError] = useState("");
@@ -58,6 +63,8 @@ export function AddProviderModal({ open, onClose }: Props) {
     const nextTab = localProvidersAllowed ? "local" : "cloud";
     setStep("pick");
     setPickTab(nextTab);
+    setQuery("");
+    setExpanded("");
     setPreset(null);
     setForm(emptyAddForm(nextTab));
     setError("");
@@ -77,7 +84,7 @@ export function AddProviderModal({ open, onClose }: Props) {
     const target =
       preset === null
         ? nameInputRef.current
-        : form.kind === "local"
+        : form.kind === "local" || preset.id === "alibaba"
           ? urlInputRef.current
           : apiKeyInputRef.current;
     requestAnimationFrame(() => target?.focus());
@@ -149,7 +156,7 @@ export function AddProviderModal({ open, onClose }: Props) {
       name: nextPreset.name,
       custom_name: "",
       account_id: nextPreset.id === "fireworks" ? "fireworks" : "",
-      base_url: discovery?.base_url || nextPreset.base_url,
+      base_url: nextPreset.id === "alibaba" ? "" : discovery?.base_url || nextPreset.base_url,
       api_key: "",
       kind: nextPreset.kind,
       protocol: nextPreset.protocol ?? "openai",
@@ -165,15 +172,37 @@ export function AddProviderModal({ open, onClose }: Props) {
 
   function renderPickStep() {
     const effectivePickTab = localProvidersAllowed ? pickTab : "cloud";
-    const presets = effectivePickTab === "cloud" ? cloudPresets : localPresets;
-    const cardsPerRow = 3;
-    const maxItemCount = localProvidersAllowed
-      ? Math.max(cloudPresets.length, localPresets.length) + 1
-      : cloudPresets.length + 1;
-    const maxRows = Math.ceil(maxItemCount / cardsPerRow);
-    const rowHeight = 78;
-    const rowGap = 8;
-    const gridMinHeight = maxRows * rowHeight + (maxRows - 1) * rowGap;
+    const cloud = effectivePickTab === "cloud";
+    const catalog = cloudProviderCatalog(cloudPresets, query);
+    const llamaURL = localPresets.find((p) => p.id === "llamacpp")?.base_url;
+    const sharedPort = Boolean(
+      llamaURL?.includes(":8080/") &&
+      localPresets.some((p) => p.id === "localai" && p.base_url === llamaURL),
+    );
+
+    function grid(presets: ProviderPresetRecord[]) {
+      if (!presets.length) return null;
+      return (
+        <div
+          className="add-provider-picker-grid"
+          data-kind={effectivePickTab}
+          style={{ display: "grid" }}
+        >
+          {presets.map((item) => (
+            <PresetButton
+              key={item.id}
+              id={`${fieldIDPrefix}-pick-${item.id}`}
+              preset={item}
+              discovery={
+                cloud ? undefined : localDiscovery.find((result) => result.preset_id === item.id)
+              }
+              sharedEndpoint={sharedPort && (item.id === "llamacpp" || item.id === "localai")}
+              onClick={() => pickPreset(item)}
+            />
+          ))}
+        </div>
+      );
+    }
 
     return (
       <div
@@ -215,50 +244,81 @@ export function AddProviderModal({ open, onClose }: Props) {
             </button>
           )}
         </div>
-        {localProvidersAllowed && effectivePickTab === "local" && (
-          <div
-            style={{
-              fontSize: 11,
-              color: localDiscoveryError ? "var(--red)" : "var(--t3)",
-              lineHeight: 1.45,
-              marginTop: -8,
-            }}
-          >
-            {localDiscoveryError ||
-              "Checks command availability and probes each unique local endpoint once."}
-          </div>
-        )}
-        <div
-          className="add-provider-picker-grid"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-            gridAutoRows: `minmax(${rowHeight}px, auto)`,
-            alignContent: "start",
-            gap: rowGap,
-            minHeight: gridMinHeight,
-          }}
-        >
-          {presets.map((p) => (
-            <PresetButton
-              key={p.id}
-              preset={p}
-              discovery={
-                p.kind === "local"
-                  ? localDiscovery.find((item) => item.preset_id === p.id)
-                  : undefined
-              }
-              onClick={() => pickPreset(p)}
+        {cloud ? (
+          <>
+            <input
+              type="search"
+              className="input"
+              aria-label="Search providers"
+              placeholder="Search providers, e.g. Claude or Kimi"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
             />
-          ))}
-          <CustomButton onClick={() => pickCustom(effectivePickTab)} />
-        </div>
+            {grid(catalog.featured)}
+            {query.trim() && catalog.featured.length === 0 && (
+              <div role="status" className="add-provider-hint">
+                No matching providers. Try a different name or add a custom endpoint.
+              </div>
+            )}
+            {catalog.groups.length > 0 && (
+              <div>
+                {catalog.groups.map((group, index) => {
+                  const panelID = `${fieldIDPrefix}-group-${index}`;
+                  const visible = expanded === group.name;
+                  return (
+                    <div className="add-provider-group" key={group.name}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost add-provider-disclosure"
+                        aria-expanded={visible}
+                        aria-controls={panelID}
+                        onClick={() => setExpanded(visible ? "" : group.name)}
+                      >
+                        <Icon d={visible ? Icons.chevD : Icons.chevR} size={12} />
+                        <span>{group.name}</span>
+                        <span className="add-provider-group-count">{group.presets.length}</span>
+                      </button>
+                      <div hidden={!visible} id={panelID}>
+                        {visible && grid(group.presets)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {grid(localPresets)}
+            <div className="add-provider-hint" role="status">
+              {localDiscoveryError ||
+                (sharedPort
+                  ? "llama.cpp and LocalAI share port 8080. A response confirms the endpoint, not which app is running. Choose the app you started."
+                  : "Checks command availability and probes each unique local endpoint once.")}
+            </div>
+          </>
+        )}
+        <button
+          id={`${fieldIDPrefix}-pick-custom`}
+          type="button"
+          className="btn btn-ghost add-provider-picker-card add-provider-custom"
+          onClick={() => pickCustom(effectivePickTab)}
+        >
+          <Icon d={Icons.edit} size={14} />
+          <span>Custom</span>
+          <span className="add-provider-hint">OpenAI-compatible endpoint</span>
+        </button>
       </div>
     );
   }
 
   function renderFormStep() {
-    const showURL = form.kind === "local" || (!preset && form.kind === "cloud");
+    const workspaceRequired = preset?.id === "alibaba";
+    const showURL = form.kind === "local" || !preset || workspaceRequired;
+    const invalidWorkspace = workspaceRequired && !isAlibabaWorkspaceURL(form.base_url);
+    const workspaceDocs = preset?.docs_url?.startsWith("https://www.alibabacloud.com/help/")
+      ? preset.docs_url
+      : alibabaDocsURL;
     const showAPIKey = form.kind === "cloud";
     const currentBaseURL = resolvedBaseURL(
       preset?.id ?? "",
@@ -290,7 +350,11 @@ export function AddProviderModal({ open, onClose }: Props) {
       ? providerDuplicateMessage(duplicateProvider, form.name, form.custom_name, preset !== null)
       : "";
     const saveDisabled =
-      loading || !form.name.trim() || Boolean(baseURLTakenBy) || Boolean(duplicateProvider);
+      loading ||
+      invalidWorkspace ||
+      !form.name.trim() ||
+      Boolean(baseURLTakenBy) ||
+      Boolean(duplicateProvider);
     return (
       <div
         className="add-provider-form-step"
@@ -299,7 +363,13 @@ export function AddProviderModal({ open, onClose }: Props) {
         <button
           type="button"
           className="btn btn-ghost btn-sm"
-          onClick={() => setStep("pick")}
+          onClick={() => {
+            setStep("pick");
+            setError("");
+            requestAnimationFrame(() =>
+              document.getElementById(`${fieldIDPrefix}-pick-${preset?.id ?? "custom"}`)?.focus(),
+            );
+          }}
           disabled={loading}
           style={{
             alignSelf: "flex-start",
@@ -383,9 +453,42 @@ export function AddProviderModal({ open, onClose }: Props) {
               value={form.base_url}
               ref={urlInputRef}
               onChange={(e) => setForm((f) => ({ ...f, base_url: e.target.value }))}
-              placeholder={currentBaseURL || "http://localhost:11434/v1"}
+              placeholder={
+                workspaceRequired
+                  ? "https://<workspace>.<region>.maas.aliyuncs.com/compatible-mode/v1"
+                  : currentBaseURL || "http://localhost:11434/v1"
+              }
+              required={workspaceRequired}
+              aria-invalid={Boolean(invalidWorkspace && form.base_url)}
+              aria-describedby={workspaceRequired ? `${fieldIDPrefix}-workspace-hint` : undefined}
               style={{ fontFamily: "var(--font-mono)" }}
             />
+            {workspaceRequired && (
+              <div className="add-provider-hint" id={`${fieldIDPrefix}-workspace-hint`}>
+                Copy the HTTPS endpoint for your workspace and region from{" "}
+                <a
+                  href={workspaceDocs}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(event) => {
+                    if (!isTauriRuntime()) return;
+                    event.preventDefault();
+                    void openDesktopExternalURL(workspaceDocs).catch(() =>
+                      setError("Could not open Alibaba Cloud documentation."),
+                    );
+                  }}
+                >
+                  Alibaba Cloud Model Studio
+                </a>
+                .
+                {invalidWorkspace && form.base_url && (
+                  <div role="status">
+                    Use
+                    https://&lt;workspace&gt;.&lt;region&gt;.maas.aliyuncs.com/compatible-mode/v1
+                  </div>
+                )}
+              </div>
+            )}
             {baseURLTakenBy && (
               <div
                 role="status"
@@ -546,137 +649,42 @@ function providerDuplicateMessage(
 }
 
 function PresetButton({
+  id,
   preset,
   discovery,
+  sharedEndpoint,
   onClick,
 }: {
+  id: string;
   preset: ProviderPresetRecord;
   discovery?: LocalProviderDiscoveryRecord;
+  sharedEndpoint: boolean;
   onClick: () => void;
 }) {
-  const status = localDiscoveryStatus(discovery);
+  const status = localDiscoveryStatus(discovery, sharedEndpoint);
   return (
     <button
+      type="button"
+      id={id}
       className="btn btn-ghost add-provider-picker-card"
-      style={{
-        minHeight: 60,
-        height: "100%",
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        textAlign: "left",
-        padding: "10px 12px",
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius)",
-      }}
+      title={preset.description}
       onClick={onClick}
     >
-      <BrandAvatar brand={preset.id} fallback={preset.name} size={28} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          className="add-provider-preset-heading"
-          style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}
-        >
-          <div
-            style={{
-              fontSize: 13,
-              fontWeight: 500,
-              color: "var(--t0)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {preset.name}
-          </div>
-          {status && (
-            <span
-              title={status.title}
-              style={{
-                fontSize: 10,
-                lineHeight: "16px",
-                height: 16,
-                borderRadius: 999,
-                padding: "0 6px",
-                whiteSpace: "nowrap",
-                color: status.color,
-                background: status.background,
-                border: `1px solid ${status.border}`,
-                flexShrink: 0,
-              }}
-            >
-              {status.label}
-            </span>
-          )}
-        </div>
-        {preset.description && (
-          <div
+      <BrandAvatar brand={preset.id} fallback={preset.name} size={22} />
+      <span className="add-provider-preset-heading">
+        <span>{preset.name}</span>
+        {status && (
+          <span
+            title={status.title}
             style={{
               fontSize: 11,
-              color: "var(--t3)",
-              lineHeight: 1.35,
-              marginTop: 2,
-              display: "-webkit-box",
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: "vertical",
-              overflow: "hidden",
+              color: status.color,
             }}
           >
-            {preset.description}
-          </div>
+            {status.label}
+          </span>
         )}
-      </div>
-    </button>
-  );
-}
-
-function CustomButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      className="btn btn-ghost add-provider-picker-card"
-      style={{
-        minHeight: 60,
-        height: "100%",
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        textAlign: "left",
-        padding: "10px 12px",
-        border: "1px dashed var(--border)",
-        borderRadius: "var(--radius)",
-      }}
-      onClick={onClick}
-    >
-      <div
-        style={{
-          width: 28,
-          height: 28,
-          borderRadius: "var(--radius-sm)",
-          background: "var(--bg3)",
-          border: "1px solid var(--border)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: 18,
-          color: "var(--t3)",
-          flexShrink: 0,
-        }}
-      >
-        <Icon d={Icons.edit} size={13} />
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 500, color: "var(--t0)" }}>Custom</div>
-        <div
-          style={{
-            fontSize: 11,
-            color: "var(--t3)",
-            textTransform: "uppercase",
-            letterSpacing: "0.04em",
-          }}
-        >
-          openai-compatible
-        </div>
-      </div>
+      </span>
     </button>
   );
 }
@@ -697,6 +705,7 @@ function TabButton({
       type="button"
       className="btn btn-ghost btn-sm"
       onClick={onClick}
+      aria-pressed={active}
       style={{
         padding: "6px 12px",
         borderRadius: 0,
@@ -710,12 +719,13 @@ function TabButton({
   );
 }
 
-function localDiscoveryStatus(item: LocalProviderDiscoveryRecord | undefined): {
+function localDiscoveryStatus(
+  item: LocalProviderDiscoveryRecord | undefined,
+  sharedEndpoint: boolean,
+): {
   label: string;
   title: string;
   color: string;
-  background: string;
-  border: string;
 } | null {
   if (!item) return null;
   if (item.http_available) {
@@ -723,11 +733,9 @@ function localDiscoveryStatus(item: LocalProviderDiscoveryRecord | undefined): {
       ? ` · ${item.model_count} model${item.model_count === 1 ? "" : "s"}`
       : "";
     return {
-      label: "Running",
+      label: sharedEndpoint ? "Responding" : "Running",
       title: `HTTP probe passed at ${item.probe_url}${models}`,
       color: "var(--green)",
-      background: "var(--green-bg)",
-      border: "var(--green-border)",
     };
   }
   if (item.command_available) {
@@ -735,8 +743,6 @@ function localDiscoveryStatus(item: LocalProviderDiscoveryRecord | undefined): {
       label: "Installed",
       title: `${item.command || "Command"} found${item.command_path ? ` at ${item.command_path}` : ""}; local HTTP endpoint is not running`,
       color: "var(--amber)",
-      background: "var(--amber-bg)",
-      border: "var(--amber-border)",
     };
   }
   return {
@@ -744,7 +750,5 @@ function localDiscoveryStatus(item: LocalProviderDiscoveryRecord | undefined): {
     title:
       item.error || `No ${item.command || "provider"} command on PATH and no local HTTP response`,
     color: "var(--t3)",
-    background: "var(--bg3)",
-    border: "var(--border)",
   };
 }

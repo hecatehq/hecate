@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   configuredProviderForKey,
   configuredProviderRouteKey,
+  providerAliasesForKey,
   providerDisplayName,
   providerDotColor,
   resolvedBaseURL,
@@ -165,7 +166,7 @@ describe("provider aliases", () => {
   it("maps custom configured ids to the canonical provider route key", () => {
     const configured = { ...makeCP("fireworks-ai"), name: "fireworks", preset_id: "fireworks" };
 
-    expect(configuredProviderRouteKey(configured)).toBe("fireworks");
+    expect(configuredProviderRouteKey(configured)).toBe("fireworks-ai");
     expect(configuredProviderForKey("fireworks", [configured])?.id).toBe("fireworks-ai");
     expect(configuredProviderForKey("fireworks-ai", [configured])?.id).toBe("fireworks-ai");
   });
@@ -174,6 +175,35 @@ describe("provider aliases", () => {
     const configured = { ...makeCP("ollama"), name: "Ollama" };
 
     expect(configuredProviderRouteKey(configured)).toBe("ollama");
+  });
+
+  it("prioritizes exact IDs over family aliases regardless of order", () => {
+    const dev = {
+      ...makeCP("ollama-dev"),
+      name: "ollama",
+      preset_id: "ollama",
+      custom_name: "Dev",
+    };
+    const base = { ...makeCP("ollama"), preset_id: "ollama" };
+    const configured = [dev, base];
+    const runtime = [{ name: "ollama", kind: "local", healthy: true, status: "healthy" }];
+    expect(configuredProviderForKey("Ollama", configured)).toBe(base);
+    expect([...providerAliasesForKey(dev.id, configured)]).toEqual(["ollama-dev"]);
+    expect(providerDisplayName(dev.id, configured)).toBe("Ollama (Dev)");
+    expect(runtimeProviderForConfigured(dev, runtime, configured)).toBeUndefined();
+    expect(runtimeProviderForConfigured(base, runtime, configured)).toBe(runtime[0]);
+  });
+
+  it("does not resolve ambiguous family names or reuse their models", () => {
+    const configured = ["dev", "prod"].map((id) => ({
+      ...makeCP(id),
+      name: "ollama",
+      preset_id: "ollama",
+    }));
+    expect(configuredProviderForKey("ollama", configured)).toBeUndefined();
+    expect(providerAliasesForKey("ollama", configured).size).toBe(0);
+    expect(providerAliasesForKey("dev", configured).has("ollama")).toBe(false);
+    expect(providerDisplayName("dev", configured)).toBe("Ollama · dev");
   });
 
   it("finds runtime providers through configured aliases", () => {

@@ -96,9 +96,9 @@ function canonicalProviderDisplayName(
   );
 }
 
-export function configuredProviderAliases(
-  provider: Pick<ConfiguredProviderRecord, "id" | "name" | "preset_id"> | null | undefined,
-): string[] {
+type ProviderIdentity = Pick<ConfiguredProviderRecord, "id" | "name" | "preset_id">;
+
+export function configuredProviderAliases(provider: ProviderIdentity | null | undefined): string[] {
   const seen = new Set<string>();
   return [provider?.id, provider?.name, provider?.preset_id].flatMap((alias) => {
     const key = normalizeProviderKey(alias);
@@ -108,14 +108,12 @@ export function configuredProviderAliases(
   });
 }
 
-export function configuredProviderRouteKey(
-  provider: Pick<ConfiguredProviderRecord, "id" | "name" | "preset_id"> | null | undefined,
-): string {
-  return provider?.preset_id || provider?.id || provider?.name || "";
+export function configuredProviderRouteKey(provider: ProviderIdentity | null | undefined): string {
+  return provider?.id || provider?.name || provider?.preset_id || "";
 }
 
 export function configuredProviderMatches(
-  provider: Pick<ConfiguredProviderRecord, "id" | "name" | "preset_id"> | null | undefined,
+  provider: ProviderIdentity | null | undefined,
   key: string | null | undefined,
 ): boolean {
   const target = normalizeProviderKey(key);
@@ -125,30 +123,39 @@ export function configuredProviderMatches(
   );
 }
 
-export function configuredProviderForKey(
+// The saved ID identifies an instance. A legacy family/name alias is usable
+// only if it cannot point to another instance (including a disabled one).
+export function configuredProviderForKey<T extends ProviderIdentity>(
   key: string | null | undefined,
-  configuredProviders: ConfiguredProviderRecord[] = [],
-): ConfiguredProviderRecord | undefined {
-  return configuredProviders.find((provider) => configuredProviderMatches(provider, key));
+  configuredProviders: T[],
+): T | undefined {
+  const target = normalizeProviderKey(key);
+  if (!target) return undefined;
+  const exact = configuredProviders.find(
+    (provider) => normalizeProviderKey(provider.id) === target,
+  );
+  if (exact) return exact;
+  const matches = configuredProviders.filter((provider) =>
+    configuredProviderMatches(provider, target),
+  );
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export function providerAliasesForKey(
   key: string,
-  configuredProviders: ConfiguredProviderRecord[] = [],
+  configuredProviders: ProviderIdentity[] = [],
 ): Set<string> {
-  const aliases = new Set<string>();
-  const add = (value: string | null | undefined) => {
-    const normalized = normalizeProviderKey(value);
-    if (normalized) aliases.add(normalized);
-  };
-  add(key);
-  for (const provider of configuredProviders) {
-    if (configuredProviderMatches(provider, key)) {
-      for (const alias of configuredProviderAliases(provider)) add(alias);
-      add(configuredProviderRouteKey(provider));
-    }
+  const configured = configuredProviderForKey(key, configuredProviders);
+  if (!configured) {
+    const target = normalizeProviderKey(key);
+    const ambiguous = configuredProviders.some((entry) => configuredProviderMatches(entry, target));
+    return new Set(target && !ambiguous ? [target] : []);
   }
-  return aliases;
+  return new Set(
+    configuredProviderAliases(configured)
+      .filter((alias) => configuredProviderForKey(alias, configuredProviders) === configured)
+      .map(normalizeProviderKey),
+  );
 }
 
 export function providerKeyMatches(
@@ -165,20 +172,27 @@ export function providerKeyMatches(
 export function runtimeProviderForKey(
   key: string,
   runtimeProviders: ProviderRecord[] = [],
-  configuredProviders: ConfiguredProviderRecord[] = [],
+  configuredProviders: ProviderIdentity[] = [],
 ): ProviderRecord | undefined {
+  const configured = configuredProviderForKey(key, configuredProviders);
+  const route = normalizeProviderKey(configuredProviderRouteKey(configured) || key);
   const aliases = providerAliasesForKey(key, configuredProviders);
-  return runtimeProviders.find((provider) => providerKeyMatches(provider.name, aliases));
+  if (!aliases.size) return undefined;
+  const exact = runtimeProviders.find((provider) => normalizeProviderKey(provider.name) === route);
+  if (exact) return exact;
+  const matches = runtimeProviders.filter((provider) => providerKeyMatches(provider.name, aliases));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export function runtimeProviderForConfigured(
-  provider: Pick<ConfiguredProviderRecord, "id" | "name" | "preset_id"> | null | undefined,
+  provider: ProviderIdentity | null | undefined,
   runtimeProviders: ProviderRecord[] = [],
+  configuredProviders: ProviderIdentity[] = provider ? [provider] : [],
 ): ProviderRecord | undefined {
-  const aliases = new Set(configuredProviderAliases(provider).map(normalizeProviderKey));
-  aliases.add(normalizeProviderKey(configuredProviderRouteKey(provider)));
-  return runtimeProviders.find((runtimeProvider) =>
-    providerKeyMatches(runtimeProvider.name, aliases),
+  return runtimeProviderForKey(
+    configuredProviderRouteKey(provider),
+    runtimeProviders,
+    configuredProviders,
   );
 }
 
@@ -189,15 +203,25 @@ export function providerDisplayName(
   runtimeProviders: ProviderRecord[] = [],
 ): string {
   const configured = configuredProviderForKey(providerID, configuredProviders);
-  const runtimeProvider = runtimeProviderForKey(providerID, runtimeProviders, configuredProviders);
+  if (configured) {
+    const label = (entry: ConfiguredProviderRecord) => {
+      const base =
+        canonicalProviderDisplayName(entry.preset_id, presets) ||
+        canonicalProviderDisplayName(entry.name, presets) ||
+        canonicalProviderDisplayName(entry.id, presets) ||
+        entry.name ||
+        entry.id;
+      return entry.custom_name ? `${base} (${entry.custom_name})` : base;
+    };
+    const name = label(configured);
+    const duplicate = configuredProviders.some(
+      (other) => other.id !== configured.id && label(other) === name,
+    );
+    return duplicate ? `${name} · ${configured.id}` : name;
+  }
   return (
-    canonicalProviderDisplayName(configured?.preset_id, presets) ||
     canonicalProviderDisplayName(providerID, presets) ||
-    canonicalProviderDisplayName(configured?.name, presets) ||
-    canonicalProviderDisplayName(configured?.id, presets) ||
-    canonicalProviderDisplayName(runtimeProvider?.name, presets) ||
-    runtimeProvider?.name ||
-    configured?.name ||
+    runtimeProviderForKey(providerID, runtimeProviders, configuredProviders)?.name ||
     providerID
   );
 }

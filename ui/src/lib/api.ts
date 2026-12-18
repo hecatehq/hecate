@@ -1547,7 +1547,7 @@ export async function createProvider(params: {
   api_key?: string;
   kind: string;
   protocol: string;
-}): Promise<unknown> {
+}): Promise<{ object: "settings_provider"; data: { id: string } }> {
   return fetchJSON(`${HECATE_API}/settings/providers`, { method: "POST", body: params });
 }
 

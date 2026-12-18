@@ -36,8 +36,8 @@ import { resolveExternalAgentReadiness } from "../../lib/external-agent-readines
 import { buildSelectedModelIssue } from "../../lib/provider-issues";
 import {
   configuredProviderForKey,
-  configuredProviderMatches,
   configuredProviderRouteKey,
+  providerAliasesForKey,
   providerDisplayName,
   providerKeyMatches,
   runtimeProviderForKey,
@@ -491,15 +491,13 @@ export function ChatView({
     if (!providerConfigLoaded) return state.providerScopedModels;
     if (configuredProviders.length === 0) return [];
     const ids = new Set(
-      configuredProviders.flatMap((configured) => [
-        configured.id.toLowerCase(),
-        configured.name.toLowerCase(),
-        configured.preset_id?.toLowerCase() ?? "",
+      configuredProviders.flatMap((entry) => [
+        ...providerAliasesForKey(entry.id, configuredProviders),
       ]),
     );
     const filteredModels = state.providerScopedModels.filter((m) => {
       const provider = m.metadata?.provider;
-      return typeof provider === "string" ? providerKeyMatches(provider, ids) : true;
+      return !provider || providerKeyMatches(provider, ids);
     });
     return withConfiguredDefaultModels(
       filteredModels,
@@ -559,7 +557,7 @@ export function ChatView({
             }));
 
     return source.map((p) => {
-      const cfg = state.settingsConfig?.providers.find((c) => configuredProviderMatches(c, p.id));
+      const cfg = configuredProviderForKey(p.id, configured);
       // Cloud-with-no-credentials is the only "disabled"
       // reason left now that the toggle is gone — we surface it as a
       // tooltip + key icon rather than hiding the row, so the operator
@@ -567,6 +565,7 @@ export function ChatView({
       const cloudUnconfigured = !!cfg && cfg.kind === "cloud" && !cfg.credential_configured;
       return {
         id: p.id,
+        brand: cfg?.preset_id,
         name: providerDisplayName(p.id, configured, state.providerPresets, state.providers),
         healthy: true,
         kind: p.kind,
@@ -619,7 +618,8 @@ export function ChatView({
       ? sidebarSessionBrand(state.activeChatSession)
       : newChatAgentID
     : selectedConfiguredProvider
-      ? configuredProviderRouteKey(selectedConfiguredProvider)
+      ? selectedConfiguredProvider.preset_id ||
+        configuredProviderRouteKey(selectedConfiguredProvider)
       : selectedRuntimeProvider?.name || state.providerFilter;
   const activeHeaderFallback = isAgentChat
     ? state.activeChatSession
@@ -634,6 +634,7 @@ export function ChatView({
           providerFilter: state.providerFilter,
           selectableModels,
           configuredProvider: selectedConfiguredProvider,
+          configuredProviders,
           runtimeProvider: selectedRuntimeProvider,
         })
       : null;
@@ -808,7 +809,8 @@ export function ChatView({
     state.activeChatSession?.model === hecateChatModelValue &&
     Boolean(state.activeChatSession.provider) &&
     (selectedConfiguredProvider
-      ? configuredProviderMatches(selectedConfiguredProvider, state.activeChatSession.provider)
+      ? configuredProviderForKey(state.activeChatSession.provider, configuredProviders) ===
+        selectedConfiguredProvider
       : providerKeyMatches(state.activeChatSession.provider, [state.providerFilter]));
   const selectedImageInputCapability =
     catalogImageInputCapability !== "unknown"
@@ -1240,12 +1242,12 @@ export function ChatView({
     setQuickLocalError("");
     let createdCount = 0;
     let firstError: unknown = null;
-    const createdDiscoveries: LocalProviderDiscoveryRecord[] = [];
+    const createdDiscoveries: Array<LocalProviderDiscoveryRecord & { route: string }> = [];
     try {
       for (const discovery of addable) {
         const preset = state.providerPresets.find((p) => p.id === discovery.preset_id);
         try {
-          await actions.createProvider(
+          const route = await actions.createProvider(
             {
               name: preset?.name ?? discovery.name,
               preset_id: discovery.preset_id ?? preset?.id,
@@ -1256,7 +1258,7 @@ export function ChatView({
             { refresh: false },
           );
           createdCount++;
-          createdDiscoveries.push(discovery);
+          createdDiscoveries.push({ ...discovery, route: route || discovery.preset_id });
         } catch (error) {
           firstError ??= error;
         }
@@ -1275,8 +1277,8 @@ export function ChatView({
           createdDiscoveries.find((discovery) => isHealthy(discovery) && hasModels(discovery)) ??
           createdDiscoveries.find(hasModels) ??
           createdDiscoveries[0];
-        if (preferred?.preset_id) {
-          actions.setProviderFilter(preferred.preset_id as ProviderFilter);
+        if (preferred?.route) {
+          actions.setProviderFilter(preferred.route as ProviderFilter);
           const preferredModel = preferred.models?.[0];
           if (preferredModel) {
             actions.setModel(preferredModel);

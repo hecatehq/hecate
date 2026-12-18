@@ -4,7 +4,7 @@ Hecate uses a vendor-neutral provider layer at the runtime boundary. It treats O
 
 > Contributing here? Start at [`AGENTS.md`](../../AGENTS.md) for the codebase map and runtime invariants; provider-package depth (the seven-step "add a wire field" chain, the api↔providers parallel-struct rule, capability cache seeding, streaming gotchas) lives in [`docs-ai/skills/providers/SKILL.md`](../../docs-ai/skills/providers/SKILL.md).
 
-![Connections view — populated table with health, endpoint, credentials, and models columns](../screenshots/connections.png)
+![Connections view — configured providers, readiness, models and actions](../screenshots/connections.png)
 
 ## Contents
 
@@ -33,10 +33,14 @@ Click **Add provider** to open the modal:
 ![Add provider modal — Local preset catalog with detected runtime status](../screenshots/connections-add-provider.png)
 
 1. Pick **Cloud** or **Local** at the top.
-2. Click a preset (e.g. Anthropic, OpenAI, Ollama) — or click **Custom** to point Hecate at any OpenAI-compatible endpoint.
+2. Select a preset or **Custom** for an OpenAI-compatible endpoint. The Cloud
+   tab shows OpenAI, Anthropic, Google Gemini, OpenRouter, DeepSeek and Groq
+   first. Expand **More model providers**, **Inference platforms** or
+   **Gateways**, or search all groups by provider or model family (for example
+   Claude, Kimi, GLM or Qwen). This order has no effect on routing.
 3. Fill in the form:
    - **Name** is locked to the preset name; Custom lets you choose.
-   - **Endpoint URL** is shown for local and custom providers.
+   - **Endpoint URL** is shown for local and custom providers and for Alibaba Cloud, which requires your workspace endpoint.
    - **API Key** is shown for cloud and custom-cloud providers; stored encrypted at rest with `HECATE_CONTROL_PLANE_SECRET_KEY`.
 4. Click **Add provider**.
 
@@ -53,17 +57,28 @@ HTTP endpoint once. The preset cards then show:
   endpoint.
 
 `llamacpp` and `localai` share `127.0.0.1:8080` by default, so Hecate sends one
-HTTP request and reuses that result for both cards. The signal is advisory:
+HTTP request and shows **Responding** for both cards when it succeeds. This
+doesn't establish which server owns the port. The signal is advisory:
 adding the provider still uses the configured endpoint URL, and routing health
 continues to come from the normal `/hecate/v1/providers/status` probes.
 
 A provider you add is immediately routable. There is no separate enable/disable toggle — to take a provider out of rotation, delete it.
 
-![Connections view populated with three providers — Health, Endpoint, Credentials, Models columns](../screenshots/connections.png)
+![Connections view populated with three providers](../screenshots/connections.png)
 
 ### Multiple instances
 
-The same preset can be added more than once by setting a `custom_name` disambiguator. The provider ID is derived from `slugify(name + custom_name)`, so "Anthropic" plus `custom_name=EU` slugs to `anthropic-eu` and coexists with the plain `anthropic` instance. Two providers may not share the same `base_url`; the second add is rejected with HTTP 409 and the existing provider's name in the error message.
+Give connections to different servers a label when you add them. For example,
+two Ollama endpoints labelled Dev and Prod get separate IDs, `ollama-dev` and
+`ollama-prod`. Each has its own models, readiness and routing, even if both
+servers offer the same model. Editing a label later does not change the ID.
+Adding a second connection with the same explicit endpoint returns HTTP 409.
+
+Use the ID shown in `/v1/models` → `metadata.provider` to pin a route. An exact
+connection wins over a preset alias. A unique alias still works; an ambiguous
+one asks you to choose a connection instead of guessing. If upgrading with a
+provider allowlist, include the individual connection IDs. A deny on a preset
+such as `ollama` still covers its named connections.
 
 ### Editing a provider
 
@@ -135,7 +150,7 @@ Hecate ships with twenty-five provider presets. None of them are auto-added — 
 
 | ID                  | Name               | Default base URL                                          |
 | ------------------- | ------------------ | --------------------------------------------------------- |
-| `alibaba`           | Alibaba Cloud Qwen | `https://dashscope.aliyuncs.com/compatible-mode/v1`       |
+| `alibaba`           | Alibaba Cloud Qwen | Workspace endpoint required (see below)                   |
 | `anthropic`         | Anthropic          | `https://api.anthropic.com`                               |
 | `cerebras`          | Cerebras           | `https://api.cerebras.ai/v1`                              |
 | `cohere`            | Cohere             | `https://api.cohere.ai/compatibility/v1`                  |
@@ -152,12 +167,17 @@ Hecate ships with twenty-five provider presets. None of them are auto-added — 
 | `openrouter`        | OpenRouter         | `https://openrouter.ai/api/v1`                            |
 | `perplexity`        | Perplexity         | `https://api.perplexity.ai`                               |
 | `requesty`          | Requesty           | `https://router.requesty.ai/v1`                           |
-| `together_ai`       | Together AI        | `https://api.together.xyz/v1`                             |
+| `together_ai`       | Together AI        | `https://api.together.ai/v1`                              |
 | `vercel_ai_gateway` | Vercel AI Gateway  | `https://ai-gateway.vercel.sh/v1`                         |
 | `xai`               | xAI                | `https://api.x.ai/v1`                                     |
 | `zai`               | z.ai               | `https://api.z.ai/api/paas/v4`                            |
 
-Providers whose endpoint is account-, gateway-, deployment-, or header-specific should still use the Custom flow. That includes Cloudflare AI Gateway, Baseten deployments, and Portkey-style gateways for now.
+For Alibaba Cloud, copy the [Model Studio workspace endpoint](https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope)
+for the same region as your key:
+`https://<workspace>.<region>.maas.aliyuncs.com/compatible-mode/v1`.
+Hecate does not choose a region for you or rewrite saved Alibaba or Together
+endpoints. For other deployment-specific OpenAI-compatible endpoints use
+**Custom**.
 
 ### Local presets
 
@@ -220,13 +240,22 @@ speech-to-text inputs; text-to-speech/read-aloud configuration is separate.
 
 ## Env-configured providers
 
-Setting `PROVIDER_<NAME>_API_KEY` or `PROVIDER_<NAME>_BASE_URL` in the environment seeds the runtime registry so the provider becomes reachable for routing, and is also auto-imported into the persisted Connections view so operators can see and manage it through the UI. On subsequent boots the auto-import skips any provider that already exists in the Connections view, so operator edits made via the UI are never overwritten by environment values.
+Set `PROVIDER_<NAME>_PRECONFIGURED=1` **and** the key or base URL to add a
+connection at startup. A key alone does not register a provider. Alibaba also
+requires `PROVIDER_ALIBABA_BASE_URL`. Existing rows are not overwritten on
+restart. Import does not copy an environment key into the vault: the runtime
+uses it only for the matching connection ID, endpoint, kind and protocol when
+there is no saved credential. To remove an environment key, unset it and
+restart the runtime.
 
 Env vars are convenient for first-run bootstrapping in `.env` / Docker compose; the Connections view is the source of truth thereafter.
 
 ```bash
+PROVIDER_ANTHROPIC_PRECONFIGURED=1
 PROVIDER_ANTHROPIC_API_KEY=sk-ant-...
+PROVIDER_OPENAI_PRECONFIGURED=1
 PROVIDER_OPENAI_API_KEY=sk-...
+PROVIDER_PERPLEXITY_PRECONFIGURED=1
 PROVIDER_PERPLEXITY_API_KEY=pplx-...
 ```
 
