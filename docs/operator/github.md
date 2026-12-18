@@ -76,9 +76,12 @@ and reads the PR's head commit, check runs, and commit statuses. It rechecks
 the PR head and base before returning, so a concurrent push requires a refresh.
 
 The panel shows at most 100 check runs and 100 commit statuses. Larger sets are
-explicitly **incomplete**, never passed. No reported checks is a separate state
-from success. Results are a point-in-time snapshot, not proof that required
-checks exist, branch protection is satisfied, or merging is allowed.
+explicitly **incomplete**, never passed. If a check name or status context is
+blank after Hecate shortens and cleans it for display, inspection fails.
+The panel distinguishes **No checks have been reported** and **All reported
+checks were skipped or neutral** from **Reported checks passed**. The last
+message requires at least one passing result. This snapshot does not prove
+that required checks exist, branch protection is satisfied, or merging is allowed.
 
 Inspections have a 30-second overall deadline, bounded responses, and two
 concurrent slots. The runtime attempts to revoke each token when inspection

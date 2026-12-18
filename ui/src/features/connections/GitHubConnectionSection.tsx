@@ -16,6 +16,15 @@ const labels = {
   not_reported: "No checks have been reported",
 };
 
+function checksLabel({ checks_state, checks }: GitHubPullRequestResponse["data"]) {
+  if (checks_state !== "success") return labels[checks_state] ?? labels.unknown;
+  if (!checks.length) return labels.not_reported;
+  if (checks.some((check) => check.state === "success")) return labels.success;
+  return checks.every((check) => check.state === "skipped")
+    ? "All reported checks were skipped or neutral"
+    : labels.unknown;
+}
+
 export function GitHubConnectionSection({ allowRuntime }: { allowRuntime: boolean }) {
   const manual = isMobileTauriRuntime() || isRemoteDesktopTauriRuntime();
   const local = allowRuntime && !manual;
@@ -158,7 +167,7 @@ function GitHubConnectionContent({ local, manual }: { local: boolean; manual: bo
       )}
       {result && (
         <div>
-          <p role="status">{labels[result.checks_state] ?? labels.unknown}</p>
+          <p role="status">{checksLabel(result)}</p>
           <p>
             {result.repository} #{result.number} ·{" "}
             {result.merged ? "Merged" : result.draft ? "Draft" : result.state} · commit{" "}
