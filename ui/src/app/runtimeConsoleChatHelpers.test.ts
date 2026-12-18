@@ -336,7 +336,7 @@ describe("defaultProviderForChat", () => {
       }),
     ];
 
-    expect(defaultProviderForChat(models, configured, [])).toBe("fireworks");
+    expect(defaultProviderForChat(models, configured, [])).toBe("fireworks-ai");
   });
 });
 
@@ -474,6 +474,28 @@ describe("withConfiguredDefaultModels", () => {
     );
   });
 
+  it("keeps a named connection separate from its default sibling", () => {
+    const configured = ["ollama-dev", "ollama"].map((id) => ({
+      id,
+      name: "ollama",
+      preset_id: "ollama",
+      kind: "local",
+      protocol: "openai",
+      base_url: "",
+      credential_configured: false,
+      default_model: id + "-model",
+    }));
+    const models = [
+      { id: "shared", owned_by: "ollama", metadata: { provider: "ollama", default: true } },
+    ];
+    expect(defaultProviderForChat(models, configured, [])).toBe("ollama");
+    expect(defaultModelForProvider("ollama-dev", models, [], configured)).toBe("ollama-dev-model");
+    expect(withConfiguredDefaultModels([], "ollama", configured).map((m) => m.id)).toEqual([
+      "ollama-model",
+    ]);
+    expect(isModelValidForProvider("shared", "ollama-dev", models, [], configured)).toBe(false);
+  });
+
   it("adds configured default models under the canonical route key for custom ids", () => {
     const configured = [
       {
@@ -491,9 +513,9 @@ describe("withConfiguredDefaultModels", () => {
     expect(withConfiguredDefaultModels([], "fireworks", configured, [])).toEqual([
       {
         id: "accounts/fireworks/models/deepseek-v3p1",
-        owned_by: "fireworks",
+        owned_by: "fireworks-ai",
         metadata: {
-          provider: "fireworks",
+          provider: "fireworks-ai",
           provider_kind: "cloud",
           default: true,
           discovery_source: "configured_default",

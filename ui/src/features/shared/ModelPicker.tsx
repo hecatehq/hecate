@@ -366,7 +366,7 @@ export function ModelPicker({
               const rowTitle = [disabled ? reason : warning, idTitle].filter(Boolean).join("\n");
               return (
                 <button
-                  key={m.id}
+                  key={`${provider ?? ""}\0${m.id}`}
                   type="button"
                   data-dropdown-item
                   data-selected={m.id === value ? "true" : undefined}

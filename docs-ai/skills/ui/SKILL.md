@@ -660,6 +660,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   worktree, `AGENTS.md`, and skills affordances are code/file-backed options,
   not prerequisites for every project.
 - **Stable provider ordering.** Do not sort provider lists by health, blocked state, or availability unless explicitly asked. Fixed alphabetical/preset order within each section.
+- **Connection identity.** Order and search the advertised catalog only. Keep
+  Custom available and new families discoverable. After creating a preset
+  connection select the returned ID, not its family; match readiness and
+  models by the exact runtime key before considering unique aliases. An
+  ambiguous saved selection needs an operator choice, not an automatic switch.
 - Runtime metadata first-class, not tucked in debug crumbs.
 - Trace and failure details readable without scanning raw JSON first.
 - Cost, cache, routing, and retry behavior visible in plain language.

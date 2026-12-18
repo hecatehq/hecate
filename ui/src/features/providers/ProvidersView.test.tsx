@@ -292,7 +292,7 @@ describe("ProvidersView add provider modal", () => {
       expect(screen.getByText("Running")).toBeTruthy();
     });
     expect(screen.getByText("Not detected")).toBeTruthy();
-    expect(screen.getByText(/Checks command availability/)).toBeTruthy();
+    expect(screen.getByText(/llama.cpp and LocalAI share port 8080/)).toBeTruthy();
   });
 
   it("picking a cloud preset prefills Name from the preset and locks the field", async () => {
@@ -854,7 +854,7 @@ describe("ProvidersView edit modal", () => {
 });
 
 describe("ProvidersView table renders", () => {
-  it("renders provider rows with correct names and status badges", () => {
+  it("keeps readiness in compact rows and moves diagnostics to the provider dialog", async () => {
     const state = createRuntimeConsoleFixture({
       session: localSession,
       providerPresets: presets,
@@ -903,23 +903,18 @@ describe("ProvidersView table renders", () => {
       "2 providers ready with 2 discovered models.",
     );
 
-    // Health badges: both providers report healthy. Credentials are split
-    // into a separate column so cloud (Configured) and local (Not required)
-    // both render their own badge.
-    expect(screen.getAllByText("Healthy").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Configured").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Not required")).toBeTruthy();
-
     const cloudTable = screen.getByTestId("connections-provider-table-cloud-providers");
-    const anthropicRow = within(cloudTable).getByRole("button", {
-      name: "Provider Anthropic",
-    });
+    expect(
+      within(cloudTable)
+        .getAllByRole("columnheader")
+        .map((th) => th.textContent),
+    ).toEqual(["Name", "Readiness", "Models", "Actions"]);
+    const open = within(cloudTable).getByRole("button", { name: "Provider Anthropic" });
+    const anthropicRow = open.closest("tr")!;
     expect(anthropicRow).toHaveClass("connections-provider-row");
-    expect(anthropicRow.querySelector('[data-label="Protocol"]')).toBeTruthy();
-    expect(anthropicRow.querySelector('[data-label="Endpoint"]')).toBeTruthy();
-    expect(anthropicRow.querySelector('[data-label="Credentials"]')).toBeTruthy();
+    expect(within(anthropicRow).getByText("Ready")).toBeTruthy();
+    expect(within(anthropicRow).queryByText("Configured")).toBeNull();
     expect(anthropicRow.querySelector('[data-label="Models"]')).toBeTruthy();
-    expect(anthropicRow.querySelector('[data-label="Last checked"]')).toBeTruthy();
     const removeButton = within(anthropicRow).getByRole("button", {
       name: "Remove provider Anthropic",
     });
@@ -930,8 +925,49 @@ describe("ProvidersView table renders", () => {
     const keyInput = within(keyCard).getByLabelText("Anthropic API key");
     expect(keyInput.parentElement).toHaveClass("anthropic-provider-key-controls");
 
-    // No toggle/switch elements
     expect(screen.queryByRole("switch")).toBeNull();
+    const user = userEvent.setup();
+    open.focus();
+    await user.keyboard("{Enter}");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("Configured")).toBeTruthy();
+    expect(dialog.getByText(/Protocol: openai/)).toBeTruthy();
+    expect(dialog.getByText("https://api.anthropic.com/v1")).toBeTruthy();
+    expect(dialog.getByText("Checked")).toBeTruthy();
+  });
+
+  it("does not show default connection diagnostics on an unchecked named instance", async () => {
+    const state = createRuntimeConsoleFixture({
+      session: localSession,
+      providerPresets: presets,
+      settingsConfig: {
+        ...emptySettingsConfig(),
+        providers: [
+          makeConfigured("ollama-dev", {
+            name: "ollama",
+            preset_id: "ollama",
+            custom_name: "Dev",
+            kind: "local",
+            base_url: "http://127.0.0.1:11435/v1",
+          }),
+          makeConfigured("ollama", { preset_id: "ollama" }),
+        ],
+      },
+      providers: [makeStatus("ollama", { model_count: 7 })],
+    });
+    render(
+      withRuntimeConsole(<ProvidersView />, { state, actions: createRuntimeConsoleActions() }),
+    );
+    const dev = screen.getByRole("button", { name: "Provider Ollama (Dev)" });
+    expect(within(dev.closest("tr")!).queryByText("7")).toBeNull();
+    expect(
+      within(screen.getByRole("button", { name: "Provider Ollama" }).closest("tr")!).getByText("7"),
+    ).toBeTruthy();
+    await userEvent.setup().click(dev);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText(/ID: ollama-dev/)).toBeTruthy();
+    expect(dialog.getByText("Not checked")).toBeTruthy();
+    expect(dialog.getByText("Not required")).toBeTruthy();
   });
 
   it("uses preset names and runtime model counts for configured provider aliases", () => {
@@ -970,8 +1006,7 @@ describe("ProvidersView table renders", () => {
     const row = screen.getByText("Fireworks AI").closest("tr");
     expect(row).toBeTruthy();
     expect(within(row!).queryByText("fireworks")).toBeNull();
-    expect(within(row!).getByText("Healthy")).toBeTruthy();
-    expect(within(row!).getByText("Configured")).toBeTruthy();
+    expect(within(row!).getByText("Ready")).toBeTruthy();
     expect(within(row!).getByText("1")).toBeTruthy();
   });
 
@@ -1700,7 +1735,7 @@ describe("ProvidersView table renders", () => {
     await user.click(screen.getByText("Ollama"));
 
     expect(screen.getByText(/Circuit open/)).toBeTruthy();
-    expect(screen.getByText("Readiness")).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByText("Readiness")).toBeTruthy();
     expect(screen.getByText("Readiness summary")).toBeTruthy();
     expect(
       screen.getByText("Ollama is temporarily unavailable because it is rate limited."),

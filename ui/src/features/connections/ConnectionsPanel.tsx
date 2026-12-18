@@ -153,7 +153,15 @@ export function ConnectionsPanel({
   const chatGrants = approvals.state.grants;
   const chatGrantsLoading = approvals.state.grantsLoading;
   const chatGrantsError = approvals.state.grantsError;
-  const liveAnthropicProvider = findAnthropicProvider(settingsConfig?.providers ?? []);
+  const anthropicProviders = (settingsConfig?.providers ?? []).filter(
+    (provider) =>
+      provider.id === "anthropic" ||
+      provider.preset_id === "anthropic" ||
+      provider.protocol === "anthropic",
+  );
+  // This key shortcut has no instance selector. With multiple instances, use
+  // the per-provider dialog so a pasted secret cannot land on the wrong one.
+  const liveAnthropicProvider = anthropicProviders.length === 1 ? anthropicProviders[0] : null;
   const [rememberedAnthropicProvider, setRememberedAnthropicProvider] =
     useState<ConfiguredProviderRecord | null>(liveAnthropicProvider);
   const connectionsFocusTargets = useMemo(
@@ -385,9 +393,11 @@ export function ConnectionsPanel({
         />
       )}
 
-      {rememberedAnthropicProvider && (
+      {anthropicProviders.length < 2 && rememberedAnthropicProvider && (
         <AnthropicProviderKeyCard
+          key={rememberedAnthropicProvider.id}
           provider={rememberedAnthropicProvider}
+          disabled={rememberedAnthropicProvider.id !== liveAnthropicProvider?.id}
           onSave={(key) => providerActions.setProviderAPIKey(rememberedAnthropicProvider.id, key)}
           onClear={() => providerActions.setProviderAPIKey(rememberedAnthropicProvider.id, "")}
         />
@@ -697,25 +707,14 @@ function isProviderBlocked(provider: ProviderRecord): boolean {
   );
 }
 
-function findAnthropicProvider(
-  providers: ConfiguredProviderRecord[],
-): ConfiguredProviderRecord | null {
-  return (
-    providers.find(
-      (provider) =>
-        provider.id === "anthropic" ||
-        provider.preset_id === "anthropic" ||
-        provider.protocol === "anthropic",
-    ) ?? null
-  );
-}
-
 function AnthropicProviderKeyCard({
   provider,
+  disabled,
   onSave,
   onClear,
 }: {
   provider: ConfiguredProviderRecord;
+  disabled: boolean;
   onSave: (key: string) => Promise<void>;
   onClear: () => Promise<void>;
 }) {
@@ -774,7 +773,9 @@ function AnthropicProviderKeyCard({
       </div>
       <div style={{ fontSize: 11, color: "var(--t3)", lineHeight: 1.45, marginBottom: 12 }}>
         Used by Hecate Chat and direct Anthropic provider calls through{" "}
-        {provider.name || "Anthropic"}. This is separate from Claude Code's local CLI sign-in.
+        {provider.name || "Anthropic"}
+        {provider.custom_name ? ` (${provider.custom_name})` : ""}. This is separate from Claude
+        Code's local CLI sign-in.
       </div>
       <div className="anthropic-provider-key-controls" style={{ display: "flex", gap: 8 }}>
         <input
@@ -784,13 +785,14 @@ function AnthropicProviderKeyCard({
           type="password"
           className="input"
           style={{ flex: 1, minWidth: 220 }}
+          disabled={disabled}
           aria-label="Anthropic API key"
         />
         <button
           type="button"
           className="btn btn-primary btn-sm"
           onClick={() => void save()}
-          disabled={saving || key.trim() === ""}
+          disabled={disabled || saving || key.trim() === ""}
         >
           {saving ? "Saving..." : configured ? "Update key" : "Save key"}
         </button>
@@ -799,7 +801,7 @@ function AnthropicProviderKeyCard({
             type="button"
             className="btn btn-danger btn-sm"
             onClick={() => void clear()}
-            disabled={saving}
+            disabled={disabled || saving}
           >
             Remove
           </button>

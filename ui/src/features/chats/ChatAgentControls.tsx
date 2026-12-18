@@ -839,7 +839,14 @@ export function HecateProviderConfigControl({
     title: option.disabledReason || option.name,
     disabled: Boolean(option.disabledReason),
     disabledReason: option.disabledReason,
-    icon: <BrandAvatar brand={option.id} fallback={option.name} boxed={false} size={16} />,
+    icon: (
+      <BrandAvatar
+        brand={option.brand || option.id}
+        fallback={option.name}
+        boxed={false}
+        size={16}
+      />
+    ),
     statusLabel: option.disabledReason ? "setup" : undefined,
     statusColor: option.disabledReason ? "var(--amber)" : undefined,
   }));

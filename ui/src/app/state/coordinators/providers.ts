@@ -77,11 +77,12 @@ export function useProviderActions(params: UseProviderActionsParams) {
       protocol: string;
     },
     options: { refresh?: boolean } = {},
-  ): Promise<void> {
-    await createProviderRequest(createParams);
+  ): Promise<string | undefined> {
+    const created = await createProviderRequest(createParams);
     if (options.refresh !== false) {
       await params.loadDashboard();
     }
+    return created?.data?.id;
   }
 
   async function deleteProvider(id: string): Promise<void> {
