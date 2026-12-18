@@ -86,7 +86,9 @@ func TestSystemShutdownSmokeExitsCleanly(t *testing.T) {
 		}
 	})
 
-	waitHealthyProcess(t, baseURL, gatewayStartupTimeout, cmd, output)
+	// On startup failure cleanup kills the process; only the goroutine above
+	// may call Wait. Keep the health probe's output diagnostics.
+	waitHealthyWithDiagnostics(t, baseURL, gatewayStartupTimeout, output)
 
 	// POST /system/shutdown and verify the 202 + documented body.
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, baseURL+"/hecate/v1/system/shutdown", nil)
