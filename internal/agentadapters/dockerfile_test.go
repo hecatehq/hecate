@@ -117,6 +117,12 @@ func TestCursorAgentUpdateWorkflowIsReviewOnly(t *testing.T) {
 	t.Parallel()
 
 	workflow := readRepoFile(t, ".github/workflows/cursor-agent-update.yml")
+	// Both the protection reader and the proposal writer handle the App key.
+	const tokenAction = "uses: actions/create-github-app-token@"
+	const reviewedTokenAction = tokenAction + "f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
+	if strings.Count(workflow, tokenAction) != 2 || strings.Count(workflow, reviewedTokenAction) != 2 {
+		t.Error("both Cursor updater token steps must use the reviewed App token action revision")
+	}
 	for _, required := range []string{
 		"schedule:",
 		"workflow_dispatch:",
@@ -124,7 +130,6 @@ func TestCursorAgentUpdateWorkflowIsReviewOnly(t *testing.T) {
 		"github.ref == 'refs/heads/master'",
 		"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
 		"actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e",
-		"actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510",
 		"persist-credentials: false",
 		"permission-contents: write",
 		"permission-pull-requests: write",
