@@ -1946,7 +1946,8 @@ describe("Connections external-agent panel", () => {
 
     await user.type(await screen.findByLabelText("Anthropic API key"), "sk-ant-new");
     await user.click(screen.getByRole("button", { name: "Update key" }));
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.getByText(/restores the matching environment key/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Clear saved key" }));
 
     expect(setProviderAPIKey).toHaveBeenNthCalledWith(1, "anthropic", "sk-ant-new");
     expect(setProviderAPIKey).toHaveBeenNthCalledWith(2, "anthropic", "");

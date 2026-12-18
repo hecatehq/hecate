@@ -62,7 +62,9 @@ doesn't establish which server owns the port. The signal is advisory:
 adding the provider still uses the configured endpoint URL, and routing health
 continues to come from the normal `/hecate/v1/providers/status` probes.
 
-A provider you add is immediately routable. There is no separate enable/disable toggle — to take a provider out of rotation, delete it.
+After adding a provider, check **Readiness** and **Models**. Open its row to
+inspect the endpoint, credentials and diagnostics. There is no separate
+enable/disable toggle.
 
 ![Connections view populated with three providers](../screenshots/connections.png)
 
@@ -71,7 +73,9 @@ A provider you add is immediately routable. There is no separate enable/disable 
 Give connections to different servers a label when you add them. For example,
 two Ollama endpoints labelled Dev and Prod get separate IDs, `ollama-dev` and
 `ollama-prod`. Each has its own models, readiness and routing, even if both
-servers offer the same model. Editing a label later does not change the ID.
+servers offer the same model. This also applies to custom endpoints. Editing
+a label later does not change the ID. With **Any provider**, a shared model
+appears once for automatic routing; select a provider to pin its endpoint.
 Adding a second connection with the same explicit endpoint returns HTTP 409.
 
 Use the ID shown in `/v1/models` → `metadata.provider` to pin a route. An exact
@@ -140,7 +144,12 @@ stream.
 
 ### Deleting a provider
 
-Each row has a trash button. Clicking it confirms via a browser dialog and then removes the provider record and its credential.
+Use the trash button and confirm to remove the saved record and its vault
+credential. This does **not** disable deployment configuration. Removing a
+saved key can restore the matching environment key, and deleting the record
+can immediately restore the bootstrap route. To retire a preconfigured
+connection, unset its `PRECONFIGURED` flag and key, restart Hecate, then
+delete the saved record.
 
 ## Built-in presets
 

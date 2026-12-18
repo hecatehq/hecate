@@ -318,8 +318,21 @@ func TestImportedProviderRetainsOnlyItsOwnEnvironmentCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed := state.Providers[0]
+	changed.CustomName = "Primary"
+	if _, err := manager.Upsert(t.Context(), changed, ""); err != nil {
+		t.Fatalf("metadata update: %v", err)
+	}
+	check(true)
 	changed.BaseURL = "https://another-endpoint.example.test"
+	if _, err := manager.Upsert(t.Context(), changed, ""); err == nil {
+		t.Fatal("endpoint edit reused an environment key")
+	}
 	if _, err := store.UpsertProvider(t.Context(), changed, nil); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	changed.BaseURL = base.BaseURL
+	if _, err := store.UpsertProvider(t.Context(), changed, &controlplane.ProviderSecret{ProviderID: changed.ID, APIKeyEncrypted: "unreadable"}); err != nil {
 		t.Fatal(err)
 	}
 	check(false)
@@ -414,7 +427,33 @@ func TestControlPlaneRuntimeManagerHydratesPresetEndpointPaths(t *testing.T) {
 	}
 }
 
-func TestControlPlaneRuntimeManagerStampsProviderIDAlias(t *testing.T) {
+func TestCustomNamesCannotReplaceOtherRoutes(t *testing.T) {
+	t.Parallel()
+	manager := NewControlPlaneRuntimeManager(slog.Default(), nil, controlplane.NewMemoryStore(), nil)
+	manager.SetLocalProvidersAllowed(true)
+	entries := []controlplane.Provider{
+		{ID: "ollama-dev", Name: "ollama", PresetID: "ollama", CustomName: "Dev"},
+		{ID: "ollama-dev-other", Name: "ollama-dev", CustomName: "Other"},
+		{ID: "my-proxy-dev", Name: "My Proxy", CustomName: "Dev"},
+		{ID: "my-proxy-prod", Name: "My Proxy", CustomName: "Prod"},
+	}
+	for _, entry := range entries {
+		entry.Kind = "local"
+		entry.Enabled = true
+		entry.BaseURL = "https://" + entry.ID + ".example.test/v1"
+		if _, err := manager.Upsert(t.Context(), entry, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, entry := range entries {
+		p, ok := manager.Registry().Get(entry.ID)
+		if !ok || p.(*OpenAICompatibleProvider).BaseURL() != "https://"+entry.ID+".example.test/v1" {
+			t.Errorf("missing or incorrect endpoint for %s", entry.ID)
+		}
+	}
+}
+
+func TestControlPlaneRuntimeManagerKeepsLegacyNameAlias(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.NewTextHandler(testWriter{t}, nil))
@@ -437,7 +476,7 @@ func TestControlPlaneRuntimeManagerStampsProviderIDAlias(t *testing.T) {
 		t.Fatalf("Upsert() error = %v", err)
 	}
 
-	provider, ok := manager.Registry().Get("Fake Dogfood")
+	provider, ok := manager.Registry().Get("fake-dogfood")
 	if !ok {
 		t.Fatal("expected Fake Dogfood provider in registry")
 	}
@@ -448,13 +487,13 @@ func TestControlPlaneRuntimeManagerStampsProviderIDAlias(t *testing.T) {
 	aliases := reporter.Aliases()
 	found := false
 	for _, alias := range aliases {
-		if alias == "fake-dogfood" {
+		if alias == "Fake Dogfood" {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Fatalf("aliases = %#v, want fake-dogfood", aliases)
+		t.Fatalf("aliases = %#v, want Fake Dogfood", aliases)
 	}
 }
 

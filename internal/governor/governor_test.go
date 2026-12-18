@@ -33,7 +33,7 @@ func TestStaticGovernorCheckRoutePolicy(t *testing.T) {
 
 func TestNamedProviderCannotBypassRestrictionsOrInheritGrants(t *testing.T) {
 	t.Parallel()
-	decision := types.RouteDecision{Provider: "ollama-dev", ProviderPreset: "ollama", Model: "shared"}
+	decision := types.RouteDecision{Provider: "ollama-dev", ProviderAliases: []string{"ollama"}, Model: "shared"}
 	for _, cfg := range []config.GovernorConfig{
 		{DeniedProviders: []string{"ollama"}},
 		{DeniedProviders: []string{"ollama-dev"}},

@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
 import { providerDisplayName } from "../../lib/provider-utils";
-import { modelDisplayName } from "../../lib/runtime-utils";
+import { modelDisplayName, modelPickerChoices } from "../../lib/runtime-utils";
 import type { ModelRecord } from "../../types/model";
 import type {
   ConfiguredProviderRecord,
@@ -116,26 +116,26 @@ export function ModelPicker({
 
   const providerName = (id: string) =>
     providerDisplayName(id, configuredProviders, presets, runtimeProviders);
+  const choices = modelPickerChoices(models, disabledProviders);
   const matchedFilter = filter
-    ? models.filter((m) => {
+    ? choices.filter((m) => {
         const needle = filter.toLowerCase();
         return (
           m.id.toLowerCase().includes(needle) ||
           modelDisplayName(m.id).toLowerCase().includes(needle)
         );
       })
-    : models;
+    : choices;
   // Sort usable models above disabled ones — within each bucket the
   // source order is preserved (provider-grouped, alphabetical-ish).
   // Stable partition via two passes avoids accidentally reordering
   // rows whose disabled state is the same.
   const filtered = (() => {
     if (!disabledProviders || disabledProviders.size === 0) return matchedFilter;
-    const usable: ModelRecord[] = [];
-    const disabled: ModelRecord[] = [];
+    const usable: typeof choices = [];
+    const disabled: typeof choices = [];
     for (const m of matchedFilter) {
-      const provider = m.metadata?.provider;
-      if (provider && disabledProviders.has(provider)) disabled.push(m);
+      if (m.disabledReason) disabled.push(m);
       else usable.push(m);
     }
     return [...usable, ...disabled];
@@ -166,9 +166,8 @@ export function ModelPicker({
     triggerRef.current?.focus();
   }
 
-  function selectModel(model: ModelRecord) {
-    const provider = model.metadata?.provider;
-    if (provider && disabledProviders?.has(provider)) return;
+  function selectModel(model: (typeof choices)[number]) {
+    if (model.disabledReason) return;
     onChange(model.id);
     setOpen(false);
   }
@@ -194,10 +193,7 @@ export function ModelPicker({
         closeMenu();
         return;
       }
-      const firstEnabled = filtered.find((model) => {
-        const provider = model.metadata?.provider;
-        return !provider || !disabledProviders?.has(provider);
-      });
+      const firstEnabled = filtered.find((model) => !model.disabledReason);
       if (!firstEnabled) return;
       event.preventDefault();
       event.stopPropagation();
@@ -353,8 +349,14 @@ export function ModelPicker({
               </div>
             )}
             {filtered.map((m) => {
-              const provider = m.metadata?.provider;
-              const reason = provider ? disabledProviders?.get(provider) : undefined;
+              const reason = m.disabledReason;
+              const suffix = m.automatic
+                ? includeAll
+                  ? "All providers"
+                  : "Automatic"
+                : m.provider
+                  ? providerName(m.provider)
+                  : "";
               const disabled = !!reason;
               const warning = !disabled ? modelWarnings?.get(m.id) : undefined;
               const displayName = modelDisplayName(m.id);
@@ -366,13 +368,18 @@ export function ModelPicker({
               const rowTitle = [disabled ? reason : warning, idTitle].filter(Boolean).join("\n");
               return (
                 <button
-                  key={`${provider ?? ""}\0${m.id}`}
+                  key={m.id}
                   type="button"
                   data-dropdown-item
                   data-selected={m.id === value ? "true" : undefined}
                   className={`dropdown-item ${m.id === value ? "selected" : ""}`}
                   aria-disabled={disabled || undefined}
                   aria-selected={m.id === value}
+                  aria-label={
+                    m.automatic && showProvider
+                      ? [displayName, suffix, reason || warning].filter(Boolean).join(" ")
+                      : undefined
+                  }
                   role="option"
                   title={rowTitle || undefined}
                   style={disabled ? { cursor: "not-allowed" } : undefined}
@@ -394,7 +401,7 @@ export function ModelPicker({
                   >
                     {displayName}
                   </span>
-                  {showProvider && provider && (
+                  {showProvider && suffix && (
                     <span
                       style={{
                         fontSize: 10,
@@ -404,7 +411,7 @@ export function ModelPicker({
                         marginLeft: 6,
                       }}
                     >
-                      {providerName(provider)}
+                      {suffix}
                     </span>
                   )}
                   {/* Reserve a fixed slot whether or not a key/warning

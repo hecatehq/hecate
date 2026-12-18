@@ -48,7 +48,7 @@ flowchart TD
 
 Key invariants:
 
-- **A preset is not a connection.** A saved preset's stable ID keys its
+- **A preset is not a connection.** Each saved connection's stable ID keys its
   models, readiness and execution. Resolve aliases across the entire catalog
   before dispatch. Preserve the preset for capability lookup and deny rules;
   never use a family match to share credentials or grant access.

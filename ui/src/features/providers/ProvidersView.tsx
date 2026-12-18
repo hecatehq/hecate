@@ -16,6 +16,7 @@ import {
 import {
   configuredProviderRouteKey,
   providerDisplayName,
+  providerRemovalHint,
   resolvedBaseURL,
   runtimeProviderForConfigured,
 } from "../../lib/provider-utils";
@@ -821,6 +822,11 @@ export function ProvidersView() {
                   style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.1em" }}
                   autoFocus
                 />
+                {selectedConfig.credential_source && (
+                  <div className="add-provider-hint" id={`${editFieldIDPrefix}-key-source`}>
+                    {providerRemovalHint(selectedConfig, "key")}
+                  </div>
+                )}
                 {!selectedConfig.credential_configured && (
                   <div style={{ fontSize: 11, color: "var(--t3)" }}>
                     Stored encrypted at rest. Never logged.
@@ -837,14 +843,19 @@ export function ProvidersView() {
                     }
                   >
                     <Icon d={Icons.check} size={13} />
-                    {selectedConfig.credential_configured ? "Update API key" : "Save API key"}
+                    {selectedConfig.credential_source === "env"
+                      ? "Save override"
+                      : selectedConfig.credential_configured
+                        ? "Update API key"
+                        : "Save API key"}
                   </button>
                   {selectedConfig.credential_source === "vault" && (
                     <button
                       className="btn btn-danger btn-sm"
+                      aria-describedby={`${editFieldIDPrefix}-key-source`}
                       onClick={() => void providerActions.setProviderAPIKey(selectedID, "")}
                     >
-                      <Icon d={Icons.trash} size={13} /> Delete
+                      <Icon d={Icons.trash} size={13} /> Clear saved key
                     </button>
                   )}
                 </div>
@@ -1143,8 +1154,10 @@ export function ProvidersView() {
             <>
               Remove{" "}
               <span style={{ fontWeight: 600, color: "var(--t0)" }}>{deleteConfirmName}</span> from
-              Hecate? Existing chats stay in history, but new requests will stop routing through
-              this provider.
+              Hecate? Existing chats stay in history.{" "}
+              <span style={{ overflowWrap: "anywhere" }}>
+                {providerRemovalHint(deleteConfirmConfig, "connection")}
+              </span>
             </>
           }
           confirmLabel="Remove provider"

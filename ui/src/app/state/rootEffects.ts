@@ -545,8 +545,8 @@ export function RootEffects() {
     if (providerFilter === "auto") return;
     const configuredProviders = settingsConfig.providers ?? [];
     const selected = configuredProviderForKey(providerFilter, configuredProviders);
-    if (selected?.preset_id && selected.id !== providerFilter) {
-      // Preserve old unique family selections as explicit instance IDs.
+    if (selected && selected.id !== providerFilter) {
+      // Preserve old unique family/name selections as explicit instance IDs.
       setProviderFilter(selected.id);
       return;
     }

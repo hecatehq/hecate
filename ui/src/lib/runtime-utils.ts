@@ -45,6 +45,36 @@ export function filterModelsByProvider(
   });
 }
 
+// A model selector emits an ID, not a (provider, model) pair. When several
+// connections advertise that ID the router chooses; it is selectable if any
+// route is enabled. Keep provider-scoped records intact for capability checks.
+export function modelPickerChoices(models: ModelRecord[], disabledProviders?: Map<string, string>) {
+  const choices = new Map<
+    string,
+    {
+      id: string;
+      provider: string;
+      automatic: boolean;
+      disabledReason?: string;
+    }
+  >();
+  for (const model of models) {
+    const provider = model.metadata?.provider || "";
+    const disabledReason = provider ? disabledProviders?.get(provider) : undefined;
+    const existing = choices.get(model.id);
+    if (!existing) {
+      choices.set(model.id, { id: model.id, provider, automatic: false, disabledReason });
+    } else if (existing.provider !== provider) {
+      existing.automatic = true;
+      existing.disabledReason =
+        existing.disabledReason && disabledReason
+          ? "Add an API key for a provider serving this model in Connections"
+          : undefined;
+    }
+  }
+  return [...choices.values()];
+}
+
 export function modelDisplayName(model: Pick<ModelRecord, "id"> | string): string {
   const id = typeof model === "string" ? model : model.id;
   const accountScoped = /^accounts\/[^/]+\/models\/(.+)$/.exec(id);

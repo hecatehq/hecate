@@ -23,10 +23,18 @@ type ControlPlaneRuntimeManager struct {
 }
 
 func NewControlPlaneRuntimeManager(logger *slog.Logger, baseConfigs []config.OpenAICompatibleProviderConfig, store controlplane.Store, cipher secrets.Cipher) *ControlPlaneRuntimeManager {
+	baseConfigs = append([]config.OpenAICompatibleProviderConfig(nil), baseConfigs...)
+	for i := range baseConfigs {
+		cfg := &baseConfigs[i]
+		if id := controlplane.ProviderID(cfg.Name); id != "" && id != cfg.Name {
+			cfg.Aliases = append([]string{cfg.Name}, cfg.Aliases...)
+			cfg.Name = id
+		}
+	}
 	items := buildProviders(filterLocalProviderConfigs(baseConfigs), logger)
 	return &ControlPlaneRuntimeManager{
 		logger:      logger,
-		baseConfigs: append([]config.OpenAICompatibleProviderConfig(nil), baseConfigs...),
+		baseConfigs: baseConfigs,
 		store:       store,
 		cipher:      cipher,
 		registry:    NewMutableRegistry(items...),
@@ -71,7 +79,11 @@ func (m *ControlPlaneRuntimeManager) Upsert(ctx context.Context, provider contro
 	if err != nil {
 		return controlplane.Provider{}, err
 	}
-	if existing := findControlPlaneProvider(state.Providers, provider.ID, provider.Name); existing != nil {
+	if provider.ID == "" {
+		provider.ID = controlplane.ProviderID(provider.Name)
+	}
+	existing := findControlPlaneProvider(state.Providers, provider.ID)
+	if existing != nil {
 		provider = mergeProviderWithExisting(provider, *existing)
 	}
 	provider = hydrateControlPlaneProviderDefaults(provider)
@@ -102,8 +114,7 @@ func (m *ControlPlaneRuntimeManager) Upsert(ctx context.Context, provider contro
 		return controlplane.Provider{}, fmt.Errorf("local providers are disabled in remote runtime mode")
 	}
 	if provider.Kind == string(KindCloud) && encryptedSecret == nil {
-		existing := findControlPlaneProvider(state.Providers, provider.ID, provider.Name)
-		if existing == nil || !providerHasSecret(state, existing.ID) {
+		if existing == nil || (!providerHasSecret(state, existing.ID) && m.environmentKey(provider) == "") {
 			return controlplane.Provider{}, fmt.Errorf("cloud providers require an api key")
 		}
 	}
@@ -157,6 +168,17 @@ func (m *ControlPlaneRuntimeManager) Delete(ctx context.Context, id string) erro
 	return m.Reload(ctx)
 }
 
+// Only the matching bootstrap destination may use the environment key.
+// Import stores the connection, never the secret.
+func (m *ControlPlaneRuntimeManager) environmentKey(item controlplane.Provider) string {
+	for _, base := range m.baseConfigs {
+		if controlplane.MatchesEnvProvider(item, base) {
+			return base.APIKey
+		}
+	}
+	return ""
+}
+
 func (m *ControlPlaneRuntimeManager) resolvedConfigs(ctx context.Context) ([]config.OpenAICompatibleProviderConfig, error) {
 	configs := append([]config.OpenAICompatibleProviderConfig(nil), m.baseConfigs...)
 	if !m.localProvidersAllowed {
@@ -181,38 +203,27 @@ func (m *ControlPlaneRuntimeManager) resolvedConfigs(ctx context.Context) ([]con
 
 	for _, item := range state.Providers {
 		item = hydrateControlPlaneProviderDefaults(item)
-		// A preset is a capability family, not a connection. The saved ID
-		// stays stable through label edits and must also key disabled rows.
-		if item.PresetID != "" && item.ID != "" {
-			item.Name = item.ID
+		// Neither a preset family nor a custom display name is a connection.
+		// Keep the legacy name as an alias, never as the registry key.
+		aliases := providerRuntimeAliases(item)
+		if strings.TrimSpace(item.ID) == "" {
+			m.logger.Warn("skipping control-plane provider with empty ID")
+			continue
 		}
 		if !m.localProvidersAllowed && providerKind(item) == string(KindLocal) {
-			providerName := strings.TrimSpace(item.Name)
-			if providerName == "" {
-				providerName = item.ID
-			}
-			m.logger.Info("skipping local provider because remote runtime local providers are disabled", slog.String("provider", providerName))
+			m.logger.Info("skipping local provider because remote runtime local providers are disabled", slog.String("provider", item.ID))
 			continue
+		}
+		// Reserve the exact identity even when disabled or the vault cannot
+		// be read. Never silently fall back to a different bootstrap credential.
+		if _, ok := byName[item.ID]; !ok {
+			order = append(order, item.ID)
+		}
+		byName[item.ID] = config.OpenAICompatibleProviderConfig{
+			Name: item.ID, Aliases: aliases, Kind: item.Kind, Protocol: item.Protocol,
+			ProviderFamily: item.PresetID, Enabled: false,
 		}
 		if !item.Enabled {
-			// Mark matching env-configured provider as disabled rather than removing it,
-			// so it stays in the registry and reports status "disabled" in health checks.
-			name := item.Name
-			if name == "" {
-				name = item.ID
-			}
-			if existing, ok := byName[name]; ok {
-				existing.Enabled = false
-				byName[name] = existing
-			} else if name != "" {
-				// CP-only entry (no base config): add a disabled placeholder.
-				order = append(order, name)
-				byName[name] = config.OpenAICompatibleProviderConfig{Name: name, Aliases: providerRuntimeAliases(item), Kind: item.Kind, Protocol: item.Protocol, ProviderFamily: item.PresetID, Enabled: false}
-			}
-			continue
-		}
-		if strings.TrimSpace(item.Name) == "" {
-			m.logger.Warn("skipping control-plane provider with empty name", slog.String("provider_id", item.ID))
 			continue
 		}
 		apiKey := ""
@@ -233,18 +244,11 @@ func (m *ControlPlaneRuntimeManager) resolvedConfigs(ctx context.Context) ([]con
 			}
 			apiKey = decrypted
 		} else {
-			// Import persists the connection, never the environment secret. Only
-			// inspect immutable bootstrap configs, not previously resolved rows.
-			for _, base := range configs {
-				if controlplane.MatchesEnvProvider(item, base) {
-					apiKey = base.APIKey
-					break
-				}
-			}
+			apiKey = m.environmentKey(item)
 		}
 		cfg := config.OpenAICompatibleProviderConfig{
-			Name:               item.Name,
-			Aliases:            providerRuntimeAliases(item),
+			Name:               item.ID,
+			Aliases:            aliases,
 			InstanceGeneration: controlPlaneProviderInstanceGeneration(item),
 			Kind:               item.Kind,
 			Protocol:           item.Protocol,
@@ -276,9 +280,6 @@ func (m *ControlPlaneRuntimeManager) resolvedConfigs(ctx context.Context) ([]con
 				cfg.ModelsPath = config.FireworksModelsPath(item.AccountID)
 			}
 		}
-		if _, ok := byName[cfg.Name]; !ok {
-			order = append(order, cfg.Name)
-		}
 		byName[cfg.Name] = cfg
 	}
 
@@ -309,9 +310,9 @@ func controlPlaneProviderInstanceGeneration(provider controlplane.Provider) stri
 
 func providerRuntimeAliases(provider controlplane.Provider) []string {
 	out := make([]string, 0, 2)
-	for _, value := range []string{provider.ID, provider.PresetID} {
+	for _, value := range []string{provider.Name, provider.PresetID} {
 		value = strings.TrimSpace(value)
-		if value == "" || strings.EqualFold(value, provider.Name) {
+		if value == "" || value == provider.ID {
 			continue
 		}
 		seen := false
@@ -469,14 +470,10 @@ func buildProviders(configs []config.OpenAICompatibleProviderConfig, logger *slo
 	return items
 }
 
-func findControlPlaneProvider(items []controlplane.Provider, id, name string) *controlplane.Provider {
+func findControlPlaneProvider(items []controlplane.Provider, id string) *controlplane.Provider {
 	id = strings.TrimSpace(id)
-	name = strings.TrimSpace(name)
 	for i := range items {
 		if id != "" && items[i].ID == id {
-			return &items[i]
-		}
-		if id == "" && name != "" && items[i].Name == name {
 			return &items[i]
 		}
 	}

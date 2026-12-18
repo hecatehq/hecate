@@ -13,7 +13,7 @@ import {
   resolveExternalAgentReadiness,
 } from "../../lib/external-agent-readiness";
 import { providerDisplayName } from "../../lib/provider-utils";
-import { modelDisplayName } from "../../lib/runtime-utils";
+import { modelDisplayName, modelPickerChoices } from "../../lib/runtime-utils";
 import { BrandAvatar, DropdownPicker, Icon, Icons } from "../shared/ui";
 import type { DropdownPickerOption, ProviderOption } from "../shared/ui";
 import { focusDropdownItem, focusInitialDropdownItem } from "../shared/dropdownKeyboard";
@@ -893,13 +893,16 @@ export function HecateModelConfigControl({
     providerDisplayName(id, configuredProviders, presets, runtimeProviders);
   const pickerOptions: DropdownPickerOption<string>[] = [
     { value: "", label: "Pick a model", title: "No model selected" },
-    ...models.map((model) => {
-      const provider = typeof model.metadata?.provider === "string" ? model.metadata.provider : "";
-      const disabledReason = provider ? disabledProviders?.get(provider) : undefined;
+    ...modelPickerChoices(models, disabledProviders).map((model) => {
+      const { provider, disabledReason } = model;
       return {
         value: model.id,
         label: modelDisplayName(model.id),
-        detail: showProvider && provider ? providerName(provider) : undefined,
+        detail: model.automatic
+          ? "Automatic"
+          : showProvider && provider
+            ? providerName(provider)
+            : undefined,
         title: disabledReason || model.id,
         disabled: Boolean(disabledReason),
         disabledReason,

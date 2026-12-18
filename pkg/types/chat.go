@@ -284,9 +284,9 @@ type CostBreakdown struct {
 
 type RouteDecision struct {
 	Provider string
-	// ProviderPreset preserves the former family-wide restriction key when
-	// routing through a named connection. It is never an allowlist grant.
-	ProviderPreset   string `json:"-"`
+	// ProviderAliases preserve deny rules for former route names. An alias
+	// is never an allowlist grant.
+	ProviderAliases  []string `json:"-"`
 	ProviderKind     string
 	ProviderInstance ProviderInstanceIdentity `json:"-"`
 	Model            string
