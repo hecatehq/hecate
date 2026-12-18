@@ -1,10 +1,26 @@
 package catalog
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/hecatehq/hecate/internal/providers"
 )
+
+var ErrProviderAmbiguous = errors.New("provider identity is ambiguous")
+
+// ProviderAmbiguityError identifies a key that cannot safely select one
+// configured runtime provider, in both discovery and request routing.
+type ProviderAmbiguityError struct {
+	Provider string
+}
+
+func (e ProviderAmbiguityError) Error() string {
+	return fmt.Sprintf("provider %q matches multiple configured providers", e.Provider)
+}
+
+func (e ProviderAmbiguityError) Unwrap() error { return ErrProviderAmbiguous }
 
 // ProviderIdentity describes the configured runtime name and stable aliases
 // that may identify one provider.

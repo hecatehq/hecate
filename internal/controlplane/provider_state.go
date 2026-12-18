@@ -100,12 +100,15 @@ func applyRotateProviderSecret(ctx context.Context, state *State, id string, sec
 	if strings.TrimSpace(secret.APIKeyEncrypted) == "" {
 		return Provider{}, fmt.Errorf("provider secret ciphertext is required")
 	}
-	// Auto-create the placeholder record for built-in providers that haven't been
-	// touched yet (no upsert/delete is exposed).
+	// Only self-contained presets can be set up by supplying a key alone.
 	index := providerIndex(state.Providers, id)
 	if index < 0 {
-		if _, ok := config.BuiltInProviderByID(id); !ok {
+		preset, ok := config.BuiltInProviderByID(id)
+		if !ok {
 			return Provider{}, fmt.Errorf("provider %q not found", id)
+		}
+		if preset.BaseURL == "" {
+			return Provider{}, fmt.Errorf("add provider %q with its endpoint before setting the api key", id)
 		}
 		state.Providers = append(state.Providers, newProviderPlaceholder(id, true, time.Now().UTC()))
 		index = len(state.Providers) - 1

@@ -933,7 +933,7 @@ func TestBuiltInProviderCatalogMetadata(t *testing.T) {
 	}{
 		{
 			id:      "alibaba",
-			baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+			baseURL: "",
 			env:     "PROVIDER_ALIBABA_API_KEY",
 		},
 		{
@@ -1049,8 +1049,8 @@ func TestBuiltInProviderCatalogMetadata(t *testing.T) {
 	if together.Protocol != "openai" {
 		t.Fatalf("together_ai protocol = %q, want openai", together.Protocol)
 	}
-	if together.BaseURL != "https://api.together.xyz/v1" {
-		t.Fatalf("together_ai base url = %q, want https://api.together.xyz/v1", together.BaseURL)
+	if together.BaseURL != "https://api.together.ai/v1" {
+		t.Fatalf("together_ai base url = %q, want https://api.together.ai/v1", together.BaseURL)
 	}
 
 	cohere, ok := BuiltInProviderByID("cohere")

@@ -500,6 +500,40 @@ func TestOpenAIProviderChatStreamUsesPortableOpenAICompatiblePayload(t *testing.
 	}
 }
 
+func TestProviderPresetRequestPaths(t *testing.T) {
+	t.Parallel()
+	for id, base := range map[string]string{
+		"gemini":      "https://generativelanguage.googleapis.com/v1beta/openai",
+		"deepinfra":   "https://api.deepinfra.com/v1/openai",
+		"zai":         "https://api.z.ai/api/paas/v4",
+		"together_ai": "https://api.together.ai/v1",
+	} {
+		t.Run(id, func(t *testing.T) {
+			preset, ok := config.BuiltInProviderByID(id)
+			if !ok {
+				t.Fatal("missing preset")
+			}
+			cfg := preset.RuntimeConfig()
+			cfg.APIKey = "test"
+			p := NewOpenAICompatibleProvider(cfg, slog.Default())
+			var calls []string
+			p.httpClient.Transport = testRoundTripperFunc(func(r *http.Request) (*http.Response, error) {
+				calls = append(calls, r.Method+" "+r.URL.String())
+				if r.Method == http.MethodGet {
+					return jsonHTTPResponse(openAIModelsResponse{Data: []openAIModel{{ID: "test-model"}}})
+				}
+				return jsonHTTPResponse(map[string]any{"model": "test-model", "choices": []any{map[string]any{"message": map[string]string{"role": "assistant", "content": "ok"}}}})
+			})
+			if _, err := p.Chat(t.Context(), types.ChatRequest{Model: "test-model", Messages: []types.Message{{Role: "user", Content: "hello"}}}); err != nil {
+				t.Fatal(err)
+			}
+			if len(calls) != 2 || calls[0] != "GET "+base+"/models" || calls[1] != "POST "+base+"/chat/completions" {
+				t.Fatalf("unexpected discovery/chat paths: %v", calls)
+			}
+		})
+	}
+}
+
 func TestOpenAIProviderCapabilitiesDiscovery(t *testing.T) {
 	t.Parallel()
 

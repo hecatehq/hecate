@@ -84,7 +84,8 @@ func (g *StaticGovernor) CheckRoute(_ context.Context, req types.ChatRequest, de
 	if len(g.config.AllowedProviders) > 0 && !slices.Contains(g.config.AllowedProviders, decision.Provider) {
 		return denyPolicyError(fmt.Sprintf("provider %q is not allowed by policy", decision.Provider))
 	}
-	if slices.Contains(g.config.DeniedProviders, decision.Provider) {
+	if slices.Contains(g.config.DeniedProviders, decision.Provider) ||
+		(decision.ProviderPreset != "" && slices.Contains(g.config.DeniedProviders, decision.ProviderPreset)) {
 		return denyPolicyError(fmt.Sprintf("provider %q is denied by policy", decision.Provider))
 	}
 

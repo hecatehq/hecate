@@ -1540,6 +1540,33 @@ receive `403`. A settings read/write failure returns a fixed path-free `500`
 message; refresh before retrying because a write may have completed before a
 response failed.
 
+### `GET /hecate/v1/providers/presets` and `POST /hecate/v1/settings/providers`
+
+The preset catalog describes provider families, not configured connections.
+Remote policy can omit local families. An empty preset `base_url` means the
+operator must supply an endpoint. For `alibaba`, provide the Model Studio
+workspace URL for the key's region; setting a key alone cannot create it.
+Generated env snippets require `PRECONFIGURED=1` under the provider prefix.
+
+Create a connection with `name`, `kind`, `protocol` and, as applicable,
+`preset_id`, `custom_name`, `account_id`, `base_url` and `api_key`. For example:
+
+```json
+{
+  "name": "Ollama",
+  "preset_id": "ollama",
+  "custom_name": "Dev",
+  "kind": "local",
+  "protocol": "openai",
+  "base_url": "http://127.0.0.1:11435/v1"
+}
+```
+
+The `201 settings_provider` response's `data.id` (here `ollama-dev`) is
+the route for that preset connection. A later label change retains the ID.
+Duplicate IDs or explicit endpoints return `409`. Use the saved ID rather
+than inferring it from a display name or assuming it equals `preset_id`.
+
 ### `GET /hecate/v1/settings/providers/local-discovery`
 
 Advisory discovery for the Connections view's **Add provider → Local** catalog.
@@ -1592,6 +1619,13 @@ and remote runtime mode are rejected. Routing readiness still comes from
 Lists models currently known to configured providers. Each row includes Hecate
 metadata under `metadata`, including the effective model capability snapshot
 used by the Chats target picker.
+
+Use `metadata.provider` with the model ID to distinguish identical models on
+different connections. A canonical name takes precedence over preset aliases.
+For explicitly pinned completions, a unique alias resolves to the connection;
+an ambiguous alias returns HTTP 422 (`provider_ambiguous` on the OpenAI-shaped
+route) without dispatching. Deny rules still match a named preset's family;
+provider allowlists require the exact runtime connection name.
 
 Pass `refresh=true` or `refresh=1` for an explicit operator refresh. Without
 that query parameter, the endpoint keeps normal provider discovery cache

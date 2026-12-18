@@ -31,6 +31,7 @@ type Rule struct {
 type Subject struct {
 	Model               string
 	Provider            string
+	ProviderPreset      string
 	ProviderKind        string
 	RouteReason         string
 	PromptTokens        int
@@ -98,6 +99,7 @@ func BuildRouteSubject(req types.ChatRequest, decision types.RouteDecision, prov
 	subject := BuildRequestSubject(req)
 	subject.Model = firstNonEmpty(decision.Model, req.Model)
 	subject.Provider = decision.Provider
+	subject.ProviderPreset = decision.ProviderPreset
 	subject.ProviderKind = firstNonEmpty(providerKind, decision.ProviderKind)
 	subject.RouteReason = decision.Reason
 	subject.EstimatedCostMicros = estimatedCostMicros
@@ -146,7 +148,7 @@ func matches(rule Rule, subject Subject) bool {
 	if len(rule.Models) > 0 && !contains(rule.Models, subject.Model) {
 		return false
 	}
-	if len(rule.Providers) > 0 && !contains(rule.Providers, subject.Provider) {
+	if len(rule.Providers) > 0 && !contains(rule.Providers, subject.Provider) && !contains(rule.Providers, subject.ProviderPreset) {
 		return false
 	}
 	if len(rule.ProviderKinds) > 0 && !contains(rule.ProviderKinds, subject.ProviderKind) {

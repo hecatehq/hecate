@@ -87,6 +87,26 @@ func TestApplication_CreateProviderBuildsRuntimeProvider(t *testing.T) {
 	}
 }
 
+func TestCreateAlibabaRequiresWorkspaceEndpoint(t *testing.T) {
+	t.Parallel()
+	runtime := &recordingRuntime{}
+	app := New(Options{ControlPlane: controlplane.NewMemoryStore(), Runtime: runtime})
+	const valid = "https://ws-example.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
+	for _, invalid := range []string{"", "https://dashscope.aliyuncs.com/compatible-mode/v1", valid + "?redirect=1", "https://a.b.maas.aliyuncs.com.example.org/compatible-mode/v1"} {
+		_, err := app.CreateProvider(t.Context(), CreateProviderCommand{Name: "Alibaba Cloud Qwen", PresetID: "alibaba", BaseURL: invalid})
+		if !IsValidationError(err) {
+			t.Fatalf("invalid endpoint %q accepted: %v", invalid, err)
+		}
+	}
+	if len(runtime.upsertCalls) != 0 {
+		t.Fatal("invalid destination reached runtime")
+	}
+	got, err := app.CreateProvider(t.Context(), CreateProviderCommand{Name: "Alibaba Cloud Qwen", PresetID: "alibaba", BaseURL: valid})
+	if err != nil || got.Provider.BaseURL != valid {
+		t.Fatalf("workspace create: %+v %v", got, err)
+	}
+}
+
 func TestApplication_CreateProviderRejectsLocalProviderInRemoteRuntimeByDefault(t *testing.T) {
 	t.Parallel()
 

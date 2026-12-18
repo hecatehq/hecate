@@ -20,6 +20,10 @@ var (
 
 type ValidationError = apperrors.ValidationError
 
+// Model Studio keys belong to a particular workspace and region. Other
+// compatible destinations can still be added explicitly as Custom.
+var alibabaWorkspaceURL = regexp.MustCompile(`^https://[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z0-9][a-zA-Z0-9-]*\.maas\.aliyuncs\.com/compatible-mode/v1/?$`)
+
 func Validation(err error) error {
 	return apperrors.Validation(err)
 }
@@ -260,6 +264,10 @@ func (app *Application) CreateProvider(ctx context.Context, cmd CreateProviderCo
 		}
 	}
 	baseURL := strings.TrimSpace(cmd.BaseURL)
+	preset, hasPreset := builtInProviderForControlPlaneProvider(controlplane.Provider{ID: id, Name: cmd.Name, PresetID: cmd.PresetID})
+	if hasPreset && preset.ID == "alibaba" && !alibabaWorkspaceURL.MatchString(baseURL) {
+		return nil, Validation(errors.New("enter the Alibaba Cloud Model Studio workspace endpoint for your region"))
+	}
 	if baseURL != "" {
 		for _, provider := range state.Providers {
 			existingURL := strings.TrimSpace(provider.BaseURL)
@@ -297,7 +305,7 @@ func (app *Application) CreateProvider(ctx context.Context, cmd CreateProviderCo
 		AccountID:  accountID,
 		Kind:       kind,
 		Protocol:   protocol,
-		BaseURL:    cmd.BaseURL,
+		BaseURL:    baseURL,
 		Enabled:    true,
 	}, cmd.APIKey)
 	if err != nil {
@@ -371,10 +379,10 @@ func findProvider(state controlplane.State, id string) *controlplane.Provider {
 }
 
 func buildProviderRecords(cfg config.Config, state controlplane.State) []ProviderRecord {
-	envKeyByID := make(map[string]bool)
+	envByID := make(map[string]config.OpenAICompatibleProviderConfig)
 	for _, pc := range cfg.Providers.OpenAICompatible {
 		if pc.APIKey != "" {
-			envKeyByID[pc.Name] = true
+			envByID[pc.Name] = pc
 		}
 	}
 
@@ -425,7 +433,7 @@ func buildProviderRecords(cfg config.Config, state controlplane.State) []Provide
 				break
 			}
 		}
-		if !record.CredentialConfigured && envKeyByID[cp.ID] {
+		if !record.CredentialConfigured && controlplane.MatchesEnvProvider(cp, envByID[cp.ID]) {
 			record.CredentialConfigured = true
 			record.CredentialSource = "env"
 		}

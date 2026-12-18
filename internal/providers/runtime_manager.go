@@ -181,6 +181,11 @@ func (m *ControlPlaneRuntimeManager) resolvedConfigs(ctx context.Context) ([]con
 
 	for _, item := range state.Providers {
 		item = hydrateControlPlaneProviderDefaults(item)
+		// A preset is a capability family, not a connection. The saved ID
+		// stays stable through label edits and must also key disabled rows.
+		if item.PresetID != "" && item.ID != "" {
+			item.Name = item.ID
+		}
 		if !m.localProvidersAllowed && providerKind(item) == string(KindLocal) {
 			providerName := strings.TrimSpace(item.Name)
 			if providerName == "" {
@@ -202,7 +207,7 @@ func (m *ControlPlaneRuntimeManager) resolvedConfigs(ctx context.Context) ([]con
 			} else if name != "" {
 				// CP-only entry (no base config): add a disabled placeholder.
 				order = append(order, name)
-				byName[name] = config.OpenAICompatibleProviderConfig{Name: name, Enabled: false}
+				byName[name] = config.OpenAICompatibleProviderConfig{Name: name, Aliases: providerRuntimeAliases(item), Kind: item.Kind, Protocol: item.Protocol, ProviderFamily: item.PresetID, Enabled: false}
 			}
 			continue
 		}
@@ -227,6 +232,15 @@ func (m *ControlPlaneRuntimeManager) resolvedConfigs(ctx context.Context) ([]con
 				continue
 			}
 			apiKey = decrypted
+		} else {
+			// Import persists the connection, never the environment secret. Only
+			// inspect immutable bootstrap configs, not previously resolved rows.
+			for _, base := range configs {
+				if controlplane.MatchesEnvProvider(item, base) {
+					apiKey = base.APIKey
+					break
+				}
+			}
 		}
 		cfg := config.OpenAICompatibleProviderConfig{
 			Name:               item.Name,
@@ -327,22 +341,9 @@ func hydrateControlPlaneProviderDefaults(provider controlplane.Provider) control
 		if !ok {
 			continue
 		}
-		if strings.TrimSpace(provider.PresetID) == "" {
-			provider.PresetID = builtIn.ID
-		}
 		provider.ExplicitFields = normalizeFieldNames(provider.ExplicitFields)
-		// Force Name = builtIn.ID for preset-based providers. Name is
-		// the catalog join key — it's what shows up as
-		// `metadata.provider` on /v1/models — and it must match the
-		// canonical lowercase preset id so the UI's provider picker
-		// (which uses cp.id, also lowercase) finds models for it.
-		// Operators who added a preset via the UI form previously had
-		// Name set to the preset's display name ("Ollama"), which
-		// case-mismatched cp.id ("ollama") and left the model picker
-		// empty. The display label still resolves through preset
-		// lookup on the UI side, so clobbering Name is safe.
-		// Custom (non-preset) providers don't reach this branch and
-		// keep their operator-typed Name.
+		// Keep the stored family label separate from the runtime route ID.
+		provider.PresetID = builtIn.ID
 		provider.Name = builtIn.ID
 		if strings.TrimSpace(provider.Kind) == "" {
 			provider.Kind = builtIn.Kind
@@ -475,7 +476,7 @@ func findControlPlaneProvider(items []controlplane.Provider, id, name string) *c
 		if id != "" && items[i].ID == id {
 			return &items[i]
 		}
-		if name != "" && items[i].Name == name {
+		if id == "" && name != "" && items[i].Name == name {
 			return &items[i]
 		}
 	}

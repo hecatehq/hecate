@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/hecatehq/hecate/internal/gateway"
+	"github.com/hecatehq/hecate/internal/modelapp"
 	"github.com/hecatehq/hecate/internal/providers"
 	"github.com/hecatehq/hecate/internal/safetext"
 )
@@ -58,6 +59,12 @@ func classifyGatewayError(err error) gatewayHTTPError {
 		out.Status = http.StatusForbidden
 		out.OpenAIType = errCodeForbidden
 		out.AnthropicType = "permission_error"
+		return out
+	}
+	if errors.Is(err, modelapp.ErrProviderAmbiguous) {
+		out.Status = http.StatusUnprocessableEntity
+		out.OpenAIType = errCodeProviderAmbiguous
+		out.AnthropicType = "invalid_request_error"
 		return out
 	}
 	if gateway.IsClientError(err) {

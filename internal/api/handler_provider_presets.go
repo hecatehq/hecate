@@ -73,6 +73,7 @@ func providerPresets(cfg config.Config) []providerPreset {
 func newProviderPreset(id, name, kind, protocol, baseURL, apiKeyEnv, apiVersion, defaultModel, docsURL, description string) providerPreset {
 	var envLines []string
 	prefix := "PROVIDER_" + strings.ToUpper(strings.ReplaceAll(strings.ReplaceAll(id, "-", "_"), ".", "_")) + "_"
+	envLines = append(envLines, prefix+"PRECONFIGURED=1")
 	if apiKeyEnv != "" {
 		envLines = append(envLines, fmt.Sprintf("%s=your_api_key_here", apiKeyEnv))
 	}
@@ -81,6 +82,8 @@ func newProviderPreset(id, name, kind, protocol, baseURL, apiKeyEnv, apiVersion,
 	}
 	if baseURL != "" {
 		envLines = append(envLines, fmt.Sprintf("%s=%s", prefix+"BASE_URL", baseURL))
+	} else if id == "alibaba" {
+		envLines = append(envLines, prefix+"BASE_URL=https://<workspace>.<region>.maas.aliyuncs.com/compatible-mode/v1")
 	}
 
 	return providerPreset{

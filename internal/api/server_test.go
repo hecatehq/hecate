@@ -1068,6 +1068,12 @@ func TestProviderPresetsReturnsCatalog(t *testing.T) {
 	foundXAI := false
 	foundOllama := false
 	for _, item := range response.Data {
+		if !strings.Contains(item.EnvSnippet, "_PRECONFIGURED=1") {
+			t.Errorf("%s snippet lacks the env import opt-in", item.ID)
+		}
+		if item.ID == "alibaba" && (item.BaseURL != "" || !strings.Contains(item.EnvSnippet, "PROVIDER_ALIBABA_BASE_URL=")) {
+			t.Error("Alibaba preset must request an explicit workspace endpoint")
+		}
 		if item.ID == "anthropic" && item.Protocol == "anthropic" && item.EnvSnippet != "" {
 			foundAnthropic = true
 		}

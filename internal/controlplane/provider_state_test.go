@@ -31,6 +31,19 @@ func TestRotateProviderSecret_AutoCreatesPlaceholder(t *testing.T) {
 	}
 }
 
+func TestRotateProviderSecretRequiresExplicitWorkspaceEndpoint(t *testing.T) {
+	t.Parallel()
+	store := newTestStore(t)
+	_, err := store.RotateProviderSecret(t.Context(), "alibaba", ProviderSecret{APIKeyEncrypted: "ciphertext"})
+	if err == nil {
+		t.Fatal("created a preset without a workspace endpoint")
+	}
+	state, err := store.Snapshot(t.Context())
+	if err != nil || len(state.Providers) != 0 || len(state.ProviderSecrets) != 0 {
+		t.Fatal("failed rotation must not persist a provider or credential")
+	}
+}
+
 func TestRotateProviderSecret_RejectsUnknownProvider(t *testing.T) {
 	t.Parallel()
 	store := newTestStore(t)

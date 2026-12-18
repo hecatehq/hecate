@@ -9,6 +9,13 @@ import (
 	"github.com/hecatehq/hecate/internal/config"
 )
 
+// MatchesEnvProvider binds environment-only settings to the original destination.
+// Neither a family alias nor an edited endpoint may inherit another route's key.
+func MatchesEnvProvider(p Provider, base config.OpenAICompatibleProviderConfig) bool {
+	return p.ID != "" && p.ID == base.Name && p.BaseURL != "" && p.BaseURL == base.BaseURL &&
+		p.Kind == base.Kind && p.Protocol == base.Protocol
+}
+
 // AutoImportEnvProviders mirrors each env-PRECONFIGURED provider config into
 // the control-plane store as a Provider row, so the admin UI shows a single
 // source of truth instead of a hidden env-only branch. CP store edits win on
@@ -31,7 +38,7 @@ func AutoImportEnvProviders(ctx context.Context, logger *slog.Logger, store Stor
 		if id := strings.TrimSpace(p.ID); id != "" {
 			existing[id] = struct{}{}
 		}
-		if name := strings.TrimSpace(p.Name); name != "" {
+		if name := strings.TrimSpace(p.Name); name != "" && p.PresetID == "" {
 			existing[name] = struct{}{}
 		}
 	}

@@ -261,6 +261,97 @@ func TestControlPlaneRuntimeManagerDefaultsToSkippingLocalProviders(t *testing.T
 	}
 }
 
+func TestNamedProviderRoutesSurviveReload(t *testing.T) {
+	t.Parallel()
+	store := controlplane.NewMemoryStore()
+	manager := NewControlPlaneRuntimeManager(slog.Default(), nil, store, nil)
+	manager.SetLocalProvidersAllowed(true)
+	endpoints := map[string]string{"ollama-dev": "http://127.0.0.1:38001/v1", "ollama-prod": "http://127.0.0.1:38002/v1"}
+	for id, endpoint := range endpoints {
+		_, err := manager.Upsert(t.Context(), controlplane.Provider{ID: id, Name: "Ollama", PresetID: "ollama", CustomName: strings.TrimPrefix(id, "ollama-"), Kind: "local", BaseURL: endpoint, Enabled: true}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := manager.Reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(manager.Registry().All()); got != 2 {
+		t.Fatalf("got %d runtime connections, want 2", got)
+	}
+	for id, endpoint := range endpoints {
+		p, ok := manager.Registry().Get(id)
+		if !ok {
+			t.Fatalf("missing route %q", id)
+		}
+		conn := p.(*OpenAICompatibleProvider)
+		if conn.BaseURL() != endpoint || !conn.isOllamaProvider() || len(conn.Aliases()) != 1 || conn.Aliases()[0] != "ollama" {
+			t.Fatalf("wrong endpoint, family or aliases for %s", id)
+		}
+	}
+}
+
+func TestImportedProviderRetainsOnlyItsOwnEnvironmentCredential(t *testing.T) {
+	t.Parallel()
+	store := controlplane.NewMemoryStore()
+	preset, _ := config.BuiltInProviderByID("openai")
+	base := preset.RuntimeConfig()
+	base.APIKey = "environment-key"
+	configs := []config.OpenAICompatibleProviderConfig{base}
+	if err := controlplane.AutoImportEnvProviders(t.Context(), slog.Default(), store, configs, true); err != nil {
+		t.Fatal(err)
+	}
+	manager := NewControlPlaneRuntimeManager(slog.Default(), configs, store, nil)
+	check := func(want bool) {
+		t.Helper()
+		if err := manager.Reload(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		provider, ok := manager.Registry().Get(base.Name)
+		if !ok || (provider.(*OpenAICompatibleProvider).config.APIKey == base.APIKey) != want {
+			t.Fatalf("expected environment credential present=%t", want)
+		}
+	}
+	check(true)
+	state, err := store.Snapshot(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := state.Providers[0]
+	changed.BaseURL = "https://another-endpoint.example.test"
+	if _, err := store.UpsertProvider(t.Context(), changed, nil); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+}
+
+func TestNamedProviderCannotBorrowSiblingCredential(t *testing.T) {
+	t.Parallel()
+	cipher, err := secrets.NewAESGCMCipher(base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := NewControlPlaneRuntimeManager(slog.Default(), nil, controlplane.NewMemoryStore(), cipher)
+	connection := controlplane.Provider{ID: "openai-dev", Name: "openai", PresetID: "openai", BaseURL: "https://dev.example.test", Enabled: true}
+	if _, err := manager.Upsert(t.Context(), connection, "dev-key"); err != nil {
+		t.Fatal(err)
+	}
+	connection.ID = "openai-prod"
+	connection.BaseURL = "https://prod.example.test"
+	if _, err := manager.Upsert(t.Context(), connection, ""); err == nil || !strings.Contains(err.Error(), "require an api key") {
+		t.Fatalf("missing key: %v", err)
+	}
+	if _, err := manager.Upsert(t.Context(), connection, "prod-key"); err != nil {
+		t.Fatal(err)
+	}
+	for id, key := range map[string]string{"openai-dev": "dev-key", "openai-prod": "prod-key"} {
+		p, ok := manager.Registry().Get(id)
+		if !ok || p.(*OpenAICompatibleProvider).config.APIKey != key {
+			t.Fatalf("wrong credential for %s", id)
+		}
+	}
+}
+
 func TestControlPlaneRuntimeManagerHydratesPresetEndpointPaths(t *testing.T) {
 	t.Parallel()
 
@@ -284,7 +375,7 @@ func TestControlPlaneRuntimeManagerHydratesPresetEndpointPaths(t *testing.T) {
 	}
 
 	registry := manager.Registry()
-	provider, ok := registry.Get("perplexity")
+	provider, ok := registry.Get("perplexity-eu")
 	if !ok {
 		t.Fatal("expected perplexity provider in registry")
 	}
@@ -307,7 +398,7 @@ func TestControlPlaneRuntimeManagerHydratesPresetEndpointPaths(t *testing.T) {
 	}, "openai-secret"); err != nil {
 		t.Fatalf("Upsert(openai) error = %v", err)
 	}
-	provider, ok = registry.Get("openai")
+	provider, ok = registry.Get("openai-primary")
 	if !ok {
 		t.Fatal("expected openai provider in registry")
 	}
@@ -390,7 +481,7 @@ func TestControlPlaneRuntimeManagerAppliesFireworksAccountID(t *testing.T) {
 	}
 
 	registry := manager.Registry()
-	provider, ok := registry.Get("fireworks")
+	provider, ok := registry.Get("fireworks-ai")
 	if !ok {
 		t.Fatal("expected fireworks provider in registry")
 	}
