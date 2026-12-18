@@ -32,6 +32,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -53,10 +54,12 @@ func TestSystemShutdownSmokeExitsCleanly(t *testing.T) {
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	baseURL := "http://" + addr
 
+	dataDir := t.TempDir()
 	cmd := exec.Command(bin, "serve")
 	cmd.Env = append(os.Environ(),
 		"HECATE_ADDRESS="+addr,
-		"HECATE_DATA_DIR="+t.TempDir(),
+		"HECATE_DATA_DIR="+dataDir,
+		"HECATE_SQLITE_PATH="+filepath.Join(dataDir, "hecate.db"),
 	)
 	output := newTailBuffer(64 * 1024)
 	cmd.Stdout = output
@@ -70,7 +73,10 @@ func TestSystemShutdownSmokeExitsCleanly(t *testing.T) {
 	// the graceful path runs. Funnel both through this channel so we
 	// never double-call Wait.
 	waited := make(chan error, 1)
-	go func() { waited <- cmd.Wait() }()
+	go func() {
+		defer close(waited) // Cleanup can also observe exit after the assertion consumes the result.
+		waited <- cmd.Wait()
+	}()
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill() // idempotent if already exited
 		select {
@@ -80,7 +86,9 @@ func TestSystemShutdownSmokeExitsCleanly(t *testing.T) {
 		}
 	})
 
-	waitHealthyProcess(t, baseURL, gatewayStartupTimeout, cmd, output)
+	// On startup failure cleanup kills the process; only the goroutine above
+	// may call Wait. Keep the health probe's output diagnostics.
+	waitHealthyWithDiagnostics(t, baseURL, gatewayStartupTimeout, output)
 
 	// POST /system/shutdown and verify the 202 + documented body.
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, baseURL+"/hecate/v1/system/shutdown", nil)

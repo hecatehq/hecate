@@ -221,17 +221,12 @@ func autoPreconfiguredEnv(extraEnv []string) []string {
 // waitHealthy polls GET /healthz until it returns 200 or the deadline expires.
 func waitHealthy(t *testing.T, baseURL string, timeout time.Duration) {
 	t.Helper()
-	waitHealthyWithDiagnostics(t, baseURL, timeout, nil, nil)
+	waitHealthyWithDiagnostics(t, baseURL, timeout, nil)
 }
 
-func waitHealthyProcess(t *testing.T, baseURL string, timeout time.Duration, cmd *exec.Cmd, output *tailBuffer) {
+func waitHealthyWithDiagnostics(t *testing.T, baseURL string, timeout time.Duration, output *tailBuffer) {
 	t.Helper()
-	waitHealthyWithDiagnostics(t, baseURL, timeout, cmd, output)
-}
-
-func waitHealthyWithDiagnostics(t *testing.T, baseURL string, timeout time.Duration, cmd *exec.Cmd, output *tailBuffer) {
-	t.Helper()
-	if err := waitHealthyProcessResult(baseURL, timeout, cmd, output); err != nil {
+	if err := waitHealthyProcessResult(baseURL, timeout, nil, output); err != nil {
 		if output != nil {
 			t.Fatalf("%v\n--- gateway output tail ---\n%s", err, output.String())
 		}
@@ -242,7 +237,9 @@ func waitHealthyWithDiagnostics(t *testing.T, baseURL string, timeout time.Durat
 func waitHealthyProcessResult(baseURL string, timeout time.Duration, cmd *exec.Cmd, output *tailBuffer) error {
 	deadline := time.Now().Add(timeout)
 	lastProbe := "not attempted"
-	client := &http.Client{Timeout: time.Second}
+	// A just-closed health response can race the next request's dial on the
+	// shared transport, leaving an unused connection open during shutdown.
+	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
 	for time.Now().Before(deadline) {
 		resp, err := client.Get(baseURL + "/healthz") //nolint:noctx
 		if err == nil && resp.StatusCode == http.StatusOK {
