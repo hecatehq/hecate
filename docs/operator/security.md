@@ -47,15 +47,20 @@ runtime state to its device.
 
 ## Runtime boundaries
 
-The [GitHub App connection](github.md) uses a host-configured private key only
+The [managed GitHub connection](github.md) opens a fixed Hecate Cloud browser
+destination. GitHub authorization, repository grants and inspection stay in
+the signed-in user's Cloud session. Hecate sends no workspace, runtime token,
+repository, PR URL or referrer to that destination.
+
+The separate self-managed GitHub App uses a host-configured private key only
 for explicit read-only PR/check inspection. Each temporary installation token
 is requested and verified for one allowlisted repository and read-only access;
 tokens are never supplied to agents or ordinary tools. Setup reads are passive,
 GitHub redirects are refused, and upstream errors are not reflected verbatim.
 Keep the App key outside agent workspaces. This is not protection against an
 unrestricted process running as the same OS user, which may read that user's
-secret files. Remote access to inspection has the normal trusted runtime
-identity boundary, not a separate GitHub user identity.
+secret files. The settings and inspection routes are local-only: a remote
+identity does not establish access to a host-wide installation.
 
 Hecate has different execution and shell-access surfaces with different trust
 levels.

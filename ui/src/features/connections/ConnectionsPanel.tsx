@@ -411,7 +411,9 @@ export function ConnectionsPanel({
         onAddProvider={onAddProvider}
       />
 
-      <GitHubConnectionSection />
+      <GitHubConnectionSection
+        allowRuntime={Boolean(runtime.state.sessionInfo) && !remoteRuntime}
+      />
 
       <AdapterStatusSection
         agentAdapters={agentAdapters}

@@ -279,7 +279,12 @@ When choosing between "elegant" and "operationally explicit," choose explicit.
 
 ### GitHub App connection boundary
 
-`internal/githubapp` owns read-only repository-scoped GitHub App inspection.
+The personal connection is owned by Cloud. Keep the Connections handoff a
+fixed browser destination, without runtime state, credentials or repository
+parameters. Never infer Cloud authorization from the runtime settings API.
+
+`internal/githubapp` owns the local-only self-managed App. Keep settings and
+inspection denied to remote identities, including desktop relay requests.
 Keep private key paths runtime-configured, opening Connections passive, token
 scope verified against exactly one allowed repository and read-only permissions,
 redirects disabled, and all GitHub errors fixed/safe. Never pass App JWTs or

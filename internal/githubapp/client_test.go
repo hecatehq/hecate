@@ -247,6 +247,85 @@ func TestClient_RejectsDriftAndNeverTreatsTruncationAsSuccess(t *testing.T) {
 	}
 }
 
+func TestClient_InspectRequiresCompleteCheckEvidence(t *testing.T) {
+	c, _ := testClient(t)
+	const run = `{"name":"test","status":"completed","conclusion":"success","head_sha":"` + fixtureSHA + `"}`
+	const checks = `{"total_count":1,"check_runs":[` + run + `]}`
+	const statusPrefix = `{"sha":"` + fixtureSHA + `",`
+	const statuses = statusPrefix + `"total_count":1,"statuses":[{"context":"build","state":"success"}]}`
+	const emptyChecks = `{"total_count":0,"check_runs":[]}`
+	const emptyStatuses = statusPrefix + `"total_count":0,"statuses":[]}`
+	const next = `<https://example.test/never-fetch>; rel="next"`
+	const last = `<https://example.test/last>; rel="last"`
+
+	for _, tt := range []struct {
+		name, checks, statuses  string
+		checkLinks, statusLinks []string
+		wantState               string // Empty means reject malformed evidence.
+	}{
+		{name: "missing checks", checks: `{}`, statuses: statuses},
+		{name: "missing check count", checks: `{"check_runs":[]}`, statuses: statuses},
+		{name: "null check count", checks: `{"total_count":null,"check_runs":[]}`, statuses: statuses},
+		{name: "missing check array", checks: `{"total_count":0}`, statuses: statuses},
+		{name: "null check array", checks: `{"total_count":0,"check_runs":null}`, statuses: statuses},
+		{name: "negative count", checks: `{"total_count":-1,"check_runs":[]}`, statuses: statuses},
+		{name: "unsafe count", checks: `{"total_count":9007199254740992,"check_runs":[]}`, statuses: statuses},
+		{name: "fractional count", checks: `{"total_count":1.5,"check_runs":[]}`, statuses: statuses},
+		{name: "check count too small", checks: strings.Replace(checks, `"total_count":1`, `"total_count":0`, 1), statuses: statuses},
+		{name: "missing check name", checks: strings.Replace(checks, `"name":"test",`, "", 1), statuses: statuses},
+		{name: "missing status count", checks: checks, statuses: statusPrefix + `"statuses":[]}`},
+		{name: "null status count", checks: checks, statuses: statusPrefix + `"total_count":null,"statuses":[]}`},
+		{name: "missing status array", checks: checks, statuses: statusPrefix + `"total_count":0}`},
+		{name: "null status array", checks: checks, statuses: statusPrefix + `"total_count":0,"statuses":null}`},
+		{name: "status count too small", checks: checks, statuses: strings.Replace(statuses, `"total_count":1`, `"total_count":0`, 1)},
+		{name: "null status context", checks: checks, statuses: strings.Replace(statuses, `"build"`, "null", 1)},
+		{name: "more statuses than rows", checks: checks, statuses: strings.Replace(statuses, `"total_count":1`, `"total_count":2`, 1), wantState: "incomplete"},
+		{name: "check next page", checks: checks, statuses: statuses, checkLinks: []string{last + ", " + next}, wantState: "incomplete"},
+		{name: "status next page", checks: checks, statuses: statuses, statusLinks: []string{last, `<https://example.test/never-fetch>; REL = Next`}, wantState: "incomplete"},
+		{name: "explicit empty checks", checks: emptyChecks, statuses: statuses, statusLinks: []string{last}, wantState: "success"},
+		{name: "explicit empty statuses", checks: checks, statuses: emptyStatuses, wantState: "success"},
+		{name: "both empty", checks: emptyChecks, statuses: emptyStatuses, wantState: "not_reported"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			revoked := false
+			c.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+				var res *http.Response
+				switch r.URL.Path {
+				case "/app/installations/12/access_tokens":
+					return response(tokenFixture(c)), nil
+				case "/installation/token":
+					revoked = r.Method == http.MethodDelete
+					return response(""), nil
+				case "/repos/owner/repo/pulls/7":
+					return response(prFixture()), nil
+				case "/repos/owner/repo/commits/" + fixtureSHA + "/check-runs":
+					res = response(tt.checks)
+					res.Header["Link"] = tt.checkLinks
+				case "/repos/owner/repo/commits/" + fixtureSHA + "/status":
+					res = response(tt.statuses)
+					res.Header["Link"] = tt.statusLinks
+				default:
+					t.Fatalf("unexpected request %s", r.URL)
+				}
+				return res, nil
+			})
+			got, err := c.Inspect(t.Context(), "https://github.com/owner/repo/pull/7")
+			if !revoked {
+				t.Fatal("installation token not revoked")
+			}
+			if tt.wantState == "" {
+				if !errors.Is(err, ErrResponse) {
+					t.Fatalf("expected invalid response, got %+v, error %v", got, err)
+				}
+				return
+			}
+			if err != nil || got.ChecksState != tt.wantState || got.Complete != (tt.wantState != "incomplete") {
+				t.Fatalf("expected %s, got %+v, error %v", tt.wantState, got, err)
+			}
+		})
+	}
+}
+
 func TestClient_ErrorsAreBoundedAndDoNotReflectBodies(t *testing.T) {
 	c, _ := testClient(t)
 	for _, status := range []int{301, 401, 403, 404, 429, 500} {

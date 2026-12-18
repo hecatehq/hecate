@@ -7404,8 +7404,14 @@ or equivalent).
 
 ## GitHub App inspection
 
-Both routes below are remote-safe behind the normal runtime identity boundary
-and return `Cache-Control: private, no-store`. Setup is runtime-owned through
+These endpoints describe the optional self-managed runtime App only. The
+personal **Connect GitHub** action opens Hecate Cloud in a browser and does
+not use these endpoints for authorization. `configured: false` here says
+nothing about a personal Cloud connection.
+
+Both routes below are local-only. Remote runtimes and relayed desktop
+requests receive `403`. Local responses use `Cache-Control: private, no-store`.
+Setup is runtime-owned through
 the four `HECATE_GITHUB_*` variables in [GitHub setup](../operator/github.md).
 They neither mutate repositories nor expose credentials or host key paths.
 

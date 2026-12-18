@@ -11,6 +11,7 @@ import (
 
 	"github.com/hecatehq/hecate/internal/config"
 	"github.com/hecatehq/hecate/internal/githubapp"
+	"github.com/hecatehq/hecate/internal/remoteruntime"
 )
 
 type fakeGitHubInspector func(context.Context, string) (githubapp.Inspection, error)
@@ -58,8 +59,19 @@ func TestGitHubInspect_SafeErrorsAndRemoteClassification(t *testing.T) {
 		}
 	}
 	for _, route := range []struct{ method, path string }{{http.MethodGet, "/hecate/v1/settings/github"}, {http.MethodPost, "/hecate/v1/github/pull-request/inspect"}} {
-		if reason := remoteRuntimeEndpointBlockReason(route.method, route.path); reason != "" {
-			t.Fatalf("remote route blocked: %s", reason)
+		for _, hosted := range []bool{true, false} {
+			guard := RemoteRuntimeLocalEndpointGuardMiddleware(hosted)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				t.Fatal("remote caller reached the host installation")
+			}))
+			req := httptest.NewRequest(route.method, route.path, nil)
+			if !hosted {
+				req = req.WithContext(remoteruntime.WithIdentity(req.Context(), remoteruntime.Identity{ActorID: "remote-user"}))
+			}
+			rec := httptest.NewRecorder()
+			guard.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), remoteRuntimeLocalOnlyMessage) {
+				t.Fatalf("expected local-only route %s: %d", route.path, rec.Code)
+			}
 		}
 	}
 }

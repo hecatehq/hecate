@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,7 @@ var (
 	ErrHeadChanged          = errors.New("pull request changed during inspection; refresh before continuing")
 	namePattern             = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 	shaPattern              = regexp.MustCompile(`^[a-fA-F0-9]{40}$`)
+	nextLinkPattern         = regexp.MustCompile(`(?i);\s*rel\s*=\s*(?:"(?:[^"]*\s)?next(?:\s|")|next(?:\s|[,;]|$))`)
 )
 
 type Config struct {
@@ -217,7 +219,7 @@ func (c *Client) Inspect(ctx context.Context, rawURL string) (_ Inspection, resu
 	}
 	permissions := map[string]string{"pull_requests": "read", "checks": "read", "statuses": "read", "metadata": "read"}
 	request := map[string]any{"repositories": []string{ref.Repository}, "permissions": permissions}
-	if err := c.request(ctx, http.MethodPost, "/app/installations/"+strconv.FormatInt(c.config.InstallationID, 10)+"/access_tokens", jwt, request, &credential); err != nil {
+	if _, err := c.request(ctx, http.MethodPost, "/app/installations/"+strconv.FormatInt(c.config.InstallationID, 10)+"/access_tokens", jwt, request, &credential); err != nil {
 		return Inspection{}, err
 	}
 	if credential.Token == "" || len(credential.Token) > 32<<10 {
@@ -227,7 +229,7 @@ func (c *Client) Inspect(ctx context.Context, rawURL string) (_ Inspection, resu
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer stop()
-		_ = c.request(cleanup, http.MethodDelete, "/installation/token", credential.Token, nil, nil)
+		_, _ = c.request(cleanup, http.MethodDelete, "/installation/token", credential.Token, nil, nil)
 	}()
 	if !credential.ExpiresAt.After(c.now().Add(30*time.Second)) || len(credential.Repositories) != 1 || !strings.EqualFold(credential.Repositories[0].FullName, ref.FullName()) {
 		return Inspection{}, ErrScope
@@ -245,29 +247,31 @@ func (c *Client) Inspect(ctx context.Context, rawURL string) (_ Inspection, resu
 	prefix := "/repos/" + ref.FullName()
 	prPath := prefix + "/pulls/" + strconv.Itoa(ref.Number)
 	var pr pullRequest
-	if err := c.request(ctx, http.MethodGet, prPath, credential.Token, nil, &pr); err != nil {
+	if _, err := c.request(ctx, http.MethodGet, prPath, credential.Token, nil, &pr); err != nil {
 		return Inspection{}, err
 	}
 	if err := pr.validate(ref); err != nil {
 		return Inspection{}, err
 	}
-	result := Inspection{URL: ref.URL(), Repository: ref.FullName(), Number: ref.Number, HeadSHA: pr.Head.SHA, BaseSHA: pr.Base.SHA, State: pr.State, Draft: pr.Draft, Merged: pr.Merged, Checks: []Check{}, Complete: true}
+	result := Inspection{URL: ref.URL(), Repository: ref.FullName(), Number: ref.Number, HeadSHA: pr.Head.SHA, BaseSHA: pr.Base.SHA, State: pr.State, Draft: pr.Draft, Merged: pr.Merged, Checks: []Check{}}
 	var checks struct {
-		TotalCount int `json:"total_count"`
+		TotalCount *int64 `json:"total_count"`
 		Runs       []struct {
-			Name, Status, Conclusion string
-			HeadSHA                  string `json:"head_sha"`
+			Name               *string
+			Status, Conclusion string
+			HeadSHA            string `json:"head_sha"`
 		} `json:"check_runs"`
 	}
-	if err := c.request(ctx, http.MethodGet, prefix+"/commits/"+pr.Head.SHA+"/check-runs?per_page=100&filter=latest", credential.Token, nil, &checks); err != nil {
+	moreChecks, err := c.request(ctx, http.MethodGet, prefix+"/commits/"+pr.Head.SHA+"/check-runs?per_page=100&filter=latest", credential.Token, nil, &checks)
+	if err != nil {
 		return Inspection{}, err
 	}
-	if checks.TotalCount < 0 || len(checks.Runs) > 100 {
-		return Inspection{}, ErrResponse
+	checksComplete, err := pageComplete(checks.TotalCount, checks.Runs, moreChecks)
+	if err != nil {
+		return Inspection{}, err
 	}
-	result.Complete = checks.TotalCount == len(checks.Runs)
 	for _, run := range checks.Runs {
-		if !strings.EqualFold(run.HeadSHA, pr.Head.SHA) {
+		if run.Name == nil || !strings.EqualFold(run.HeadSHA, pr.Head.SHA) {
 			return Inspection{}, ErrResponse
 		}
 		state := "pending"
@@ -285,21 +289,32 @@ func (c *Client) Inspect(ctx context.Context, rawURL string) (_ Inspection, resu
 		} else if run.Status != "queued" && run.Status != "in_progress" && run.Status != "waiting" && run.Status != "pending" && run.Status != "requested" {
 			state = "unknown"
 		}
-		result.Checks = append(result.Checks, Check{Name: displayName(run.Name), Source: "check", State: state})
+		result.Checks = append(result.Checks, Check{Name: displayName(*run.Name), Source: "check", State: state})
 	}
 	var statuses struct {
-		SHA        string                            `json:"sha"`
-		TotalCount int                               `json:"total_count"`
-		Statuses   []struct{ Context, State string } `json:"statuses"`
+		SHA        string `json:"sha"`
+		TotalCount *int64 `json:"total_count"`
+		Statuses   []struct {
+			Context *string
+			State   string
+		} `json:"statuses"`
 	}
-	if err := c.request(ctx, http.MethodGet, prefix+"/commits/"+pr.Head.SHA+"/status?per_page=100", credential.Token, nil, &statuses); err != nil {
+	moreStatuses, err := c.request(ctx, http.MethodGet, prefix+"/commits/"+pr.Head.SHA+"/status?per_page=100", credential.Token, nil, &statuses)
+	if err != nil {
 		return Inspection{}, err
 	}
-	if !strings.EqualFold(statuses.SHA, pr.Head.SHA) || statuses.TotalCount < 0 || len(statuses.Statuses) > 100 {
+	if !strings.EqualFold(statuses.SHA, pr.Head.SHA) {
 		return Inspection{}, ErrResponse
 	}
-	result.Complete = result.Complete && statuses.TotalCount == len(statuses.Statuses)
+	statusesComplete, err := pageComplete(statuses.TotalCount, statuses.Statuses, moreStatuses)
+	if err != nil {
+		return Inspection{}, err
+	}
+	result.Complete = checksComplete && statusesComplete
 	for _, status := range statuses.Statuses {
+		if status.Context == nil {
+			return Inspection{}, ErrResponse
+		}
 		state := status.State
 		switch state {
 		case "success", "pending", "failure":
@@ -308,10 +323,10 @@ func (c *Client) Inspect(ctx context.Context, rawURL string) (_ Inspection, resu
 		default:
 			state = "unknown"
 		}
-		result.Checks = append(result.Checks, Check{Name: displayName(status.Context), Source: "status", State: state})
+		result.Checks = append(result.Checks, Check{Name: displayName(*status.Context), Source: "status", State: state})
 	}
 	var current pullRequest
-	if err := c.request(ctx, http.MethodGet, prPath, credential.Token, nil, &current); err != nil {
+	if _, err := c.request(ctx, http.MethodGet, prPath, credential.Token, nil, &current); err != nil {
 		return Inspection{}, err
 	}
 	if current.validate(ref) != nil || current.Head.SHA != pr.Head.SHA || current.Base.SHA != pr.Base.SHA || current.State != pr.State || current.Draft != pr.Draft || current.Merged != pr.Merged {
@@ -344,6 +359,16 @@ func (p pullRequest) validate(r Reference) error {
 		return ErrResponse
 	}
 	return nil
+}
+
+// An explicit empty array and zero count are valid evidence; missing or null
+// fields are not. Match Cloud's safe-integer bound for the shared result.
+func pageComplete[T any](total *int64, rows []T, more bool) (bool, error) {
+	const maxSafeInteger = 1<<53 - 1
+	if total == nil || rows == nil || len(rows) > 100 || *total < int64(len(rows)) || *total > maxSafeInteger {
+		return false, ErrResponse
+	}
+	return !more && *total == int64(len(rows)), nil
 }
 
 func summarize(checks []Check, complete bool) string {
@@ -431,18 +456,20 @@ func (c *Client) jwt() (string, error) {
 	return unsigned + "." + base64.RawURLEncoding.EncodeToString(signature), nil
 }
 
-func (c *Client) request(ctx context.Context, method, path, token string, input, output any) error {
+// Only report the presence of a next page. Never follow a Link URL with
+// the installation credential or expose it in the inspection.
+func (c *Client) request(ctx context.Context, method, path, token string, input, output any) (more bool, err error) {
 	var body io.Reader
 	if input != nil {
 		encoded, err := json.Marshal(input)
 		if err != nil {
-			return ErrResponse
+			return false, ErrResponse
 		}
 		body = bytes.NewReader(encoded)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, apiOrigin+path, body)
 	if err != nil {
-		return ErrUnavailable
+		return false, ErrUnavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
@@ -454,9 +481,9 @@ func (c *Client) request(ctx context.Context, method, path, token string, input,
 	response, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return false, ctx.Err()
 		}
-		return ErrUnavailable
+		return false, ErrUnavailable
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
@@ -464,19 +491,19 @@ func (c *Client) request(ctx context.Context, method, path, token string, input,
 		if seconds, err := strconv.Atoi(response.Header.Get("Retry-After")); err == nil && seconds > 0 {
 			retry = min(seconds, 86400)
 		}
-		return &HTTPError{Status: response.StatusCode, RetryAfter: retry}
+		return false, &HTTPError{Status: response.StatusCode, RetryAfter: retry}
 	}
 	if output == nil {
-		return nil
+		return false, nil
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
 	if err != nil || len(data) > maxResponseBytes {
-		return ErrResponse
+		return false, ErrResponse
 	}
 	if err := json.Unmarshal(data, output); err != nil {
-		return ErrResponse
+		return false, ErrResponse
 	}
-	return nil
+	return slices.ContainsFunc(response.Header.Values("Link"), nextLinkPattern.MatchString), nil
 }
 
 func ConfigurationHint() string {
