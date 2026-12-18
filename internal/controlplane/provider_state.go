@@ -36,6 +36,11 @@ func applyProviderUpsert(ctx context.Context, state *State, provider Provider, s
 	action := "provider.created"
 	if index >= 0 {
 		existing := state.Providers[index]
+		// Check in the same mutation as the endpoint change: a concurrent
+		// rotation must not let an old key follow an edited destination.
+		if existing.CredentialID != "" && existing.BaseURL != provider.BaseURL && secret == nil {
+			return Provider{}, fmt.Errorf("cannot reuse a saved key at a different endpoint; add a new connection with its own key")
+		}
 		action = "provider.updated"
 		if provider.CreatedAt.IsZero() {
 			provider.CreatedAt = existing.CreatedAt

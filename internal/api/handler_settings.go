@@ -76,7 +76,7 @@ func (h *Handler) HandleSettingsUpdateProvider(w http.ResponseWriter, r *http.Re
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"object": "settings_provider",
-		"data":   renderSettingsProvider(result.Provider, result.State.ProviderSecrets),
+		"data":   renderSettingsProvider(result.Provider, result.CredentialSource),
 	})
 }
 
@@ -116,7 +116,7 @@ func (h *Handler) HandleSettingsSetProviderAPIKey(w http.ResponseWriter, r *http
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"object": "settings_provider_api_key",
-		"data":   renderSettingsProvider(result.Provider, result.State.ProviderSecrets),
+		"data":   renderSettingsProvider(result.Provider, result.CredentialSource),
 	})
 }
 
@@ -159,7 +159,7 @@ func (h *Handler) HandleSettingsCreateProvider(w http.ResponseWriter, r *http.Re
 	}
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"object": "settings_provider",
-		"data":   renderSettingsProvider(result.Provider, result.State.ProviderSecrets),
+		"data":   renderSettingsProvider(result.Provider, result.CredentialSource),
 	})
 }
 
@@ -279,7 +279,7 @@ func renderProviderAppRecord(record providerapp.ProviderRecord) SettingsProvider
 	}
 }
 
-func renderSettingsProvider(provider controlplane.Provider, secrets []controlplane.ProviderSecret) SettingsProviderRecord {
+func renderSettingsProvider(provider controlplane.Provider, credentialSource string) SettingsProviderRecord {
 	inheritedFields := settingsInheritedFields(provider)
 	record := SettingsProviderRecord{
 		ID:              provider.ID,
@@ -295,13 +295,8 @@ func renderSettingsProvider(provider controlplane.Provider, secrets []controlpla
 		ExplicitFields:  append([]string(nil), provider.ExplicitFields...),
 		InheritedFields: inheritedFields,
 	}
-	for _, secret := range secrets {
-		if secret.ProviderID == provider.ID {
-			record.CredentialConfigured = secret.APIKeyEncrypted != ""
-			record.CredentialSource = "vault"
-			break
-		}
-	}
+	record.CredentialSource = credentialSource
+	record.CredentialConfigured = credentialSource != ""
 	return record
 }
 

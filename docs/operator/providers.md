@@ -88,7 +88,8 @@ such as `ollama` still covers its named connections.
 
 Click any row in the providers table to open the edit modal:
 
-- **Cloud / custom-cloud** — rotate the API key, or delete it (the provider record stays so model discovery resumes once a new key is saved).
+- **Cloud / custom-cloud** — rotate the saved key or clear it. A saved key
+  cannot move to another endpoint: add a new connection with its own key.
 - **Local / custom-local** — change the endpoint URL. Save URL is disabled when the new value matches the current one.
 
 The edit modal also shows live runtime status: health, route readiness, model count, last check time, and a collapsible diagnostics section with the last error, error class, latency, and totals.

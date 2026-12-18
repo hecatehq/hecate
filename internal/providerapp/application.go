@@ -106,8 +106,8 @@ type PolicyRuleCommand struct {
 }
 
 type ProviderResult struct {
-	Provider controlplane.Provider
-	State    controlplane.State
+	Provider         controlplane.Provider
+	CredentialSource string
 }
 
 type StatusResult struct {
@@ -218,7 +218,7 @@ func (app *Application) UpdateProvider(ctx context.Context, cmd UpdateProviderCo
 		return nil, Validation(err)
 	}
 	state, _ = app.controlPlane.Snapshot(ctx)
-	return &ProviderResult{Provider: provider, State: state}, nil
+	return app.providerResult(provider, state), nil
 }
 
 func (app *Application) SetAPIKey(ctx context.Context, cmd SetAPIKeyCommand) (*ProviderResult, *ClearAPIKeyResult, error) {
@@ -240,7 +240,7 @@ func (app *Application) SetAPIKey(ctx context.Context, cmd SetAPIKeyCommand) (*P
 		return nil, nil, Validation(err)
 	}
 	state, _ := app.controlPlane.Snapshot(ctx)
-	return &ProviderResult{Provider: provider, State: state}, nil, nil
+	return app.providerResult(provider, state), nil, nil
 }
 
 func validateProviderEndpoint(provider controlplane.Provider, url string) error {
@@ -323,7 +323,7 @@ func (app *Application) CreateProvider(ctx context.Context, cmd CreateProviderCo
 		return nil, Validation(err)
 	}
 	state, _ = app.controlPlane.Snapshot(ctx)
-	return &ProviderResult{Provider: provider, State: state}, nil
+	return app.providerResult(provider, state), nil
 }
 
 func (app *Application) localProvidersAllowed() bool {
@@ -389,14 +389,27 @@ func findProvider(state controlplane.State, id string) *controlplane.Provider {
 	return nil
 }
 
-func buildProviderRecords(cfg config.Config, state controlplane.State) []ProviderRecord {
-	envByID := make(map[string]config.OpenAICompatibleProviderConfig)
-	for _, pc := range cfg.Providers.OpenAICompatible {
-		if pc.APIKey != "" {
-			envByID[controlplane.ProviderID(pc.Name)] = pc
+func (app *Application) providerResult(p controlplane.Provider, state controlplane.State) *ProviderResult {
+	return &ProviderResult{Provider: p, CredentialSource: providerCredentialSource(app.config, state, p)}
+}
+
+func providerCredentialSource(cfg config.Config, state controlplane.State, p controlplane.Provider) string {
+	for _, secret := range state.ProviderSecrets {
+		if secret.ProviderID == p.ID && secret.APIKeyEncrypted != "" {
+			return "vault"
 		}
 	}
+	if p.CredentialID == "" {
+		for _, base := range cfg.Providers.OpenAICompatible {
+			if base.APIKey != "" && controlplane.MatchesEnvProvider(p, base) {
+				return "env"
+			}
+		}
+	}
+	return ""
+}
 
+func buildProviderRecords(cfg config.Config, state controlplane.State) []ProviderRecord {
 	records := make([]ProviderRecord, 0, len(state.Providers))
 	for _, cp := range state.Providers {
 		if !cfg.LocalProvidersAllowed() && providerKind(cp) == "local" {
@@ -437,17 +450,8 @@ func buildProviderRecords(cfg config.Config, state controlplane.State) []Provide
 				record.DefaultModel = preset.DefaultModel
 			}
 		}
-		for _, secret := range state.ProviderSecrets {
-			if secret.ProviderID == cp.ID {
-				record.CredentialConfigured = secret.APIKeyEncrypted != ""
-				record.CredentialSource = "vault"
-				break
-			}
-		}
-		if !record.CredentialConfigured && controlplane.MatchesEnvProvider(cp, envByID[cp.ID]) {
-			record.CredentialConfigured = true
-			record.CredentialSource = "env"
-		}
+		record.CredentialSource = providerCredentialSource(cfg, state, cp)
+		record.CredentialConfigured = record.CredentialSource != ""
 		records = append(records, record)
 	}
 

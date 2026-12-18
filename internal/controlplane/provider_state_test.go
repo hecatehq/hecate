@@ -44,6 +44,28 @@ func TestRotateProviderSecretRequiresExplicitWorkspaceEndpoint(t *testing.T) {
 	}
 }
 
+func TestSavedKeyCannotFollowEndpointEdit(t *testing.T) {
+	t.Parallel()
+	store := newTestStore(t)
+	p := Provider{ID: "custom", Name: "Custom", BaseURL: "https://first.example.test"}
+	secret := &ProviderSecret{ProviderID: p.ID, APIKeyEncrypted: "first"}
+	if _, err := store.UpsertProvider(t.Context(), p, secret); err != nil {
+		t.Fatal(err)
+	}
+	p.BaseURL = "https://other.example.test"
+	if _, err := store.UpsertProvider(t.Context(), p, nil); err == nil {
+		t.Fatal("moved a saved key to a new endpoint")
+	}
+	state, err := store.Snapshot(t.Context())
+	if err != nil || state.Providers[0].BaseURL != "https://first.example.test" || state.ProviderSecrets[0].APIKeyEncrypted != "first" {
+		t.Fatal("rejected update changed connection")
+	}
+	secret.APIKeyEncrypted = "replacement"
+	if _, err := store.UpsertProvider(t.Context(), p, secret); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRotateProviderSecret_RejectsUnknownProvider(t *testing.T) {
 	t.Parallel()
 	store := newTestStore(t)

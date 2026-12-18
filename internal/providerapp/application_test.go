@@ -370,6 +370,29 @@ func TestApplication_PolicyRuleValidationAndDependencies(t *testing.T) {
 	}
 }
 
+func TestEnvironmentCredentialSourceMatchesAfterLabelEdit(t *testing.T) {
+	t.Parallel()
+	store := controlplane.NewMemoryStore()
+	preset, _ := config.BuiltInProviderByID("together_ai")
+	base := preset.RuntimeConfig()
+	base.APIKey = "environment-key"
+	cfg := config.Config{}
+	cfg.Providers.OpenAICompatible = []config.OpenAICompatibleProviderConfig{base}
+	if _, err := store.UpsertProvider(t.Context(), controlplane.Provider{ID: "together-ai", Name: base.Name, Kind: base.Kind, Protocol: base.Protocol, BaseURL: base.BaseURL}, nil); err != nil {
+		t.Fatal(err)
+	}
+	app := New(Options{ControlPlane: store, Runtime: &recordingRuntime{}, Config: cfg})
+	label := "Team"
+	result, err := app.UpdateProvider(t.Context(), UpdateProviderCommand{ID: "together-ai", CustomName: &label})
+	if err != nil || result.CredentialSource != "env" {
+		t.Fatalf("expected environment credential after update: %v", err)
+	}
+	status, err := app.Status(t.Context())
+	if err != nil || status.Providers[0].CredentialSource != result.CredentialSource {
+		t.Fatal("mutation and status disagree")
+	}
+}
+
 func TestApplication_UpdateProviderValidatesAndDispatches(t *testing.T) {
 	t.Parallel()
 
