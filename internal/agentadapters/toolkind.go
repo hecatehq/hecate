@@ -45,13 +45,20 @@ const (
 // row so the operator UI can still render the adapter's own
 // language.
 func extractToolKind(call acp.ToolCallUpdate) string {
-	if call.Kind != nil {
-		if mapped := mapACPToolKind(*call.Kind); mapped != "" {
+	if call.Kind.Ptr() != nil {
+		if mapped := mapACPToolKind(*call.Kind.Ptr()); mapped != "" {
 			return mapped
 		}
 	}
-	if call.Title != nil {
-		if mapped := mapTitleToToolKind(*call.Title); mapped != "" {
+
+	if raw, ok := call.RawInput.Value(); ok {
+		fields := flattenRawInput(decodeACPJSON(raw))
+		if fields["server"] != "" && fields["tool"] != "" {
+			return ToolKindMCP
+		}
+	}
+	if call.Title.Ptr() != nil {
+		if mapped := mapTitleToToolKind(*call.Title.Ptr()); mapped != "" {
 			return mapped
 		}
 	}
@@ -63,11 +70,11 @@ func extractToolKind(call acp.ToolCallUpdate) string {
 // fall back to the ACP kind constant. Unlike extractToolKind, this is
 // for display + audit, not for grant-matching.
 func extractToolName(call acp.ToolCallUpdate) string {
-	if call.Title != nil && strings.TrimSpace(*call.Title) != "" {
-		return strings.TrimSpace(*call.Title)
+	if call.Title.Ptr() != nil && strings.TrimSpace(*call.Title.Ptr()) != "" {
+		return strings.TrimSpace(*call.Title.Ptr())
 	}
-	if call.Kind != nil {
-		return string(*call.Kind)
+	if call.Kind.Ptr() != nil {
+		return string(*call.Kind.Ptr())
 	}
 	return ""
 }

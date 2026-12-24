@@ -2,6 +2,7 @@ package agentadapters
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -1099,7 +1100,7 @@ func deleteNativeACPSession(ctx context.Context, conn *acp.ClientSideConnection,
 	}
 	deleteCtx, cancel := context.WithTimeout(ctx, acpShutdownCloseTimeout)
 	defer cancel()
-	if _, err := conn.UnstableDeleteSession(deleteCtx, acp.UnstableDeleteSessionRequest{SessionId: acp.SessionId(nativeID)}); err != nil {
+	if _, err := conn.DeleteSession(deleteCtx, acp.DeleteSessionRequest{SessionId: acp.SessionId(nativeID)}); err != nil {
 		if logger != nil {
 			if isACPMethodNotFound(err, acp.AgentMethodSessionDelete) {
 				logger.Debug("ACP session delete RPC unsupported", slog.String("native_session_id", nativeID))
@@ -1130,7 +1131,8 @@ func isACPMethodNotFound(err error, method string) bool {
 	if method == "" {
 		return true
 	}
-	if data, ok := rpcErr.Data.(map[string]any); ok {
+	var data map[string]any
+	if json.Unmarshal(rpcErr.Data, &data) == nil {
 		if got, ok := data["method"].(string); ok {
 			return got == method
 		}

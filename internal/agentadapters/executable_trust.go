@@ -2,6 +2,7 @@ package agentadapters
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -338,8 +339,8 @@ func embeddedACPExecutableTrustError(adapter Adapter, err error) error {
 	if !errors.As(err, &requestErr) {
 		return err
 	}
-	data, ok := requestErr.Data.(map[string]any)
-	if !ok {
+	var data map[string]any
+	if json.Unmarshal(requestErr.Data, &data) != nil {
 		return err
 	}
 	message, ok := data["error"].(string)

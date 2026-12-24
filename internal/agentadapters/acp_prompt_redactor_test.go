@@ -28,12 +28,12 @@ func TestACPPromptRedactorCoversSplitOutputRawAndActivities(t *testing.T) {
 	messageID := "00000000-0000-0000-0000-000000000001"
 	turn.appendAgentMessageChunk(&acp.SessionUpdateAgentMessageChunk{
 		Content:       acp.TextBlock("reading " + path[:split]),
-		MessageId:     &messageID,
+		MessageId:     acp.Ptr(acp.MessageId(messageID)),
 		SessionUpdate: "agent_message_chunk",
 	})
 	turn.appendAgentMessageChunk(&acp.SessionUpdateAgentMessageChunk{
 		Content:       acp.TextBlock(path[split:]),
-		MessageId:     &messageID,
+		MessageId:     acp.Ptr(acp.MessageId(messageID)),
 		SessionUpdate: "agent_message_chunk",
 	})
 	if len(outputs) != 2 {
@@ -48,7 +48,7 @@ func TestACPPromptRedactorCoversSplitOutputRawAndActivities(t *testing.T) {
 	secondID := "00000000-0000-0000-0000-000000000002"
 	turn.appendAgentMessageChunk(&acp.SessionUpdateAgentMessageChunk{
 		Content:       acp.TextBlock(path[split:]),
-		MessageId:     &secondID,
+		MessageId:     acp.Ptr(acp.MessageId(secondID)),
 		SessionUpdate: "agent_message_chunk",
 	})
 	if strings.Contains(outputs[len(outputs)-1], path[split:]) {
@@ -94,7 +94,7 @@ func TestACPPromptRedactorCoversSplitOutputRawAndActivities(t *testing.T) {
 	thoughtID := "00000000-0000-0000-0000-000000000003"
 	turn.appendAgentThoughtChunk(&acp.SessionUpdateAgentThoughtChunk{
 		Content:       acp.TextBlock(prefix),
-		MessageId:     &thoughtID,
+		MessageId:     acp.Ptr(acp.MessageId(thoughtID)),
 		SessionUpdate: "agent_thought_chunk",
 	})
 	if strings.Contains(activities[len(activities)-1].Detail, prefix) {
@@ -119,7 +119,7 @@ func TestACPPromptRedactorCoversOneByteAccumulatedMessageStream(t *testing.T) {
 	for index := range len(path) {
 		turn.appendAgentMessageChunk(&acp.SessionUpdateAgentMessageChunk{
 			Content:       acp.TextBlock(path[index : index+1]),
-			MessageId:     &messageID,
+			MessageId:     acp.Ptr(acp.MessageId(messageID)),
 			SessionUpdate: "agent_message_chunk",
 		})
 	}
@@ -187,7 +187,7 @@ func TestACPPromptRedactorSanitizesApprovalBeforePersistence(t *testing.T) {
 	title := "Read " + path
 	request := acp.RequestPermissionRequest{
 		SessionId: "native-session",
-		Meta:      map[string]any{"private": uri, path: "key"},
+		Meta:      testACPMeta(map[string]any{"private": uri, path: "key"}),
 		Options: []acp.PermissionOption{{
 			OptionId: "allow-once",
 			Kind:     acp.PermissionOptionKindAllowOnce,
@@ -195,12 +195,12 @@ func TestACPPromptRedactorSanitizesApprovalBeforePersistence(t *testing.T) {
 		}},
 		ToolCall: acp.ToolCallUpdate{
 			ToolCallId: "tool-call",
-			Kind:       &kind,
-			Status:     &status,
-			Title:      &title,
-			Locations:  []acp.ToolCallLocation{{Path: path}},
-			RawInput:   map[string]any{"path": path, "uri": uri},
-			RawOutput:  "preview " + path,
+			Kind:       acp.PatchSet(kind),
+			Status:     acp.PatchSet(status),
+			Title:      acp.PatchSet(title),
+			Locations:  acp.PatchSet([]acp.ToolCallLocation{{Path: path}}),
+			RawInput:   acp.PatchSet(testACPJSON(map[string]any{"path": path, "uri": uri})),
+			RawOutput:  acp.PatchSet(testACPJSON("preview " + path)),
 		},
 	}
 	response, err := client.RequestPermission(context.Background(), request)
@@ -272,7 +272,7 @@ func TestACPChatClientRedactsDelayedApprovalWithRetainedStageAliases(t *testing.
 	title := "Read " + path
 	response, err := client.RequestPermission(context.Background(), acp.RequestPermissionRequest{
 		SessionId: "native-session",
-		Meta:      map[string]any{"private": uri},
+		Meta:      testACPMeta(map[string]any{"private": uri}),
 		Options: []acp.PermissionOption{{
 			OptionId: "allow-once",
 			Kind:     acp.PermissionOptionKindAllowOnce,
@@ -280,11 +280,11 @@ func TestACPChatClientRedactsDelayedApprovalWithRetainedStageAliases(t *testing.
 		}},
 		ToolCall: acp.ToolCallUpdate{
 			ToolCallId: "delayed-tool-call",
-			Kind:       &kind,
-			Status:     &status,
-			Title:      &title,
-			Locations:  []acp.ToolCallLocation{{Path: path}},
-			RawInput:   map[string]any{"path": path, "uri": uri},
+			Kind:       acp.PatchSet(kind),
+			Status:     acp.PatchSet(status),
+			Title:      acp.PatchSet(title),
+			Locations:  acp.PatchSet([]acp.ToolCallLocation{{Path: path}}),
+			RawInput:   acp.PatchSet(testACPJSON(map[string]any{"path": path, "uri": uri})),
 		},
 	})
 	if err != nil || response.Outcome.Selected == nil || response.Outcome.Selected.OptionId != "allow-once" {

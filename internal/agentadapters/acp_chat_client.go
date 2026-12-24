@@ -253,14 +253,14 @@ func (c *acpChatClient) RequestPermission(ctx context.Context, params acp.Reques
 	return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Cancelled: &acp.RequestPermissionOutcomeCancelled{}}}, nil
 }
 
-func (c *acpChatClient) UnstableCreateElicitation(context.Context, acp.UnstableCreateElicitationRequest) (acp.UnstableCreateElicitationResponse, error) {
+func (c *acpChatClient) CreateElicitation(context.Context, acp.CreateElicitationRequest) (acp.CreateElicitationResponse, error) {
 	// Hecate does not advertise elicitation support yet. Return the ACP
 	// "cancel" outcome so experimental agents degrade gracefully instead of
 	// seeing JSON-RPC method-not-found.
-	return acp.NewUnstableCreateElicitationResponseCancel(), nil
+	return acp.CreateElicitationResponse{Cancel: &acp.CreateElicitationCancel{Action: "cancel"}}, nil
 }
 
-func (c *acpChatClient) UnstableCompleteElicitation(context.Context, acp.UnstableCompleteElicitationNotification) error {
+func (c *acpChatClient) CompleteElicitation(context.Context, acp.CompleteElicitationNotification) error {
 	return nil
 }
 
@@ -291,18 +291,18 @@ func (c *acpChatClient) ReadTextFile(_ context.Context, params acp.ReadTextFileR
 	return acp.ReadTextFileResponse{Content: selectTextFileLines(string(data), params.Line, params.Limit)}, nil
 }
 
-func selectTextFileLines(content string, line, limit *int) string {
+func selectTextFileLines(content string, line, limit *int64) string {
 	if line == nil && limit == nil {
 		return content
 	}
 	lines := strings.Split(content, "\n")
 	start := 0
 	if line != nil && *line > 0 {
-		start = min(*line-1, len(lines))
+		start = int(min(*line-1, int64(len(lines))))
 	}
 	end := len(lines)
-	if limit != nil && *limit > 0 && start+*limit < end {
-		end = start + *limit
+	if limit != nil && *limit > 0 && *limit < int64(end-start) {
+		end = start + int(*limit)
 	}
 	return strings.Join(lines[start:end], "\n")
 }

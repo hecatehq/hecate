@@ -257,7 +257,7 @@ func promptFileIsText(file PromptFile) bool {
 func resourceLinkACPBlock(file PromptFile, path string) acp.ContentBlock {
 	mediaType := file.MediaType
 	title := file.Filename
-	size := int(file.SizeBytes)
+	size := int64(file.SizeBytes)
 	return acp.ContentBlock{ResourceLink: &acp.ContentBlockResourceLink{
 		Name:     file.Filename,
 		Title:    &title,

@@ -178,14 +178,16 @@ type MessageAttachment struct {
 }
 
 type Activity struct {
-	ID         string    `json:"id,omitempty"`
-	Type       string    `json:"type"`
-	Status     string    `json:"status,omitempty"`
-	Kind       string    `json:"kind,omitempty"`
-	Title      string    `json:"title"`
-	Detail     string    `json:"detail,omitempty"`
-	CreatedAt  time.Time `json:"created_at,omitempty"`
-	ArtifactID string    `json:"artifact_id,omitempty"`
+	// ReplaceToolFields is transient merge intent, never persisted.
+	ReplaceToolFields bool      `json:"-"`
+	ID                string    `json:"id,omitempty"`
+	Type              string    `json:"type"`
+	Status            string    `json:"status,omitempty"`
+	Kind              string    `json:"kind,omitempty"`
+	Title             string    `json:"title"`
+	Detail            string    `json:"detail,omitempty"`
+	CreatedAt         time.Time `json:"created_at,omitempty"`
+	ArtifactID        string    `json:"artifact_id,omitempty"`
 	// StepID preserves native Task provenance so retained artifacts can be
 	// correlated with execution status; legacy and ACP activities leave it empty.
 	StepID string `json:"step_id,omitempty"`

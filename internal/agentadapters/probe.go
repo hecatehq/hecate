@@ -279,21 +279,14 @@ func probeAuthMethods(methods []acp.AuthMethod) []ProbeAuthMethod {
 		switch {
 		case method.Agent != nil:
 			out = append(out, ProbeAuthMethod{
-				ID:          strings.TrimSpace(method.Agent.Id),
+				ID:          strings.TrimSpace(string(method.Agent.Id)),
 				Kind:        "agent",
 				Name:        strings.TrimSpace(method.Agent.Name),
 				Description: trimStringPtr(method.Agent.Description),
 			})
-		case method.EnvVar != nil:
-			out = append(out, ProbeAuthMethod{
-				ID:          strings.TrimSpace(method.EnvVar.Id),
-				Kind:        "env_var",
-				Name:        strings.TrimSpace(method.EnvVar.Name),
-				Description: trimStringPtr(method.EnvVar.Description),
-			})
 		case method.Terminal != nil:
 			out = append(out, ProbeAuthMethod{
-				ID:          strings.TrimSpace(method.Terminal.Id),
+				ID:          strings.TrimSpace(string(method.Terminal.Id)),
 				Kind:        "terminal",
 				Name:        strings.TrimSpace(method.Terminal.Name),
 				Description: trimStringPtr(method.Terminal.Description),
@@ -304,7 +297,7 @@ func probeAuthMethods(methods []acp.AuthMethod) []ProbeAuthMethod {
 }
 
 func authMethodSupportsHecateAuthenticate(method acp.AuthMethod) bool {
-	return method.Agent != nil && strings.TrimSpace(method.Agent.Id) == ACPAuthMethodAgentLogin
+	return method.Agent != nil && strings.TrimSpace(string(method.Agent.Id)) == ACPAuthMethodAgentLogin
 }
 
 func trimStringPtr(value *string) string {
@@ -502,4 +495,11 @@ func (probeClient) ReleaseTerminal(context.Context, acp.ReleaseTerminalRequest) 
 
 func (probeClient) WaitForTerminalExit(context.Context, acp.WaitForTerminalExitRequest) (acp.WaitForTerminalExitResponse, error) {
 	return acp.WaitForTerminalExitResponse{}, errors.New("probe: terminal not supported")
+}
+
+func (probeClient) CreateElicitation(context.Context, acp.CreateElicitationRequest) (acp.CreateElicitationResponse, error) {
+	return acp.CreateElicitationResponse{Cancel: &acp.CreateElicitationCancel{Action: "cancel"}}, nil
+}
+func (probeClient) CompleteElicitation(context.Context, acp.CompleteElicitationNotification) error {
+	return nil
 }

@@ -157,11 +157,9 @@ func TestApplyInitializeCapabilities(t *testing.T) {
 				},
 			},
 			{
-				EnvVar: &acp.AuthMethodEnvVarInline{
+				Agent: &acp.AuthMethodAgent{
 					Id:   "api-key",
 					Name: "API key",
-					Type: "env_var",
-					Vars: []acp.AuthEnvVar{{Name: "FAKE_API_KEY"}},
 				},
 			},
 			{
@@ -198,8 +196,8 @@ func TestApplyInitializeCapabilities(t *testing.T) {
 	if got := res.AuthMethods[0]; got.ID != ACPAuthMethodAgentLogin || got.Kind != "agent" || got.Name != "Agent login" || got.Description != description {
 		t.Fatalf("agent auth method = %#v, want agent-login metadata", got)
 	}
-	if got := res.AuthMethods[1]; got.ID != "api-key" || got.Kind != "env_var" {
-		t.Fatalf("env auth method = %#v, want safe env_var summary", got)
+	if got := res.AuthMethods[1]; got.ID != "api-key" || got.Kind != "agent" {
+		t.Fatalf("env auth method = %#v, want agent API key summary", got)
 	}
 	if got := res.AuthMethods[2]; got.ID != "terminal-login" || got.Kind != "terminal" {
 		t.Fatalf("terminal auth method = %#v, want terminal summary", got)
@@ -214,11 +212,9 @@ func TestApplyInitializeCapabilitiesRequiresAgentLoginForAuthenticate(t *testing
 		AuthMethods: []acp.AuthMethod{
 			{Agent: &acp.AuthMethodAgent{Id: "browser-login", Name: "Browser login"}},
 			{
-				EnvVar: &acp.AuthMethodEnvVarInline{
+				Agent: &acp.AuthMethodAgent{
 					Id:   "api-key",
 					Name: "API key",
-					Type: "env_var",
-					Vars: []acp.AuthEnvVar{{Name: "FAKE_API_KEY"}},
 				},
 			},
 		},
@@ -275,7 +271,7 @@ func TestProbeUnknownAdapter(t *testing.T) {
 
 func TestProbeCapturesInitializeCapabilities(t *testing.T) {
 	t.Setenv("HECATE_FAKE_ACP_AUTH_AGENT_LOGIN", "1")
-	t.Setenv("HECATE_FAKE_ACP_AUTH_ENV_VAR", "1")
+	t.Setenv("HECATE_FAKE_ACP_AUTH_API_KEY", "1")
 	t.Setenv("HECATE_FAKE_ACP_SUPPORTS_LOGOUT", "1")
 	installFakeACPExecutable(t, "codex-acp-adapter")
 
@@ -301,8 +297,8 @@ func TestProbeCapturesInitializeCapabilities(t *testing.T) {
 	if got := res.AuthMethods[0]; got.ID != ACPAuthMethodAgentLogin || got.Kind != "agent" {
 		t.Fatalf("first auth method = %#v, want agent-login", got)
 	}
-	if got := res.AuthMethods[1]; got.ID != "api-key" || got.Kind != "env_var" {
-		t.Fatalf("second auth method = %#v, want env_var api-key", got)
+	if got := res.AuthMethods[1]; got.ID != "api-key" || got.Kind != "agent" {
+		t.Fatalf("second auth method = %#v, want agent api-key", got)
 	}
 }
 

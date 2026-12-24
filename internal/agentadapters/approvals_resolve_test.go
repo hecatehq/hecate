@@ -654,8 +654,8 @@ func unambiguousAllowOnceRequest() acp.RequestPermissionRequest {
 		},
 		ToolCall: acp.ToolCallUpdate{
 			ToolCallId: "call_1",
-			Kind:       &k,
-			Title:      &title,
+			Kind:       acp.PatchSet(k),
+			Title:      acp.PatchSet(title),
 		},
 	}
 }

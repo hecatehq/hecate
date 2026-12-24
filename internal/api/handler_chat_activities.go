@@ -86,14 +86,15 @@ func externalAgentStopReasonActivity(reason string) (chat.Activity, bool) {
 
 func agentChatActivityFromAdapter(activity agentadapters.Activity) chat.Activity {
 	return chat.Activity{
-		ID:              strings.TrimSpace(activity.ID),
-		Type:            strings.TrimSpace(activity.Type),
-		Status:          strings.TrimSpace(activity.Status),
-		Kind:            strings.TrimSpace(activity.Kind),
-		Title:           strings.TrimSpace(activity.Title),
-		Detail:          strings.TrimSpace(activity.Detail),
-		CreatedAt:       time.Now().UTC(),
-		ArtifactPreview: strings.TrimRight(activity.ArtifactPreview, "\r\n"),
+		ReplaceToolFields: activity.ReplaceToolFields,
+		ID:                strings.TrimSpace(activity.ID),
+		Type:              strings.TrimSpace(activity.Type),
+		Status:            strings.TrimSpace(activity.Status),
+		Kind:              strings.TrimSpace(activity.Kind),
+		Title:             strings.TrimSpace(activity.Title),
+		Detail:            strings.TrimSpace(activity.Detail),
+		CreatedAt:         time.Now().UTC(),
+		ArtifactPreview:   strings.TrimRight(activity.ArtifactPreview, "\r\n"),
 	}
 }
 
@@ -418,13 +419,13 @@ func mergeChatActivity(items []chat.Activity, next chat.Activity) []chat.Activit
 				if next.Status != "" {
 					items[i].Status = next.Status
 				}
-				if next.Kind != "" {
+				if next.Kind != "" || next.ReplaceToolFields {
 					items[i].Kind = next.Kind
 				}
 				if next.Title != "" {
 					items[i].Title = next.Title
 				}
-				if next.Detail != "" {
+				if next.Detail != "" || next.ReplaceToolFields {
 					items[i].Detail = next.Detail
 				}
 				if next.ApprovalID != "" {
@@ -441,7 +442,7 @@ func mergeChatActivity(items []chat.Activity, next chat.Activity) []chat.Activit
 				if next.ArtifactSizeBytes != 0 {
 					items[i].ArtifactSizeBytes = next.ArtifactSizeBytes
 				}
-				if next.ArtifactPreview != "" {
+				if next.ArtifactPreview != "" || next.ReplaceToolFields {
 					items[i].ArtifactPreview = next.ArtifactPreview
 				}
 				if next.MCPApp != nil {

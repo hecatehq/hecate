@@ -104,3 +104,14 @@ func TestMergeChatActivity_PreservesStepProvenance(t *testing.T) {
 		t.Fatalf("merged activities = %+v, want retained failed step provenance", items)
 	}
 }
+
+func TestMergeAdapterToolSnapshotClearsOldFields(t *testing.T) {
+	items := []chat.Activity{{ID: "tool:call", Type: "tool_call", Title: "Run", Kind: "execute", Detail: "old detail", ArtifactPreview: "old output"}}
+	next := agentChatActivityFromAdapter(agentadapters.Activity{
+		ID: "tool:call", Type: "tool_call", Title: "Run", ReplaceToolFields: true,
+	})
+	got := mergeChatActivity(items, next)
+	if len(got) != 1 || got[0].Kind != "" || got[0].Detail != "" || got[0].ArtifactPreview != "" {
+		t.Fatalf("tool snapshot did not clear old fields: %#v", got)
+	}
+}
