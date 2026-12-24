@@ -26,8 +26,8 @@ func samplePermissionRequest(toolKind acp.ToolKind, title string) acp.RequestPer
 		},
 		ToolCall: acp.ToolCallUpdate{
 			ToolCallId: "call_1",
-			Kind:       &k,
-			Title:      &t,
+			Kind:       acp.PatchSet(k),
+			Title:      acp.PatchSet(t),
 		},
 	}
 }

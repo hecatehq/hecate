@@ -338,7 +338,7 @@ func TestACPStagedPromptReadIsExactAndCleanupSafe(t *testing.T) {
 	client := &acpChatClient{workspace: t.TempDir()}
 	client.setTurn(turn)
 
-	line, limit := 2, 1
+	line, limit := int64(2), int64(1)
 	read, err := client.ReadTextFile(context.Background(), acp.ReadTextFileRequest{Path: blocks[0].ResourceLink.Uri, Line: &line, Limit: &limit})
 	if err != nil || read.Content != "second" {
 		t.Fatalf("ReadTextFile(staged) = %q, %v", read.Content, err)

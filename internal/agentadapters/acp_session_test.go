@@ -516,7 +516,7 @@ func TestSessionManagerRunsACPTerminalCallbackThroughAdapterProcess(t *testing.T
 		t.Fatalf("approval = %+v, want approved shell_exec", rows[0])
 	}
 	activities := activityCapture.snapshot()
-	completed := findTerminalActivity(activities, firstTerminalActivityID(activities), "completed")
+	completed := findTerminalActivity(activities, acp.TerminalId(firstTerminalActivityID(activities)), "completed")
 	if completed == nil {
 		t.Fatalf("Run activities = %+v, want completed terminal activity", activities)
 	}
@@ -832,12 +832,9 @@ func TestACPChatClientCapturesConfigOptionsWithoutActiveTurn(t *testing.T) {
 
 func TestACPChatClientCancelsUnsupportedElicitation(t *testing.T) {
 	client := &acpChatClient{}
-	resp, err := client.UnstableCreateElicitation(context.Background(), acp.NewUnstableCreateElicitationRequestUrl(
-		acp.UnstableElicitationId("oauth-1"),
-		"https://example.com/oauth",
-	))
+	resp, err := client.CreateElicitation(context.Background(), acp.CreateElicitationRequest{Url: &acp.CreateElicitationUrl{ElicitationId: "oauth-1", Url: "https://example.com/oauth", Mode: "url"}})
 	if err != nil {
-		t.Fatalf("UnstableCreateElicitation: %v", err)
+		t.Fatalf("CreateElicitation: %v", err)
 	}
 	if resp.Cancel == nil || resp.Cancel.Action != "cancel" {
 		t.Fatalf("elicitation response = %#v, want cancel action", resp)
@@ -846,11 +843,11 @@ func TestACPChatClientCancelsUnsupportedElicitation(t *testing.T) {
 
 func TestACPChatClientIgnoresElicitationComplete(t *testing.T) {
 	client := &acpChatClient{}
-	err := client.UnstableCompleteElicitation(context.Background(), acp.UnstableCompleteElicitationNotification{
-		ElicitationId: acp.UnstableElicitationId("oauth-1"),
+	err := client.CompleteElicitation(context.Background(), acp.CompleteElicitationNotification{
+		ElicitationId: acp.ElicitationId("oauth-1"),
 	})
 	if err != nil {
-		t.Fatalf("UnstableCompleteElicitation: %v", err)
+		t.Fatalf("CompleteElicitation: %v", err)
 	}
 }
 
@@ -1587,7 +1584,7 @@ func TestAuthenticateRequiresAdvertisedAgentLoginMethod(t *testing.T) {
 	authFile := filepath.Join(t.TempDir(), "authenticate.called")
 	t.Setenv("HECATE_FAKE_ACP_AUTHENTICATE_FILE", authFile)
 	t.Setenv("HECATE_FAKE_ACP_AUTH_AGENT_OTHER", "1")
-	t.Setenv("HECATE_FAKE_ACP_AUTH_ENV_VAR", "1")
+	t.Setenv("HECATE_FAKE_ACP_AUTH_API_KEY", "1")
 	installFakeACPExecutable(t, "codex-acp-adapter")
 
 	_, err := Authenticate(context.Background(), "codex")
@@ -2242,7 +2239,7 @@ func TestIsNativeSessionMissingErrorFailsClosed(t *testing.T) {
 	matching := &acp.RequestError{
 		Code:    -32000,
 		Message: "prompt command failed",
-		Data:    map[string]any{"errorKind": "native_session_missing"},
+		Data:    testACPJSON(map[string]any{"errorKind": "native_session_missing"}),
 	}
 	tests := []struct {
 		name string
@@ -2252,10 +2249,10 @@ func TestIsNativeSessionMissingErrorFailsClosed(t *testing.T) {
 		{name: "matching", err: matching, want: true},
 		{name: "wrapped", err: fmt.Errorf("wrapped: %w", matching)},
 		{name: "joined", err: errors.Join(matching, errors.New("cleanup failed"))},
-		{name: "wrong code", err: &acp.RequestError{Code: -32603, Message: matching.Message, Data: matching.Data}},
-		{name: "wrong message", err: &acp.RequestError{Code: matching.Code, Message: "Internal error", Data: matching.Data}},
-		{name: "wrong kind", err: &acp.RequestError{Code: matching.Code, Message: matching.Message, Data: map[string]any{"errorKind": "billing_error"}}},
-		{name: "string data", err: &acp.RequestError{Code: matching.Code, Message: matching.Message, Data: "native_session_missing"}},
+		{name: "wrong code", err: &acp.RequestError{Code: -32603, Message: matching.Message, Data: testACPJSON(matching.Data)}},
+		{name: "wrong message", err: &acp.RequestError{Code: matching.Code, Message: "Internal error", Data: testACPJSON(matching.Data)}},
+		{name: "wrong kind", err: &acp.RequestError{Code: matching.Code, Message: matching.Message, Data: testACPJSON(map[string]any{"errorKind": "billing_error"})}},
+		{name: "string data", err: &acp.RequestError{Code: matching.Code, Message: matching.Message, Data: testACPJSON("native_session_missing")}},
 		{name: "ordinary error", err: errors.New("native_session_missing")},
 		{name: "nil"},
 	}
@@ -2274,7 +2271,7 @@ func TestCanReplaceMissingNativeSessionRejectsObservedResultEvidence(t *testing.
 	err := &acp.RequestError{
 		Code:    -32000,
 		Message: "prompt command failed",
-		Data:    map[string]any{"errorKind": "native_session_missing"},
+		Data:    testACPJSON(map[string]any{"errorKind": "native_session_missing"}),
 	}
 	request := RunRequest{
 		AllowNativeSessionReplacement: true,
@@ -3485,8 +3482,8 @@ func TestACPTurnIgnoresBookkeepingUpdatesInTranscript(t *testing.T) {
 		Update: acp.SessionUpdate{
 			ToolCallUpdate: &acp.SessionToolCallUpdate{
 				ToolCallId: acp.ToolCallId("call_1"),
-				Status:     &status,
-				Title:      &title,
+				Status:     acp.PatchSet(status),
+				Title:      acp.PatchSet(title),
 			},
 		},
 	})
@@ -3585,7 +3582,7 @@ func TestACPTurnAgentThoughtChunkBlockBoundaries(t *testing.T) {
 					Update: acp.SessionUpdate{
 						AgentThoughtChunk: &acp.SessionUpdateAgentThoughtChunk{
 							Content:   acp.TextBlock(c.text),
-							MessageId: c.messageID,
+							MessageId: (*acp.MessageId)(c.messageID),
 						},
 					},
 				})
@@ -3645,7 +3642,7 @@ func TestACPTurnFallbackDetectionResistsAdapterSpoofingTheFallbackPrefix(t *test
 		Update: acp.SessionUpdate{
 			AgentThoughtChunk: &acp.SessionUpdateAgentThoughtChunk{
 				Content:   acp.TextBlock("first thought"),
-				MessageId: &spoofed,
+				MessageId: acp.Ptr(acp.MessageId(spoofed)),
 			},
 		},
 	})
@@ -3702,7 +3699,7 @@ func TestACPTurnCapsThinkingActivityDetailToProtectActivityRowSize(t *testing.T)
 		Update: acp.SessionUpdate{
 			AgentThoughtChunk: &acp.SessionUpdateAgentThoughtChunk{
 				Content:   acp.TextBlock(bigChunk),
-				MessageId: &messageID,
+				MessageId: acp.Ptr(acp.MessageId(messageID)),
 			},
 		},
 	})
@@ -3713,7 +3710,7 @@ func TestACPTurnCapsThinkingActivityDetailToProtectActivityRowSize(t *testing.T)
 		Update: acp.SessionUpdate{
 			AgentThoughtChunk: &acp.SessionUpdateAgentThoughtChunk{
 				Content:   acp.TextBlock(strings.Repeat("b", 4096)),
-				MessageId: &messageID,
+				MessageId: acp.Ptr(acp.MessageId(messageID)),
 			},
 		},
 	})
@@ -3759,7 +3756,7 @@ func TestACPTurnTruncatesThinkingDetailOnUTF8RuneBoundary(t *testing.T) {
 		Update: acp.SessionUpdate{
 			AgentThoughtChunk: &acp.SessionUpdateAgentThoughtChunk{
 				Content:   acp.TextBlock(payload),
-				MessageId: &messageID,
+				MessageId: acp.Ptr(acp.MessageId(messageID)),
 			},
 		},
 	})
@@ -3792,7 +3789,7 @@ func TestACPTurnResetsThinkingTruncationStateOnBlockBoundary(t *testing.T) {
 		Update: acp.SessionUpdate{
 			AgentThoughtChunk: &acp.SessionUpdateAgentThoughtChunk{
 				Content:   acp.TextBlock(strings.Repeat("a", thoughtMaxBytesPerBlock+1)),
-				MessageId: &first,
+				MessageId: acp.Ptr(acp.MessageId(first)),
 			},
 		},
 	})
@@ -3801,7 +3798,7 @@ func TestACPTurnResetsThinkingTruncationStateOnBlockBoundary(t *testing.T) {
 		Update: acp.SessionUpdate{
 			AgentThoughtChunk: &acp.SessionUpdateAgentThoughtChunk{
 				Content:   acp.TextBlock("short follow-up"),
-				MessageId: &second,
+				MessageId: acp.Ptr(acp.MessageId(second)),
 			},
 		},
 	})
@@ -3826,7 +3823,7 @@ func TestACPTurnEmitsFileChangeActivitiesForMutatingToolCallsOnCompletion(t *tes
 	turn.setActivityCallback(func(a Activity) { activities = append(activities, a) })
 
 	sessionID := acp.SessionId("session_1")
-	line := 42
+	line := int64(42)
 
 	// In-progress edit: tool_call activity emits, no file_change yet
 	// (the file isn't actually changed until the call completes).
@@ -3853,13 +3850,13 @@ func TestACPTurnEmitsFileChangeActivitiesForMutatingToolCallsOnCompletion(t *tes
 		Update: acp.SessionUpdate{
 			ToolCallUpdate: &acp.SessionToolCallUpdate{
 				ToolCallId: acp.ToolCallId("call_1"),
-				Status:     &completedStatus,
-				Title:      &completedTitle,
-				Kind:       &editKind,
-				Locations: []acp.ToolCallLocation{
+				Status:     acp.PatchSet(completedStatus),
+				Title:      acp.PatchSet(completedTitle),
+				Kind:       acp.PatchSet(editKind),
+				Locations: acp.PatchSet([]acp.ToolCallLocation{
 					{Path: "internal/example.go", Line: &line},
 					{Path: "docs/example.md"},
-				},
+				}),
 			},
 		},
 	})
@@ -3926,7 +3923,7 @@ func TestACPTurnAggregatesFileChangeLocationsBySharedPath(t *testing.T) {
 	var activities []Activity
 	turn.setActivityCallback(func(a Activity) { activities = append(activities, a) })
 
-	line1, line2, line3, line4 := 42, 100, 200, 250
+	line1, line2, line3, line4 := int64(42), int64(100), int64(200), int64(250)
 	completed := acp.ToolCallStatusCompleted
 	editKind := acp.ToolKindEdit
 	title := "edit"
@@ -3936,16 +3933,16 @@ func TestACPTurnAggregatesFileChangeLocationsBySharedPath(t *testing.T) {
 		Update: acp.SessionUpdate{
 			ToolCallUpdate: &acp.SessionToolCallUpdate{
 				ToolCallId: acp.ToolCallId("call_1"),
-				Status:     &completed,
-				Title:      &title,
-				Kind:       &editKind,
-				Locations: []acp.ToolCallLocation{
+				Status:     acp.PatchSet(completed),
+				Title:      acp.PatchSet(title),
+				Kind:       acp.PatchSet(editKind),
+				Locations: acp.PatchSet([]acp.ToolCallLocation{
 					{Path: "internal/example.go", Line: &line1},
 					{Path: "internal/example.go", Line: &line2},
 					{Path: "internal/example.go", Line: &line3},
 					{Path: "internal/example.go", Line: &line4},
 					{Path: "docs/example.md"}, // separate file, no line
-				},
+				}),
 			},
 		},
 	})
@@ -4002,12 +3999,12 @@ func TestACPTurnRetainsToolKindAcrossUpdatesThatOmitIt(t *testing.T) {
 		Update: acp.SessionUpdate{
 			ToolCallUpdate: &acp.SessionToolCallUpdate{
 				ToolCallId: acp.ToolCallId("call_1"),
-				Status:     &completed,
-				Title:      &completedTitle,
+				Status:     acp.PatchSet(completed),
+				Title:      acp.PatchSet(completedTitle),
 				// Kind: nil — adapter omitted it on completion.
-				Locations: []acp.ToolCallLocation{
+				Locations: acp.PatchSet([]acp.ToolCallLocation{
 					{Path: "internal/example.go"},
-				},
+				}),
 			},
 		},
 	})
@@ -4056,7 +4053,7 @@ func TestACPTurnRecordToolCallUpdateDefaultsTitleToToolCallId(t *testing.T) {
 		Update: acp.SessionUpdate{
 			ToolCallUpdate: &acp.SessionToolCallUpdate{
 				ToolCallId: acp.ToolCallId("call_orphan"),
-				Status:     &completed,
+				Status:     acp.PatchSet(completed),
 				// Title omitted — adapter sent only a status update.
 			},
 		},
@@ -4141,7 +4138,7 @@ func TestACPTurnReplacesProgressNarrationWhenAgentMessageIDChanges(t *testing.T)
 		Update: acp.SessionUpdate{
 			AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{
 				Content:   acp.TextBlock("I’ll inspect the current git diff and summarize it."),
-				MessageId: &progressID,
+				MessageId: acp.Ptr(acp.MessageId(progressID)),
 			},
 		},
 	})
@@ -4150,7 +4147,7 @@ func TestACPTurnReplacesProgressNarrationWhenAgentMessageIDChanges(t *testing.T)
 		Update: acp.SessionUpdate{
 			AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{
 				Content:   acp.TextBlock("There’s no current tracked-file diff."),
-				MessageId: &finalID,
+				MessageId: acp.Ptr(acp.MessageId(finalID)),
 			},
 		},
 	})
@@ -4177,7 +4174,7 @@ func TestACPTurnReplacesPreToolNarrationWhenAnswerContinuesSameMessage(t *testin
 		Update: acp.SessionUpdate{
 			AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{
 				Content:   acp.TextBlock("I’ll check the current worktree diff and summarize the changed files plus the important hunks."),
-				MessageId: &messageID,
+				MessageId: acp.Ptr(acp.MessageId(messageID)),
 			},
 		},
 	})
@@ -4198,7 +4195,7 @@ func TestACPTurnReplacesPreToolNarrationWhenAnswerContinuesSameMessage(t *testin
 		Update: acp.SessionUpdate{
 			AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{
 				Content:   acp.TextBlock("There are 11 modified files."),
-				MessageId: &messageID,
+				MessageId: acp.Ptr(acp.MessageId(messageID)),
 			},
 		},
 	})
@@ -4232,7 +4229,7 @@ func TestACPTurnConcatenatesChunksWithSameAgentMessageID(t *testing.T) {
 		Update: acp.SessionUpdate{
 			AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{
 				Content:   acp.TextBlock("There’s no "),
-				MessageId: &messageID,
+				MessageId: acp.Ptr(acp.MessageId(messageID)),
 			},
 		},
 	})
@@ -4241,7 +4238,7 @@ func TestACPTurnConcatenatesChunksWithSameAgentMessageID(t *testing.T) {
 		Update: acp.SessionUpdate{
 			AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{
 				Content:   acp.TextBlock("current diff."),
-				MessageId: &messageID,
+				MessageId: acp.Ptr(acp.MessageId(messageID)),
 			},
 		},
 	})
@@ -4285,7 +4282,7 @@ func TestACPTurnEmitsToolAndPlanActivities(t *testing.T) {
 		activities = append(activities, activity)
 	})
 	sessionID := acp.SessionId("session_1")
-	line := 42
+	line := int64(42)
 	turn.recordUpdate(acp.SessionNotification{
 		SessionId: sessionID,
 		Update: acp.SessionUpdate{
@@ -4342,9 +4339,9 @@ func TestACPTurnSurfacesToolRawInputCommand(t *testing.T) {
 				Title:         "call_shell",
 				Status:        acp.ToolCallStatusInProgress,
 				Kind:          acp.ToolKindExecute,
-				RawInput: map[string]any{
+				RawInput: testACPJSON(map[string]any{
 					"command": "/bin/zsh -lc 'go test ./internal/agentadapters'",
-				},
+				}),
 			},
 		},
 	})
@@ -4370,11 +4367,11 @@ func TestACPTurnSurfacesToolContentPreview(t *testing.T) {
 		Update: acp.SessionUpdate{
 			ToolCallUpdate: &acp.SessionToolCallUpdate{
 				ToolCallId: acp.ToolCallId("call_shell"),
-				Status:     &status,
-				Kind:       acp.Ptr(acp.ToolKindExecute),
-				Content: []acp.ToolCallContent{
+				Status:     acp.PatchSet(status),
+				Kind:       acp.PatchSet(acp.ToolKindExecute),
+				Content: acp.PatchSet([]acp.ToolCallContent{
 					acp.ToolContent(acp.TextBlock("ok\nPASS ./internal/agentadapters")),
-				},
+				}),
 			},
 		},
 	})
@@ -4408,11 +4405,11 @@ func TestACPTurnSurfacesTerminalContentPreview(t *testing.T) {
 		Update: acp.SessionUpdate{
 			ToolCallUpdate: &acp.SessionToolCallUpdate{
 				ToolCallId: acp.ToolCallId("call_terminal"),
-				Status:     &status,
-				Kind:       acp.Ptr(acp.ToolKindExecute),
-				Content: []acp.ToolCallContent{
+				Status:     acp.PatchSet(status),
+				Kind:       acp.PatchSet(acp.ToolKindExecute),
+				Content: acp.PatchSet([]acp.ToolCallContent{
 					acp.ToolTerminalRef("term_123"),
-				},
+				}),
 			},
 		},
 	})
@@ -4514,11 +4511,11 @@ func TestACPTurnKeepsFullToolOutputPreview(t *testing.T) {
 		Update: acp.SessionUpdate{
 			ToolCallUpdate: &acp.SessionToolCallUpdate{
 				ToolCallId: acp.ToolCallId("call_shell"),
-				Status:     &status,
-				Kind:       acp.Ptr(acp.ToolKindExecute),
-				Content: []acp.ToolCallContent{
+				Status:     acp.PatchSet(status),
+				Kind:       acp.PatchSet(acp.ToolKindExecute),
+				Content: acp.PatchSet([]acp.ToolCallContent{
 					acp.ToolContent(acp.TextBlock(longOutput)),
-				},
+				}),
 			},
 		},
 	})
@@ -4548,7 +4545,7 @@ func installFakeACPExecutable(t *testing.T, name string) {
 	}
 	exe := filepath.Join(bin, name)
 	script := fmt.Sprintf(
-		"#!/bin/sh\nHECATE_FAKE_ACP_AGENT=1 HECATE_FAKE_ACP_LOAD_SESSION_FAIL=%q HECATE_FAKE_ACP_NEW_SESSION_DELAY=%q HECATE_FAKE_ACP_NEW_SESSION_FS=%q HECATE_FAKE_ACP_COMMANDS_DELAY=%q HECATE_FAKE_ACP_MODELS=%q HECATE_FAKE_ACP_CONFIG_OPTIONS=%q HECATE_FAKE_ACP_SET_MODEL_ERROR=%q HECATE_FAKE_ACP_EXPECT_MCP_METHOD=%q HECATE_FAKE_ACP_EXPECT_MCP_JSON=%q HECATE_FAKE_ACP_AUTHENTICATE_FILE=%q HECATE_FAKE_ACP_AUTHENTICATE_ERROR=%q HECATE_FAKE_ACP_AUTHENTICATE_DELAY=%q HECATE_FAKE_ACP_LOGOUT_FILE=%q HECATE_FAKE_ACP_LOGOUT_ERROR=%q HECATE_FAKE_ACP_AUTH_FS=%q HECATE_FAKE_ACP_AUTH_AGENT_LOGIN=%q HECATE_FAKE_ACP_AUTH_AGENT_OTHER=%q HECATE_FAKE_ACP_AUTH_ENV_VAR=%q HECATE_FAKE_ACP_AUTH_TERMINAL=%q HECATE_FAKE_ACP_SUPPORTS_LOGOUT=%q HECATE_FAKE_ACP_CLOSE_UNSUPPORTED=%q HECATE_FAKE_ACP_CLOSE_FILE=%q HECATE_FAKE_ACP_DELETE_UNSUPPORTED=%q HECATE_FAKE_ACP_DELETE_FILE=%q HECATE_FAKE_ACP_INIT_FILE=%q HECATE_FAKE_ACP_PROMPT_IMAGE=%q HECATE_FAKE_ACP_PROMPT_EMBEDDED=%q HECATE_FAKE_ACP_PROMPT_CAPTURE=%q HECATE_FAKE_ACP_PROMPT_FILE_CAPTURE=%q HECATE_FAKE_ACP_NATIVE_SESSION_MISSING=%q HECATE_FAKE_ACP_PROMPT_SESSION_CAPTURE=%q HECATE_FAKE_ACP_REQUIRE_MARKER=%q exec %q -test.run '^TestFakeACPAgentProcess$'\n",
+		"#!/bin/sh\nHECATE_FAKE_ACP_AGENT=1 HECATE_FAKE_ACP_LOAD_SESSION_FAIL=%q HECATE_FAKE_ACP_NEW_SESSION_DELAY=%q HECATE_FAKE_ACP_NEW_SESSION_FS=%q HECATE_FAKE_ACP_COMMANDS_DELAY=%q HECATE_FAKE_ACP_MODELS=%q HECATE_FAKE_ACP_CONFIG_OPTIONS=%q HECATE_FAKE_ACP_SET_MODEL_ERROR=%q HECATE_FAKE_ACP_EXPECT_MCP_METHOD=%q HECATE_FAKE_ACP_EXPECT_MCP_JSON=%q HECATE_FAKE_ACP_AUTHENTICATE_FILE=%q HECATE_FAKE_ACP_AUTHENTICATE_ERROR=%q HECATE_FAKE_ACP_AUTHENTICATE_DELAY=%q HECATE_FAKE_ACP_LOGOUT_FILE=%q HECATE_FAKE_ACP_LOGOUT_ERROR=%q HECATE_FAKE_ACP_AUTH_FS=%q HECATE_FAKE_ACP_AUTH_AGENT_LOGIN=%q HECATE_FAKE_ACP_AUTH_AGENT_OTHER=%q HECATE_FAKE_ACP_AUTH_API_KEY=%q HECATE_FAKE_ACP_AUTH_TERMINAL=%q HECATE_FAKE_ACP_SUPPORTS_LOGOUT=%q HECATE_FAKE_ACP_CLOSE_UNSUPPORTED=%q HECATE_FAKE_ACP_CLOSE_FILE=%q HECATE_FAKE_ACP_DELETE_UNSUPPORTED=%q HECATE_FAKE_ACP_DELETE_FILE=%q HECATE_FAKE_ACP_INIT_FILE=%q HECATE_FAKE_ACP_PROMPT_IMAGE=%q HECATE_FAKE_ACP_PROMPT_EMBEDDED=%q HECATE_FAKE_ACP_PROMPT_CAPTURE=%q HECATE_FAKE_ACP_PROMPT_FILE_CAPTURE=%q HECATE_FAKE_ACP_NATIVE_SESSION_MISSING=%q HECATE_FAKE_ACP_PROMPT_SESSION_CAPTURE=%q HECATE_FAKE_ACP_REQUIRE_MARKER=%q exec %q -test.run '^TestFakeACPAgentProcess$'\n",
 		os.Getenv("HECATE_FAKE_ACP_LOAD_SESSION_FAIL"),
 		os.Getenv("HECATE_FAKE_ACP_NEW_SESSION_DELAY"),
 		os.Getenv("HECATE_FAKE_ACP_NEW_SESSION_FS"),
@@ -4566,7 +4563,7 @@ func installFakeACPExecutable(t *testing.T, name string) {
 		os.Getenv("HECATE_FAKE_ACP_AUTH_FS"),
 		os.Getenv("HECATE_FAKE_ACP_AUTH_AGENT_LOGIN"),
 		os.Getenv("HECATE_FAKE_ACP_AUTH_AGENT_OTHER"),
-		os.Getenv("HECATE_FAKE_ACP_AUTH_ENV_VAR"),
+		os.Getenv("HECATE_FAKE_ACP_AUTH_API_KEY"),
 		os.Getenv("HECATE_FAKE_ACP_AUTH_TERMINAL"),
 		os.Getenv("HECATE_FAKE_ACP_SUPPORTS_LOGOUT"),
 		os.Getenv("HECATE_FAKE_ACP_CLOSE_UNSUPPORTED"),
@@ -4775,13 +4772,11 @@ func fakeACPAuthMethods() []acp.AuthMethod {
 			},
 		})
 	}
-	if os.Getenv("HECATE_FAKE_ACP_AUTH_ENV_VAR") == "1" {
+	if os.Getenv("HECATE_FAKE_ACP_AUTH_API_KEY") == "1" {
 		methods = append(methods, acp.AuthMethod{
-			EnvVar: &acp.AuthMethodEnvVarInline{
+			Agent: &acp.AuthMethodAgent{
 				Id:   "api-key",
 				Name: "API key",
-				Type: "env_var",
-				Vars: []acp.AuthEnvVar{{Name: "FAKE_API_KEY"}},
 			},
 		})
 	}
@@ -4955,9 +4950,9 @@ func (a *fakeACPAgent) Prompt(ctx context.Context, params acp.PromptRequest) (ac
 			Update: acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{
 				SessionUpdate: "tool_call_update",
 				ToolCallId:    toolCallID,
-				Title:         &title,
-				Kind:          &kind,
-				Status:        &failed,
+				Title:         acp.PatchSet(title),
+				Kind:          acp.PatchSet(kind),
+				Status:        acp.PatchSet(failed),
 			}},
 		}); err != nil {
 			return acp.PromptResponse{}, err
@@ -4965,7 +4960,7 @@ func (a *fakeACPAgent) Prompt(ctx context.Context, params acp.PromptRequest) (ac
 		return acp.PromptResponse{}, &acp.RequestError{
 			Code:    -32000,
 			Message: "prompt command failed",
-			Data:    map[string]any{"errorKind": "native_session_missing"},
+			Data:    testACPJSON(map[string]any{"errorKind": "native_session_missing"}),
 		}
 	}
 	if marker := strings.TrimSpace(os.Getenv("HECATE_FAKE_ACP_REQUIRE_MARKER")); marker != "" {
@@ -5140,12 +5135,12 @@ func (a *fakeACPAgent) Prompt(ctx context.Context, params acp.PromptRequest) (ac
 			Update: acp.SessionUpdate{
 				ToolCallUpdate: &acp.SessionToolCallUpdate{
 					ToolCallId: acp.ToolCallId("terminal_ref"),
-					Status:     &status,
-					Kind:       &kind,
-					Title:      acp.Ptr("Terminal command"),
-					Content: []acp.ToolCallContent{
-						acp.ToolTerminalRef(terminal.TerminalId),
-					},
+					Status:     acp.PatchSet(status),
+					Kind:       acp.PatchSet(kind),
+					Title:      acp.PatchSet("Terminal command"),
+					Content: acp.PatchSet([]acp.ToolCallContent{
+						acp.ToolTerminalRef(string(terminal.TerminalId)),
+					}),
 				},
 			},
 		}); err != nil {
@@ -5181,12 +5176,12 @@ func (a *fakeACPAgent) Prompt(ctx context.Context, params acp.PromptRequest) (ac
 			Update: acp.SessionUpdate{
 				ToolCallUpdate: &acp.SessionToolCallUpdate{
 					ToolCallId: acp.ToolCallId("terminal_ref_unreleased"),
-					Status:     &status,
-					Kind:       &kind,
-					Title:      acp.Ptr("Terminal command"),
-					Content: []acp.ToolCallContent{
-						acp.ToolTerminalRef(terminal.TerminalId),
-					},
+					Status:     acp.PatchSet(status),
+					Kind:       acp.PatchSet(kind),
+					Title:      acp.PatchSet("Terminal command"),
+					Content: acp.PatchSet([]acp.ToolCallContent{
+						acp.ToolTerminalRef(string(terminal.TerminalId)),
+					}),
 				},
 			},
 		}); err != nil {
@@ -5213,7 +5208,7 @@ func (a *fakeACPAgent) Prompt(ctx context.Context, params acp.PromptRequest) (ac
 			UsageUpdate: &acp.SessionUsageUpdate{
 				SessionUpdate: "usage_update",
 				Size:          200_000,
-				Used:          turn * 10_000,
+				Used:          int64(turn) * 10_000,
 			},
 		},
 	}); err != nil {
@@ -5284,7 +5279,7 @@ func fakePromptFilePath(rawURI string) (string, error) {
 	return filepath.FromSlash(parsed.Path), nil
 }
 
-func (a *fakeACPAgent) waitForTerminalOutput(ctx context.Context, sessionID acp.SessionId, terminalID string, want string) (acp.TerminalOutputResponse, error) {
+func (a *fakeACPAgent) waitForTerminalOutput(ctx context.Context, sessionID acp.SessionId, terminalID acp.TerminalId, want string) (acp.TerminalOutputResponse, error) {
 	deadline := time.Now().Add(3 * time.Second)
 	var last acp.TerminalOutputResponse
 	conn, err := a.connection(ctx)
@@ -5326,9 +5321,9 @@ func fakeACPRequestPermission() acp.RequestPermissionRequest {
 		},
 		ToolCall: acp.ToolCallUpdate{
 			ToolCallId: acp.ToolCallId("permission-call"),
-			Title:      &title,
-			Kind:       &kind,
-			RawInput:   map[string]any{"path": "README.md"},
+			Title:      acp.PatchSet(title),
+			Kind:       acp.PatchSet(kind),
+			RawInput:   acp.PatchSet(testACPJSON(map[string]any{"path": "README.md"})),
 		},
 	}
 }
@@ -5343,9 +5338,9 @@ func fakeACPMCPRequestPermission() acp.RequestPermissionRequest {
 		},
 		ToolCall: acp.ToolCallUpdate{
 			ToolCallId: acp.ToolCallId("mcp-permission-call"),
-			Title:      &title,
-			Kind:       &kind,
-			RawInput:   map[string]any{"server": "docs", "tool": "search", "query": "permissions"},
+			Title:      acp.PatchSet(title),
+			Kind:       acp.PatchSet(kind),
+			RawInput:   acp.PatchSet(testACPJSON(map[string]any{"server": "docs", "tool": "search", "query": "permissions"})),
 		},
 	}
 }
@@ -5370,16 +5365,16 @@ func (a *fakeACPAgent) CloseSession(_ context.Context, params acp.CloseSessionRe
 	return acp.CloseSessionResponse{}, nil
 }
 
-func (a *fakeACPAgent) UnstableDeleteSession(_ context.Context, params acp.UnstableDeleteSessionRequest) (acp.UnstableDeleteSessionResponse, error) {
+func (a *fakeACPAgent) DeleteSession(_ context.Context, params acp.DeleteSessionRequest) (acp.DeleteSessionResponse, error) {
 	if os.Getenv("HECATE_FAKE_ACP_DELETE_UNSUPPORTED") == "1" {
-		return acp.UnstableDeleteSessionResponse{}, acp.NewMethodNotFound(acp.AgentMethodSessionDelete)
+		return acp.DeleteSessionResponse{}, acp.NewMethodNotFound(acp.AgentMethodSessionDelete)
 	}
 	if path := strings.TrimSpace(os.Getenv("HECATE_FAKE_ACP_DELETE_FILE")); path != "" {
 		if err := os.WriteFile(path, []byte(string(params.SessionId)+"\n"), 0o644); err != nil {
-			return acp.UnstableDeleteSessionResponse{}, err
+			return acp.DeleteSessionResponse{}, err
 		}
 	}
-	return acp.UnstableDeleteSessionResponse{}, nil
+	return acp.DeleteSessionResponse{}, nil
 }
 
 func (a *fakeACPAgent) ListSessions(context.Context, acp.ListSessionsRequest) (acp.ListSessionsResponse, error) {

@@ -29,7 +29,7 @@ func TestExtractToolKindACPKindPriority(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			k := tc.kind
-			got := extractToolKind(acp.ToolCallUpdate{Kind: &k})
+			got := extractToolKind(acp.ToolCallUpdate{Kind: acp.PatchSet(k)})
 			if got != tc.want {
 				t.Fatalf("extractToolKind(%q) = %q, want %q", tc.kind, got, tc.want)
 			}
@@ -64,7 +64,7 @@ func TestExtractToolKindFallsBackToTitle(t *testing.T) {
 		t.Run(tc.title, func(t *testing.T) {
 			t.Parallel()
 			title := tc.title
-			got := extractToolKind(acp.ToolCallUpdate{Title: &title})
+			got := extractToolKind(acp.ToolCallUpdate{Title: acp.PatchSet(title)})
 			if got != tc.want {
 				t.Fatalf("extractToolKind(title=%q) = %q, want %q", tc.title, got, tc.want)
 			}
@@ -79,7 +79,7 @@ func TestExtractToolKindACPKindOverridesTitle(t *testing.T) {
 	// drag a request into the wrong scope.
 	k := acp.ToolKindRead
 	title := "Some destructive write operation"
-	got := extractToolKind(acp.ToolCallUpdate{Kind: &k, Title: &title})
+	got := extractToolKind(acp.ToolCallUpdate{Kind: acp.PatchSet(k), Title: acp.PatchSet(title)})
 	if got != ToolKindFileRead {
 		t.Fatalf("got %q, want %q (ACP kind must override title)", got, ToolKindFileRead)
 	}
@@ -88,7 +88,7 @@ func TestExtractToolKindACPKindOverridesTitle(t *testing.T) {
 func TestExtractToolKindFallsThroughToOtherWhenKindIsOther(t *testing.T) {
 	t.Parallel()
 	k := acp.ToolKindOther
-	got := extractToolKind(acp.ToolCallUpdate{Kind: &k})
+	got := extractToolKind(acp.ToolCallUpdate{Kind: acp.PatchSet(k)})
 	if got != ToolKindOther {
 		t.Fatalf("got %q, want %q", got, ToolKindOther)
 	}
@@ -98,7 +98,7 @@ func TestExtractToolNamePrefersTitle(t *testing.T) {
 	t.Parallel()
 	title := "Edit src/foo.go"
 	k := acp.ToolKindEdit
-	got := extractToolName(acp.ToolCallUpdate{Title: &title, Kind: &k})
+	got := extractToolName(acp.ToolCallUpdate{Title: acp.PatchSet(title), Kind: acp.PatchSet(k)})
 	if got != "Edit src/foo.go" {
 		t.Fatalf("got %q, want %q", got, "Edit src/foo.go")
 	}
@@ -107,7 +107,7 @@ func TestExtractToolNamePrefersTitle(t *testing.T) {
 func TestExtractToolNameFallsBackToKind(t *testing.T) {
 	t.Parallel()
 	k := acp.ToolKindEdit
-	got := extractToolName(acp.ToolCallUpdate{Kind: &k})
+	got := extractToolName(acp.ToolCallUpdate{Kind: acp.PatchSet(k)})
 	if got != string(acp.ToolKindEdit) {
 		t.Fatalf("got %q, want %q", got, string(acp.ToolKindEdit))
 	}

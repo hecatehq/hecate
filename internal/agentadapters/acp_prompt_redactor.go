@@ -476,8 +476,10 @@ func (r *acpPromptRedactor) redactRequestPermission(params acp.RequestPermission
 func sameACPPermissionProtocolFields(left, right acp.RequestPermissionRequest) bool {
 	if left.SessionId != right.SessionId ||
 		left.ToolCall.ToolCallId != right.ToolCall.ToolCallId ||
-		!sameACPToolKind(left.ToolCall.Kind, right.ToolCall.Kind) ||
-		!sameACPToolStatus(left.ToolCall.Status, right.ToolCall.Status) ||
+		left.ToolCall.Kind.IsNull() != right.ToolCall.Kind.IsNull() ||
+		left.ToolCall.Status.IsNull() != right.ToolCall.Status.IsNull() ||
+		!sameACPToolKind(left.ToolCall.Kind.Ptr(), right.ToolCall.Kind.Ptr()) ||
+		!sameACPToolStatus(left.ToolCall.Status.Ptr(), right.ToolCall.Status.Ptr()) ||
 		len(left.Options) != len(right.Options) {
 		return false
 	}

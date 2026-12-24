@@ -2,6 +2,7 @@ package agentadapters
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -395,8 +396,8 @@ func isNativeSessionMissingError(err error) bool {
 	if !errors.As(err, &rpcErr) || err != rpcErr || rpcErr.Code != -32000 || rpcErr.Message != "prompt command failed" {
 		return false
 	}
-	data, ok := rpcErr.Data.(map[string]any)
-	if !ok {
+	var data map[string]any
+	if json.Unmarshal(rpcErr.Data, &data) != nil {
 		return false
 	}
 	kind, _ := data["errorKind"].(string)

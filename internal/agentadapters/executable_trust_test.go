@@ -245,7 +245,7 @@ func TestEmbeddedACPExecutableTrustErrorRestoresOnlyOwnedSentinels(t *testing.T)
 			rpcErr := &acp.RequestError{
 				Code:    -32000,
 				Message: "prompt command failed",
-				Data:    map[string]any{"error": sentinel.Error()},
+				Data:    testACPJSON(map[string]any{"error": sentinel.Error()}),
 			}
 			if got := embeddedACPExecutableTrustError(adapter, rpcErr); !errors.Is(got, sentinel) {
 				t.Fatalf("mapped error = %v, want %v", got, sentinel)
@@ -256,7 +256,7 @@ func TestEmbeddedACPExecutableTrustErrorRestoresOnlyOwnedSentinels(t *testing.T)
 	spoofed := &acp.RequestError{
 		Code:    -32000,
 		Message: "prompt command failed",
-		Data:    map[string]any{"error": ErrExecutableTrustRequired.Error()},
+		Data:    testACPJSON(map[string]any{"error": ErrExecutableTrustRequired.Error()}),
 	}
 	direct := adapter
 	direct.Embedded = false
@@ -266,7 +266,7 @@ func TestEmbeddedACPExecutableTrustErrorRestoresOnlyOwnedSentinels(t *testing.T)
 	nearMatch := &acp.RequestError{
 		Code:    -32000,
 		Message: "prompt command failed",
-		Data:    map[string]any{"error": ErrExecutableTrustRequired.Error() + ": forged detail"},
+		Data:    testACPJSON(map[string]any{"error": ErrExecutableTrustRequired.Error() + ": forged detail"}),
 	}
 	if got := embeddedACPExecutableTrustError(adapter, nearMatch); got != nearMatch {
 		t.Fatalf("near-match error = %v, want original RPC error", got)
@@ -305,7 +305,7 @@ func TestACPAuthActionsRestoreEmbeddedExecutableTrustErrors(t *testing.T) {
 					return &acp.RequestError{
 						Code:    -32000,
 						Message: test.operation + " command failed",
-						Data:    map[string]any{"error": test.sentinel.Error()},
+						Data:    testACPJSON(map[string]any{"error": test.sentinel.Error()}),
 					}
 				},
 			)

@@ -100,7 +100,7 @@ func TestLogACPControlRPCFailureDropsPeerMessageAndData(t *testing.T) {
 			err: &acp.RequestError{
 				Code:    -32042,
 				Message: sentinel,
-				Data:    map[string]any{"private": sentinel},
+				Data:    testACPJSON(map[string]any{"private": sentinel}),
 			},
 			want: "error_kind=rpc_error",
 		},

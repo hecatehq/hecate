@@ -2,6 +2,7 @@ package agentadapters
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -45,7 +46,7 @@ type acpTerminal struct {
 	activityDone   func(string)
 	redactor       *acpPromptRedactor
 	onExit         func(*acpTerminal)
-	exitCode       *int
+	exitCode       *int64
 	waitErr        error
 	workspaceLease *workspacecoord.WriterLease
 }
@@ -73,7 +74,7 @@ func (c *acpChatClient) CreateTerminal(ctx context.Context, params acp.CreateTer
 	}
 	limit := defaultACPTerminalOutputByteLimit
 	if params.OutputByteLimit != nil && *params.OutputByteLimit > 0 {
-		limit = *params.OutputByteLimit
+		limit = int(min(*params.OutputByteLimit, int64(int(^uint(0)>>1))))
 	}
 	commandLine := terminalCommandLine(command, params.Args)
 	// Capture the originating turn's durable activity sink before spawning.
@@ -146,7 +147,7 @@ func (c *acpChatClient) CreateTerminal(ctx context.Context, params acp.CreateTer
 	go item.watch()
 	c.emitTerminalActivity(item, "running", "", "")
 	item.activityMu.Unlock()
-	return acp.CreateTerminalResponse{TerminalId: item.id}, nil
+	return acp.CreateTerminalResponse{TerminalId: acp.TerminalId(item.id)}, nil
 }
 
 func (c *acpChatClient) openWorkspaceTerminal(ctx context.Context, opts workspace.TerminalOptions) (workspace.Terminal, error) {
@@ -160,7 +161,7 @@ func (c *acpChatClient) KillTerminal(ctx context.Context, params acp.KillTermina
 	if !c.terminalsEnabled {
 		return acp.KillTerminalResponse{}, acp.NewMethodNotFound(acp.ClientMethodTerminalKill)
 	}
-	item, err := c.lookupTerminal(params.TerminalId)
+	item, err := c.lookupTerminal(string(params.TerminalId))
 	if err != nil {
 		return acp.KillTerminalResponse{}, err
 	}
@@ -177,7 +178,7 @@ func (c *acpChatClient) TerminalOutput(_ context.Context, params acp.TerminalOut
 	if !c.terminalsEnabled {
 		return acp.TerminalOutputResponse{}, acp.NewMethodNotFound(acp.ClientMethodTerminalOutput)
 	}
-	item, err := c.lookupTerminal(params.TerminalId)
+	item, err := c.lookupTerminal(string(params.TerminalId))
 	if err != nil {
 		return acp.TerminalOutputResponse{}, err
 	}
@@ -198,7 +199,7 @@ func (c *acpChatClient) ReleaseTerminal(ctx context.Context, params acp.ReleaseT
 	if !c.terminalsEnabled {
 		return acp.ReleaseTerminalResponse{}, acp.NewMethodNotFound(acp.ClientMethodTerminalRelease)
 	}
-	item, err := c.lookupTerminal(params.TerminalId)
+	item, err := c.lookupTerminal(string(params.TerminalId))
 	if err != nil {
 		return acp.ReleaseTerminalResponse{}, err
 	}
@@ -224,7 +225,7 @@ func (c *acpChatClient) ReleaseTerminal(ctx context.Context, params acp.ReleaseT
 		}
 		return acp.ReleaseTerminalResponse{}, err
 	}
-	if _, err := c.removeTerminal(params.TerminalId); err != nil {
+	if _, err := c.removeTerminal(string(params.TerminalId)); err != nil {
 		return acp.ReleaseTerminalResponse{}, err
 	}
 	c.rememberTerminalPreview(item)
@@ -240,7 +241,7 @@ func (c *acpChatClient) WaitForTerminalExit(ctx context.Context, params acp.Wait
 	if !c.terminalsEnabled {
 		return acp.WaitForTerminalExitResponse{}, acp.NewMethodNotFound(acp.ClientMethodTerminalWaitForExit)
 	}
-	item, err := c.lookupTerminal(params.TerminalId)
+	item, err := c.lookupTerminal(string(params.TerminalId))
 	if err != nil {
 		return acp.WaitForTerminalExitResponse{}, err
 	}
@@ -264,6 +265,17 @@ func (c *acpChatClient) approveTerminalCreate(ctx context.Context, params acp.Cr
 	if commandLine != "" {
 		title = "Run " + commandLine
 	}
+	rawInput, err := json.Marshal(map[string]any{
+		"command":           strings.TrimSpace(params.Command),
+		"args":              append([]string(nil), params.Args...),
+		"cwd":               cwd,
+		"env_names":         acpTerminalEnvNames(params.Env),
+		"output_byte_limit": outputByteLimit,
+	})
+	if err != nil {
+		return err
+	}
+
 	resp, err := c.RequestPermission(ctx, acp.RequestPermissionRequest{
 		SessionId: params.SessionId,
 		Options: []acp.PermissionOption{
@@ -274,16 +286,10 @@ func (c *acpChatClient) approveTerminalCreate(ctx context.Context, params acp.Cr
 		},
 		ToolCall: acp.ToolCallUpdate{
 			ToolCallId: acp.ToolCallId(fmt.Sprintf("hecate_terminal_create_%d", nextACPTerminalApprovalID.Add(1))),
-			Kind:       &kind,
-			Status:     &status,
-			Title:      &title,
-			RawInput: map[string]any{
-				"command":           strings.TrimSpace(params.Command),
-				"args":              append([]string(nil), params.Args...),
-				"cwd":               cwd,
-				"env_names":         acpTerminalEnvNames(params.Env),
-				"output_byte_limit": outputByteLimit,
-			},
+			Kind:       acp.PatchSet(kind),
+			Status:     acp.PatchSet(status),
+			Title:      acp.PatchSet(title),
+			RawInput:   acp.PatchSet(json.RawMessage(rawInput)),
 		},
 	})
 	if err != nil {
@@ -739,7 +745,7 @@ func (t *acpTerminal) watch() {
 	}()
 	result, err := t.term.WaitForExit(context.Background())
 	<-outputDone
-	code := result.ExitCode
+	code := int64(result.ExitCode)
 	t.exitCode = &code
 	t.waitErr = err
 	if t.onExit != nil {

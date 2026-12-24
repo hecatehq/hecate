@@ -118,7 +118,7 @@ func TestAcpChatClientTerminalRPCLifecycle(t *testing.T) {
 	if got := countTerminalActivities(activities.snapshot(), resp.TerminalId, "completed"); got != 1 {
 		t.Fatalf("completed terminal activity count = %d, want 1 after wait+release", got)
 	}
-	if got := activities.closedSnapshot(); len(got) != 1 || got[0] != resp.TerminalId {
+	if got := activities.closedSnapshot(); len(got) != 1 || got[0] != string(resp.TerminalId) {
 		t.Fatalf("terminal closed callbacks = %v, want exactly [%s]", got, resp.TerminalId)
 	}
 	if _, err := client.TerminalOutput(ctx, acp.TerminalOutputRequest{TerminalId: resp.TerminalId}); err == nil {
@@ -239,7 +239,7 @@ func TestAcpChatClientTerminalPublishesRunningBeforeImmediateExit(t *testing.T) 
 
 	var statuses []string
 	for _, activity := range activities.snapshot() {
-		if activity.ID == "terminal:"+resp.TerminalId {
+		if activity.ID == "terminal:"+string(resp.TerminalId) {
 			statuses = append(statuses, activity.Status)
 		}
 	}
@@ -259,7 +259,7 @@ func TestAcpChatClientTerminalKillActivityNeverRunsAfterSettlement(t *testing.T)
 			activitySink: capture.record,
 			activityDone: capture.recordClosed,
 		}
-		code := 0
+		code := int64(0)
 		item.exitCode = &code
 		start := make(chan struct{})
 		var calls sync.WaitGroup
@@ -343,7 +343,7 @@ func TestAcpChatClientReleaseMarksCancellationBeforeWatcherWins(t *testing.T) {
 
 	releaseDone := make(chan error, 1)
 	go func() {
-		_, err := client.ReleaseTerminal(context.Background(), acp.ReleaseTerminalRequest{TerminalId: term.id})
+		_, err := client.ReleaseTerminal(context.Background(), acp.ReleaseTerminalRequest{TerminalId: acp.TerminalId(term.id)})
 		releaseDone <- err
 	}()
 	select {
@@ -356,10 +356,10 @@ func TestAcpChatClientReleaseMarksCancellationBeforeWatcherWins(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("watcher did not settle while terminal Close was blocked")
 	}
-	if completed := findTerminalActivity(activities.snapshot(), term.id, "completed"); completed != nil {
+	if completed := findTerminalActivity(activities.snapshot(), acp.TerminalId(term.id), "completed"); completed != nil {
 		t.Fatalf("watcher activity = %+v, want released terminal not completed", completed)
 	}
-	if cancelled := findTerminalActivity(activities.snapshot(), term.id, "cancelled"); cancelled == nil {
+	if cancelled := findTerminalActivity(activities.snapshot(), acp.TerminalId(term.id), "cancelled"); cancelled == nil {
 		t.Fatalf("watcher activities = %+v, want authoritative cancellation", activities.snapshot())
 	}
 	close(term.closeRelease)
@@ -482,10 +482,10 @@ func TestAcpChatClientReleaseTerminalKeepsHandleWhenCloseFails(t *testing.T) {
 	item.output.append("still readable\n")
 	client.storeTerminal(item)
 
-	if _, err := client.ReleaseTerminal(context.Background(), acp.ReleaseTerminalRequest{TerminalId: term.id}); !errors.Is(err, closeErr) {
+	if _, err := client.ReleaseTerminal(context.Background(), acp.ReleaseTerminalRequest{TerminalId: acp.TerminalId(term.id)}); !errors.Is(err, closeErr) {
 		t.Fatalf("ReleaseTerminal error = %v, want close failure", err)
 	}
-	output, err := client.TerminalOutput(context.Background(), acp.TerminalOutputRequest{TerminalId: term.id})
+	output, err := client.TerminalOutput(context.Background(), acp.TerminalOutputRequest{TerminalId: acp.TerminalId(term.id)})
 	if err != nil {
 		t.Fatalf("TerminalOutput after failed release: %v", err)
 	}
@@ -497,10 +497,10 @@ func TestAcpChatClientReleaseTerminalKeepsHandleWhenCloseFails(t *testing.T) {
 	}
 
 	term.closeErr = nil
-	if _, err := client.ReleaseTerminal(context.Background(), acp.ReleaseTerminalRequest{TerminalId: term.id}); err != nil {
+	if _, err := client.ReleaseTerminal(context.Background(), acp.ReleaseTerminalRequest{TerminalId: acp.TerminalId(term.id)}); err != nil {
 		t.Fatalf("ReleaseTerminal retry: %v", err)
 	}
-	if _, err := client.TerminalOutput(context.Background(), acp.TerminalOutputRequest{TerminalId: term.id}); err == nil {
+	if _, err := client.TerminalOutput(context.Background(), acp.TerminalOutputRequest{TerminalId: acp.TerminalId(term.id)}); err == nil {
 		t.Fatal("TerminalOutput after successful release succeeded; want not found")
 	}
 	if preview, ok := client.terminalToolOutputPreview(term.id); !ok || !strings.Contains(preview, "still readable") {
@@ -516,7 +516,7 @@ func TestAcpChatClientTerminalRPCOutputTruncatesFromBeginning(t *testing.T) {
 
 	workspace := t.TempDir()
 	client, _ := newTerminalTestClient(workspace, ModeAuto)
-	limit := 8
+	limit := int64(8)
 	resp, err := client.CreateTerminal(context.Background(), acp.CreateTerminalRequest{
 		Command:         "sh",
 		Args:            []string{"-c", "printf 0123456789"},
@@ -639,8 +639,8 @@ func (c *terminalActivityCapture) eventSnapshot() []string {
 	return append([]string(nil), c.events...)
 }
 
-func findTerminalActivity(activities []Activity, terminalID, status string) *Activity {
-	id := "terminal:" + terminalID
+func findTerminalActivity(activities []Activity, terminalID acp.TerminalId, status string) *Activity {
+	id := "terminal:" + string(terminalID)
 	for i := len(activities) - 1; i >= 0; i-- {
 		activity := activities[i]
 		if activity.ID == id && activity.Status == status {
@@ -650,8 +650,8 @@ func findTerminalActivity(activities []Activity, terminalID, status string) *Act
 	return nil
 }
 
-func countTerminalActivities(activities []Activity, terminalID, status string) int {
-	id := "terminal:" + terminalID
+func countTerminalActivities(activities []Activity, terminalID acp.TerminalId, status string) int {
+	id := "terminal:" + string(terminalID)
 	var count int
 	for _, activity := range activities {
 		if activity.ID == id && activity.Status == status {
@@ -661,7 +661,7 @@ func countTerminalActivities(activities []Activity, terminalID, status string) i
 	return count
 }
 
-func waitForTerminalOutput(t *testing.T, client *acpChatClient, terminalID string, want string) {
+func waitForTerminalOutput(t *testing.T, client *acpChatClient, terminalID acp.TerminalId, want string) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -727,7 +727,7 @@ func TestAcpChatClientCloseTerminalsReleasesRunningChildren(t *testing.T) {
 	if !strings.Contains(cancelled.ArtifactPreview, "started") {
 		t.Fatalf("cancelled terminal preview = %q, want retained output", cancelled.ArtifactPreview)
 	}
-	preview, ok := client.terminalToolOutputPreview(resp.TerminalId)
+	preview, ok := client.terminalToolOutputPreview(string(resp.TerminalId))
 	if !ok || !strings.Contains(preview, "started") {
 		t.Fatalf("terminalToolOutputPreview after closeTerminals = %q, %v; want retained output", preview, ok)
 	}
@@ -840,7 +840,7 @@ func TestAcpChatClientCloseTerminalsTimeoutDetachesTranscriptCallbacks(t *testin
 	if !item.exitReported.Load() {
 		t.Fatal("closeTerminals did not make deadline cancellation authoritative")
 	}
-	if got := countTerminalActivities(activities.snapshot(), term.id, "cancelled"); got != 1 {
+	if got := countTerminalActivities(activities.snapshot(), acp.TerminalId(term.id), "cancelled"); got != 1 {
 		t.Fatalf("cancelled activity count = %d, want 1", got)
 	}
 	if got := activities.closedSnapshot(); len(got) != 1 || got[0] != term.id {
@@ -853,7 +853,7 @@ func TestAcpChatClientCloseTerminalsTimeoutDetachesTranscriptCallbacks(t *testin
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for terminal watcher completion")
 	}
-	if got := countTerminalActivities(activities.snapshot(), term.id, "cancelled"); got != 1 {
+	if got := countTerminalActivities(activities.snapshot(), acp.TerminalId(term.id), "cancelled"); got != 1 {
 		t.Fatalf("cancelled activity count after watcher completion = %d, want no callback re-entry", got)
 	}
 	if got := activities.closedSnapshot(); len(got) != 1 {

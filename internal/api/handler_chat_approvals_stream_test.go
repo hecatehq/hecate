@@ -294,7 +294,7 @@ func TestSSEPublishesResolvedOnGrantShortCircuit(t *testing.T) {
 	resp, err := f.coord.RequestPermission(
 		context.Background(),
 		agentadapters.RecordingContext{SessionID: "s", AdapterID: "codex"},
-		acp.RequestPermissionRequest{Options: defaultAllowDenyOptions(), ToolCall: acp.ToolCallUpdate{ToolCallId: "c", Kind: toolKindEditPtr()}},
+		acp.RequestPermissionRequest{Options: defaultAllowDenyOptions(), ToolCall: acp.ToolCallUpdate{ToolCallId: "c", Kind: acp.PatchFromPtr(toolKindEditPtr())}},
 	)
 	if err != nil {
 		t.Fatalf("RequestPermission: %v", err)

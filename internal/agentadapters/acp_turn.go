@@ -1,6 +1,7 @@
 package agentadapters
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os/exec"
@@ -92,16 +93,10 @@ type acpTurn struct {
 	agentThoughtFallbackCount int
 	agentThoughtText          strings.Builder
 	agentThoughtTruncated     bool
-	// toolKindByCall caches the last-known ToolKind for each
-	// ToolCallId in this turn. ACP `SessionToolCallUpdate.Kind` is
-	// optional — adapters may emit a kind on the initial ToolCall
-	// and omit it on the matching completion update. Without the
-	// cache, emitFileChangeActivities would compute kind == "" on
-	// the completion update and skip per-file emission for an edit
-	// that genuinely happened.
-	toolKindByCall map[string]acp.ToolKind
-	toolSeen       bool
-	postToolText   bool
+	// toolStateByCall preserves omitted fields while applying explicit clears.
+	toolStateByCall map[acp.ToolCallId]acp.ToolCall
+	toolSeen        bool
+	postToolText    bool
 	// promptCommandLifecycle tracks only the generic command-bridge wrapper
 	// around a prompt subprocess. A classified missing-native error is safe to
 	// retry only when this exact start/failed-finish pair is the whole ACP
@@ -309,9 +304,9 @@ func (t *acpTurn) observePromptCommandLifecycle(params acp.SessionNotification) 
 	case promptCommandLifecycleStarted:
 		finish := update.ToolCallUpdate
 		if string(params.SessionId) != state.sessionID || finish == nil || finish.SessionUpdate != "tool_call_update" ||
-			string(finish.ToolCallId) != state.toolCallID || finish.Status == nil ||
-			*finish.Status != acp.ToolCallStatusFailed ||
-			(finish.Kind != nil && *finish.Kind != acp.ToolKindExecute) {
+			string(finish.ToolCallId) != state.toolCallID || finish.Status.Ptr() == nil ||
+			*finish.Status.Ptr() != acp.ToolCallStatusFailed ||
+			(finish.Kind.Ptr() != nil && *finish.Kind.Ptr() != acp.ToolKindExecute) {
 			state.invalid = true
 			return
 		}
@@ -366,7 +361,7 @@ func (t *acpTurn) appendAgentMessageChunk(update *acp.SessionUpdateAgentMessageC
 		t.postToolText = true
 	}
 	if update.MessageId != nil {
-		nextID := strings.TrimSpace(*update.MessageId)
+		nextID := strings.TrimSpace(string(*update.MessageId))
 		if nextID != "" {
 			// ACP messageId is unstable but specifically exists to mark message
 			// boundaries. Codex sends short progress narration as one assistant
@@ -414,7 +409,7 @@ func (t *acpTurn) appendAgentThoughtChunk(update *acp.SessionUpdateAgentThoughtC
 	t.mu.Lock()
 	nextID := ""
 	if update.MessageId != nil {
-		nextID = strings.TrimSpace(*update.MessageId)
+		nextID = strings.TrimSpace(string(*update.MessageId))
 	}
 	// Resolve the active block id with explicit boundary detection.
 	// Each transition is decided by what we know now vs. what was
@@ -522,8 +517,16 @@ func (t *acpTurn) recordToolCall(update *acp.SessionUpdateToolCall) {
 		return
 	}
 	t.markToolSeen()
+	t.mu.Lock()
+	if t.toolStateByCall == nil {
+		t.toolStateByCall = make(map[acp.ToolCallId]acp.ToolCall)
+	}
+	t.toolStateByCall[update.ToolCallId] = acp.ToolCall{
+		ToolCallId: update.ToolCallId, Title: update.Title, Kind: update.Kind, Status: update.Status,
+		Content: update.Content, Locations: update.Locations, RawInput: update.RawInput, RawOutput: update.RawOutput,
+	}
+	t.mu.Unlock()
 	status := acpToolStatus(string(update.Status))
-	t.rememberToolKind(string(update.ToolCallId), update.Kind)
 	terminalOutput := t.lookupTerminalOutput
 	t.emitActivity(Activity{
 		ID:              "tool:" + string(update.ToolCallId),
@@ -542,87 +545,38 @@ func (t *acpTurn) recordToolCallUpdate(update *acp.SessionToolCallUpdate) {
 		return
 	}
 	t.markToolSeen()
-	title := ""
-	if update.Title != nil {
-		title = *update.Title
+	t.mu.Lock()
+	state := t.toolStateByCall[update.ToolCallId]
+	state.ToolCallId = update.ToolCallId
+	applyACPPatch(&state.Title, update.Title)
+	applyACPPatch(&state.Kind, update.Kind)
+	applyACPPatch(&state.Status, update.Status)
+	applyACPPatch(&state.Content, update.Content)
+	applyACPPatch(&state.Locations, update.Locations)
+	applyACPPatch(&state.RawInput, update.RawInput)
+	applyACPPatch(&state.RawOutput, update.RawOutput)
+	if t.toolStateByCall == nil {
+		t.toolStateByCall = make(map[acp.ToolCallId]acp.ToolCall)
 	}
-	// SessionToolCallUpdate.Title is optional. mergeChatActivity
-	// drops an emission whose Title is empty when there is no prior
-	// row with the same Activity.ID to merge into — that loses tool-call
-	// state updates that arrive before (or instead of) a matching
-	// SessionUpdateToolCall (e.g. an adapter that sends the start
-	// event in a previous turn but a status update now). Default the
-	// Title to the ToolCallId — the same fallback recordToolCall uses
-	// at the start side — so the activity always carries something
-	// renderable and never gets silently dropped on the merge path.
-	if title == "" {
-		title = string(update.ToolCallId)
-	}
-	status := ""
-	if update.Status != nil {
-		status = string(*update.Status)
-	}
-	// SessionToolCallUpdate.Kind is optional. Adapters routinely
-	// emit kind on the initial ToolCall and drop it on the
-	// completion update. Without the per-turn cache, a completed
-	// edit whose update omits Kind would compute kind == "" and
-	// skip emitFileChangeActivities — silently losing the per-file
-	// rows for an edit that actually happened. Update the cache
-	// when Kind is present so a later in_progress → completed
-	// transition resolves correctly even if the adapter changes
-	// its mind about the tool's category.
-	var kind acp.ToolKind
-	if update.Kind != nil {
-		kind = *update.Kind
-		t.rememberToolKind(string(update.ToolCallId), kind)
-	} else {
-		kind = t.lookupToolKind(string(update.ToolCallId))
-	}
-	normalizedStatus := acpToolStatus(status)
-	terminalOutput := t.lookupTerminalOutput
+	t.toolStateByCall[update.ToolCallId] = state
+	t.mu.Unlock()
+	status := acpToolStatus(string(state.Status))
 	t.emitActivity(Activity{
-		ID:              "tool:" + string(update.ToolCallId),
-		Type:            "tool_call",
-		Status:          normalizedStatus,
-		Kind:            string(kind),
-		Title:           title,
-		Detail:          toolCallDetail(kind, update.Locations, update.Content, update.RawInput, terminalOutput),
-		ArtifactPreview: toolOutputPreview(update.Content, update.RawOutput, terminalOutput),
+		ID: "tool:" + string(state.ToolCallId), Type: "tool_call",
+		Status: status, Kind: string(state.Kind),
+		Title:             firstNonEmpty(state.Title, string(state.ToolCallId)),
+		Detail:            toolCallDetail(state.Kind, state.Locations, state.Content, state.RawInput, t.lookupTerminalOutput),
+		ArtifactPreview:   toolOutputPreview(state.Content, state.RawOutput, t.lookupTerminalOutput),
+		ReplaceToolFields: true,
 	})
-	t.emitFileChangeActivities(string(update.ToolCallId), kind, normalizedStatus, update.Locations)
+	t.emitFileChangeActivities(string(state.ToolCallId), state.Kind, status, state.Locations)
 }
 
-// rememberToolKind caches the latest known kind for a tool call so
-// a later update that omits SessionToolCallUpdate.Kind can still
-// resolve the right category. Acquires t.mu internally — call
-// sites MUST NOT hold t.mu (sync.Mutex is non-reentrant; reentry
-// deadlocks). recordToolCall and recordToolCallUpdate match this
-// pattern: they extract fields from the ACP update without holding
-// t.mu and let each helper (markToolSeen, rememberToolKind,
-// lookupToolKind, emitActivity) lock-and-release internally.
-func (t *acpTurn) rememberToolKind(toolCallID string, kind acp.ToolKind) {
-	if toolCallID == "" || kind == "" {
+func applyACPPatch[T any](target *T, patch acp.Patch[T]) {
+	if patch.IsUnset() {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.toolKindByCall == nil {
-		t.toolKindByCall = make(map[string]acp.ToolKind)
-	}
-	t.toolKindByCall[toolCallID] = kind
-}
-
-// lookupToolKind returns the cached kind for a tool call, or the
-// zero value if no kind was ever cached. Acquires t.mu internally;
-// call sites MUST NOT hold t.mu (see rememberToolKind for the
-// rationale).
-func (t *acpTurn) lookupToolKind(toolCallID string) acp.ToolKind {
-	if toolCallID == "" {
-		return ""
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.toolKindByCall[toolCallID]
+	*target, _ = patch.Value()
 }
 
 // emitFileChangeActivities surfaces per-file edits as their own
@@ -673,7 +627,7 @@ func (t *acpTurn) emitFileChangeActivities(toolCallID string, kind acp.ToolKind,
 			accums = append(accums, pathAccum{path: path})
 		}
 		if loc.Line != nil && *loc.Line > 0 {
-			accums[idx].lines = append(accums[idx].lines, *loc.Line)
+			accums[idx].lines = append(accums[idx].lines, boundedACPInt(*loc.Line))
 		}
 	}
 	for _, acc := range accums {
@@ -837,6 +791,7 @@ func toolCallDetail(kind acp.ToolKind, locations []acp.ToolCallLocation, content
 }
 
 func summarizeToolRawInput(rawInput any) string {
+	rawInput = decodeACPJSON(rawInput)
 	if rawInput == nil {
 		return ""
 	}
@@ -934,7 +889,7 @@ func summarizeToolContent(content []acp.ToolCallContent, terminalOutput acpTermi
 		case item.Terminal != nil:
 			terminals++
 			if terminalPreview == "" && terminalOutput != nil {
-				if preview, ok := terminalOutput(item.Terminal.TerminalId); ok {
+				if preview, ok := terminalOutput(string(item.Terminal.TerminalId)); ok {
 					terminalPreview = preview
 				}
 			}
@@ -987,7 +942,7 @@ func toolOutputPreview(content []acp.ToolCallContent, rawOutput any, terminalOut
 			}
 			parts = append(parts, text)
 		case item.Terminal != nil && terminalOutput != nil:
-			if preview, ok := terminalOutput(item.Terminal.TerminalId); ok && strings.TrimSpace(preview) != "" {
+			if preview, ok := terminalOutput(string(item.Terminal.TerminalId)); ok && strings.TrimSpace(preview) != "" {
 				parts = append(parts, preview)
 			}
 		}
@@ -1004,6 +959,7 @@ func toolOutputPreview(content []acp.ToolCallContent, rawOutput any, terminalOut
 }
 
 func stringifyToolRawOutput(rawOutput any) string {
+	rawOutput = decodeACPJSON(rawOutput)
 	if rawOutput == nil {
 		return ""
 	}
@@ -1056,8 +1012,8 @@ func (t *acpTurn) recordUsage(update *acp.SessionUsageUpdate) {
 		return
 	}
 	usage := Usage{
-		ContextSize: update.Size,
-		ContextUsed: update.Used,
+		ContextSize: boundedACPInt(update.Size),
+		ContextUsed: boundedACPInt(update.Used),
 	}
 	if update.Cost != nil {
 		usage.ReportedCostAmount = strconv.FormatFloat(update.Cost.Amount, 'f', -1, 64)
@@ -1134,4 +1090,21 @@ func terminateProcess(cmd *exec.Cmd) {
 		_ = cmd.Process.Kill()
 		<-done
 	}
+}
+
+func boundedACPInt(v int64) int {
+	return int(max(int64(-int(^uint(0)>>1)-1), min(v, int64(int(^uint(0)>>1)))))
+}
+
+func decodeACPJSON(value any) any {
+	if raw, ok := value.(json.RawMessage); ok {
+		var decoded any
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		if decoder.Decode(&decoded) == nil {
+			return decoded
+		}
+		return nil
+	}
+	return value
 }
