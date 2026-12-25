@@ -3641,16 +3641,19 @@ ID. The endpoints below use the `/hecate/v1` prefix and the usual
 `{ "object": "...", "data": ... }` response envelope. They are remote-safe
 after trusted runtime identity is established.
 
-| Method and path                              | Response object                 | Effect                                                                  |
-| -------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
-| `GET /teammates`                             | `teammates`                     | List all identities on this runtime, including unused ones.             |
-| `GET /teammates/{teammate_id}/outcomes`      | `teammate_outcomes`             | Read a scoped sample of first attempts.                                 |
-| `POST /teammates`                            | `teammate`                      | Create an identity without adding it to a project.                      |
-| `PUT /teammates/{teammate_id}`               | `teammate`                      | Replace name and description; optionally change the Chat profile.       |
-| `DELETE /teammates/{teammate_id}`            | `teammate.deleted`              | Delete an unused identity; return `409` while it belongs to any roster. |
-| `GET /projects/{id}/roster`                  | `project_roster`                | List this project's memberships.                                        |
-| `PUT /projects/{id}/roster/{teammate_id}`    | `project_roster_member`         | Add a teammate or replace their project responsibility.                 |
-| `DELETE /projects/{id}/roster/{teammate_id}` | `project_roster_member.deleted` | Remove only this membership.                                            |
+| Method and path                                | Response object                 | Effect                                                                  |
+| ---------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
+| `GET /teammates`                               | `teammates`                     | List all identities on this runtime, including unused ones.             |
+| `GET /teammates/{teammate_id}/outcomes`        | `teammate_outcomes`             | Read a scoped sample of first attempts.                                 |
+| `GET /teammates/{teammate_id}/memory`          | `teammate_memory`               | Read private lessons and current revision.                              |
+| `POST /teammates/{teammate_id}/memory/preview` | `teammate_memory`               | Preview a private lesson change without writing.                        |
+| `POST /teammates/{teammate_id}/memory/confirm` | `teammate_memory`               | Apply that exact reviewed change once.                                  |
+| `POST /teammates`                              | `teammate`                      | Create an identity without adding it to a project.                      |
+| `PUT /teammates/{teammate_id}`                 | `teammate`                      | Replace name and description; optionally change the Chat profile.       |
+| `DELETE /teammates/{teammate_id}`              | `teammate.deleted`              | Delete an unused identity; return `409` while it belongs to any roster. |
+| `GET /projects/{id}/roster`                    | `project_roster`                | List this project's memberships.                                        |
+| `PUT /projects/{id}/roster/{teammate_id}`      | `project_roster_member`         | Add a teammate or replace their project responsibility.                 |
+| `DELETE /projects/{id}/roster/{teammate_id}`   | `project_roster_member.deleted` | Remove only this membership.                                            |
 
 To create a teammate, send `POST /hecate/v1/teammates` with a required
 single-line `name` (1–80 characters, no control or bidirectional formatting
@@ -3714,6 +3717,34 @@ a terminal first run (`completed`, `failed` or `cancelled`) qualify.
 and resumes but not new user prompts. Other fields describe the first
 run only. Unmeasured duration, route, token total or unattributed cost
 is `null`. The response is private and not cacheable.
+
+[Private lessons](chat-sessions.md#private-teammate-memory) use the same
+explicit scope query, membership checks and private, no-store responses.
+Read `data.revision` (initially `""`) and `data.lessons`. Each lesson has
+an `id`, a current `status` (`saved`, `paused`, `expired`, `needs_review`)
+and oldest-first `versions` with `text`, `source: "operator"`, `created_at`,
+optional `expires_at` and `reusable`. No version is sent to a model.
+
+For example, POST to `/teammates/personal/memory/preview?scope=personal`:
+
+```json
+{ "action": "add", "expected_revision": "", "text": "Check dependencies before starting." }
+```
+
+Review the proposed notebook, then POST the same fields plus the returned
+`data.preview_digest` as `preview_digest` to `/memory/confirm` for the
+same identity and scope. New IDs and creation timestamps are provisional
+until confirmation. The digest is a review precondition, not authorization.
+Use the revision in the confirmed response for the next preview.
+
+- `add` and `correct` take `text`, optional future RFC 3339 `expires_at` and,
+  only for personal scope, optional `reusable` (default false). A correction
+  replaces the current wording, expiry and approval with a fresh version.
+- Every action except `add` requires `lesson_id`. `pause`, `resume` and
+  `forget` take no replacement content. Forget removes every version.
+- Invalid changes return `400`. Mismatched confirmation, stale revisions
+  and elapsed expiry during review return `409`. Reload and review again.
+  Never blindly retry a confirmation.
 
 If the project's roles include `architect`, use the returned teammate
 `data.id` as `{teammate_id}` in

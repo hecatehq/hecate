@@ -179,6 +179,14 @@ Check the current membership and revision; never revive a departed scope.
 Separate retries/resumes from follow-up prompts, leave unmeasured usage
 unknown and never copy transcript or task bodies into history or telemetry.
 
+Private teammate lessons are separate operator-owned records. Resolve an
+explicit personal or exact current membership scope in `projectapp`; guard
+confirmation with a reviewed change digest and a `projectruntime` revision
+CAS. Never bind to a name, copy private text into directory or roster
+projections, telemetry, browser storage, Cairnline, prompts, tools or ACP.
+Role changes suspend prior advice. Removal erases the notebook. Reuse
+approval applies only to the exact personal version; there is no recall yet.
+
 Hecate still owns execution concerns: stable runtime host identity and remote
 supervision posture, Agent Presets, provider/model defaults,
 task and External Agent dispatch, approvals, sandbox and workspace operations,

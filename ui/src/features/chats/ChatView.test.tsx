@@ -1017,6 +1017,7 @@ describe("ChatView input", () => {
     const settings = within(screen.getByRole("complementary", { name: "Chat settings panel" }));
     expect(settings.getByText("Fixed review")).toBeVisible();
     expect(settings.queryByRole("button", { name: /Work history/ })).toBeNull();
+    expect(settings.queryByRole("button", { name: /Private memory/ })).toBeNull();
     expect(settings.getByText(/read-only · network denied/)).toBeVisible();
   });
 
@@ -1499,6 +1500,9 @@ describe("ChatView input", () => {
     );
     expect(getTeammateOutcomes).toHaveBeenCalledExactlyOnceWith(target, expect.any(AbortSignal));
     expect(await screen.findByText(/Personal chats · No finished first runs/)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Private memory for Personal teammate" }),
+    ).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: /^Tools / })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Workspace mode" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: /system prompt/i })).toBeNull();
@@ -1532,6 +1536,7 @@ describe("ChatView input", () => {
     expect(screen.getByText("Personal teammate · Sam · 22222222 · Tools required")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Chat settings" }));
     expect(screen.getByRole("button", { name: "Work history for Sam · 22222222" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Private memory for Sam · 22222222" })).toBeEnabled();
   });
 
   it("requires a tool-capable model for a named teammate and keeps the model picker editable", () => {

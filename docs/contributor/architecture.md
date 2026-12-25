@@ -148,7 +148,14 @@ flowchart LR
     Run --> Workspace["Persistent conversation workspace"]
     Run -->|attempt metadata| History["Task state"]
     History -->|first attempts only| Outcomes["Scoped work history"]
+    Operator["Operator · Private memory"] -->|preview / confirm| Lessons["projectapp · scope and version"]
+    Lessons -->|read or compare-and-set| Notebook["projectruntime · private notebook"]
 ```
+
+Private lessons follow their directory or roster owner, with a separate
+singleton for the built-in personal contact. The store checks active
+membership and notebook revision in the write itself. No path connects
+the notebook to prompt assembly, project guidance, model calls or ACP.
 
 The identity is an attribution snapshot, not an instruction or grant.
 Only a separate tools-enabled Chat preset can supply a teammate's policy.

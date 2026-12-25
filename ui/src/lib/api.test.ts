@@ -4,6 +4,7 @@ import {
   acceptProjectHandoffWithFollowUp,
   approveAgentAdapterExecutable,
   buildRequestOptions,
+  confirmTeammateMemory,
   cancelChatApproval,
   chatCompletions,
   authenticateAgentAdapter,
@@ -60,8 +61,10 @@ import {
   getProjectWorkItems,
   getProjectWorkRoles,
   getProjectRoster,
+  getTeammateMemory,
   getTeammateOutcomes,
   getTeammates,
+  previewTeammateMemory,
   putProjectRosterMember,
   getUsageEvents,
   getUsageSummary,
@@ -497,6 +500,42 @@ describe("api client", () => {
       [
         "/hecate/v1/teammates/id%2F1/outcomes?scope=project&project_id=p%2F2&expected_membership_revision=m%2B1%262",
         get,
+      ],
+    ]);
+  });
+
+  it("keeps private lessons in uncached request bodies and confirms only with a digest", async () => {
+    const { signal } = new AbortController();
+    const target = {
+      scope: "project",
+      teammate_id: "id/1",
+      project_id: "a&b",
+      membership_revision: "m+1",
+    } as const;
+    const change = { expected_revision: "", action: "add", text: "Operator note" } as const;
+    const confirm = { ...change, preview_digest: "digest" };
+    const data = { ...target, revision: "", lessons: [] };
+    const book = { object: "teammate_memory", data };
+    const preview = { ...book, data: { ...data, preview_digest: "digest" } };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(book))
+      .mockResolvedValueOnce(jsonResponse(preview))
+      .mockResolvedValueOnce(jsonResponse(book));
+    expect(await getTeammateMemory(target, signal)).toEqual(book);
+    expect(await previewTeammateMemory(target, change, signal)).toEqual(preview);
+    expect(await confirmTeammateMemory(target, confirm, signal)).toEqual(book);
+    const base = "/hecate/v1/teammates/id%2F1/memory";
+    const query = "?scope=project&project_id=a%26b&expected_membership_revision=m%2B1";
+    const opts = { cache: "no-store", signal };
+    expect(fetchMock.mock.calls).toEqual([
+      [base + query, expect.objectContaining({ ...opts, method: "GET" })],
+      [
+        base + "/preview" + query,
+        expect.objectContaining({ ...opts, method: "POST", body: JSON.stringify(change) }),
+      ],
+      [
+        base + "/confirm" + query,
+        expect.objectContaining({ ...opts, method: "POST", body: JSON.stringify(confirm) }),
       ],
     ]);
   });
