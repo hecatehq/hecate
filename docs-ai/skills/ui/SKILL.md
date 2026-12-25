@@ -222,8 +222,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   project. Confirm the owner and persistent mode before sending text or files.
   Bind recovery to the same contact, revisions, route, policy and workspace.
   Keep the tools toggle only in existing ordinary chats. Codex, Claude Code,
-  Cursor, and Grok Build choices create External Agent sessions where
-  adapter/workspace/native session diagnostics belong.
+  and Grok Build choices create External Agent sessions where
+  adapter/workspace/native session diagnostics belong. Use the catalog's
+  `alias_of` hint to avoid duplicate Grok Build and Cursor Agent (legacy)
+  choices. Keep the original `cursor_agent` owner for existing chats and
+  presets; never transfer approvals, credentials or selection to `grok_build`.
 - Hecate-owned chats store provider/model state on the session and durable
   runtime snapshots on each message. Tools-on turns create or continue a backing
   task and should show per-turn task links in the transcript. Hecate may resolve

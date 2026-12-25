@@ -326,7 +326,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 
 ## External Agents
 
-- Codex, Claude Code, Cursor Agent, and Grok Build run as trusted local subprocesses in the
+- Codex, Claude Code, Grok Build, and legacy Cursor Agent run as trusted local subprocesses in the
   selected workspace. Hecate supervises lifecycle, approvals, timeouts,
   diagnostics, and Git diff capture, but it does not sandbox those agents or
   own their internal runtime loops.
@@ -352,10 +352,8 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 - On Windows, every external agent currently requires a native `.exe`. Hecate
   rejects `.cmd`, `.bat`, `.ps1`, and other launcher forms rather than invoking
   a command shell and trusting an unmeasured wrapper/interpreter chain. Native
-  direct peers are assigned to a kill-on-close Job Object before they run. The
-  current Cursor Agent Windows installer is `.cmd`-only, so that integration
-  remains unavailable until Hecate has a measured wrapper launcher or Cursor
-  ships a native executable.
+  direct peers are assigned to a kill-on-close Job Object before they run. Legacy
+  Cursor installations with only a `.cmd` wrapper remain unsupported.
 - External Agent resource-link file input requires a trusted temporary
   filesystem path. macOS rejects any non-local mount in the canonical temporary
   path or its ancestors. Linux accepts only ext2/3/4, XFS, Btrfs, tmpfs,

@@ -92,7 +92,7 @@ func modelReadinessErrorDetails(readiness types.ModelReadiness) ErrorDetails {
 func writeChatAgentIDInvalid(w http.ResponseWriter) {
 	WriteErrorDetails(w, http.StatusBadRequest, errCodeAgentIDInvalid, "agent_id must be hecate or a configured external agent id", ErrorDetails{
 		UserMessage:    "This chat agent is not supported by the current API.",
-		OperatorAction: "Use hecate, codex, claude_code, or cursor_agent.",
+		OperatorAction: "Use hecate or an External Agent ID from GET /hecate/v1/agent-adapters.",
 	})
 }
 

@@ -155,6 +155,7 @@ func (h *Handler) renderAgentAdapterCatalogItem(ctx context.Context, item agenta
 func (h *Handler) renderAgentAdapterItemWithOptions(ctx context.Context, item agentadapters.Status, includeConfigOptions bool) AgentAdapterResponseItem {
 	rendered := AgentAdapterResponseItem{
 		ID:                   item.ID,
+		AliasOf:              item.AliasOf,
 		Name:                 item.Name,
 		Kind:                 item.Kind,
 		Command:              item.Command,

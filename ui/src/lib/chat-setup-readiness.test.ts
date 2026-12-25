@@ -146,18 +146,18 @@ describe("resolveChatSetupRepairState", () => {
       ...base,
       target: "external_agent",
       selectedAgentID: "cursor_agent",
-      selectedAgentName: "Cursor Agent",
+      selectedAgentName: "Cursor Agent (legacy)",
       externalAgentSetupRequired: true,
     });
 
     expect(repair).toMatchObject({
       kind: "external_agent_setup",
-      title: "Set up Cursor Agent",
+      title: "Set up Cursor Agent (legacy)",
       action: "open_agent_setup",
       actionLabel: "Open setup",
     });
     expect(repair?.message).toContain("cursor-agent login");
-    expect(repair?.message).toContain("start an External Agent chat");
+    expect(repair?.message).toContain("For new chats, set up Grok Build");
   });
 
   it("uses shared readiness sign-in copy for external-agent setup repairs", () => {
@@ -295,7 +295,7 @@ describe("resolveChatSetupRepairState", () => {
     });
   });
 
-  it("uses Grok Build setup copy that mentions sign-in and model selection", () => {
+  it("explains Grok Build sign-in without requiring model selection", () => {
     const repair = resolveChatSetupRepairState({
       ...base,
       target: "external_agent",
@@ -309,7 +309,7 @@ describe("resolveChatSetupRepairState", () => {
       title: "Set up Grok Build",
     });
     expect(repair?.message).toContain("grok login");
-    expect(repair?.message).toContain("selected model");
+    expect(repair?.message).not.toContain("model");
   });
 });
 

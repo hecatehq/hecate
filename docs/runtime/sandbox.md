@@ -86,7 +86,7 @@ only workspace abstraction.
   subcommand string.
 
 External-agent subprocess internals are different: Codex, Claude Code,
-Cursor Agent, Grok Build, and similar adapters may run their own file,
+Grok Build, legacy Cursor Agent, and similar adapters may run their own file,
 shell, and Git operations inside the selected workspace. Hecate applies
 WorkspaceFS / ProcessRunner / GitRunner to Hecate-mediated calls and ACP
 callbacks, not to arbitrary internal behavior of a trusted external

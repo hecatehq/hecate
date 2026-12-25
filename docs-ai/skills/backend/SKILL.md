@@ -425,9 +425,14 @@ Chat sessions separate ownership from turn execution:
 1. `agent_id="hecate"` owns built-in Hecate Chat sessions. Each turn chooses
    `execution_mode="hecate_task"`. `tools_enabled=false` records a plain
    gateway/router call; `tools_enabled=true` records a task-backed tools turn.
-2. `agent_id` values such as `codex`, `claude_code`, or `cursor_agent` own
+2. `agent_id` values such as `codex`, `claude_code`, or `grok_build` own
    External Agent sessions. Their turns use `execution_mode="external_agent"`
    and point at one supervised adapter session.
+
+Keep `grok_build` and legacy `cursor_agent` separate across saved sessions,
+credential modes, launch arguments and executable approvals. Catalog `alias_of`
+is a passive discovery hint, not an adapter ID rewrite or permission to launch
+another executable. Never infer ownership from a generic `agent` command.
 
 For Hecate-owned task turns, the first prompt creates the task; follow-ups
 continue the latest terminal run through the task runtime while the immediately

@@ -213,9 +213,9 @@ function externalAgentSetupMessage(
 
   switch (agentID) {
     case "cursor_agent":
-      return "Cursor Agent needs its separately installed local CLI in a standard location or on PATH, plus cursor-agent login, before Hecate can start an External Agent chat.";
+      return "For new chats, set up Grok Build. Existing Cursor Agent chats need the legacy CLI and cursor-agent login.";
     case "grok_build":
-      return "Grok Build needs its separately installed CLI in a standard location or on PATH, plus grok login and a selected model, before Hecate can start an External Agent chat.";
+      return "Install the Grok Build CLI in a standard location or on PATH, then run grok login.";
     case "claude_code":
       return "Claude Code needs local CLI sign-in before Hecate can start an External Agent chat.";
     default:

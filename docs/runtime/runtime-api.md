@@ -1947,13 +1947,22 @@ absent from both `PATH` and the recognized locations or its launcher form was
 rejected. A measurement failure instead appears as
 `executable_trust.state="unavailable"` on an otherwise discovered row.
 
+For [Grok Build and legacy Cursor Agent](external-agents.md#grok-build-and-legacy-cursor-agent),
+`grok_build` is the primary catalog entry. If both launchers resolve to the
+same Grok executable (not just a shared shim), the legacy `cursor_agent` entry includes
+`"alias_of": "grok_build"`. Clients can omit that duplicate from new-agent
+choices. This optional field is a discovery hint, not a redirect: keep the
+reported adapter ID for saved chats, presets, credentials, probes, and
+executable trust. Never infer an alias from a display name or version.
+Hecate does not discover a bare `agent` command.
+
 On Windows, every external-agent provider selects only native `.exe` files.
 Hecate rejects `.cmd`, `.bat`, `.ps1`, and other launchers instead of invoking a
 command shell and accepting an unmeasured wrapper/interpreter chain. Native
 direct peers start suspended and enter Hecate's kill-on-close Job Object before
 provider code runs. A rejected launcher does not prevent discovery from
-continuing to a recognized native installation. The current Cursor Windows CLI
-is wrapper-only and therefore not yet supported.
+continuing to a recognized native installation. Legacy Cursor CLI installations
+that ship only a `.cmd` wrapper are unsupported.
 
 ```json
 GET /hecate/v1/agent-adapters
@@ -2032,12 +2041,12 @@ GET /hecate/v1/agent-adapters
       "name": "Grok Build",
       "kind": "acp",
       "command": "grok",
-      "args": ["agent", "stdio"],
+      "args": ["--no-auto-update", "agent", "stdio"],
       "available": true,
       "status": "available",
       "path": "/Users/alice/.local/bin/grok",
       "cost_mode": "external",
-      "docs_url": "https://docs.x.ai/build/cli/headless-scripting#acp",
+      "docs_url": "https://docs.grok.com/build/overview",
       "supported_range": ">=0.1.0",
       "supports_authenticate": false,
       "supports_logout": false,
@@ -2045,13 +2054,15 @@ GET /hecate/v1/agent-adapters
     },
     {
       "id": "cursor_agent",
-      "name": "Cursor Agent",
+      "name": "Cursor Agent (legacy)",
+      "alias_of": "grok_build",
       "kind": "acp",
       "command": "cursor-agent",
       "args": ["acp"],
       "available": true,
       "status": "available",
       "path": "/Users/alice/.local/bin/cursor-agent",
+      "docs_url": "https://docs.grok.com/build/whats-new",
       "cost_mode": "external",
       "supported_range": ">=0.1.0",
       "version_outside_range": false,
@@ -5320,7 +5331,7 @@ model request.
 For `driver_kind="external_agent"`, starting prepares a supervised External
 Agent chat session without sending the assignment prompt. The resolved Agent
 Preset must name an `external_agent_kind` such as `codex`, `claude_code`,
-`cursor_agent`, or `grok_build`; preset `external_agent_options` may set
+`grok_build`, or legacy `cursor_agent`; preset `external_agent_options` may set
 Hecate-owned launch controls for that adapter. Hecate validates the project
 workspace root, creates and prepares the chat session through the External Agent
 supervisor, stores a project assignment context packet on the assignment, and
@@ -5684,7 +5695,7 @@ chooses the chat owner:
   RTK command-output compaction with `rtk_enabled=true`; shell and git tool
   calls then launch as `rtk sh -lc <command>` while keeping Hecate approvals,
   policy validation, sandboxing, limits, and timeouts in place.
-- `agent_id="codex"`, `"claude_code"`, `"cursor_agent"`, `"grok_build"`, or another
+- `agent_id="codex"`, `"claude_code"`, `"grok_build"`, `"cursor_agent"` (legacy), or another
   registered adapter id — the external adapter owns the native session while
   Hecate supervises lifecycle, transcript, diagnostics, and external-agent
   approvals. Turns use `execution_mode="external_agent"`.
@@ -5859,7 +5870,7 @@ Creates a chat session. `agent_id` chooses the session owner:
   (`tools_enabled=true` for tool-backed runs, `tools_enabled=false` for
   direct model chat).
 - Any registered external-agent id, such as `codex`, `claude_code`,
-  `cursor_agent`, or `grok_build`, creates an External Agent chat and requires
+  `grok_build`, or legacy `cursor_agent`, creates an External Agent chat and requires
   `workspace`.
 
 To start a [personal teammate conversation](chat-sessions.md#personal-teammate-conversations),
@@ -6270,7 +6281,10 @@ POST /hecate/v1/chat/sessions
 }
 ```
 
-External Agent creation with ACP session controls:
+External Agent creation with ACP session controls. This example assumes the
+installed CLI advertises model selection and accepts the listed MCP server.
+Use the models and commands reported by the running peer; the values below
+are illustrative.
 
 ```json
 POST /hecate/v1/chat/sessions
@@ -6306,11 +6320,6 @@ POST /hecate/v1/chat/sessions
     "workspace": "/Users/alice/src/my-app",
     "workspace_mode": "in_place",
     "driver_kind": "acp",
-    "agent_info": {
-      "name": "grok-build-acp-adapter",
-      "title": "Grok Build ACP Adapter",
-      "version": "0.1.0-alpha.1"
-    },
     "status": "idle",
     "mcp_servers": [
       {

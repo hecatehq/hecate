@@ -3,7 +3,8 @@
 All chat persistence in Hecate today goes through chat sessions under
 `/hecate/v1/chat/sessions`. The same store backs two session-owner categories
 in the Teammates workspace: Hecate-owned chats and supervised External Agent
-sessions (Codex, Claude Code, Cursor Agent). Hecate-owned chats can contain
+sessions (Codex, Claude Code, Grok Build, or legacy Cursor Agent).
+Hecate-owned chats can contain
 direct-model turns and task-backed tools-on turns with a backing `agent_loop` task — see
 [agent-runtime.md](agent-runtime.md) for the runtime.
 
@@ -13,6 +14,10 @@ messages carry that same identity, and assistant context packets repeat it in
 where `run_id` identifies the backing Task Run. Direct-model and External Agent
 turns do not have a Task Run and therefore do not use `run_id`. Consumers must
 not infer a Turn identity from `run_id` when `turn_id` is absent.
+
+Choose **Grok Build** for the unified CLI. Selecting a saved
+**Cursor Agent (legacy)** conversation keeps its original owner; Hecate does not
+[change agents on upgrade](external-agents.md#grok-build-and-legacy-cursor-agent).
 
 ## Teammate profiles
 
@@ -597,8 +602,7 @@ on, the same text becomes the per-task system prompt for the Hecate-owned
 `AGENTS.md` / `CLAUDE.md` prompts. Once a chat has messages the field is locked
 so historical segments keep the instructions they were created with; start a
 new chat to change them. External Agent chats do not use this field because
-Codex, Claude Code, Cursor Agent, and Grok Build own their own
-prompt/configuration surface; external-agent model, reasoning, and mode
+each agent owns its configuration. External-agent model, reasoning, and mode
 controls appear near the message composer when the agent exposes them.
 Hecate-managed launch controls can appear before the first External Agent chat
 session exists when a local agent requires startup choices; the message input
@@ -1550,7 +1554,7 @@ instead of split across two execution-mode values:
   on task-backed messages.
 
 - **External Agent** sessions map one chat session to one supervised ACP
-  session such as Codex, Claude Code, Cursor Agent, or Grok Build. Composer
+  session such as Codex, Claude Code, or Grok Build. Composer
   controls may be ACP-owned session options or Hecate-managed launch options;
   they stay separate from Hecate provider/model routing.
 

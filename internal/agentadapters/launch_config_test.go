@@ -37,7 +37,7 @@ func TestLaunchConfig_UsesBaseArgsWithoutGrokReasoning(t *testing.T) {
 		t.Fatal("grok_build adapter not found")
 	}
 	got := adapterWithLaunchConfig(adapter, nil)
-	want := []string{"agent", "stdio"}
+	want := []string{"--no-auto-update", "agent", "stdio"}
 	if !sameArgs(got.Args, want) {
 		t.Fatalf("args = %#v, want %#v", got.Args, want)
 	}
@@ -70,7 +70,7 @@ func TestLaunchConfig_IgnoresGrokACPModelInLaunchArgs(t *testing.T) {
 		ID:           "model",
 		CurrentValue: "model-a",
 	}})
-	want := []string{"agent", "stdio"}
+	want := []string{"--no-auto-update", "agent", "stdio"}
 	if !sameArgs(got.Args, want) {
 		t.Fatalf("args = %#v, want %#v", got.Args, want)
 	}

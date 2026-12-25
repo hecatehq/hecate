@@ -874,6 +874,7 @@ type LocalProviderDiscoveryResponseItem struct {
 
 type AgentAdapterResponseItem struct {
 	ID                   string                               `json:"id"`
+	AliasOf              string                               `json:"alias_of,omitempty"`
 	Name                 string                               `json:"name"`
 	Kind                 string                               `json:"kind"`
 	Command              string                               `json:"command"`

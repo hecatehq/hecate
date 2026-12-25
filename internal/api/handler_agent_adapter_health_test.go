@@ -64,6 +64,40 @@ func TestAgentAdapterHealthIsPassiveAndUnverified(t *testing.T) {
 	}
 }
 
+func TestAgentAdaptersUnifiedGrokAliasKeepsApprovalsSeparate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix installer symlink layout")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("HECATE_AGENT_ADAPTER_DEV_OVERRIDES", "")
+	t.Setenv("HECATE_AGENT_ADAPTER_DISCOVERY_OVERRIDES", "")
+	if err := os.WriteFile(filepath.Join(dir, "agent-host"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"grok", "cursor-agent"} {
+		if err := os.Symlink("agent-host", filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	client := newAPITestClient(t, NewServer(logger, NewHandler(config.Config{}, logger, nil, nil, nil, nil)))
+	const endpoint = "/hecate/v1/agent-adapters"
+	catalog := mustRequestJSON[AgentAdapterResponse](client, http.MethodGet, endpoint, "")
+	grok := findAgentAdapterResponseItem(t, catalog.Data, "grok_build")
+	if grok.AliasOf != "" || grok.ExecutableTrust == nil || grok.ExecutableTrust.Current == nil {
+		t.Fatalf("missing primary identity: %+v", grok)
+	}
+	mustRequestJSON[AgentAdapterExecutableTrustResponse](client, http.MethodPut, endpoint+"/grok_build/executable-trust", fmt.Sprintf(`{"expected_identity":%q}`, grok.ExecutableTrust.Current.IdentityToken))
+	catalog = mustRequestJSON[AgentAdapterResponse](client, http.MethodGet, endpoint, "")
+	cursor := findAgentAdapterResponseItem(t, catalog.Data, "cursor_agent")
+	if cursor.AliasOf != grok.ID || cursor.ExecutableTrust == nil || cursor.ExecutableTrust.State != agentadapters.ExecutableTrustStateUnapproved {
+		t.Fatalf("legacy alias must retain separate trust: %+v", cursor)
+	}
+	client.mustRequestStatus(http.StatusConflict, http.MethodPost, endpoint+"/cursor_agent/probe", "")
+}
+
 func TestAgentAdapterExecutableTrustApprovalLifecycle(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell executable fixture is Unix-only")

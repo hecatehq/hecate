@@ -36,7 +36,7 @@ const operatorSteps = [
 
 const surfaces = [
   ["Hecate-native Tasks", "Durable agent_loop Runs with policy and evidence"],
-  ["External Agents", "Codex · Claude Code · Cursor Agent · Grok Build"],
+  ["External Agents", "Codex · Claude Code · Grok Build"],
   ["ACP clients", "Use Hecate's native runtime through hecate acp serve"],
 ];
 
@@ -237,9 +237,9 @@ const downloadRows = [
             <p class="direction">Agents → Hecate</p>
             <h3>Supervise external agents.</h3>
             <p>
-              Codex, Claude Code, Cursor Agent, and Grok Build connect through ACP. Hecate
-              adds session supervision, optional diagnostics, permission handling, and Git
-              diff review without taking over their accounts or internal runtime.
+              Connect Codex, Claude Code, or Grok Build through ACP. Existing Cursor Agent
+              installations are still supported. Hecate supervises sessions, permissions,
+              diagnostics, and Git diffs while each agent keeps its own account and runtime.
             </p>
           </article>
           <article>

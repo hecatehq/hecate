@@ -670,8 +670,8 @@ func TestAgentAdapterDevOverridesDriveCatalogAndProbeOnly(t *testing.T) {
 		t.Fatalf("claude probe = %+v, want auth_required with login hint", claudeProbe.Data.Health)
 	}
 	cursorProbe := postJSONDecode[e2eAgentAdapterProbe](t, base+"/hecate/v1/agent-adapters/cursor_agent/probe", "")
-	if cursorProbe.Data.Health.Status != "error" || !strings.Contains(cursorProbe.Data.Health.Hint, "Install Cursor") {
-		t.Fatalf("cursor probe = %+v, want visual app-missing setup hint", cursorProbe.Data.Health)
+	if cursorProbe.Data.Health.Status != "error" || !strings.Contains(cursorProbe.Data.Health.Hint, "cursor-agent") || !strings.Contains(cursorProbe.Data.Health.Hint, "Grok Build") {
+		t.Fatalf("cursor probe = %+v, want legacy CLI and new setup guidance", cursorProbe.Data.Health)
 	}
 	if strings.Contains(cursorProbe.Data.Health.Path, "cursor-agent") && !strings.HasPrefix(cursorProbe.Data.Health.Path, "dev-override://") {
 		t.Fatalf("cursor probe path = %q, fixture should not resolve a real adapter process", cursorProbe.Data.Health.Path)

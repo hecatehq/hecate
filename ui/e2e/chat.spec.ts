@@ -96,25 +96,25 @@ async function mockAvailableAgentAdapters(page: Page) {
             executable_trust: mockExecutableTrust("claude_code", "/usr/local/bin/claude"),
           },
           {
+            id: "grok_build",
+            name: "Grok Build",
+            kind: "acp",
+            command: "grok",
+            args: ["--no-auto-update", "agent", "stdio"],
+            available: true,
+            status: "available",
+            cost_mode: "external",
+            executable_trust: mockExecutableTrust("grok_build", "/usr/local/bin/grok"),
+          },
+          {
             id: "cursor_agent",
-            name: "Cursor Agent",
+            name: "Cursor Agent (legacy)",
             kind: "acp",
             command: "cursor-agent",
             available: true,
             status: "available",
             cost_mode: "external",
             executable_trust: mockExecutableTrust("cursor_agent", "/usr/local/bin/cursor-agent"),
-          },
-          {
-            id: "grok_build",
-            name: "Grok Build",
-            kind: "acp",
-            command: "grok",
-            args: ["agent", "stdio"],
-            available: true,
-            status: "available",
-            cost_mode: "external",
-            executable_trust: mockExecutableTrust("grok_build", "/usr/local/bin/grok"),
           },
         ],
       }),
@@ -520,7 +520,7 @@ test("New chat creates an external-agent session with controls before the first 
           },
           {
             id: "cursor_agent",
-            name: "Cursor Agent",
+            name: "Cursor Agent (legacy)",
             kind: "acp",
             command: "cursor-agent",
             available: true,
@@ -913,7 +913,7 @@ test("New external-agent chat with model setup shows controls and composer toget
             name: "Grok Build",
             kind: "acp",
             command: "grok",
-            args: ["agent", "stdio"],
+            args: ["--no-auto-update", "agent", "stdio"],
             available: true,
             status: "available",
             cost_mode: "external",
@@ -1131,10 +1131,11 @@ test("New chat falls back to Hecate when the remembered external agent needs set
             cost_mode: "external",
           },
           {
-            id: "cursor_agent",
-            name: "Cursor Agent",
+            id: "grok_build",
+            name: "Grok Build",
             kind: "acp",
-            command: "cursor-agent",
+            command: "grok",
+            args: ["--no-auto-update", "agent", "stdio"],
             available: false,
             status: "missing",
             cost_mode: "external",
@@ -1173,7 +1174,7 @@ test("New chat falls back to Hecate when the remembered external agent needs set
   });
   await page.addInitScript(() => {
     window.localStorage.setItem("hecate.chatTarget", "external_agent");
-    window.localStorage.setItem("hecate.agentAdapterID", "cursor_agent");
+    window.localStorage.setItem("hecate.agentAdapterID", "grok_build");
     window.localStorage.removeItem("hecate.project");
   });
   await page.goto("/");
@@ -1184,11 +1185,11 @@ test("New chat falls back to Hecate when the remembered external agent needs set
   await expect(newHecateChat).toBeEnabled();
 
   await page.getByRole("button", { name: "Choose agent for new chat" }).click();
-  const cursorOption = page.getByRole("option", { name: /Cursor Agent/ });
-  await expect(cursorOption).not.toHaveAttribute("aria-disabled");
-  await expect(cursorOption).toHaveAttribute(
+  const grokOption = page.getByRole("option", { name: /Grok Build/ });
+  await expect(grokOption).not.toHaveAttribute("aria-disabled");
+  await expect(grokOption).toHaveAttribute(
     "title",
-    /^Open Connections to set up Cursor Agent, then sign in with cursor-agent login\./,
+    /^Open Connections to set up Grok Build, then sign in with grok login\./,
   );
 
   await newHecateChat.click();
@@ -4433,6 +4434,7 @@ type ClaudeAdapterFixture = {
 
 type ExternalAdapterFixture = ClaudeAdapterFixture & {
   id: string;
+  alias_of?: string;
   name: string;
   command: string;
   args?: string[];
@@ -4443,6 +4445,7 @@ async function openExternalAgentReadinessFixture(page: Page, fixture: ExternalAd
   const sessionID = `${fixture.id}-onboarding-e2e`;
   const adapter = {
     id: fixture.id,
+    alias_of: fixture.alias_of,
     name: fixture.name,
     kind: "acp",
     command: fixture.command,
@@ -4602,11 +4605,12 @@ test("failed agent sign-in opens the matching Connections row without launching 
   });
   await openExternalAgentReadinessFixture(page, {
     id: "cursor_agent",
-    name: "Cursor",
+    alias_of: "grok_build",
+    name: "Cursor Agent (legacy)",
     command: "cursor-agent",
     failedSignIn: true,
   });
-  const button = page.getByRole("button", { name: "Open Cursor sign-in settings" });
+  const button = page.getByRole("button", { name: "Open Cursor Agent (legacy) sign-in settings" });
   await button.press("Enter");
   await expect(page.getByTestId("external-agents-adapter-cursor_agent")).toBeVisible();
   expect(mutations).toEqual([]);
@@ -4811,14 +4815,14 @@ test("Claude Code cached auth guidance does not block a prepared session", async
 test("Cursor Agent cached auth guidance does not block a prepared session", async ({ page }) => {
   await openExternalAgentReadinessFixture(page, {
     id: "cursor_agent",
-    name: "Cursor Agent",
+    name: "Cursor Agent (legacy)",
     command: "cursor-agent",
     available: true,
     authStatus: "unauthenticated",
     healthStatus: "auth_required",
   });
 
-  await expect(page.getByText("Set up Cursor Agent")).toHaveCount(0);
+  await expect(page.getByText("Set up Cursor Agent (legacy)")).toHaveCount(0);
   await page.locator("textarea").fill("hello from Cursor Agent");
   await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
 });
@@ -4828,7 +4832,7 @@ test("Grok Build cached auth guidance does not block a prepared session", async 
     id: "grok_build",
     name: "Grok Build",
     command: "grok",
-    args: ["agent", "stdio"],
+    args: ["--no-auto-update", "agent", "stdio"],
     available: true,
     authStatus: "unauthenticated",
     healthStatus: "auth_required",

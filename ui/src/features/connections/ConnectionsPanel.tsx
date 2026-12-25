@@ -18,6 +18,7 @@ import { agentApprovalToolKindLabel } from "../../lib/agent-approval-labels";
 import {
   externalAgentExecutableTrustApproved,
   humanizeProbeError,
+  isExternalAgentChoice,
   resolveExternalAgentReadiness,
   shouldShowProbeError,
   type ExternalAgentReadinessTone,
@@ -44,6 +45,7 @@ import type {
   ConfiguredStateResponse,
   ProviderRecord,
 } from "../../types/provider";
+import { AgentSetupDocsLink } from "../shared/AgentSetupDocsLink";
 import { BrandAvatar, CopyableID, Icon, Icons, InlineError } from "../shared/ui";
 import { DictationReadinessSection } from "./DictationReadinessSection";
 import { GitHubConnectionSection } from "./GitHubConnectionSection";
@@ -137,6 +139,7 @@ export function ConnectionsPanel({
   const models = providersAndModels.state.models;
   const providers = providersAndModels.state.providers;
   const agentAdapters = providersAndModels.state.agentAdapters;
+  const [requestedAdapterID, setRequestedAdapterID] = useState("");
   const agentAdapterHealthByID = providersAndModels.state.agentAdapterHealthByID;
   const agentAdapterHealthLoadingByID = providersAndModels.state.agentAdapterHealthLoadingByID;
   const [agentAdapterLogoutLoadingByID, setAgentAdapterLogoutLoadingByID] = useState<
@@ -234,6 +237,17 @@ export function ConnectionsPanel({
       // sessionStorage unavailable — nothing to focus.
     }
     if (!focusTarget) return;
+    // An existing chat can request setup for an agent that's no longer
+    // offered for new work. Reveal that exact row before moving focus.
+    const requested = agentAdapters.find(
+      (adapter) =>
+        focusTarget === `external-agents-adapter-${adapter.id}` ||
+        focusTarget === externalAgentSetupFocusTarget(adapter.id),
+    );
+    if (requested && !isExternalAgentChoice(requested) && requestedAdapterID !== requested.id) {
+      setRequestedAdapterID(requested.id);
+      return;
+    }
     const target = focusTarget; // narrow for the inner closure
     // Defer one frame so the card has rendered before we measure and focus
     // it. Track both timers so an unmount mid-flash doesn't leak or run the
@@ -272,7 +286,7 @@ export function ConnectionsPanel({
       window.clearTimeout(startHandle);
       if (removeHandle !== null) window.clearTimeout(removeHandle);
     };
-  }, [connectionsFocusTargets]);
+  }, [agentAdapters, connectionsFocusTargets, requestedAdapterID]);
 
   // Adapter status uses the runtime slice for copyCommand because
   // clipboard writes are side-effects, not session mutations.
@@ -417,6 +431,7 @@ export function ConnectionsPanel({
 
       <AdapterStatusSection
         agentAdapters={agentAdapters}
+        requestedAdapterID={requestedAdapterID}
         agentAdapterHealthByID={agentAdapterHealthByID}
         agentAdapterHealthLoadingByID={agentAdapterHealthLoadingByID}
         agentAdapterCheckErrorByID={agentAdapterCheckErrorByID}
@@ -834,6 +849,7 @@ function AnthropicProviderKeyCard({
 // external app; their results annotate this view but never grant trust.
 function AdapterStatusSection({
   agentAdapters,
+  requestedAdapterID,
   agentAdapterHealthByID,
   agentAdapterHealthLoadingByID,
   agentAdapterCheckErrorByID,
@@ -851,6 +867,7 @@ function AdapterStatusSection({
   onRevokeAdapter,
 }: {
   agentAdapters: ProvidersAndModelsState["agentAdapters"];
+  requestedAdapterID: string;
   agentAdapterHealthByID: ProvidersAndModelsState["agentAdapterHealthByID"];
   agentAdapterHealthLoadingByID: ProvidersAndModelsState["agentAdapterHealthLoadingByID"];
   agentAdapterCheckErrorByID: Map<string, string>;
@@ -867,15 +884,47 @@ function AdapterStatusSection({
   onApproveAdapter: (adapterID: string, expectedIdentity: string) => void;
   onRevokeAdapter: (adapterID: string) => void;
 }) {
-  if (!agentAdapters || agentAdapters.length === 0) {
+  const shown = agentAdapters.filter(
+    (adapter) => isExternalAgentChoice(adapter) || adapter.id === requestedAdapterID,
+  );
+  // Keep old trust records revocable and installed aliases manageable, but
+  // don't advertise a missing legacy CLI on a fresh install.
+  const legacy = agentAdapters.filter(
+    (adapter) =>
+      !shown.includes(adapter) && (adapter.alias_of || adapter.executable_trust?.approved),
+  );
+  if (!shown.length && !legacy.length) {
     return null;
+  }
+
+  function rows(adapters: AgentAdapterRecord[]) {
+    return adapters.map((adapter, i) => (
+      <AdapterStatusRow
+        key={adapter.id}
+        adapter={adapter}
+        remoteRuntime={remoteRuntime}
+        divider={i < adapters.length - 1}
+        health={agentAdapterHealthByID.get(adapter.id) ?? null}
+        loading={Boolean(agentAdapterHealthLoadingByID.get(adapter.id))}
+        checkError={agentAdapterCheckErrorByID.get(adapter.id) ?? ""}
+        trustLoading={agentAdapterTrustLoadingByID.get(adapter.id)}
+        authenticateLoading={Boolean(agentAdapterAuthenticateLoadingByID.get(adapter.id))}
+        logoutLoading={Boolean(agentAdapterLogoutLoadingByID.get(adapter.id))}
+        onCopyCommand={(command) => void copyCommand(command)}
+        onProbeAdapter={(item) => onProbeAdapter(item.id)}
+        onAuthenticateAdapter={(item) => onAuthenticateAdapter(item.id)}
+        onLogoutAdapter={(item) => onLogoutAdapter(item.id)}
+        onApproveAdapter={(item, expectedIdentity) => onApproveAdapter(item.id, expectedIdentity)}
+        onRevokeAdapter={(item) => onRevokeAdapter(item.id)}
+      />
+    ));
   }
   return (
     <div style={{ marginBottom: 24 }} data-testid="external-agents-adapters">
       <SectionHeader
         title="External agents"
         description="Hecate passively discovers installed agents without running them. Review and approve an exact executable identity before Hecate may start it. Check runs an approved app in a short-lived ACP session without sending a prompt."
-        meta={`${agentAdapters.length} agent${agentAdapters.length === 1 ? "" : "s"}`}
+        meta={`${shown.length} agent${shown.length === 1 ? "" : "s"}`}
         actions={
           <button
             type="button"
@@ -896,28 +945,17 @@ function AdapterStatusSection({
         }
       />
       <div className="card" style={{ overflow: "hidden" }}>
-        {agentAdapters.map((adapter, i) => (
-          <AdapterStatusRow
-            key={adapter.id}
-            adapter={adapter}
-            remoteRuntime={remoteRuntime}
-            divider={i < agentAdapters.length - 1}
-            health={agentAdapterHealthByID.get(adapter.id) ?? null}
-            loading={Boolean(agentAdapterHealthLoadingByID.get(adapter.id))}
-            checkError={agentAdapterCheckErrorByID.get(adapter.id) ?? ""}
-            trustLoading={agentAdapterTrustLoadingByID.get(adapter.id)}
-            authenticateLoading={Boolean(agentAdapterAuthenticateLoadingByID.get(adapter.id))}
-            logoutLoading={Boolean(agentAdapterLogoutLoadingByID.get(adapter.id))}
-            onCopyCommand={(command) => void copyCommand(command)}
-            onProbeAdapter={(item) => onProbeAdapter(item.id)}
-            onAuthenticateAdapter={(item) => onAuthenticateAdapter(item.id)}
-            onLogoutAdapter={(item) => onLogoutAdapter(item.id)}
-            onApproveAdapter={(item, expectedIdentity) =>
-              onApproveAdapter(item.id, expectedIdentity)
-            }
-            onRevokeAdapter={(item) => onRevokeAdapter(item.id)}
-          />
-        ))}
+        {rows(shown)}
+        {legacy.length > 0 && (
+          <details>
+            <summary
+              style={{ padding: "10px 14px", color: "var(--t2)", fontSize: 12, cursor: "pointer" }}
+            >
+              Legacy agents
+            </summary>
+            {rows(legacy)}
+          </details>
+        )}
       </div>
     </div>
   );
@@ -1195,6 +1233,7 @@ function AdapterStatusRow({
             {detail.message}
           </div>
         )}
+        {!remoteRuntime && !adapter.available && <AgentSetupDocsLink adapter={adapter} />}
         {visibleCheckError && (
           <div
             data-testid={`external-agents-adapter-${adapter.id}-check-error`}

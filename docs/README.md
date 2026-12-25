@@ -46,7 +46,7 @@ Docs are organized by audience and stability:
 | [Runtime API](runtime/runtime-api.md)         | `/hecate/v1/tasks/*`, Task Schedules, `/hecate/v1/chat/*`, approvals, Run streaming, queue/lease semantics, health/discovery endpoints.      |
 | [Agent runtime](runtime/agent-runtime.md)     | `agent_loop` configuration, built-in tools, stdout/stderr handling, system prompt layers, approvals, cost ceiling, retry-from-model-call.    |
 | [Chat sessions](runtime/chat-sessions.md)     | Hecate Chat transcript segments, tools on/off behavior, task-backed turns, queued prompts, approvals, context packets, External Agent chats. |
-| [External Agents](runtime/external-agents.md) | Codex, Claude Code, Cursor Agent, and Grok Build from Chats; install checks, credential boundaries, persistence, troubleshooting.            |
+| [External Agents](runtime/external-agents.md) | Codex, Claude Code, Grok Build, and legacy Cursor Agent from Chats; install checks, credential boundaries, persistence, troubleshooting.     |
 | [ACP agent](runtime/acp.md)                   | `hecate acp serve`: use Hecate's native task runtime from an ACP-capable editor or client over local stdio.                                  |
 | [Events](runtime/events.md)                   | Implemented event names, payloads, stdout/stderr stream chunks, and when each is emitted.                                                    |
 | [MCP integration](runtime/mcp.md)             | Hecate as an MCP server and external MCP servers as task tools.                                                                              |

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveExternalAgentReadiness } from "./external-agent-readiness";
+import { isExternalAgentChoice, resolveExternalAgentReadiness } from "./external-agent-readiness";
 import type { AgentAdapterRecord } from "../types/agent-adapter";
 
 function adapter(overrides: Partial<AgentAdapterRecord> = {}): AgentAdapterRecord {
   return {
     id: "cursor_agent",
-    name: "Cursor Agent",
+    name: "Cursor Agent (legacy)",
     kind: "acp",
     command: "cursor-agent",
     available: true,
@@ -22,6 +22,25 @@ function adapter(overrides: Partial<AgentAdapterRecord> = {}): AgentAdapterRecor
     ...overrides,
   };
 }
+
+describe("isExternalAgentChoice", () => {
+  it("hides missing local legacy installs, but preserves remote setup and distinct CLIs", () => {
+    expect(isExternalAgentChoice(adapter({ available: false }))).toBe(false);
+    expect(isExternalAgentChoice(adapter({ available: false, remote_credential_ok: false }))).toBe(
+      true,
+    );
+    expect(isExternalAgentChoice(adapter())).toBe(true);
+  });
+
+  it("hides launch aliases without changing existing session readiness or credentials", () => {
+    const alias = adapter({ alias_of: "grok_build" });
+    expect(isExternalAgentChoice(alias)).toBe(false);
+    expect(resolveExternalAgentReadiness(alias, null)).toMatchObject({
+      loginCommand: "cursor-agent login",
+      launchBlocked: false,
+    });
+  });
+});
 
 describe("resolveExternalAgentReadiness", () => {
   it("keeps explicit auth state authoritative over a ready ACP diagnostic", () => {
@@ -263,8 +282,8 @@ describe("resolveExternalAgentReadiness", () => {
       needsRepair: true,
       launchBlocked: true,
     });
-    expect(readiness.setupHint).toContain("Grok CLI");
-    expect(readiness.setupHint).toContain("model selected");
+    expect(readiness.setupHint).toContain("Grok Build CLI");
+    expect(readiness.setupHint).not.toContain("model");
   });
 
   it("blocks an unapproved executable even when a stale check says ready", () => {

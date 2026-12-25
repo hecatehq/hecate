@@ -1051,7 +1051,7 @@ function externalAgentDisplayName(agentID: string): string {
     case "codex":
       return "Codex";
     case "cursor_agent":
-      return "Cursor";
+      return "Cursor Agent (legacy)";
     case "grok_build":
       return "Grok Build";
     default:

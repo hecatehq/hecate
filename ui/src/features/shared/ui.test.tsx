@@ -1222,10 +1222,10 @@ describe("AgentAdapterPicker", () => {
         onChange={() => {}}
         adapters={[
           {
-            id: "cursor_agent",
-            name: "Cursor Agent",
+            id: "grok_build",
+            name: "Grok Build",
             kind: "acp",
-            command: "cursor-agent",
+            command: "grok",
             available: false,
             status: "missing",
             cost_mode: "external",
@@ -1236,9 +1236,9 @@ describe("AgentAdapterPicker", () => {
         healthByID={
           new Map([
             [
-              "cursor_agent",
+              "grok_build",
               {
-                adapter_id: "cursor_agent",
+                adapter_id: "grok_build",
                 status: "ready",
                 stage: "ready",
                 duration_ms: 80,
@@ -1251,9 +1251,9 @@ describe("AgentAdapterPicker", () => {
 
     await user.click(screen.getByRole("button", { name: "External agent" }));
     const menu = document.querySelector(".dropdown-menu") as HTMLElement;
-    const cursor = within(menu).getByText("Cursor Agent").closest("button") as HTMLElement;
-    expect(within(cursor).getByText("setup")).toBeTruthy();
-    expect(cursor).toHaveAttribute("aria-disabled", "true");
+    const grok = within(menu).getByText("Grok Build").closest("button") as HTMLElement;
+    expect(within(grok).getByText("setup")).toBeTruthy();
+    expect(grok).toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows hosted credential repair for the unavailable remote wire shape", async () => {

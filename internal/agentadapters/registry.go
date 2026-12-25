@@ -181,6 +181,8 @@ type LaunchSelectOption struct {
 
 type Status struct {
 	Adapter
+	// AliasOf describes a duplicate discovery result, never a launch target.
+	AliasOf              string
 	Available            bool
 	Status               string
 	Path                 string
@@ -528,45 +530,15 @@ func BuiltIns() []Adapter {
 			},
 		},
 		{
-			ID:      "cursor_agent",
-			Name:    "Cursor Agent",
-			Command: "cursor-agent",
-			Args:    []string{"acp"},
-			CandidatePaths: []string{
-				"${HOME}/.local/bin/cursor-agent",
-			},
-			Kind:           "acp",
-			Description:    "Run Cursor Agent through ACP as a long-lived external coding-agent session supervised by Hecate.",
-			CostMode:       "external",
-			DocsURL:        "https://cursor.com/cli",
-			SupportedRange: ">=0.1.0",
-			Capabilities: acpCapabilityMatrix(
-				CapabilityStatusAdapterDependent,
-				CapabilityStatusAdapterDependent,
-			),
-			CredentialModes: []CredentialMode{
-				{
-					ID:          CredentialModeLocalLogin,
-					Name:        "Local CLI login",
-					Description: "Uses the operator's local Cursor Agent login. Local Hecate only.",
-				},
-				{
-					ID:            CredentialModeAPIKey,
-					Name:          "API key",
-					Description:   "Uses a scoped Cursor API key supplied to the adapter environment.",
-					RemoteAllowed: true,
-					EnvKeys:       []string{"CURSOR_API_KEY"},
-				},
-			},
-		},
-		{
 			ID:      "grok_build",
 			Name:    "Grok Build",
 			Command: "grok",
-			Args:    []string{"agent", "stdio"},
+			Args:    []string{"--no-auto-update", "agent", "stdio"},
 			CandidatePaths: []string{
 				"${GROK_BIN_DIR}/grok",
 				"${GROK_BIN_DIR}/grok.exe",
+				"${GROK_HOME}/bin/grok",
+				"${GROK_HOME}/bin/grok.exe",
 				"${HOME}/.grok/bin/grok",
 				"${USERPROFILE}/.grok/bin/grok.exe",
 				"${HOME}/.local/bin/grok",
@@ -577,7 +549,7 @@ func BuiltIns() []Adapter {
 			Kind:           "acp",
 			Description:    "Run Grok Build through its ACP mode as a long-lived external coding-agent session supervised by Hecate.",
 			CostMode:       "external",
-			DocsURL:        "https://docs.x.ai/build/cli/headless-scripting#acp",
+			DocsURL:        "https://docs.grok.com/build/overview",
 			SupportedRange: ">=0.1.0",
 			Capabilities: acpCapabilityMatrix(
 				CapabilityStatusAdapterDependent,
@@ -595,6 +567,38 @@ func BuiltIns() []Adapter {
 					Description:   "Uses a scoped xAI API key supplied to the adapter environment.",
 					RemoteAllowed: true,
 					EnvKeys:       []string{"XAI_API_KEY", "PROVIDER_XAI_API_KEY"},
+				},
+			},
+		},
+		{
+			ID:      "cursor_agent",
+			Name:    "Cursor Agent (legacy)",
+			Command: "cursor-agent",
+			Args:    []string{"acp"},
+			CandidatePaths: []string{
+				"${HOME}/.local/bin/cursor-agent",
+			},
+			Kind:           "acp",
+			Description:    "Use a separate legacy Cursor CLI installation. For new setups, use Grok Build.",
+			CostMode:       "external",
+			DocsURL:        "https://docs.grok.com/build/whats-new",
+			SupportedRange: ">=0.1.0",
+			Capabilities: acpCapabilityMatrix(
+				CapabilityStatusAdapterDependent,
+				CapabilityStatusAdapterDependent,
+			),
+			CredentialModes: []CredentialMode{
+				{
+					ID:          CredentialModeLocalLogin,
+					Name:        "Local CLI login",
+					Description: "Uses the operator's local Cursor Agent login. Local Hecate only.",
+				},
+				{
+					ID:            CredentialModeAPIKey,
+					Name:          "API key",
+					Description:   "Uses a scoped Cursor API key supplied to the adapter environment.",
+					RemoteAllowed: true,
+					EnvKeys:       []string{"CURSOR_API_KEY"},
 				},
 			},
 		},
@@ -822,13 +826,7 @@ func ListCatalogWithLookup(ctx context.Context, lookup LookupFunc) []Status {
 // CatalogStatusForAdapter returns one adapter's passive discovery state. It
 // resolves and validates paths but never runs version, auth, or ACP commands.
 func CatalogStatusForAdapter(ctx context.Context, id string, lookup LookupFunc) (Status, bool) {
-	id = strings.TrimSpace(id)
-	for _, item := range BuiltIns() {
-		if item.ID == id {
-			return statusForAdapterWithDiagnostics(ctx, item, lookup, statusDiagnosticsCatalog), true
-		}
-	}
-	return Status{}, false
+	return singleStatus(ctx, id, lookup, statusDiagnosticsCatalog)
 }
 
 func listWithLookup(ctx context.Context, lookup LookupFunc, diagnostics statusDiagnosticsMode) []Status {
@@ -837,7 +835,46 @@ func listWithLookup(ctx context.Context, lookup LookupFunc, diagnostics statusDi
 	for _, item := range items {
 		out = append(out, statusForAdapterWithDiagnostics(ctx, item, lookup, diagnostics))
 	}
+	var grok, cursor *Status
+	for i := range out {
+		switch out[i].ID {
+		case "grok_build":
+			grok = &out[i]
+		case "cursor_agent":
+			cursor = &out[i]
+		}
+	}
+	if cursor != nil && grok != nil {
+		markUnifiedGrokAlias(cursor, *grok)
+	}
 	return out
+}
+
+// The unified installer can link both names to the same agent-host. Keep
+// both records (and their original launch paths, trust and credentials).
+// Comparing existing files, not names or digests, preserves side-by-side installs.
+func markUnifiedGrokAlias(cursor *Status, grok Status) {
+	if !cursor.Available || !grok.Available {
+		return
+	}
+	c, err := os.Stat(cursor.Path)
+	if err != nil || !c.Mode().IsRegular() {
+		return
+	}
+	target, err := filepath.EvalSymlinks(grok.Path)
+	if err != nil {
+		return
+	}
+	// Shared launchers (e.g. volta-shim) also have one inode but dispatch
+	// to unrelated programs based on argv[0]. Recognize Grok's own targets.
+	base := strings.TrimSuffix(strings.ToLower(filepath.Base(target)), ".exe")
+	if base != "grok" && base != "agent-host" && !strings.HasPrefix(base, "agent-host-") {
+		return
+	}
+	g, err := os.Stat(target)
+	if err == nil && os.SameFile(c, g) {
+		cursor.AliasOf = grok.ID
+	}
 }
 
 func StatusForAdapter(ctx context.Context, id string, lookup LookupFunc) (Status, bool) {
@@ -845,17 +882,22 @@ func StatusForAdapter(ctx context.Context, id string, lookup LookupFunc) (Status
 }
 
 func StatusForAdapterAfterExplicitProbe(ctx context.Context, id string, lookup LookupFunc) (Status, bool) {
-	return statusForAdapterByID(ctx, id, lookup)
+	return singleStatus(ctx, id, lookup, statusDiagnosticsFull)
 }
 
-func statusForAdapterByID(ctx context.Context, id string, lookup LookupFunc) (Status, bool) {
-	for _, item := range BuiltIns() {
-		if item.ID != strings.TrimSpace(id) {
-			continue
-		}
-		return statusForAdapter(ctx, item, lookup), true
+func singleStatus(ctx context.Context, id string, lookup LookupFunc, diagnostics statusDiagnosticsMode) (Status, bool) {
+	item, ok := BuiltInByID(id)
+	if !ok {
+		return Status{}, false
 	}
-	return Status{}, false
+	status := statusForAdapterWithDiagnostics(ctx, item, lookup, diagnostics)
+	if item.ID == "cursor_agent" && status.Available {
+		if grok, found := BuiltInByID("grok_build"); found {
+			// A check on Cursor must never spawn Grok.
+			markUnifiedGrokAlias(&status, statusForAdapterWithDiagnostics(ctx, grok, lookup, statusDiagnosticsCatalog))
+		}
+	}
+	return status, true
 }
 
 func statusForAdapter(ctx context.Context, item Adapter, lookup LookupFunc) Status {
@@ -1274,6 +1316,7 @@ func expandPath(path string) string {
 		{prefix: "${NPM_CONFIG_PREFIX}/", root: func() (string, error) { return os.Getenv("NPM_CONFIG_PREFIX"), nil }},
 		{prefix: "${PNPM_HOME}/", root: func() (string, error) { return os.Getenv("PNPM_HOME"), nil }},
 		{prefix: "${GROK_BIN_DIR}/", root: func() (string, error) { return os.Getenv("GROK_BIN_DIR"), nil }},
+		{prefix: "${GROK_HOME}/", root: func() (string, error) { return os.Getenv("GROK_HOME"), nil }},
 		{prefix: "${CODEX_INSTALL_DIR}/", root: func() (string, error) { return os.Getenv("CODEX_INSTALL_DIR"), nil }},
 		{prefix: "${PROGRAMFILES}/", root: func() (string, error) { return os.Getenv("PROGRAMFILES"), nil }},
 	} {
@@ -1481,6 +1524,17 @@ func remoteRuntimeLocalLoginAdapterEnv(adapter Adapter, mode CredentialMode, env
 			out = replaceEnvValue(out, key, value)
 		}
 	}
+	return withGrokProfile(adapter.ID, env, out)
+}
+
+// Only local and opted-in personal logins use the operator's custom profile.
+// Never pass it through to a hosted API-key process or forward other GROK_* overrides.
+func withGrokProfile(adapterID string, env, out []string) []string {
+	if strings.EqualFold(strings.TrimSpace(adapterID), "grok_build") {
+		if dir := strings.TrimSpace(envValue(env, "GROK_HOME")); filepath.IsAbs(dir) {
+			out = append(out, "GROK_HOME="+filepath.Clean(dir))
+		}
+	}
 	return out
 }
 
@@ -1632,7 +1686,7 @@ func sanitizedEnvForAdapter(adapterID string, env []string) []string {
 	if includeXAI && !hasXAIAPIKey && providerXAIAPIKey != "" {
 		out = append(out, "XAI_API_KEY="+providerXAIAPIKey)
 	}
-	return out
+	return withGrokProfile(adapterID, env, out)
 }
 
 func captureGitDiff(ctx context.Context, workspace string, maxBytes int64) (string, string) {

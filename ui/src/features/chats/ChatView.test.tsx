@@ -506,7 +506,7 @@ describe("ChatView input", () => {
         },
         {
           id: "cursor_agent",
-          name: "Cursor Agent",
+          name: "Cursor Agent (legacy)",
           kind: "acp",
           command: "cursor-agent",
           available: false,
@@ -535,7 +535,6 @@ describe("ChatView input", () => {
       "Hecatelocal",
       "Codexsetup",
       "Claude Codesetup",
-      "Cursor Agentsetup",
       "Grok Buildsetup",
     ]);
   }, 10_000);
