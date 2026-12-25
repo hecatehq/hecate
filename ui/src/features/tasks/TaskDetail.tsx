@@ -34,6 +34,7 @@ import { TranscriptActivityTimeline } from "../transcript/TranscriptActivityTime
 import { TranscriptMarkdown } from "../transcript/TranscriptMarkdown";
 
 import { AgentConversationView } from "./TaskAgentConversation";
+import { TaskRunRecovery } from "./TaskRunRecovery";
 import {
   browserTimezone,
   formatScheduleDateTime,
@@ -978,16 +979,6 @@ export function TaskDetail({
               Stop run
             </button>
           )}
-          {(run?.status === "failed" || run?.status === "cancelled") && (
-            <>
-              <button className="btn btn-sm" disabled={busyAction !== ""} onClick={onRetryRun}>
-                Retry as new Run
-              </button>
-              <button className="btn btn-sm" disabled={busyAction !== ""} onClick={onResumeRun}>
-                Resume in new Run
-              </button>
-            </>
-          )}
           <button
             className="btn btn-ghost btn-sm"
             onClick={onRefresh}
@@ -1117,6 +1108,16 @@ export function TaskDetail({
       )}
 
       <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column" }}>
+        {(run?.status === "failed" || run?.status === "cancelled") && (
+          <TaskRunRecovery
+            task={task}
+            run={run}
+            isQAV0Workflow={isQAV0Workflow}
+            disabled={busyAction !== ""}
+            onRetry={onRetryRun}
+            onResume={onResumeRun}
+          />
+        )}
         {!run && !taskHasRun && (
           <div
             style={{
