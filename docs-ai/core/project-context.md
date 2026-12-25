@@ -125,7 +125,7 @@ Keep the directory and project roster links in Hecate's `projectruntime` store.
 Key a membership by project and teammate IDs. Its optional responsibility
 references an existing project role by ID; never copy the role, guess a
 replacement, or infer assignment ownership, execution settings, prompt
-context, or permissions from membership. Native assignment launch alone can
+context, or permissions from membership. Within projects, only native assignment launch can
 select a matching teammate explicitly. Use the ID and membership revision
 from launch readiness, validate them again before claim, and keep the
 snapshot on the Task. Do not copy it into Cairnline, context packets or
@@ -139,6 +139,15 @@ While finishing, admit only the reviewed task/run pairs, never a new attempt.
 Retry an interrupted stop through the runner, even for cancelled runs, to
 drain workers and settle late approvals. Fence completion cleanup against
 project deletion.
+
+Personal teammate conversations are native Chat sessions outside projects.
+Resolve the reserved `personal` contact or a directory ID in `chatapp`. Freeze
+only ID and display name on the session; recheck existence for new turns
+and backing Task attempts, but let already admitted runs finish.
+Never put directory data into a prompt, select a roster role, link these
+sessions to a project, or reuse assignment bindings on their backing Tasks.
+Require tools and a persistent managed workspace per conversation. Do not
+downgrade to direct-model turns or inherit a source folder.
 Never use a roster refresh to replay a stop or a departure to revoke grants.
 
 Hecate still owns execution concerns: stable runtime host identity and remote

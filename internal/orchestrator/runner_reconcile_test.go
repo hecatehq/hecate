@@ -278,7 +278,7 @@ func TestReconcilePendingRuns_OriginValidationControlsRecovery(t *testing.T) {
 		runner := &Runner{logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), store: store, policies: make(map[string]struct{})}
 		attachTestQueueCoordinator(runner, queue)
 		gate := taskruncoord.NewOriginGate()
-		gate.SetValidator("chat", func(context.Context, taskruncoord.Origin) error { return taskruncoord.ErrOriginNotFound })
+		gate.SetValidator("chat", func(context.Context, taskruncoord.Origin, string) error { return taskruncoord.ErrOriginNotFound })
 		runner.SetOriginRunGate(gate)
 		task, run := seedRecoverableOriginRun(t, ctx, store, "missing", "running")
 
@@ -343,7 +343,7 @@ func TestReconcilePendingRuns_OriginValidationControlsRecovery(t *testing.T) {
 		attachTestQueueCoordinator(runner, queue)
 		gate := taskruncoord.NewOriginGate()
 		available := false
-		gate.SetValidator("chat", func(context.Context, taskruncoord.Origin) error {
+		gate.SetValidator("chat", func(context.Context, taskruncoord.Origin, string) error {
 			if !available {
 				return errors.New("owner store temporarily unavailable")
 			}

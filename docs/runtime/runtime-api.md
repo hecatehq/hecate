@@ -5543,7 +5543,30 @@ Creates a chat session. `agent_id` chooses the session owner:
   `cursor_agent`, or `grok_build`, creates an External Agent chat and requires
   `workspace`.
 
-Native Chat creation also accepts explicit `workspace_skills` as described
+To start a [personal teammate conversation](chat-sessions.md#personal-teammate-conversations),
+send a native session request like:
+
+```json
+{ "agent_id": "hecate", "teammate_id": "personal" }
+```
+
+Use the reserved ID `personal` for Hecate (no directory row), or an ID
+from `GET /hecate/v1/teammates` (`404` if missing). List and detail responses
+include a frozen `teammate` object, e.g. `{"id":"personal","name":"Hecate"}`.
+Omitting `teammate_id` keeps the standard Chat contract.
+
+Teammate sessions require `workspace_mode="persistent"` (default for this
+request). The first task provisions an empty workspace. External owners,
+`project_id`, a source `workspace`, workspace skills, other modes and tools-off
+presets are invalid (`400`). Changing the mode later returns `409`. Send native
+messages with tools on and no workspace override (`400` otherwise). A model
+without tool support returns `422` instead of switching to direct chat.
+After a directory identity is deleted, new messages and new attempts on
+the backing Task return `409`; reading history and replaying committed
+requests still work. Deleting the backing Task also prevents new messages
+in that thread (`409`).
+
+Other native Chat creation also accepts explicit `workspace_skills` as described
 above. External Agent sessions reject that field; their native skill loading
 is unchanged.
 
@@ -5647,11 +5670,11 @@ bounded evidence artifacts.
 - `in_place` runs in the selected `workspace`, so tools write directly to that
   folder.
 
-For API compatibility, an omitted `workspace_mode` is stored and returned as
-`in_place`. The operator UI sends an explicit mode and defaults new
+Except for personal teammate conversations, an omitted `workspace_mode`
+is stored and returned as `in_place`. The operator UI sends an explicit mode and defaults new
 project-free Hecate chats to `persistent`; project-linked chat creation uses
 the linked Cairnline Project's default as coordination intent. Once the first
-task-backed segment has been created, the mode is locked for that chat. Direct
+task-backed segment has been created, the mode is locked for that chat.
 Direct-model turns store the posture but do not provision a workspace. A new task
 segment within an existing managed chat reuses the already-provisioned root
 instead of cloning away uncommitted or untracked work.

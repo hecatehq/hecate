@@ -1,0 +1,215 @@
+package api
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/hecatehq/hecate/internal/agentprofiles"
+	"github.com/hecatehq/hecate/internal/chat"
+	"github.com/hecatehq/hecate/internal/modelcaps"
+	"github.com/hecatehq/hecate/internal/providers"
+	"github.com/hecatehq/hecate/pkg/types"
+)
+
+const teammateChatsPath = "/hecate/v1/chat/sessions"
+
+func newTeammateChatClient(t *testing.T) (apiTestClient, *fakeProvider) {
+	t.Helper()
+	t.Setenv("TMPDIR", t.TempDir())
+	provider := &fakeProvider{
+		name: "openai",
+		capabilities: providers.Capabilities{
+			Name: "openai", Kind: providers.KindCloud, DefaultModel: "gpt-4o-mini",
+			Models: []string{"gpt-4o-mini", "text-only"},
+			ModelCapabilities: map[string]types.ModelCapabilities{
+				"text-only": {ToolCalling: modelcaps.ToolCallingNone, Source: modelcaps.SourceProvider},
+			},
+		},
+		response: &types.ChatResponse{
+			Model: "gpt-4o-mini",
+			Choices: []types.ChatChoice{{
+				Message: types.Message{Role: "assistant", Content: "Done."}, FinishReason: "stop",
+			}},
+		},
+	}
+	return newAPITestClient(t, newTestHTTPHandler(quietLogger(), provider)), provider
+}
+
+func TestChatTeammate_PersonalChatProvisionsAndReusesEmptyWorkspace(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	want := ChatTeammateItem{ID: "personal", Name: "Hecate"}
+	created := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath,
+		`{"teammate_id":"personal","provider":"openai","model":"gpt-4o-mini"}`).Data
+	if created.Teammate == nil || *created.Teammate != want || created.AgentID != chat.DefaultAgentID || created.ProjectID != "" {
+		t.Fatalf("expected a personal Hecate chat outside projects: %+v", created)
+	}
+	if created.WorkspaceMode != chat.WorkspaceModePersistent || created.Workspace != "" || created.TaskID != "" {
+		t.Fatalf("before first send: mode=%q workspace=%q task=%q", created.WorkspaceMode, created.Workspace, created.TaskID)
+	}
+	if directory := mustRequestJSON[teammateEnvelope[[]teammateResponse]](c, "GET", teammatePath, "").Data; len(directory) != 0 {
+		t.Fatal("personal chat created a directory entry")
+	}
+	path := teammateChatsPath + "/" + created.ID + "/messages"
+	first := mustRequestJSON[ChatSessionResponse](c, "POST", path, `{"content":"start"}`).Data
+	if first.Teammate == nil || *first.Teammate != want || first.Status != "completed" || first.TaskID == "" || first.LatestRunID == "" || !filepath.IsAbs(first.Workspace) {
+		t.Fatalf("first turn did not bind a managed task workspace: %+v", first)
+	}
+	if len(first.Messages) != 2 || first.Messages[1].TurnKind != chat.TurnKindHecateTask || !first.Messages[1].ToolsEnabled || len(provider.LastRequest().Tools) == 0 {
+		t.Fatalf("expected task-backed tools turn: %+v", first.Messages)
+	}
+	task := mustRequestJSON[TaskResponse](c, "GET", "/hecate/v1/tasks/"+first.TaskID, "").Data
+	if task.OriginKind != "chat" || task.OriginID != created.ID || task.ProjectID != "" || task.WorkspaceMode != chat.WorkspaceModePersistent {
+		t.Fatalf("unexpected backing task: %+v", task)
+	}
+	if entries, err := os.ReadDir(first.Workspace); err != nil || len(entries) != 0 {
+		t.Fatalf("expected empty workspace: entries=%v err=%v", entries, err)
+	}
+	marker := filepath.Join(first.Workspace, "note.txt")
+	if err := os.WriteFile(marker, []byte("keep me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	second := mustRequestJSON[ChatSessionResponse](c, "POST", path, `{"content":"continue"}`).Data
+	if second.Status != "completed" || second.TaskID != first.TaskID || second.LatestRunID == first.LatestRunID || second.Workspace != first.Workspace {
+		t.Fatalf("follow-up did not continue in the same workspace: %+v", second)
+	}
+	run := mustRequestJSON[TaskRunResponse](c, "GET", "/hecate/v1/tasks/"+second.TaskID+"/runs/"+second.LatestRunID, "").Data
+	if run.WorkspacePath != first.Workspace {
+		t.Fatalf("follow-up run workspace = %q, want %q", run.WorkspacePath, first.Workspace)
+	}
+	if body, err := os.ReadFile(filepath.Join(run.WorkspacePath, "note.txt")); err != nil || string(body) != "keep me" {
+		t.Fatalf("follow-up run lost the workspace file: body=%q err=%v", body, err)
+	}
+}
+
+func createNamedTeammateChat(t *testing.T, c apiTestClient) (teammateResponse, ChatSessionItem) {
+	t.Helper()
+	member := mustRequestJSONStatus[teammateEnvelope[teammateResponse]](c, 201, "POST", teammatePath,
+		`{"name":"Athena","description":"Private directory notes"}`).Data
+	created := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath,
+		fmt.Sprintf(`{"teammate_id":%q,"workspace_mode":"persistent","provider":"openai","model":"gpt-4o-mini"}`, member.ID)).Data
+	return member, created
+}
+
+func TestChatTeammate_RenameKeepsSnapshotAndDeletionBlocksNewTurns(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	member, created := createNamedTeammateChat(t, c)
+	want := ChatTeammateItem{ID: member.ID, Name: "Athena"}
+	path := teammateChatsPath + "/" + created.ID
+	c.mustRequestStatus(200, "PUT", teammatePath+"/"+member.ID, `{"name":"Renamed teammate"}`)
+	const body = `{"content":"start","client_request_id":"start-chat"}`
+	sent := mustRequestJSON[ChatSessionResponse](c, "POST", path+"/messages", body).Data
+	if sent.Status != "completed" || sent.Teammate == nil || *sent.Teammate != want || sent.TaskID == "" {
+		t.Fatalf("renamed teammate lost original attribution: %+v", sent)
+	}
+	prompt := projectJourneyJSON(t, provider.LastRequest().Messages)
+	for _, private := range []string{member.ID, member.Name, member.Description, "Renamed teammate"} {
+		if strings.Contains(prompt, private) {
+			t.Fatalf("teammate metadata %q leaked into the provider request", private)
+		}
+	}
+	c.mustRequestStatus(200, "DELETE", teammatePath+"/"+member.ID, "")
+	c.mustRequestStatus(409, "POST", path+"/messages", `{"content":"continue"}`)
+	replay := mustRequestJSON[ChatSessionResponse](c, "POST", path+"/messages", body)
+	if replay.MessageRequest == nil || !replay.MessageRequest.Replay {
+		t.Fatalf("expected replay of committed message, got %+v", replay.MessageRequest)
+	}
+	stored := mustRequestJSON[ChatSessionResponse](c, "GET", path, "").Data
+	if stored.Teammate == nil || *stored.Teammate != want || len(stored.Messages) != 2 || stored.LatestRunID != sent.LatestRunID || provider.CallCount() != 1 {
+		t.Fatalf("deleted identity changed history or dispatched new work: calls=%d chat=%+v", provider.CallCount(), stored)
+	}
+	list := mustRequestJSON[ChatSessionsResponse](c, "GET", teammateChatsPath, "").Data
+	if len(list) != 1 || list[0].Teammate == nil || *list[0].Teammate != want {
+		t.Fatalf("listed history lost teammate attribution: %+v", list)
+	}
+}
+
+func TestChatTeammate_DeletionBlocksNewBackingTaskAttempts(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	member, created := createNamedTeammateChat(t, c)
+	sent := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath+"/"+created.ID+"/messages", `{"content":"start"}`).Data
+	if sent.Status != "completed" || sent.TaskID == "" || sent.LatestRunID == "" {
+		t.Fatalf("expected a completed chat-backed run: %+v", sent)
+	}
+	task := "/hecate/v1/tasks/" + sent.TaskID
+	run := task + "/runs/" + sent.LatestRunID
+	c.mustRequestStatus(200, "DELETE", teammatePath+"/"+member.ID, "")
+	c.mustRequestStatus(409, "POST", run+"/continue", `{"prompt":"new prompt outside chat"}`)
+	c.mustRequestStatus(409, "POST", run+"/retry", `{}`)
+	c.mustRequestStatus(409, "POST", run+"/retry-from-model-call", `{"model_call_index":1}`)
+	c.mustRequestStatus(409, "POST", task+"/start", `{}`)
+	runs := mustRequestJSON[TaskRunsResponse](c, "GET", task+"/runs", "").Data
+	if len(runs) != 1 || runs[0].ID != sent.LatestRunID || provider.CallCount() != 1 {
+		t.Fatalf("new work admitted after deletion: calls=%d runs=%+v", provider.CallCount(), runs)
+	}
+}
+
+func TestChatTeammate_DeletionOfBackingTaskBlocksFollowUpBeforeCommit(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	created := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath,
+		`{"teammate_id":"personal","provider":"openai","model":"gpt-4o-mini"}`).Data
+	path := teammateChatsPath + "/" + created.ID
+	first := mustRequestJSON[ChatSessionResponse](c, "POST", path+"/messages", `{"content":"start"}`).Data
+	if first.Status != "completed" || first.TaskID == "" || first.Workspace == "" || len(first.Messages) != 2 {
+		t.Fatalf("expected a completed turn in a managed workspace: %+v", first)
+	}
+	c.mustRequestStatus(204, "DELETE", "/hecate/v1/tasks/"+first.TaskID, "")
+	c.mustRequestStatus(409, "POST", path+"/messages", `{"content":"continue"}`)
+	stored := mustRequestJSON[ChatSessionResponse](c, "GET", path, "").Data
+	if len(stored.Messages) != len(first.Messages) || stored.Workspace != first.Workspace || stored.LatestRunID != first.LatestRunID || provider.CallCount() != 1 {
+		t.Fatalf("follow-up with missing task changed the chat: calls=%d chat=%+v", provider.CallCount(), stored)
+	}
+}
+
+func TestChatTeammate_RejectsIncompatibleSessions(t *testing.T) {
+	t.Parallel()
+	h, server := newProjectWorkTestServer()
+	if _, err := h.agentProfiles.Create(t.Context(), agentprofiles.Profile{
+		ID: "text", Name: "Text only", Surface: agentprofiles.SurfaceHecateChat, ToolsEnabled: false,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := newAPITestClient(t, server)
+	c.mustRequestStatus(404, "POST", teammateChatsPath, `{"teammate_id":"unknown"}`)
+	for _, tc := range []struct{ name, body string }{
+		{"empty ID", `{"teammate_id":""}`},
+		{"external agent", `{"teammate_id":"personal","agent_id":"claude_code"}`},
+		{"project", `{"teammate_id":"personal","project_id":"project"}`},
+		{"in place", `{"teammate_id":"personal","workspace_mode":"in_place"}`},
+		{"ephemeral", `{"teammate_id":"personal","workspace_mode":"ephemeral"}`},
+		{"source folder", fmt.Sprintf(`{"teammate_id":"personal","workspace":%q}`, t.TempDir())},
+		{"skills", `{"teammate_id":"personal","workspace_skills":[{"path":".agents/skills/review/SKILL.md","sha256":"digest"}]}`},
+		{"tools off preset", `{"teammate_id":"personal","agent_preset_id":"text"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			newAPITestClient(t, server).mustRequestStatus(400, "POST", teammateChatsPath, tc.body)
+		})
+	}
+	if sessions := mustRequestJSON[ChatSessionsResponse](c, "GET", teammateChatsPath, "").Data; len(sessions) != 0 {
+		t.Fatalf("rejected creates left %d sessions", len(sessions))
+	}
+}
+
+func TestChatTeammate_RejectsDirectAndSourceWorkspaceTurnsBeforeCommit(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	session := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath,
+		`{"teammate_id":"personal","provider":"openai","model":"gpt-4o-mini"}`).Data
+	path := teammateChatsPath + "/" + session.ID
+	c.mustRequestStatus(409, "PATCH", path+"/settings", `{"workspace_mode":"in_place"}`)
+	c.mustRequestStatus(400, "POST", path+"/messages", `{"content":"direct","tools_enabled":false}`)
+	c.mustRequestStatus(400, "POST", path+"/messages", fmt.Sprintf(`{"content":"use this folder","workspace":%q}`, t.TempDir()))
+	rejected := c.mustRequestStatus(422, "POST", path+"/messages", `{"content":"no fallback","model":"text-only"}`)
+	if !strings.Contains(rejected.Body.String(), errCodeModelCapability) {
+		t.Fatalf("missing model capability error: %s", rejected.Body.String())
+	}
+	stored := mustRequestJSON[ChatSessionResponse](c, "GET", path, "").Data
+	if stored.WorkspaceMode != chat.WorkspaceModePersistent || stored.Model != session.Model {
+		t.Fatalf("rejected changes persisted: mode=%q model=%q", stored.WorkspaceMode, stored.Model)
+	}
+	tasks := mustRequestJSON[TasksResponse](c, "GET", "/hecate/v1/tasks", "").Data
+	if provider.CallCount() != 0 || len(stored.Messages) != 0 || stored.Workspace != "" || len(tasks) != 0 {
+		t.Fatalf("rejected turns: calls=%d messages=%d workspace=%q tasks=%d", provider.CallCount(), len(stored.Messages), stored.Workspace, len(tasks))
+	}
+}

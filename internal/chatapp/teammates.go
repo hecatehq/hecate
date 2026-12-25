@@ -1,0 +1,122 @@
+package chatapp
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/hecatehq/hecate/internal/chat"
+)
+
+// PersonalTeammateID names the built-in personal contact. It is not a
+// project membership and requires no synthetic project or directory row.
+const PersonalTeammateID = "personal"
+
+var (
+	ErrTeammateNotFound  = errors.New("teammate not found")
+	ErrTeammateRemoved   = errors.New("this teammate was removed from the directory; start a conversation with another teammate")
+	ErrTeammateTools     = errors.New("teammate conversations require tools; choose a tool-capable model and preset")
+	ErrTeammateWorkspace = errors.New("teammate conversations use their own persistent workspace")
+	errTeammateDirectory = errors.New("could not check the teammate directory")
+)
+
+// TeammateLookup deliberately exposes no instructions, project defaults,
+// memberships or permissions. A directory name is display data only.
+type TeammateLookup func(context.Context, string) (name string, found bool, err error)
+
+func (app *Application) resolveTeammate(ctx context.Context, id string) (*chat.TeammateSnapshot, error) {
+	if id == PersonalTeammateID {
+		return &chat.TeammateSnapshot{ID: id, Name: "Hecate"}, nil
+	}
+	if id == "" || strings.TrimSpace(id) != id {
+		return nil, Validation(errors.New("teammate_id must be a non-empty ID"))
+	}
+	if app.teammateLookup == nil {
+		return nil, errTeammateDirectory
+	}
+	name, found, err := app.teammateLookup(ctx, id)
+	if err != nil {
+		return nil, errTeammateDirectory
+	}
+	if !found {
+		return nil, ErrTeammateNotFound
+	}
+	return &chat.TeammateSnapshot{ID: id, Name: name}, nil
+}
+
+// ValidateTeammateScope can run before resolving a project, probing a
+// supplied directory or preparing an external adapter.
+func ValidateTeammateScope(external bool, projectID, workspace string) error {
+	if external || projectID != "" {
+		return Validation(errors.New("teammate conversations require native Hecate outside a project"))
+	}
+	if workspace != "" {
+		return Validation(ErrTeammateWorkspace)
+	}
+	return nil
+}
+
+func (app *Application) bindTeammate(ctx context.Context, cmd *CreateSessionCommand) error {
+	session := &cmd.Session
+	if err := ValidateTeammateScope(cmd.PrepareExternal || isExternalSession(*session), session.ProjectID, session.Workspace); err != nil {
+		return err
+	}
+	if len(cmd.WorkspaceSkills) != 0 ||
+		session.WorkspaceMode != "" && session.WorkspaceMode != chat.WorkspaceModePersistent {
+		return Validation(ErrTeammateWorkspace)
+	}
+	if session.AgentPreset != nil && !session.AgentPreset.ToolsEnabled {
+		return Validation(ErrTeammateTools)
+	}
+	snapshot, err := app.resolveTeammate(ctx, *cmd.TeammateID)
+	if err != nil {
+		return err
+	}
+	session.Teammate = snapshot
+	session.WorkspaceMode = chat.WorkspaceModePersistent
+	return nil
+}
+
+// Check the identity on new turns without rewriting attribution after a
+// rename. A replay of an already committed turn never needs this lookup.
+func (app *Application) admitTeammateTurn(ctx context.Context, cmd AdmitMessageCommand) error {
+	if cmd.ToolsEnabled != nil && !*cmd.ToolsEnabled {
+		return Validation(ErrTeammateTools)
+	}
+	if cmd.Workspace != "" || cmd.Session.WorkspaceMode != chat.WorkspaceModePersistent {
+		return Validation(ErrTeammateWorkspace)
+	}
+	err := app.CheckSessionTeammate(ctx, cmd.Session)
+	if errors.Is(err, ErrTeammateRemoved) {
+		return Conflict(ErrTeammateRemoved)
+	}
+	if err != nil || cmd.Session.TaskID == "" {
+		return err
+	}
+	// A completed backing task can be deleted separately. Never silently
+	// reprovision its workspace or append a turn that cannot continue.
+	if app.taskStore == nil {
+		return ErrStoreNotConfigured
+	}
+	task, found, err := app.taskStore.GetTask(ctx, cmd.Session.TaskID)
+	if err != nil {
+		return err
+	}
+	if !found || task.OriginKind != "chat" || task.OriginID != cmd.Session.ID {
+		return Conflict(errors.New("this conversation's backing task is unavailable; start a new teammate conversation"))
+	}
+	return nil
+}
+
+// CheckSessionTeammate applies to both new messages and new attempts on
+// the backing task. Already admitted runs keep their original identity.
+func (app *Application) CheckSessionTeammate(ctx context.Context, session chat.Session) error {
+	if session.Teammate == nil {
+		return nil
+	}
+	_, err := app.resolveTeammate(ctx, session.Teammate.ID)
+	if errors.Is(err, ErrTeammateNotFound) {
+		return ErrTeammateRemoved
+	}
+	return err
+}

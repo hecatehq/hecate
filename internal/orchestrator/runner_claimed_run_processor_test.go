@@ -336,7 +336,7 @@ func TestClaimedRunProcessor_OriginAdmissionClassifiesClaims(t *testing.T) {
 		queue := &recordingQueue{}
 		runner := newClaimedRunProcessorTestRunner(store, queue)
 		gate := taskruncoord.NewOriginGate()
-		gate.SetValidator("chat", func(context.Context, taskruncoord.Origin) error {
+		gate.SetValidator("chat", func(context.Context, taskruncoord.Origin, string) error {
 			return taskruncoord.ErrOriginNotFound
 		})
 		runner.SetOriginRunGate(gate)
@@ -359,7 +359,7 @@ func TestClaimedRunProcessor_OriginAdmissionClassifiesClaims(t *testing.T) {
 		queue := &recordingQueue{}
 		runner := newClaimedRunProcessorTestRunner(store, queue)
 		gate := taskruncoord.NewOriginGate()
-		gate.SetValidator("chat", func(context.Context, taskruncoord.Origin) error {
+		gate.SetValidator("chat", func(context.Context, taskruncoord.Origin, string) error {
 			return errors.New("owner store temporarily unavailable")
 		})
 		runner.SetOriginRunGate(gate)

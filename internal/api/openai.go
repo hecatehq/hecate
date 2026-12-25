@@ -926,6 +926,7 @@ type AgentAdapterSetupCommandStatusItem struct {
 }
 
 type CreateChatSessionRequest struct {
+	TeammateID      *string                         `json:"teammate_id,omitempty"`
 	WorkspaceSkills []types.WorkspaceSkillSelection `json:"workspace_skills,omitempty"`
 	Title           string                          `json:"title,omitempty"`
 	ProjectID       string                          `json:"project_id,omitempty"`
@@ -985,7 +986,13 @@ type SetAgentChatSettingsRequest struct {
 	WorkspaceMode *string `json:"workspace_mode,omitempty"`
 }
 
+type ChatTeammateItem struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 type ChatSessionSummaryItem struct {
+	Teammate        *ChatTeammateItem                 `json:"teammate,omitempty"`
 	WorkspaceSkills []types.WorkspaceSkillInfo        `json:"workspace_skills,omitempty"`
 	ID              string                            `json:"id"`
 	Title           string                            `json:"title"`
@@ -1012,6 +1019,7 @@ type ChatSessionSummaryItem struct {
 }
 
 type ChatSessionItem struct {
+	Teammate             *ChatTeammateItem                 `json:"teammate,omitempty"`
 	WorkspaceSkills      []types.WorkspaceSkillInfo        `json:"workspace_skills,omitempty"`
 	ID                   string                            `json:"id"`
 	Title                string                            `json:"title"`

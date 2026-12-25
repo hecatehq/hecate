@@ -3267,6 +3267,234 @@ describe("useRuntimeConsole", () => {
     expect(result.current.state.chatError).toBe("");
   });
 
+  it.each([
+    ["missing", undefined],
+    ["wrong", { id: "tm_other", name: "Another teammate" }],
+  ])("rejects a created conversation with a %s teammate identity", async (_, teammate) => {
+    const ordinary = {
+      id: "source",
+      title: "Draft",
+      agent_id: "hecate",
+      workspace: "",
+      workspace_mode: "persistent",
+      status: "idle",
+      message_count: 0,
+    };
+    fetchMock.mockImplementation(
+      defaultBackendMock({
+        "/hecate/v1/chat/sessions": (init) =>
+          init?.method === "POST"
+            ? jsonResponse({
+                object: "chat_session",
+                data: { ...ordinary, id: "unconfirmed", teammate },
+              })
+            : jsonResponse({ object: "chat_sessions", data: [ordinary] }),
+        "/hecate/v1/chat/sessions/source": () =>
+          jsonResponse({ object: "chat_session", data: ordinary }),
+      }),
+    );
+    const { result } = renderRuntimeConsoleHook();
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    await act(async () => {
+      await result.current.actions.selectChatSession("source");
+    });
+    act(() => result.current.actions.setMessage("Only for the source"));
+    await act(async () => {
+      await result.current.actions.createChatSession({ teammateID: "personal" });
+    });
+    expect(result.current.state.chatError).toContain(
+      "did not confirm the requested personal teammate",
+    );
+    expect(result.current.state.activeChatSessionID).toBe("");
+    expect(result.current.state.message).toBe("");
+    expect(result.current.state.chatSessions.map((s) => s.id)).toEqual(["source"]);
+    expect(result.current.state.chatTargetBySessionID.has("unconfirmed")).toBe(false);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/messages"))).toBe(false);
+    await act(async () => {
+      await result.current.actions.selectChatSession("source");
+    });
+    expect(result.current.state.message).toBe("Only for the source");
+  });
+
+  it("does not retarget a newer draft or workspace when teammate creation finishes late", async () => {
+    const source = {
+      id: "source",
+      title: "Source",
+      agent_id: "hecate",
+      workspace: "/source",
+      status: "idle",
+      message_count: 0,
+    };
+    const teammate = { id: "personal", name: "Hecate" };
+    const created = { ...source, id: "new", teammate, workspace: "", workspace_mode: "persistent" };
+    let finish!: (response: Response) => void;
+    fetchMock.mockImplementation(
+      defaultBackendMock({
+        "/hecate/v1/chat/sessions": (init) =>
+          init?.method === "POST"
+            ? new Promise<Response>((resolve) => {
+                finish = resolve;
+              })
+            : jsonResponse({ object: "chat_sessions", data: [source] }),
+        "/hecate/v1/chat/sessions/source": () =>
+          jsonResponse({ object: "chat_session", data: source }),
+        "/hecate/v1/chat/sessions/new": () =>
+          jsonResponse({ object: "chat_session", data: { ...created, workspace: "/managed" } }),
+      }),
+    );
+    const { result } = renderRuntimeConsoleHook();
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    let create!: Promise<void>;
+    act(() => {
+      create = result.current.actions.createChatSession({ teammateID: "personal" });
+    });
+    await waitFor(() => expect(finish).toBeDefined());
+    await act(async () => {
+      await result.current.actions.selectChatSession("source");
+    });
+    act(() => result.current.actions.setMessage("Private draft"));
+    await act(async () => {
+      finish(jsonResponse({ object: "chat_session", data: created }));
+      await create;
+    });
+    expect(result.current.state.activeChatSessionID).toBe("source");
+    expect(result.current.state.message).toBe("Private draft");
+    expect(result.current.state.chatSessions[0]?.teammate).toEqual(teammate);
+    await act(async () => {
+      await result.current.actions.selectChatSession("new");
+    });
+    expect(result.current.state.activeChatSession?.workspace).toBe("/managed");
+    expect(result.current.state.agentWorkspace).toBe("/source");
+    expect(result.current.state.message).toBe("");
+    await act(async () => {
+      await result.current.actions.selectChatSession("source");
+    });
+    expect(result.current.state.message).toBe("Private draft");
+  });
+
+  it("isolates teammate creation, task turns and queued follow-ups from ordinary chat settings", async () => {
+    window.localStorage.setItem("hecate.chatToolsEnabled", "false");
+    window.localStorage.setItem("hecate.chatTarget", "external_agent");
+    window.localStorage.setItem("hecate.model", "llama3.1:8b");
+    const teammate = { id: "tm_1", name: "Sam" };
+    const session = {
+      id: "chat_teammate",
+      title: "Work with Sam",
+      agent_id: "hecate",
+      provider: "ollama",
+      model: "llama3.1:8b",
+      teammate,
+      workspace: "",
+      workspace_mode: "persistent",
+      status: "idle",
+      messages: [],
+    };
+    let createBody: unknown;
+    const turns: unknown[] = [];
+    fetchMock.mockImplementation(
+      defaultBackendMock({
+        "/v1/models": () =>
+          jsonResponse({
+            object: "list",
+            data: [
+              {
+                id: session.model,
+                owned_by: session.provider,
+                metadata: {
+                  provider: session.provider,
+                  provider_kind: "local",
+                  capabilities: { tool_calling: "basic" },
+                },
+              },
+            ],
+          }),
+        "/hecate/v1/chat/sessions": (init) => {
+          if (init?.method !== "POST") return jsonResponse({ object: "chat_sessions", data: [] });
+          createBody = JSON.parse(String(init.body));
+          return jsonResponse({ object: "chat_session", data: session });
+        },
+        "/hecate/v1/chat/sessions/chat_teammate/stream": () => emptyStreamResponse(),
+        "/hecate/v1/chat/sessions/chat_teammate/messages": (init) => {
+          turns.push(JSON.parse(String(init?.body)));
+          return jsonResponse({
+            object: "chat_session",
+            data: {
+              ...session,
+              task_id: "task_1",
+              workspace: "/managed/teammate",
+              status: "running",
+              messages: [
+                { id: "user", role: "user", turn_kind: "hecate_task", content: "Research" },
+              ],
+            },
+          });
+        },
+      }),
+    );
+    const { result } = renderRuntimeConsoleHook({
+      chatInitialState: { agentWorkspaceMode: "in_place" },
+    });
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    act(() => {
+      result.current.actions.setAgentWorkspace("/project");
+      result.current.actions.setSystemPrompt("Project instructions");
+      result.current.actions.setMessage("Previous draft");
+    });
+    await act(async () => {
+      await result.current.actions.createChatSession({
+        teammateID: teammate.id,
+        projectID: "previous",
+        agentPresetID: "previous",
+        workspaceSkills: [{ path: "SKILL.md", sha256: "a".repeat(64) }],
+      });
+    });
+    expect(createBody).toEqual({
+      agent_id: "hecate",
+      teammate_id: teammate.id,
+      workspace_mode: "persistent",
+      provider: session.provider,
+      model: session.model,
+      rtk_enabled: false,
+    });
+    expect(result.current.state.message).toBe("");
+    expect(result.current.state.chatTarget).toBe("agent");
+    expect(result.current.state.defaultChatToolsEnabled).toBe(false);
+    act(() => {
+      result.current.actions.setChatToolsEnabled(false);
+      result.current.actions.setMessage("Research");
+    });
+    expect(result.current.state.chatToolsEnabledBySessionID.get(session.id)).toBe(true);
+    await act(async () => {
+      expect(await result.current.actions.setHecateWorkspaceMode("in_place")).toBe(false);
+      await result.current.actions.submitChat({ preventDefault: vi.fn() } as any);
+    });
+    expect(turns).toEqual([
+      {
+        content: "Research",
+        provider: session.provider,
+        model: session.model,
+        tools_enabled: true,
+      },
+    ]);
+    expect(result.current.state.chatSessions).toMatchObject([
+      { teammate, status: "running", message_count: 1 },
+    ]);
+    act(() => result.current.actions.setMessage("Follow up"));
+    await act(async () => {
+      await result.current.actions.submitChat({ preventDefault: vi.fn() } as any);
+    });
+    expect(result.current.state.queuedChatMessages).toMatchObject([
+      {
+        session_id: session.id,
+        project_id: "",
+        tools_enabled: true,
+        workspace: "",
+        system_prompt: "",
+      },
+    ]);
+    expect(result.current.state.systemPrompt).toBe("Project instructions");
+  });
+
   it("creates a tools-on Hecate chat shell when no workspace is selected", async () => {
     window.localStorage.setItem("hecate.chatTarget", "agent");
     window.localStorage.setItem("hecate.model", "llama3.1:8b");

@@ -344,6 +344,7 @@ export function renderChatSessionSummary(
     id: session.id,
     title: session.title,
     project_id: session.project_id,
+    teammate: session.teammate,
     agent_id: session.agent_id,
     driver_kind: session.driver_kind,
     native_session_id: session.native_session_id,

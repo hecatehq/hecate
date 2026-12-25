@@ -14,6 +14,30 @@ where `run_id` identifies the backing Task Run. Direct-model and External Agent
 turns do not have a Task Run and therefore do not use `run_id`. Consumers must
 not infer a Turn identity from `run_id` when `turn_id` is absent.
 
+## Personal teammate conversations
+
+In **Chats**, select **No project**, then **New** beside **Teammates**.
+Choose **Personal teammate** to work with Hecate without setting up a
+project, or pick someone from the [teammate directory](../operator/projects.md#teammates-and-project-rosters).
+Choose a model that supports tools. For example, ask the teammate to
+draft a checklist in `release.md`, then reopen that thread to revise it.
+
+- The first message starts a native Hecate Task in an empty managed
+  workspace. You don't need to choose a folder. Later turns reuse that
+  workspace. A new conversation, even with the same person, starts fresh.
+- Tools stay on. The model can answer without calling a tool, but every
+  turn runs under the usual sandbox and approvals. If the model doesn't
+  support tools, choose another model. There is no direct-model fallback.
+- The name is saved when you start the thread. Renaming a teammate does
+  not rewrite history. Deleting their directory entry blocks new messages
+  and task retries without deleting the transcript or interrupting an
+  admitted turn. If you delete the backing Task, start a new conversation.
+- A conversation does not inherit a project, role, files, prompt or
+  permissions from the directory. It can't be moved into a project.
+  There is no automatic sharing or memory between conversations.
+
+## Other Chat sessions
+
 The Chats workspace has one shell and an agent picker. **Hecate** is always
 first and covers both direct model chat and Hecate-owned agent execution: the
 tools toggle decides whether a prompt stays as a direct provider/model turn or

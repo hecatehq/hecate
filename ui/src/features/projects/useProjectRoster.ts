@@ -10,6 +10,7 @@ import {
   putProjectRosterMember,
   updateTeammate,
 } from "../../lib/api";
+import { teammateLabels } from "../../lib/teammate-labels";
 import type {
   ProjectRosterMemberRecord,
   RosterRemovalPayload,
@@ -127,19 +128,7 @@ export function useProjectRoster(projectID?: string) {
   }, [current]);
   const teammates = current?.teammates ?? [];
   const members = current?.members ?? [];
-  const counts = new Map<string, number>();
-  for (const { name } of teammates) {
-    const key = name.toLowerCase();
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  // Display names aren't unique. Keep disambiguation separate from the
-  // editable name, and use the random suffix rather than the shared ID prefix.
-  const labels = new Map(
-    teammates.map(({ id, name }) => [
-      id,
-      counts.get(name.toLowerCase()) === 1 ? name : `${name} · ${id.slice(-8)}`,
-    ]),
-  );
+  const labels = teammateLabels(teammates);
   const byRole = new Map<string, string[]>();
   for (const member of members) {
     const label = labels.get(member.teammate_id);

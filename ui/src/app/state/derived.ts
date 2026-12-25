@@ -60,7 +60,8 @@ export function useChatTarget(): ChatTarget {
 // Resolve the tools-enabled state for the active Hecate chat session.
 //
 // Resolution order:
-//   1. If the session has an active Hecate task segment in flight
+//   1. Teammate conversations always run with tools. Otherwise, if the
+//      session has an active Hecate task segment in flight
 //      (queued / running / awaiting_approval), force tools-on. The
 //      task IS a tools execution — surfacing "Tools off" while a
 //      running task is visible would be a lie. The same active-task
@@ -84,6 +85,7 @@ export function useChatToolsEnabled(): boolean {
   const { state } = useChat();
   const sessionID = state.activeChatSessionID;
   if (sessionID) {
+    if (state.activeChatSession?.teammate) return true;
     if (sessionHasActiveHecateTaskSegment(state.activeChatSession)) return true;
     const explicit = state.chatToolsEnabledBySessionID.get(sessionID);
     if (typeof explicit === "boolean") return explicit;

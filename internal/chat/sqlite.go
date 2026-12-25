@@ -82,6 +82,20 @@ func (s *SQLiteStore) Create(ctx context.Context, session Session) (Session, err
 	if session.ID == "" {
 		return Session{}, fmt.Errorf("session id is required")
 	}
+	if session.AgentID == "" {
+		session.AgentID = DefaultAgentID
+	}
+	if err := session.validateTeammate(); err != nil {
+		return Session{}, err
+	}
+	var teammate sql.NullString
+	if session.Teammate != nil {
+		raw, err := json.Marshal(session.Teammate)
+		if err != nil {
+			return Session{}, err
+		}
+		teammate = sql.NullString{String: string(raw), Valid: true}
+	}
 	now := time.Now().UTC()
 	if session.CreatedAt.IsZero() {
 		session.CreatedAt = now
@@ -91,14 +105,16 @@ func (s *SQLiteStore) Create(ctx context.Context, session Session) (Session, err
 		session.Status = "idle"
 	}
 
-	_, err := s.client.DB().ExecContext(
+	// Preserve legacy upserts only between ordinary sessions. The predicate
+	// must be atomic with the insert, even across different SQL store handles.
+	result, err := s.client.DB().ExecContext(
 		ctx,
 		fmt.Sprintf(
-			`INSERT INTO %s (
-				id, title, project_id, agent_id, driver_kind, native_session_id, agent_info, workspace, workspace_mode, workspace_branch,
+			`INSERT INTO %s AS existing (
+				id, title, project_id, teammate, agent_id, driver_kind, native_session_id, agent_info, workspace, workspace_mode, workspace_branch,
 				status, task_id, latest_run_id, provider, model, capabilities, agent_preset, workspace_skills, config_options, available_commands, available_commands_authoritative, mcp_servers, rtk_enabled, turns_used, context_summary, created_at, updated_at
 			 )
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(id) DO UPDATE SET
 			   title = excluded.title,
 			   project_id = excluded.project_id,
@@ -123,12 +139,14 @@ func (s *SQLiteStore) Create(ctx context.Context, session Session) (Session, err
 			   mcp_servers = excluded.mcp_servers,
 			   rtk_enabled = excluded.rtk_enabled,
 			   context_summary = excluded.context_summary,
-			   updated_at = excluded.updated_at`,
+			   updated_at = excluded.updated_at
+			 WHERE existing.teammate IS NULL AND excluded.teammate IS NULL`,
 			s.sessionsTable,
 		),
 		session.ID,
 		session.Title,
 		session.ProjectID,
+		teammate,
 		normalizeAgentID(session),
 		session.DriverKind,
 		session.NativeSessionID,
@@ -157,6 +175,11 @@ func (s *SQLiteStore) Create(ctx context.Context, session Session) (Session, err
 	if err != nil {
 		return Session{}, fmt.Errorf("write sqlite agent chat session: %w", err)
 	}
+	if n, err := result.RowsAffected(); err != nil {
+		return Session{}, err
+	} else if n == 0 {
+		return Session{}, fmt.Errorf("cannot overwrite a chat with a teammate binding")
+	}
 	return s.loadSession(ctx, session.ID)
 }
 
@@ -175,12 +198,12 @@ func (s *SQLiteStore) List(ctx context.Context) ([]Session, error) {
 	rows, err := s.client.DB().QueryContext(
 		ctx,
 		fmt.Sprintf(
-			`SELECT s.id, s.title, s.project_id, s.agent_id, s.driver_kind, s.native_session_id, s.agent_info, s.workspace, s.workspace_mode, s.workspace_branch,
+			`SELECT s.id, s.title, s.project_id, s.teammate, s.agent_id, s.driver_kind, s.native_session_id, s.agent_info, s.workspace, s.workspace_mode, s.workspace_branch,
 				        s.status, s.task_id, s.latest_run_id, s.provider, s.model, s.capabilities, s.agent_preset, s.workspace_skills, s.config_options, s.available_commands, s.available_commands_authoritative, s.mcp_servers, s.rtk_enabled, s.turns_used, s.context_summary, s.created_at, s.updated_at,
 			        COUNT(m.id) AS message_count
 			 FROM %s AS s
 			 LEFT JOIN %s AS m ON m.session_id = s.id
-			 GROUP BY s.id, s.title, s.project_id, s.agent_id, s.driver_kind, s.native_session_id, s.agent_info, s.workspace, s.workspace_mode, s.workspace_branch,
+			 GROUP BY s.id, s.title, s.project_id, s.teammate, s.agent_id, s.driver_kind, s.native_session_id, s.agent_info, s.workspace, s.workspace_mode, s.workspace_branch,
 			          s.status, s.task_id, s.latest_run_id, s.provider, s.model, s.capabilities, s.agent_preset, s.workspace_skills, s.config_options, s.available_commands, s.available_commands_authoritative, s.mcp_servers, s.rtk_enabled, s.turns_used, s.context_summary, s.created_at, s.updated_at
 			 ORDER BY s.updated_at DESC, s.created_at DESC`,
 			s.sessionsTable,
@@ -195,6 +218,7 @@ func (s *SQLiteStore) List(ctx context.Context) ([]Session, error) {
 	var items []Session
 	for rows.Next() {
 		var session Session
+		var teammate sql.NullString
 		var messageCount int
 		var capabilities string
 		var agentPreset string
@@ -210,6 +234,7 @@ func (s *SQLiteStore) List(ctx context.Context) ([]Session, error) {
 			&session.ID,
 			&session.Title,
 			&session.ProjectID,
+			&teammate,
 			&session.AgentID,
 			&session.DriverKind,
 			&session.NativeSessionID,
@@ -237,6 +262,9 @@ func (s *SQLiteStore) List(ctx context.Context) ([]Session, error) {
 			&messageCount,
 		); err != nil {
 			return nil, fmt.Errorf("scan sqlite agent chat session: %w", err)
+		}
+		if err := session.loadTeammate(teammate); err != nil {
+			return nil, err
 		}
 		session.Capabilities = unmarshalModelCapabilities(capabilities)
 		session.AgentPreset = unmarshalAgentPresetSnapshot(agentPreset)
@@ -398,8 +426,9 @@ func (s *SQLiteStore) UpdateSession(ctx context.Context, id string, update func(
 		}
 		return Session{}, err
 	}
-	update(&session)
-	session.UpdatedAt = time.Now().UTC()
+	if err := session.applyUpdate(update); err != nil {
+		return Session{}, err
+	}
 	if err := s.updateSessionRecord(ctx, tx, session); err != nil {
 		return Session{}, fmt.Errorf("update sqlite agent chat session: %w", err)
 	}
@@ -699,8 +728,11 @@ func (s *SQLiteStore) LinkTaskRun(ctx context.Context, sessionID, userMessageID,
 	if err != nil {
 		return Session{}, err
 	}
-	update(&session, &userMessage, &assistantMessage)
-	session.UpdatedAt = time.Now().UTC()
+	if err := session.applyUpdate(func(item *Session) {
+		update(item, &userMessage, &assistantMessage)
+	}); err != nil {
+		return Session{}, err
+	}
 	if err := s.updateSessionRecord(ctx, tx, session); err != nil {
 		return Session{}, fmt.Errorf("update agent chat task-run session link: %w", err)
 	}
@@ -728,6 +760,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 				id TEXT PRIMARY KEY,
 				title TEXT NOT NULL,
 				project_id TEXT NOT NULL DEFAULT '',
+				teammate TEXT,
 				agent_id TEXT NOT NULL DEFAULT 'hecate',
 				driver_kind TEXT NOT NULL DEFAULT '',
 				native_session_id TEXT NOT NULL DEFAULT '',
@@ -856,6 +889,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 		definition string
 	}{
 		{name: "agent_id", definition: "TEXT NOT NULL DEFAULT 'hecate'"},
+		{name: "teammate", definition: "TEXT"},
 		{name: "task_id", definition: "TEXT NOT NULL DEFAULT ''"},
 		{name: "latest_run_id", definition: "TEXT NOT NULL DEFAULT ''"},
 		{name: "provider", definition: "TEXT NOT NULL DEFAULT ''"},
@@ -1228,6 +1262,7 @@ func (s *SQLiteStore) loadSession(ctx context.Context, id string) (Session, erro
 
 func (s *SQLiteStore) loadSessionFrom(ctx context.Context, runner queryRunner, id string) (Session, error) {
 	var session Session
+	var teammate sql.NullString
 	var capabilities string
 	var agentPreset string
 	var workspaceSkills string
@@ -1241,7 +1276,7 @@ func (s *SQLiteStore) loadSessionFrom(ctx context.Context, runner queryRunner, i
 	err := runner.QueryRowContext(
 		ctx,
 		fmt.Sprintf(
-			`SELECT id, title, project_id, agent_id, driver_kind, native_session_id, agent_info, workspace, workspace_mode, workspace_branch,
+			`SELECT id, title, project_id, teammate, agent_id, driver_kind, native_session_id, agent_info, workspace, workspace_mode, workspace_branch,
 			        status, task_id, latest_run_id, provider, model, capabilities, agent_preset, workspace_skills, config_options, available_commands, available_commands_authoritative, mcp_servers, rtk_enabled, turns_used, context_summary, created_at, updated_at
 			 FROM %s WHERE id = ?`,
 			s.sessionsTable,
@@ -1251,6 +1286,7 @@ func (s *SQLiteStore) loadSessionFrom(ctx context.Context, runner queryRunner, i
 		&session.ID,
 		&session.Title,
 		&session.ProjectID,
+		&teammate,
 		&session.AgentID,
 		&session.DriverKind,
 		&session.NativeSessionID,
@@ -1281,6 +1317,9 @@ func (s *SQLiteStore) loadSessionFrom(ctx context.Context, runner queryRunner, i
 			return Session{}, sql.ErrNoRows
 		}
 		return Session{}, fmt.Errorf("read sqlite agent chat session: %w", err)
+	}
+	if err := session.loadTeammate(teammate); err != nil {
+		return Session{}, err
 	}
 	if session.AgentID == "" {
 		session.AgentID = DefaultAgentID
@@ -1701,6 +1740,20 @@ func unmarshalContextSummary(raw string) ContextSummary {
 		return ContextSummary{}
 	}
 	return cloneContextSummary(summary)
+}
+
+// Only SQL NULL denotes an ordinary or legacy session. A malformed snapshot
+// must not silently turn a personal conversation into a movable chat.
+func (session *Session) loadTeammate(raw sql.NullString) error {
+	if !raw.Valid {
+		return nil
+	}
+	var snapshot TeammateSnapshot
+	if err := json.Unmarshal([]byte(raw.String), &snapshot); err != nil {
+		return errors.New("invalid stored chat teammate snapshot")
+	}
+	session.Teammate = &snapshot
+	return session.validateTeammate()
 }
 
 func marshalAgentPresetSnapshot(snapshot *AgentPresetSnapshot) string {

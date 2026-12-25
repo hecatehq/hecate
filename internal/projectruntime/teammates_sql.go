@@ -116,6 +116,15 @@ func scanMember(row scanner) (RosterMember, error) {
 	return m, err
 }
 
+func (s *SQLiteStore) GetTeammate(ctx context.Context, id string) (Teammate, bool, error) {
+	row := s.client.DB().QueryRowContext(ctx, "SELECT "+teammateColumns+" FROM "+s.teammatesTable+" WHERE id = ?", id)
+	t, err := scanTeammate(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Teammate{}, false, nil
+	}
+	return t, err == nil, err
+}
+
 func (s *SQLiteStore) ListTeammates(ctx context.Context) ([]Teammate, error) {
 	rows, err := s.client.DB().QueryContext(ctx, "SELECT "+teammateColumns+" FROM "+s.teammatesTable)
 	if err != nil {

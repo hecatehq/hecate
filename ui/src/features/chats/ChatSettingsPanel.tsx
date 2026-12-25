@@ -18,6 +18,7 @@ import { ChatInstructionsPanel } from "./ChatInstructionsPanel";
 
 export function ChatSettingsPanel({
   showHecateControls,
+  isTeammate,
   toolsEnabled,
   toolsDisabledForModel,
   agentPreset,
@@ -55,6 +56,7 @@ export function ChatSettingsPanel({
   onCopyCommand,
 }: {
   showHecateControls: boolean;
+  isTeammate?: boolean;
   toolsEnabled: boolean;
   toolsDisabledForModel: boolean;
   agentPreset?: ChatAgentPresetSnapshotRecord;
@@ -135,23 +137,30 @@ export function ChatSettingsPanel({
         {showHecateControls && (
           <>
             <ChatSettingsSection title="Mode">
-              <div style={{ display: "grid", gap: 8 }}>
-                <ChatSettingsToolsRow
-                  enabled={toolsEnabled}
-                  disabledForModel={toolsDisabledForModel}
-                  lockedByPreset={agentPreset?.tools_enabled === false}
-                  mutationsDisabled={mutationsDisabled}
-                  onChange={onToolsChange}
-                />
-                <ChatSettingsWorkspaceModeRow
-                  mode={workspaceMode}
-                  locked={workspaceModeLocked}
-                  startedFromProject={workspaceModeStartedFromProject}
-                  pending={workspaceModePending}
-                  disabled={mutationsDisabled}
-                  onChange={onWorkspaceModeChange}
-                />
-              </div>
+              {isTeammate ? (
+                <p className="field-hint">
+                  Tools are always on. Hecate creates a managed workspace for this conversation on
+                  the first turn.
+                </p>
+              ) : (
+                <div style={{ display: "grid", gap: 8 }}>
+                  <ChatSettingsToolsRow
+                    enabled={toolsEnabled}
+                    disabledForModel={toolsDisabledForModel}
+                    lockedByPreset={agentPreset?.tools_enabled === false}
+                    mutationsDisabled={mutationsDisabled}
+                    onChange={onToolsChange}
+                  />
+                  <ChatSettingsWorkspaceModeRow
+                    mode={workspaceMode}
+                    locked={workspaceModeLocked}
+                    startedFromProject={workspaceModeStartedFromProject}
+                    pending={workspaceModePending}
+                    disabled={mutationsDisabled}
+                    onChange={onWorkspaceModeChange}
+                  />
+                </div>
+              )}
             </ChatSettingsSection>
             <ChatSettingsSection title="Work policy">
               <ChatSettingsAgentPreset
@@ -266,7 +275,7 @@ export function ChatSettingsPanel({
             )}
             <ChatSettingsField
               label="Workspace"
-              value={workspace || "not selected"}
+              value={workspace || (isTeammate ? "Managed on first turn" : "not selected")}
               mono
               title={workspace}
             />

@@ -9,6 +9,7 @@ import { BrandAvatar, Icon, Icons, InlineError } from "../shared/ui";
 import { SelectedModelReadinessNotice, repairActionIcon } from "./ChatComposer";
 
 type Props = {
+  isTeammate?: boolean;
   isAgentChat: boolean;
   isHecateChat: boolean;
   isExternalAgentChat: boolean;
@@ -44,6 +45,7 @@ type Props = {
 };
 
 export function ChatEmptyState({
+  isTeammate,
   isAgentChat,
   isHecateChat,
   isExternalAgentChat,
@@ -97,7 +99,9 @@ export function ChatEmptyState({
     ? externalAgentSessionPrepared
       ? "Hecate prepared the ACP session in this workspace. Send a message to start any deferred prompt-serving vendor process and verify its authentication."
       : "Hecate found the installed app. New chat re-resolves it and prepares the ACP session; the first message starts any deferred prompt-serving vendor process."
-    : "Ask a question, inspect the workspace, or describe the change you want to make.";
+    : isTeammate
+      ? "This conversation starts with an empty managed workspace outside your projects."
+      : "Ask a question, inspect the workspace, or describe the change you want to make.";
   const title =
     isAgentChat && selectedAgentUnavailable
       ? `${selectedAgent?.name || "Selected agent"} is unavailable`
@@ -163,7 +167,7 @@ export function ChatEmptyState({
         <div style={emptyStateTitleStyle}>{title}</div>
         <div style={emptyStateDetailStyle}>{detail}</div>
       </div>
-      <StartGuide items={startGuideItems} />
+      {!isTeammate && <StartGuide items={startGuideItems} />}
       {isAgentChat && (agentRouteUnavailable || selectedAgentUnavailable) && (
         <AgentSetupHints adapters={agentAdapters} selectedID={selectedAgent?.id} />
       )}

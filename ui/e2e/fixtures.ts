@@ -496,6 +496,7 @@ export type GatewayMockOptions = {
   settingsConfig?: SettingsConfig;
   projects?: ProjectRecord[];
   models?: ModelRecord[];
+  teammates?: Array<{ id: string; name: string }>;
 };
 
 export type GatewayMockState = {
@@ -720,6 +721,10 @@ export async function mockGatewayAPIs(
         const isExternalAgentID = Boolean(body.agent_id && body.agent_id !== "hecate");
         const adapter = MOCK_AGENT_ADAPTERS.find((item) => item.id === body.agent_id);
         const isExternal = isExternalAgentID;
+        const teammate =
+          body.teammate_id === "personal"
+            ? { id: "personal", name: "Hecate" }
+            : opts.teammates?.find((item) => item.id === body.teammate_id);
         const session = {
           id: `chat-e2e-${chatSequence++}`,
           title:
@@ -734,7 +739,8 @@ export async function mockGatewayAPIs(
           project_id: body.project_id || "",
           capabilities: modelCapabilities(body.provider || "auto", body.model || ""),
           rtk_enabled: Boolean(body.rtk_enabled),
-          workspace: body.workspace || "/tmp/hecate-e2e",
+          ...(teammate ? { teammate, workspace_mode: "persistent" } : {}),
+          workspace: teammate ? "" : body.workspace || "/tmp/hecate-e2e",
           workspace_branch: "",
           status: "idle",
           message_count: 0,
@@ -934,6 +940,11 @@ export async function mockGatewayAPIs(
       const segmentID = `segment-${sequence}`;
       const isExternal = executionMode === "external_agent";
       const isTaskBacked = executionMode === "hecate_task" && toolsEnabled !== false;
+      if (session.teammate && isTaskBacked) {
+        session.workspace = `/tmp/managed/${id}`;
+        session.task_id = `task_${id}`;
+        session.latest_run_id = `run_${sequence}`;
+      }
       const turnKind = isExternal
         ? "external_agent"
         : isTaskBacked

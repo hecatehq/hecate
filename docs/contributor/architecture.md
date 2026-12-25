@@ -131,6 +131,27 @@ loopback sidecar origin, and the owned gateway child is still running; camera,
 mismatched-origin,
 stale-sidecar, and pre-readiness requests fail closed.
 
+## Personal teammate conversations
+
+```mermaid
+flowchart LR
+    Picker["Chats · No project"] --> App["chatapp"]
+    App -->|personal| Builtin["Built-in Hecate"]
+    App -->|named ID| Directory["projectruntime directory"]
+    App -->|freeze ID and name| Session["chat.Session"]
+    Session -->|tools required| Task["Chat-origin Task"]
+    Task -->|new attempt| Gate["taskruncoord origin check"]
+    Gate -->|check session and teammate| App
+    Gate -->|admitted| Run["Supervised run"]
+    Run --> Workspace["Persistent conversation workspace"]
+```
+
+The identity is an attribution snapshot, not an instruction or grant.
+The first turn provisions an empty workspace. Follow-ups use the ordinary
+managed Chat workspace and task lifecycle. New attempts, including direct
+Task continuations, recheck the directory; an existing run may finish.
+This path uses neither project membership nor Cairnline coordination.
+
 ## Chat attachment flow
 
 Chat attachments deliberately split durable file-body storage from durable

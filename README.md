@@ -301,6 +301,14 @@ routable. The full provider catalog, env bootstrapping, custom-endpoint
 walk-through, and credential rotation live in
 [Providers](docs/operator/providers.md).
 
+### Message a teammate
+
+Open **Chats → No project → Teammates → New** and pick **Personal teammate**
+or someone in the [teammate directory](docs/operator/projects.md#teammates-and-project-rosters).
+Choose a tool-capable model and send a message. Hecate starts an empty
+workspace for this conversation. Reopen the same thread to keep working
+with its files, approvals and run history. [How teammate conversations work](docs/runtime/chat-sessions.md#personal-teammate-conversations).
+
 ### Chat with or without tools
 
 Hecate Chat keeps direct model turns and tools-on task-backed turns in one

@@ -1152,12 +1152,15 @@ function ExternalAgentTextConfigControl({
 export function LockedHecateModelSnapshot({
   provider,
   model,
+  isTeammate,
 }: {
   provider: string;
   model: string;
+  isTeammate?: boolean;
 }) {
-  const title =
-    "Provider and model are fixed for this task-backed turn. For direct model chat, disable tools, or start a new chat to use a different tools-enabled model.";
+  const title = isTeammate
+    ? "Choose another tool-capable model after this turn finishes."
+    : "Provider and model are fixed for this task-backed turn. For direct model chat, disable tools, or start a new chat to use a different tools-enabled model.";
   const lockedStyle = {
     ...externalAgentComposerControlStyle,
     color: "var(--t2)",

@@ -245,6 +245,7 @@ export type RetentionRunPayload = {
 };
 
 export type CreateChatSessionPayload = {
+  teammate_id?: string;
   workspace_skills?: import("../types/workspace-skill").WorkspaceSkillSelection[];
   title?: string;
   project_id?: string;

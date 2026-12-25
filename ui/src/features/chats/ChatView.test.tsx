@@ -606,6 +606,7 @@ describe("ChatView input", () => {
     const user = userEvent.setup();
     const newChatButton = screen.getByRole("button", { name: "New Grok Build chat" });
     expect(newChatButton).not.toBeDisabled();
+    expect(screen.queryByRole("button", { name: "New teammate conversation" })).toBeNull();
     expect(
       screen.queryByText("Choose a workspace in the chat view before starting agent chats."),
     ).toBeNull();
@@ -753,6 +754,66 @@ describe("ChatView input", () => {
     expect(screen.getByRole("button", { name: "Level of thinking" })).toHaveTextContent("Medium");
     expect(screen.queryByRole("button", { name: "Verbosity" })).toBeNull();
     expect(screen.getByRole("textbox", { name: "Message" })).toBeTruthy();
+  });
+
+  it("keeps a personal teammate on tools with no selected workspace or ambient controls", async () => {
+    const { state, actions } = setup({
+      defaultChatToolsEnabled: false,
+      chatToolsEnabledBySessionID: new Map([["personal", false]]),
+      message: "Research",
+      agentWorkspace: "/project/root",
+      activeChatSession: {
+        id: "personal",
+        title: "Research",
+        agent_id: "hecate",
+        teammate: { id: "personal", name: "Hecate" },
+        status: "idle",
+        workspace: "",
+        workspace_mode: "persistent",
+      },
+      providerScopedModels: [
+        {
+          id: "gpt-4o-mini",
+          owned_by: "openai",
+          metadata: {
+            provider: "openai",
+            provider_kind: "cloud",
+            capabilities: { tool_calling: "basic", streaming: true, source: "catalog" },
+          },
+        },
+      ],
+    });
+    render(withRuntimeConsole(<ChatView />, { state, actions }));
+    expect(screen.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /workspace|folder/i })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Chat settings" }));
+    expect(screen.getByText(/Tools are always on/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Tools / })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Workspace mode" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /system prompt/i })).toBeNull();
+    expect(screen.queryByText("/project/root")).toBeNull();
+  });
+
+  it("requires a tool-capable model for a named teammate and keeps the model picker editable", () => {
+    const { state, actions } = setup({
+      message: "Research",
+      agentWorkspace: "",
+      activeChatSession: {
+        id: "named",
+        title: "Research",
+        agent_id: "hecate",
+        teammate: { id: "tm_1", name: "Sam" },
+        status: "idle",
+        workspace: "",
+        workspace_mode: "persistent",
+      },
+    });
+    render(withRuntimeConsole(<ChatView />, { state, actions }));
+    expect(screen.getByText("Personal teammate · Sam · Tools required")).toBeVisible();
+    expect(screen.getByText("Choose a tool-capable model")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Model picker:/ })).toBeEnabled();
   });
 
   it("toggles Hecate Chat between direct model chat and tool-backed agent mode", async () => {

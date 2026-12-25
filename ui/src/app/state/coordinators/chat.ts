@@ -566,6 +566,7 @@ export function findReusableEmptyDraftSession(
       const sessionStatus = (session.status ?? "").trim();
       const sessionWorkspaceMode = session.workspace_mode ?? "in_place";
       return (
+        !session.teammate &&
         sessionAgentID === expectedAgentID &&
         sessionAgentPresetID === expectedAgentPresetID &&
         (session.workspace_skills?.length ?? 0) === 0 &&
@@ -582,6 +583,7 @@ export function findReusableEmptyDraftSession(
 }
 
 export type CreateChatSessionOptions = {
+  teammateID?: string;
   workspaceSkills?: import("../../../types/workspace-skill").WorkspaceSkillSelection[];
   agentID?: string;
   agentPresetID?: string;
@@ -1061,6 +1063,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
   }
 
   function workspaceForActiveTurn(): string {
+    if (activeChatSession?.teammate) return "";
     const selectedWorkspace =
       activeChatSession?.id === activeChatSessionID
         ? activeChatSession.workspace?.trim() || ""
@@ -1347,6 +1350,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
   }
 
   function setChatToolsEnabled(enabled: boolean) {
+    if (activeChatSession?.teammate) return;
     if (blockWhileChatOwnershipMutationRuns("changing Tools")) return;
     if (activeChatSessionID) {
       setChatToolsEnabledBySessionID((current) => {
@@ -1553,7 +1557,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       provider_filter: providerFilter,
       model,
       workspace: workspaceForActiveTurn(),
-      system_prompt: systemPrompt,
+      system_prompt: activeChatSession?.teammate ? "" : systemPrompt,
       agent_id: executionMode === "external_agent" ? agentAdapterID : "hecate",
       created_at: new Date().toISOString(),
     };
@@ -1933,7 +1937,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const isExternalAgent = requestedExecutionMode === "external_agent";
     const turnToolsEnabled = queued
       ? queued.tools_enabled
-      : isExternalAgent
+      : isExternalAgent || activeChatSession?.teammate
         ? true
         : effectiveHecateToolsEnabled({
             requested: requestedExecutionMode,
@@ -2362,7 +2366,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         }
       }
       turnWorkspace = turnWorkspace || sessionForSubmit?.workspace?.trim() || "";
-      if (!isDirectModelTurn && !turnWorkspace) {
+      if (!isDirectModelTurn && !sessionForSubmit?.teammate && !turnWorkspace) {
         if (queued) setQueuedChatErrorStateIfSelected(chatWorkspaceRequiredError());
         else setChatErrorState(chatWorkspaceRequiredError());
         settleQueuedLocalFailure();
@@ -2704,8 +2708,12 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         ...(!isExternalAgent
           ? { provider: turnProviderFilter === "auto" ? "" : turnProviderFilter, model: turnModel }
           : {}),
-        ...(!isExternalAgent ? { system_prompt: turnSystemPrompt } : {}),
-        ...(!isExternalAgent && turnToolsEnabled ? { workspace: turnWorkspace } : {}),
+        ...(!isExternalAgent && !sessionForSubmit?.teammate
+          ? {
+              system_prompt: turnSystemPrompt,
+              ...(turnToolsEnabled ? { workspace: turnWorkspace } : {}),
+            }
+          : {}),
       });
       messageRequestSucceeded = true;
       if (chatSessionIsBusy(updated.data)) {
@@ -3305,6 +3313,12 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
   }
 
   async function createChatSession(options?: CreateChatSessionOptions) {
+    const teammateID = options?.teammateID?.trim();
+    if (teammateID) {
+      // Start a distinct personal thread. No Project, draft, policy or workspace
+      // selection from the ordinary new-chat form belongs to this conversation.
+      options = { agentID: "hecate", projectID: "", draft: "" };
+    }
     if (blockWhileChatOwnershipMutationRuns("starting a new chat")) return;
     if (hasPendingChatAttachments()) {
       params.setNoticeMessage("error", "Remove attached files before starting a new chat.");
@@ -3347,7 +3361,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         : !requestedAgentID && defaultChatTarget === "external_agent";
     const createAgentID = createExternalAgent ? requestedAgentID || agentAdapterID : "hecate";
     const requestedAgentPresetID = createExternalAgent ? "" : options?.agentPresetID?.trim() || "";
-    const createWorkspace = workspaceForNewChat(createProjectID);
+    const createWorkspace = teammateID ? "" : workspaceForNewChat(createProjectID);
     const createDraftScope = composerDraftScope({
       projectID: createProjectID,
       agentID: createAgentID,
@@ -3357,9 +3371,11 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       workspace: createWorkspace,
     });
     const draftWasProvided = Boolean(
-      options && Object.prototype.hasOwnProperty.call(options, "draft"),
+      sourceSession?.teammate ||
+      (options && Object.prototype.hasOwnProperty.call(options, "draft")),
     );
     const matchingRecovery =
+      !teammateID &&
       recoverableComposerDraft &&
       composerDraftScopesMatch(recoverableComposerDraft.scope, createDraftScope)
         ? recoverableComposerDraft
@@ -3493,18 +3509,20 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
 
       const requestedChatTarget = requestedAgentID === "hecate" ? "agent" : defaultChatTarget;
       const requestedExecutionMode = chatTargetToExecutionMode(requestedChatTarget);
-      const toolsEnabled = effectiveHecateToolsEnabled({
-        requested: requestedExecutionMode,
-        models,
-        providerFilter: requestedProviderFilter,
-        model: requestedSelectionModel,
-        // No active session yet — fall back to the user default. The
-        // composer hasn't had a chance to call setChatToolsEnabled
-        // against the new session ID, so the per-session map can't
-        // contribute.
-        toolsEnabled: defaultChatToolsEnabled,
-        configuredProviders,
-      });
+      const toolsEnabled =
+        Boolean(teammateID) ||
+        effectiveHecateToolsEnabled({
+          requested: requestedExecutionMode,
+          models,
+          providerFilter: requestedProviderFilter,
+          model: requestedSelectionModel,
+          // No active session yet — fall back to the user default. The
+          // composer hasn't had a chance to call setChatToolsEnabled
+          // against the new session ID, so the per-session map can't
+          // contribute.
+          toolsEnabled: defaultChatToolsEnabled,
+          configuredProviders,
+        });
       // The Hecate-routing availability check matters only when tools are
       // enabled: an unroutable model falls back to "" so the gateway picks
       // a routable default. Tools-off chat is still a Hecate-owned session,
@@ -3522,8 +3540,8 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         )
           ? ""
           : requestedSelectionModel;
-      const workspace = workspaceForNewChat(createProjectID);
-      const workspaceMode = workspaceModeForNewChat(createProjectID);
+      const workspace = createWorkspace;
+      const workspaceMode = teammateID ? "persistent" : workspaceModeForNewChat(createProjectID);
       const createProvider = requestedProviderFilter === "auto" ? "" : requestedProviderFilter;
       if (requestedReuseEmptyDraft) {
         const reusable = findReusableEmptyDraftSession(chat.state.chatSessions, {
@@ -3565,6 +3583,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           ...(requestedTitle ? { title: requestedTitle } : {}),
           ...(createProjectID ? { project_id: createProjectID } : {}),
           agent_id: "hecate",
+          ...(teammateID ? { teammate_id: teammateID } : {}),
           ...(requestedAgentPresetID ? { agent_preset_id: requestedAgentPresetID } : {}),
           ...(options?.workspaceSkills?.length
             ? { workspace_skills: options.workspaceSkills }
@@ -3577,6 +3596,22 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         });
         if (discardDeletedCreatedSession(created.data, createResetGeneration, createProjectID)) {
           return;
+        }
+        // An older runtime may ignore the new request field. Never attach a
+        // personal draft or install a target for an unconfirmed conversation.
+        if (
+          teammateID &&
+          (!created.data.id ||
+            created.data.teammate?.id !== teammateID ||
+            !created.data.teammate.name?.trim() ||
+            created.data.agent_id !== "hecate" ||
+            created.data.project_id ||
+            created.data.workspace ||
+            created.data.workspace_mode !== "persistent")
+        ) {
+          throw new Error(
+            "The runtime did not confirm the requested personal teammate. No message was sent.",
+          );
         }
         const createWon = canActivateCreatedSession();
         const createdDraft = pendingCreateDraft(transitionGeneration, requestedDraft);
@@ -3744,7 +3779,8 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       if (session.agent_id && session.agent_id !== "hecate") {
         setAgentAdapterID(session.agent_id);
       }
-      setAgentWorkspace(session.workspace ?? "");
+      // A teammate's managed root must never seed another chat's folder picker.
+      if (!session.teammate) setAgentWorkspace(session.workspace ?? "");
       setAgentWorkspaceBranch(session.workspace_branch ?? "");
       clearChatErrorState();
       completeActiveChatTransition(selectionGeneration);
@@ -4264,7 +4300,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       setAgentWorkspaceMode(nextMode);
       return true;
     }
-    if (chatSessionIsExternal(session)) return false;
+    if (chatSessionIsExternal(session) || session.teammate) return false;
     if (blockWhileChatCancellationOwnsSession(sessionID, "changing the workspace mode")) {
       return false;
     }
