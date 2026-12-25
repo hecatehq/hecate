@@ -1193,6 +1193,12 @@ function AdapterStatusRow({
           health={health}
           remoteRuntime={remoteRuntime}
         />
+        {adapter.id === "cursor_agent" && adapter.alias_of === "grok_build" && (
+          <div style={{ marginTop: 6, color: "var(--t2)", fontSize: 12 }}>
+            This cursor-agent command points to Grok Build. Use Grok Build for new chats. Existing
+            Cursor chats may need a separate legacy CLI.
+          </div>
+        )}
         <AdapterExecutableTrustSummary adapter={adapter} />
         {showHealthDetail && health && detail && (
           <div

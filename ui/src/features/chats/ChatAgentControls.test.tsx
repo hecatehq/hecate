@@ -590,6 +590,26 @@ describe("NewChatAgentButton", () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
+  it("does not keep requesting a blocked fallback when the sidebar rerenders", () => {
+    const change = vi.fn();
+    const button = (alias?: string) => (
+      <NewChatAgentButton
+        value="cursor_agent"
+        adapters={[makeAdapter({ id: "cursor_agent", alias_of: alias })]}
+        healthByID={new Map()}
+        onChange={(id) => change(id)}
+        onCreate={vi.fn()}
+      />
+    );
+    const { rerender } = render(button());
+    rerender(button("grok_build"));
+    rerender(button("grok_build"));
+    expect(change).toHaveBeenCalledExactlyOnceWith("hecate");
+    rerender(button());
+    rerender(button("grok_build"));
+    expect(change).toHaveBeenCalledTimes(2);
+  });
+
   it("builds external-agent options from the agent catalog", async () => {
     const onChange = vi.fn();
     render(

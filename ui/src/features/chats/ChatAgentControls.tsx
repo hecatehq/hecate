@@ -100,10 +100,18 @@ export function NewChatAgentButton({
       ? externalAgentLaunchDisclosure
       : `Start a new ${effectiveSelected.label} chat`);
 
+  const fallbackRequestedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!selectedDisabled || selected.id === "hecate") return;
+    if (!selectedDisabled || selected.id === "hecate" || selectionDisabled) {
+      fallbackRequestedFor.current = null;
+      return;
+    }
+    // A pending file or ownership change can reject this request. A notice
+    // rerenders the sidebar with a new callback, not a new selection.
+    if (fallbackRequestedFor.current === selected.id) return;
+    fallbackRequestedFor.current = selected.id;
     onChange("hecate");
-  }, [onChange, selected.id, selectedDisabled]);
+  }, [onChange, selected.id, selectedDisabled, selectionDisabled]);
 
   useEffect(() => {
     if (!open) return;
