@@ -350,6 +350,7 @@ export function ChatComposer(props: ChatComposerProps) {
   const staleRecall = Boolean(
     teammate && chatErrorStatus === 409 && chatErrorCode === "teammate.recall_stale",
   );
+  const taskID = activeChatSession?.task_id ?? "";
   const recall = useTeammateRecall({
     owner: JSON.stringify([
       activeSessionID,
@@ -379,7 +380,19 @@ export function ChatComposer(props: ChatComposerProps) {
       queueingMessage ||
       attachmentTurnInFlight ||
       chat.state.chatOwnershipMutationInFlight,
-    chat: { active: activeRecall, stale: staleRecall },
+    chat: {
+      active: activeRecall,
+      stale: staleRecall,
+      fresh: Boolean(teammate && chat.state.freshTaskBySessionID.get(activeSessionID) === taskID),
+      setFresh: (fresh) => {
+        chat.actions.setFreshTaskBySessionID((current) => {
+          const next = new Map(current);
+          if (fresh) next.set(activeSessionID, taskID);
+          else next.delete(activeSessionID);
+          return next;
+        });
+      },
+    },
   });
   const pendingRecall =
     chat.state.chatTurnHasRecall && chat.state.chatTurnSessionID === activeSessionID;

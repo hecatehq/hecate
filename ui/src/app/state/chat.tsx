@@ -210,6 +210,9 @@ export type ChatState = {
   // draft or a rejected submission from crossing into another chat while the
   // server remains the transcript authority.
   composerDraftsBySessionID: Map<string, string>;
+  // Only the opt-out survives leaving Chat or refreshing the roster. A new
+  // Task in the same session does not inherit the previous Task's choice.
+  freshTaskBySessionID: Map<string, string>;
   savedComposerDraftsBySessionID: Map<string, SavedComposerDraft[]>;
   recoverableComposerDraft: RecoverableComposerDraft | null;
   activeRecoverableComposerDraftID: number | null;
@@ -297,6 +300,7 @@ export type ChatActions = {
   isCurrentWorkspaceModeMutation: (sessionID: string, token: number) => boolean;
   finishWorkspaceModeMutation: (sessionID: string, token: number) => boolean;
   setComposerDraftsBySessionID: Setter<Map<string, string>>;
+  setFreshTaskBySessionID: Setter<Map<string, string>>;
   currentComposerDraft: (sessionID: string) => string | undefined;
   setSavedComposerDraftsBySessionID: Setter<Map<string, SavedComposerDraft[]>>;
   saveRecoverableComposerDraft: (draft: {
@@ -524,6 +528,7 @@ export function ChatProvider({
   const [activeChatSession, setActiveChatSession] = useState<ChatSessionRecord | null>(
     initialState?.activeChatSession ?? null,
   );
+  const [freshTaskBySessionID, setFreshTaskBySessionID] = useState(() => new Map<string, string>());
   const initialWorkspaceModeMutations =
     initialState?.workspaceModeMutationsBySessionID ?? new Map<string, ChatWorkspaceModeMutation>();
   const [workspaceModeMutationsBySessionID, setWorkspaceModeMutationsBySessionID] = useState(
@@ -1570,6 +1575,12 @@ export function ChatProvider({
         pendingActiveChatTransitionRef.current = null;
       }
       setChatSessions((current) => current.filter((session) => !sessionIDs.has(session.id)));
+      setFreshTaskBySessionID((current) => {
+        if (![...sessionIDs].some((sessionID) => current.has(sessionID))) return current;
+        const next = new Map(current);
+        for (const sessionID of sessionIDs) next.delete(sessionID);
+        return next;
+      });
       setChatTargetBySessionID((current) => {
         if (![...sessionIDs].some((sessionID) => current.has(sessionID))) return current;
         const next = new Map(current);
@@ -1753,6 +1764,7 @@ export function ChatProvider({
       projectChatRecipient,
       workspaceModeMutationsBySessionID,
       composerDraftsBySessionID,
+      freshTaskBySessionID,
       savedComposerDraftsBySessionID,
       recoverableComposerDraft,
       activeRecoverableComposerDraftID,
@@ -1802,6 +1814,7 @@ export function ChatProvider({
       projectChatRecipient,
       workspaceModeMutationsBySessionID,
       composerDraftsBySessionID,
+      freshTaskBySessionID,
       savedComposerDraftsBySessionID,
       recoverableComposerDraft,
       activeRecoverableComposerDraftID,
@@ -1875,6 +1888,7 @@ export function ChatProvider({
       isCurrentWorkspaceModeMutation,
       finishWorkspaceModeMutation,
       setComposerDraftsBySessionID,
+      setFreshTaskBySessionID,
       currentComposerDraft,
       setSavedComposerDraftsBySessionID,
       saveRecoverableComposerDraft,

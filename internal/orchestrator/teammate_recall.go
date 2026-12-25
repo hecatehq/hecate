@@ -69,7 +69,7 @@ func (e *AgentLoopExecutor) dispatchModelCall(ctx context.Context, spec Executio
 	if err := providerdispatch.ReserveTeammateRecall(&req, *grant); err != nil {
 		return nil, err
 	}
-	ctx = providerdispatch.WithTeammateRecall(ctx, *grant, func(ctx context.Context) (string, error) {
+	ctx = providerdispatch.WithTeammateRecall(ctx, *grant, func() { attempted = false }, func(ctx context.Context) (string, error) {
 		attempted = false
 		withheld = taskstate.TeammateWithheld
 		if _, err := spec.teammateRecall(ctx); err != nil {

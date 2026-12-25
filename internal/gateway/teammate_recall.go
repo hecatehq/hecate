@@ -20,6 +20,7 @@ func prepareTeammateDispatch(ctx context.Context, route types.RouteDecision, req
 	// Authorization and recording can block after the first proof check.
 	// Recheck expiry on the original body-free request just before I/O.
 	if err := validateToolCallingVerificationFence(req, route, verificationNow(clock)); err != nil {
+		providerdispatch.WithdrawTeammateAttempt(ctx)
 		return types.ChatRequest{}, err
 	}
 	return wire, nil
