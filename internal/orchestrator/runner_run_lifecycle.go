@@ -25,6 +25,11 @@ func (r *Runner) emitRunQueuedAndEnqueue(ctx context.Context, taskID, runID, req
 }
 
 func (r *Runner) requeueDisconnectedRun(ctx context.Context, task types.Task, run types.TaskRun, opts disconnectedRunRequeueOptions) error {
+	// A boot scan can retry after workers have started. An active local run
+	// is not disconnected, even if its owner is no longer eligible.
+	if run.Status == "running" && r.hasInFlightJob(run.ID) {
+		return nil
+	}
 	originLease, err := r.beginOriginRunMutation(ctx, task)
 	if err != nil {
 		if errors.Is(err, taskruncoord.ErrOriginUnavailable) {
