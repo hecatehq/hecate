@@ -214,6 +214,13 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	defer h.agentChatLive.clearTurn(session.ID)
 	defer cancel()
 
+	if session.Teammate != nil {
+		if err := h.chatApplication().CheckTeammateLink(r.Context(), session); err != nil {
+			h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
+			return
+		}
+	}
+
 	userID := newChatID("msg")
 	claimRef := chatattachments.ClaimRef{
 		SessionID:     session.ID,
