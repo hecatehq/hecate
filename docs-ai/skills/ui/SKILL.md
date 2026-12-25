@@ -1005,6 +1005,14 @@ When the Go side adds a required prop (e.g. `streamModelCallCosts`), update the 
 
 ## UI recipes
 
+### Run evidence
+
+Keep the Task Detail recap scoped to the selected terminal Task/Run and its
+typed steps and artifacts. Keep QA reports separate. Never infer test success
+from prose, command names, missing failures, or an overall completed Run.
+Show command arguments only in the existing step detail; keep the recap free
+of arguments, output bodies and raw paths. Patch state is not workspace state.
+
 ### Add a new SSE-driven UI state field
 
 1. Add the field to `types/runtime.ts` `TaskRunStreamEventData` (matching the Go `TaskRunStreamEventData` shape exactly).

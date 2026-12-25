@@ -1031,6 +1031,20 @@ The per-task ceiling (`Task.BudgetMicrosUSD`) is checked against `priorCost + co
 
 Same-run mid-approval resumes seed `costSpent` from the run's pre-pause `TotalCostMicrosUSD`, so post-resume model calls add to (rather than overwrite) the pre-pause spend.
 
+## Review a finished Run
+
+Open **Tasks** and select a completed, failed or cancelled Run. **Run summary**
+shows recorded patch states, recognized test commands and failed steps. Select
+a command or failure to inspect the original step. A later successful step
+does not hide an earlier failure. QA workflows keep their dedicated report.
+
+The summary uses only that Run's loaded steps and artifacts. Patch names are
+labels, not unique paths or a live workspace diff. Manual and shell changes
+may have no patch. A command label recognizes common direct test invocations
+such as `go test` or `npm test`; wrappers, pipelines and interactive terminals
+may not be recognized. Command status is not a test assertion count or proof
+that a suite ran. Inspect output before relying on it.
+
 ## Retry and resume
 
 In **Tasks**, a failed or cancelled Run offers two ways to start a new Run.
