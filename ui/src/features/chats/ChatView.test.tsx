@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ChatView } from "./ChatView";
 import { useChat } from "../../app/state/chat";
+import { CoordinatorOverridesProvider } from "../../app/state/coordinators/overrides";
 import { useSettings } from "../../app/state/settings";
 import {
   queuedChatDeletedItemStorageKeyPrefix,
@@ -11,10 +12,15 @@ import {
   queuedChatMessagesV2MarkerStorageKey,
 } from "../../app/state/queuedChatStorage";
 import {
+  ApiError,
+  createChatMessage,
   discoverLocalProviders,
   draftChatProjectAssistant,
+  getChatSession,
   getDictationOptions,
+  getProjectRoster,
   getTaskRunArtifact,
+  getTeammates,
 } from "../../lib/api";
 import { readProjectAssistantChatHandoff } from "../../lib/project-assistant-chat-handoff";
 import {
@@ -53,6 +59,11 @@ vi.mock("../../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/api")>();
   return {
     ...actual,
+    createChatMessage: vi.fn(),
+    streamChatSession: vi.fn(async () => undefined),
+    getChatSession: vi.fn(),
+    getProjectRoster: vi.fn(),
+    getTeammates: vi.fn(),
     discoverLocalProviders: vi.fn(async () => ({ object: "local_provider_discovery", data: [] })),
     draftChatProjectAssistant: vi.fn(async () => ({
       object: "project_assistant.proposal",
@@ -127,6 +138,10 @@ afterEach(() => {
     delete (navigator as unknown as Record<string, unknown>).clipboard;
   }
   vi.mocked(discoverLocalProviders).mockReset();
+  vi.mocked(createChatMessage).mockReset();
+  vi.mocked(getChatSession).mockReset();
+  vi.mocked(getProjectRoster).mockReset();
+  vi.mocked(getTeammates).mockReset();
   vi.mocked(discoverLocalProviders).mockResolvedValue({
     object: "local_provider_discovery",
     data: [],
@@ -328,6 +343,47 @@ function linkedHecateChatFixture(messages: any[] = []) {
     messages,
     provider_calls: [],
   } as any;
+}
+
+function projectTeammateFixture() {
+  const project = linkedProjectFixture();
+  const initial = { id: "tm_a", name: "Avery", project_id: project.id, membership_revision: "v1" };
+  const next = { id: "tm_b", name: "Jordan", project_id: project.id, membership_revision: "v2" };
+  const member = (item: typeof initial) => ({
+    teammate_id: item.id,
+    project_id: project.id,
+    membership_revision: item.membership_revision,
+    updated_at: "",
+  });
+  const roster = { object: "project_roster", data: [member(initial), member(next)] };
+  vi.mocked(getProjectRoster).mockResolvedValue(roster);
+  vi.mocked(getTeammates).mockResolvedValue({
+    object: "teammates",
+    data: [initial, next].map(({ id, name }) => ({ id, name, created_at: "", updated_at: "" })),
+  });
+  const state = {
+    activeProjectID: project.id,
+    projects: [project],
+    activeChatSession: {
+      ...linkedHecateChatFixture(),
+      teammate: initial,
+      workspace_mode: "persistent",
+    },
+    defaultChatToolsEnabled: false,
+    message: "Ask @Jordan",
+    providerScopedModels: [
+      {
+        id: "gpt-4o-mini",
+        owned_by: "openai",
+        metadata: {
+          provider: "openai",
+          provider_kind: "cloud",
+          capabilities: { tool_calling: "basic", source: "catalog" },
+        },
+      },
+    ],
+  };
+  return { state, initial, next, roster };
 }
 
 function projectProposalArtifactMessages() {
@@ -754,6 +810,300 @@ describe("ChatView input", () => {
     expect(screen.getByRole("button", { name: "Level of thinking" })).toHaveTextContent("Medium");
     expect(screen.queryByRole("button", { name: "Verbosity" })).toBeNull();
     expect(screen.getByRole("textbox", { name: "Message" })).toBeTruthy();
+  });
+
+  it("offers only current project members and creates a native conversation using the chosen revision", async () => {
+    const createChatSession = vi.fn(async () => undefined);
+    const project = linkedProjectFixture();
+    project.roots = [
+      {
+        id: "root_1",
+        path: "/project/source",
+        kind: "workspace",
+        active: true,
+        created_at: "",
+        updated_at: "",
+      },
+    ];
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: ["Sam", "Jess", "Pat", "personal"].map((id) => ({
+        id,
+        name: id,
+        created_at: "",
+        updated_at: "",
+      })),
+    });
+    const member = {
+      teammate_id: "Sam",
+      project_id: project.id,
+      membership_revision: "v1",
+      updated_at: "",
+    };
+    vi.mocked(getProjectRoster).mockResolvedValue({
+      object: "project_roster",
+      data: [
+        member,
+        { ...member, teammate_id: "Jess", removal_mode: "finish" },
+        { ...member, teammate_id: "personal" },
+      ],
+    });
+    const fixture = setup(
+      {
+        activeProjectID: project.id,
+        projects: [project],
+        agentWorkspace: "/unrelated",
+        chatSessions: [
+          {
+            ...linkedHecateChatFixture(),
+            teammate: {
+              id: "Sam",
+              name: "Samuel",
+              project_id: project.id,
+              membership_revision: "v1",
+            },
+            message_count: 0,
+          },
+        ],
+      },
+      { createChatSession },
+    );
+    render(withRuntimeConsole(<ChatView />, fixture));
+    expect(screen.getByRole("link", { name: "Chat Project chat, Samuel" })).toBeVisible();
+    expect(getProjectRoster).not.toHaveBeenCalled();
+    const group = within(screen.getByRole("group", { name: "Project teammates" }));
+    await userEvent.click(group.getByRole("button", { name: "New project teammate conversation" }));
+    expect(await group.findByText("/project/source")).toBeVisible();
+    expect(group.queryByText("/unrelated")).toBeNull();
+    expect(group.getAllByRole("button")).toHaveLength(2);
+    await userEvent.click(group.getByRole("button", { name: "Sam" }));
+    expect(createChatSession).toHaveBeenCalledWith({
+      projectID: project.id,
+      teammateID: "Sam",
+      expectedMembershipRevision: "v1",
+    });
+  });
+
+  it.each(["", " padded ", " "])(
+    "does not offer project teammate creation for invalid membership revision %j",
+    async (revision) => {
+      const { state, roster } = projectTeammateFixture();
+      vi.mocked(getProjectRoster).mockResolvedValue({
+        ...roster,
+        data: [{ ...roster.data[0], membership_revision: revision }],
+      });
+      const createChatSession = vi.fn(async () => undefined);
+      render(
+        withRuntimeConsole(
+          <ChatView />,
+          setup({ ...state, activeChatSession: null }, { createChatSession }),
+        ),
+      );
+      const group = within(screen.getByRole("group", { name: "Project teammates" }));
+      await userEvent.click(
+        group.getByRole("button", { name: "New project teammate conversation" }),
+      );
+      expect(await group.findByText(/Could not load teammates/)).toBeVisible();
+      expect(group.queryByRole("button", { name: "Personal teammate" })).toBeNull();
+      expect(group.queryByRole("button", { name: "Avery" })).toBeNull();
+      expect(createChatSession).not.toHaveBeenCalled();
+    },
+  );
+
+  it("uses the last committed address and keeps frozen transcript names across a keyboard handoff", async () => {
+    const { state, initial, next } = projectTeammateFixture();
+    const user = userEvent.setup();
+    const previous = { ...next, name: "Jo" };
+    state.activeChatSession.messages = [
+      { id: "user1", role: "user", content: "First", teammate: initial },
+      { id: "reply1", role: "assistant", content: "From @Jordan", teammate: initial },
+      { id: "user2", role: "user", content: "Next", teammate: previous },
+      { id: "reply2", role: "assistant", content: "From @Avery", teammate: previous },
+      { id: "other", role: "assistant", content: "@Avery is not an address" },
+    ];
+    render(withRuntimeConsole(<ChatView />, setup(state)));
+    expect(screen.getByText("Project teammates · Hecate · Tools on")).toBeVisible();
+    const picker = await screen.findByRole("button", { name: "Project recipient: @Jordan" });
+    expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+    await user.click(picker);
+    const first = await screen.findByRole("option", { name: "Avery" });
+    await waitFor(() => expect(screen.getByRole("option", { name: "Jordan" })).toHaveFocus());
+    await user.keyboard("{Home}");
+    expect(first).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Project recipient: @Avery" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Ask @Jordan");
+    const transcript = within(screen.getByLabelText("Chat transcript"));
+    expect(transcript.getByText("Avery")).toHaveAttribute("title", "tm_a");
+    expect(transcript.getByText("Jo")).toHaveAttribute("title", "tm_b");
+    expect(transcript.queryByText("Jordan")).toBeNull();
+    expect(getProjectRoster).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks a stale address across refresh until explicit reselection and permits handoff after removal", async () => {
+    const { state, roster } = projectTeammateFixture();
+    roster.data[0].membership_revision = "rejoined";
+    const submitChat = vi.fn(async () => undefined);
+    const user = userEvent.setup();
+    render(withRuntimeConsole(<ChatView />, setup(state, { submitChat })));
+    const choose = "Project recipient: @Choose teammate";
+    const send = screen.getByRole("button", { name: "Send message" });
+    expect(await screen.findByText(/Membership changed/)).toBeVisible();
+    expect(send).toBeDisabled();
+    fireEvent.submit(send.closest("form")!);
+    expect(submitChat).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: choose }));
+    await user.click(await screen.findByRole("option", { name: "Avery" }));
+    expect(send).toBeEnabled();
+    vi.mocked(getProjectRoster).mockResolvedValue({ ...roster, data: roster.data.slice(1) });
+    await user.click(screen.getByRole("button", { name: "Refresh project roster" }));
+    expect(await screen.findByText(/Membership changed/)).toBeVisible();
+    expect(send).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: choose }));
+    expect(screen.queryByRole("option", { name: "Avery" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "Jordan" }));
+    expect(send).toBeEnabled();
+  });
+
+  it.each([false, true])(
+    "restores the original recipient with an unsent draft when switching project chats (failed reopen: %s)",
+    async (failedReopen) => {
+      const { state, roster } = projectTeammateFixture();
+      const source = state.activeChatSession;
+      const other = { ...source, id: "s2", title: "Another chat" };
+      vi.mocked(getChatSession).mockResolvedValueOnce({ object: "chat_session", data: other });
+      if (failedReopen) vi.mocked(getChatSession).mockRejectedValueOnce(new Error("offline"));
+      vi.mocked(getChatSession).mockResolvedValueOnce({ object: "chat_session", data: source });
+      const fixture = setup({
+        ...state,
+        chatSessions: [source, other].map((session) => ({ ...session, message_count: 0 })),
+      });
+      const user = userEvent.setup();
+      render(
+        withRuntimeConsole(
+          <CoordinatorOverridesProvider value={null}>
+            <ChatView />
+          </CoordinatorOverridesProvider>,
+          fixture,
+        ),
+      );
+      const address = { name: "Project recipient: @Avery" };
+      await user.click(await screen.findByRole("button", address));
+      await user.click(await screen.findByRole("option", { name: "Jordan" }));
+      await user.click(screen.getByRole("link", { name: "Chat Another chat, Avery" }));
+      expect(await screen.findByRole("button", address)).toBeVisible();
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
+      roster.data[1].membership_revision = "rejoined";
+      if (failedReopen) {
+        await user.click(screen.getByRole("link", { name: "Chat Project chat, Avery" }));
+      }
+      expect(getChatSession).toHaveBeenCalledTimes(failedReopen ? 2 : 1);
+      await user.click(screen.getByRole("link", { name: "Chat Project chat, Avery" }));
+      expect(await screen.findByText(/Membership changed/)).toBeVisible();
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Ask @Jordan");
+      expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    },
+  );
+
+  it("swaps recipient and draft together after an in-flight handoff is rejected", async () => {
+    const { state } = projectTeammateFixture();
+    const user = userEvent.setup();
+    let reject!: (error: Error) => void;
+    vi.mocked(createChatMessage).mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup(state),
+      ),
+    );
+    const first = { name: "Project recipient: @Avery" };
+    const second = { name: "Project recipient: @Jordan" };
+    await user.click(await screen.findByRole("button", first));
+    await user.click(await screen.findByRole("option", { name: "Jordan" }));
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(createChatMessage).toHaveBeenCalledWith(
+        "s1",
+        expect.objectContaining({ teammate_id: "tm_b", expected_membership_revision: "v2" }),
+      ),
+    );
+    await user.click(screen.getByRole("button", second));
+    await user.click(await screen.findByRole("option", { name: "Avery" }));
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "Next question");
+    await act(async () => reject(new ApiError("Rejected", 409)));
+    const restore = await screen.findByRole("button", { name: "Restore saved message" });
+    expect(message).toHaveValue("Next question");
+    expect(screen.getByRole("button", first)).toBeVisible();
+    await user.click(restore);
+    expect(message).toHaveValue("Ask @Jordan");
+    expect(screen.getByRole("button", second)).toBeVisible();
+    await user.click(restore);
+    expect(message).toHaveValue("Next question");
+    expect(screen.getByRole("button", first)).toBeVisible();
+  });
+
+  it("restores a rejected handoff only to its original recipient after leaving and reopening a chat", async () => {
+    const { state } = projectTeammateFixture();
+    const source = state.activeChatSession;
+    const other = { ...source, id: "s2", title: "Another chat" };
+    vi.mocked(getChatSession)
+      .mockResolvedValueOnce({ object: "chat_session", data: other })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ object: "chat_session", data: source });
+    const user = userEvent.setup();
+    let reject!: (error: Error) => void;
+    vi.mocked(createChatMessage).mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    const fixture = setup({
+      ...state,
+      chatSessions: [source, other].map((session) => ({ ...session, message_count: 0 })),
+    });
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        fixture,
+      ),
+    );
+    const first = { name: "Project recipient: @Avery" };
+    await user.click(await screen.findByRole("button", first));
+    await user.click(await screen.findByRole("option", { name: "Jordan" }));
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole("link", { name: "Chat Another chat, Avery" }));
+    expect(await screen.findByRole("button", first)).toBeVisible();
+    await act(async () => reject(new ApiError("Rejected", 409)));
+    const original = { name: "Chat Project chat, Avery" };
+    await user.click(screen.getByRole("link", original));
+    await user.click(screen.getByRole("link", original));
+    expect(await screen.findByRole("button", { name: "Project recipient: @Jordan" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Ask @Jordan");
+  });
+
+  it("blocks project teammate sends when roster lookup fails, retaining the draft and last address", async () => {
+    const { state } = projectTeammateFixture();
+    vi.mocked(getProjectRoster).mockRejectedValueOnce(new Error("offline"));
+    render(withRuntimeConsole(<ChatView />, setup(state)));
+    const send = screen.getByRole("button", { name: "Send message" });
+    expect(await screen.findByText("Could not load the project roster.")).toBeVisible();
+    expect(send).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /workspace changes|open in editor/i })).toBeNull();
+    expect(screen.queryByText(/outside your projects/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Refresh project roster" }));
+    expect(await screen.findByRole("button", { name: "Project recipient: @Avery" })).toBeEnabled();
+    expect(send).toBeEnabled();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Ask @Jordan");
   });
 
   it("keeps a personal teammate on tools with no selected workspace or ambient controls", async () => {

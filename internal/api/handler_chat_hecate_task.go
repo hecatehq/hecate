@@ -33,6 +33,7 @@ type hecateAgentTaskOrchestrator struct {
 }
 
 type hecateAgentTaskRunCommand struct {
+	Teammate                types.TaskTeammate
 	Session                 chat.Session
 	Prompt                  string
 	InputRef                string
@@ -101,6 +102,7 @@ func (o hecateAgentTaskOrchestrator) startNewTask(ctx context.Context, cmd hecat
 		}
 	}
 	task := types.Task{
+		Teammate:           cmd.Teammate,
 		ID:                 o.taskID(),
 		Title:              title,
 		Prompt:             cmd.Prompt,
@@ -174,6 +176,10 @@ func (o hecateAgentTaskOrchestrator) continueTask(ctx context.Context, cmd hecat
 	}
 	if !found {
 		return types.Task{}, types.TaskRun{}, fmt.Errorf("backing task %q not found", cmd.Session.TaskID)
+	}
+	if task.Teammate.TeammateID != cmd.Teammate.TeammateID || task.Teammate.RoleID != cmd.Teammate.RoleID ||
+		task.Teammate.MembershipRevision != cmd.Teammate.MembershipRevision {
+		return types.Task{}, types.TaskRun{}, fmt.Errorf("backing task teammate changed")
 	}
 	run, found, err := o.store.GetRun(ctx, task.ID, cmd.Session.LatestRunID)
 	if err != nil {

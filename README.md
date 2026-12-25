@@ -309,6 +309,11 @@ Choose a tool-capable model and send a message. Hecate starts an empty
 workspace for this conversation. Reopen the same thread to keep working
 with its files, approvals and run history. [How teammate conversations work](docs/runtime/chat-sessions.md#personal-teammate-conversations).
 
+For a shared thread, select a project in **Chats**, then **Project teammates → New**.
+Choose someone on the roster. Use the **@** picker to hand the next turn to a
+different teammate. They get the same managed files and recent conversation,
+with a separate task you can inspect. [Project conversations](docs/runtime/chat-sessions.md#project-teammate-conversations).
+
 ### Chat with or without tools
 
 Hecate Chat keeps direct model turns and tools-on task-backed turns in one

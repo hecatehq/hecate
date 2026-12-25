@@ -47,11 +47,15 @@ func (h *Handler) resolveHecateAgentInput(ctx context.Context, task types.Task, 
 	}
 	var inputMessage chat.Message
 	found := false
+	firstTaskInput := true
 	for _, message := range session.Messages {
 		if message.ID == inputRef {
 			inputMessage = message
 			found = true
 			break
+		}
+		if message.Role == "user" && message.TaskID == task.ID {
+			firstTaskInput = false
 		}
 	}
 	if !found || inputMessage.Role != "user" || !inputMessage.ToolsEnabled || inputMessage.ExecutionMode != chat.ExecutionModeHecateTask {
@@ -62,6 +66,22 @@ func (h *Handler) resolveHecateAgentInput(ctx context.Context, task types.Task, 
 	}
 	if len(inputMessage.Attachments) == 0 {
 		return orchestrator.AgentInput{}, fmt.Errorf("rich task input has no attachment metadata")
+	}
+	content := inputMessage.Content
+	projectConversation := session.Teammate != nil && session.ProjectID != ""
+	if projectConversation || inputMessage.Teammate != nil || task.Teammate != (types.TaskTeammate{}) {
+		member := inputMessage.Teammate
+		if !projectConversation || session.ProjectID != task.ProjectID || member == nil || member.ProjectID != task.ProjectID ||
+			member.ID == "" || member.ID != task.Teammate.TeammateID || member.RoleID != task.Teammate.RoleID ||
+			member.MembershipRevision == "" || member.MembershipRevision != task.Teammate.MembershipRevision {
+			return orchestrator.AgentInput{}, fmt.Errorf("rich task input does not match the project membership")
+		}
+		// Rich input replaces the task prompt. Only the opening user message
+		// needs its frozen handoff history, including on retries. Its own task
+		// link may still be pending, so identify it by earlier linked turns.
+		if firstTaskInput {
+			content = task.Prompt
+		}
 	}
 
 	provider := strings.TrimSpace(run.Provider)
@@ -177,7 +197,7 @@ func (h *Handler) resolveHecateAgentInput(ctx context.Context, task types.Task, 
 		handler: h, ctx: ctx, lifecycle: lifecycle, taskID: task.ID, runID: run.ID, inputRef: inputRef,
 		provider: provider, instance: providerInstance, metadata: textAttachments,
 	}
-	message := chatModelMessageWithAttachments(inputMessage.Content, attachments, nil)
+	message := chatModelMessageWithAttachments(content, attachments, nil)
 	if len(textAttachments) > 0 {
 		if len(message.ContentBlocks) == 0 && message.Content != "" {
 			message.ContentBlocks = append(message.ContentBlocks, types.ContentBlock{Type: "text", Text: message.Content})

@@ -40,6 +40,7 @@ import { applyOverride, CoordinatorOverridesContext } from "./coordinators/overr
 import { ApiError, type ChatMessage } from "../../lib/api";
 import type { MCPServerFormEntry } from "../../lib/mcp-server-form";
 import { parseStoredJSON, parseStoredString, usePersistedState } from "../../lib/persistedState";
+import { resolveProjectChatRecipient } from "../../lib/project-chat-recipient";
 import type { ModelFilter } from "../../types/model";
 import type { ProviderFilter } from "../../types/provider";
 import type {
@@ -49,6 +50,7 @@ import type {
   ChatSessionSummaryRecord,
   ChatSessionsResponse,
   ChatWorkspaceMode,
+  ProjectChatRecipient,
 } from "../../types/chat";
 import {
   type ChatTarget,
@@ -88,6 +90,10 @@ export type RecoverableComposerDraft = {
   content: string;
   scope: ComposerDraftScope;
 };
+
+// Saved text normally inherits its session's fixed owner. A project thread
+// has a mutable addressee, so a failed submission must retain its own address.
+export type SavedComposerDraft = string | { content: string; recipient: ProjectChatRecipient };
 
 export function composerDraftScope({
   projectID = "",
@@ -198,12 +204,13 @@ export type ChatState = {
   chatSessions: ChatSessionsResponse["data"];
   activeChatSessionID: string;
   activeChatSession: ChatSessionRecord | null;
+  projectChatRecipient: ProjectChatRecipient | null;
   workspaceModeMutationsBySessionID: Map<string, ChatWorkspaceModeMutation>;
   // Session-memory-only ownership for unsent text. These maps prevent a
   // draft or a rejected submission from crossing into another chat while the
   // server remains the transcript authority.
   composerDraftsBySessionID: Map<string, string>;
-  savedComposerDraftsBySessionID: Map<string, string[]>;
+  savedComposerDraftsBySessionID: Map<string, SavedComposerDraft[]>;
   recoverableComposerDraft: RecoverableComposerDraft | null;
   activeRecoverableComposerDraftID: number | null;
   pendingChatAttachments: PendingChatAttachment[];
@@ -280,6 +287,7 @@ export type ChatActions = {
   setChatSessions: Setter<ChatSessionsResponse["data"]>;
   setActiveChatSessionID: Setter<string>;
   setActiveChatSession: Setter<ChatSessionRecord | null>;
+  setProjectChatRecipient: Setter<ProjectChatRecipient | null>;
   beginWorkspaceModeMutation: (
     sessionID: string,
     requestedMode: ChatWorkspaceMode,
@@ -289,7 +297,7 @@ export type ChatActions = {
   finishWorkspaceModeMutation: (sessionID: string, token: number) => boolean;
   setComposerDraftsBySessionID: Setter<Map<string, string>>;
   currentComposerDraft: (sessionID: string) => string | undefined;
-  setSavedComposerDraftsBySessionID: Setter<Map<string, string[]>>;
+  setSavedComposerDraftsBySessionID: Setter<Map<string, SavedComposerDraft[]>>;
   saveRecoverableComposerDraft: (draft: {
     id?: number;
     content: string;
@@ -474,6 +482,12 @@ export function ChatProvider({
     { shouldRemove: (v) => v === "" },
   );
   const activeChatSessionIDRef = useRef(activeChatSessionID);
+  const [projectChatRecipient, setProjectChatRecipient] = useState<ProjectChatRecipient | null>(
+    initialState?.projectChatRecipient ?? null,
+  );
+  const projectChatRecipientRef = useRef(projectChatRecipient);
+  projectChatRecipientRef.current = projectChatRecipient;
+  const draftRecipientsRef = useRef(new Map<string, ProjectChatRecipient>());
   activeChatSessionIDRef.current = activeChatSessionID;
   const setActiveChatSessionID = useCallback(
     (next: SetStateAction<string>) => {
@@ -481,6 +495,26 @@ export function ChatProvider({
         typeof next === "function"
           ? (next as (prev: string) => string)(activeChatSessionIDRef.current)
           : next;
+      const previous = activeChatSessionIDRef.current;
+      if (resolved !== previous) {
+        // Selection parks text before switching. Pin its address too, so a
+        // refreshed roster or newer turn cannot redirect the restored draft.
+        const drafts = composerDraftsBySessionIDRef.current;
+        const recipients = draftRecipientsRef.current;
+        const source = activeChatSessionRef.current;
+        if (source?.id === previous && !deletedChatSessionIDsRef.current.has(previous)) {
+          const address = drafts.get(previous)?.trim()
+            ? resolveProjectChatRecipient(source, projectChatRecipientRef.current)
+            : null;
+          if (address) recipients.set(previous, address);
+          else recipients.delete(previous);
+        }
+        // A detail GET can still fail or be superseded after selection.
+        // Keep the address until the source draft is explicitly replaced.
+        setProjectChatRecipient(
+          drafts.get(resolved)?.trim() ? (recipients.get(resolved) ?? null) : null,
+        );
+      }
       activeChatSessionIDRef.current = resolved;
       setActiveChatSessionIDState(resolved);
     },
@@ -554,7 +588,7 @@ export function ChatProvider({
     [],
   );
   const [savedComposerDraftsBySessionID, setSavedComposerDraftsBySessionID] = useState(
-    initialState?.savedComposerDraftsBySessionID ?? new Map<string, string[]>(),
+    initialState?.savedComposerDraftsBySessionID ?? new Map<string, SavedComposerDraft[]>(),
   );
   const [recoverableComposerDraft, setRecoverableComposerDraft] = useState(
     initialState?.recoverableComposerDraft ?? null,
@@ -1479,6 +1513,7 @@ export function ChatProvider({
       }
       for (const sessionID of sessionIDs) {
         deletedChatSessionIDsRef.current.add(sessionID);
+        draftRecipientsRef.current.delete(sessionID);
         const stopFence = chatStopFencesBySessionIDRef.current.get(sessionID);
         if (stopFence) clearChatStopFence(stopFence);
       }
@@ -1709,6 +1744,7 @@ export function ChatProvider({
       chatSessions,
       activeChatSessionID,
       activeChatSession,
+      projectChatRecipient,
       workspaceModeMutationsBySessionID,
       composerDraftsBySessionID,
       savedComposerDraftsBySessionID,
@@ -1756,6 +1792,7 @@ export function ChatProvider({
       chatSessions,
       activeChatSessionID,
       activeChatSession,
+      projectChatRecipient,
       workspaceModeMutationsBySessionID,
       composerDraftsBySessionID,
       savedComposerDraftsBySessionID,
@@ -1824,6 +1861,7 @@ export function ChatProvider({
       setChatSessions,
       setActiveChatSessionID,
       setActiveChatSession,
+      setProjectChatRecipient,
       beginWorkspaceModeMutation,
       currentWorkspaceModeMutation,
       isCurrentWorkspaceModeMutation,

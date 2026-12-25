@@ -81,7 +81,7 @@ func (h *Handler) HandleChatSessions(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request) {
 	requestMutationEpoch := h.stateMutationGate.snapshot()
 	var req CreateChatSessionRequest
-	if !decodeJSON(w, r, &req) {
+	if !decodeChatSubmission(w, r, &req) {
 		return
 	}
 	agentID := normalizeChatAgentID(req.AgentID)
@@ -92,8 +92,9 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 	projectID := strings.TrimSpace(req.ProjectID)
 	isExternalAgent := agentID != chat.DefaultAgentID
 	workspace := strings.TrimSpace(req.Workspace)
-	if req.TeammateID != nil {
-		if err := chatapp.ValidateTeammateScope(isExternalAgent, projectID, workspace); err != nil {
+	if req.TeammateID != nil || req.ExpectedMembershipRevision != nil {
+		selection := chatapp.ProjectRecipient{ID: req.TeammateID, ExpectedMembershipRevision: req.ExpectedMembershipRevision}
+		if err := chatapp.ValidateTeammateScope(isExternalAgent, projectID, workspace, selection); err != nil {
 			writeChatAppError(w, err)
 			return
 		}
@@ -148,6 +149,12 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 			return
 		}
 	} else if workspace != "" {
+		if req.TeammateID != nil {
+			if err := h.projectConversationRoot(r.Context(), projectID, workspace, false); err != nil {
+				writeChatAppError(w, err)
+				return
+			}
+		}
 		resolved, err := agentadapters.ValidateWorkspace(workspace)
 		if err != nil {
 			WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, err.Error())
@@ -243,10 +250,11 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 		}
 	}
 	result, err := h.chatApplication().CreateSession(r.Context(), chatapp.CreateSessionCommand{
-		TeammateID:      req.TeammateID,
-		Session:         session,
-		PrepareExternal: isExternalAgent,
-		WorkspaceSkills: req.WorkspaceSkills,
+		ExpectedMembershipRevision: req.ExpectedMembershipRevision,
+		TeammateID:                 req.TeammateID,
+		Session:                    session,
+		PrepareExternal:            isExternalAgent,
+		WorkspaceSkills:            req.WorkspaceSkills,
 	})
 	if err != nil {
 		var prepareErr chatapp.ExternalPrepareError
@@ -1161,7 +1169,7 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var req CreateChatMessageRequest
-	if !decodeJSON(w, r, &req) {
+	if !decodeChatSubmission(w, r, &req) {
 		return
 	}
 	if isHecateChatSession(session) && !session.AgentPreset.Empty() && !session.AgentPreset.ToolsEnabled {
@@ -1222,6 +1230,7 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 	}()
 	limits := h.agentChatSnapshotConfig()
 	admission, err := h.chatApplication().AdmitMessage(r.Context(), chatapp.AdmitMessageCommand{
+		Recipient:       req.projectRecipient(),
 		Workspace:       strings.TrimSpace(req.Workspace),
 		Session:         session,
 		Content:         req.Content,

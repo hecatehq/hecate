@@ -173,7 +173,7 @@ func (s *Service) requireMovableChatSession(ctx context.Context, sessionID strin
 		return fmt.Errorf("%w: chat session %q", ErrNotFound, sessionID)
 	}
 	if session.Teammate != nil {
-		return fmt.Errorf("%w: personal teammate chats cannot be moved to a project", ErrConflict)
+		return fmt.Errorf("%w: teammate conversations cannot change project", ErrConflict)
 	}
 	return nil
 }

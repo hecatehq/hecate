@@ -38,6 +38,10 @@ var taskAppErrorMappings = []appErrorMapping{
 }
 
 func writeTaskAppError(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, chatapp.ErrProjectConversationTurnRequired) {
+		WriteError(w, http.StatusConflict, errCodeConflict, chatapp.ErrProjectConversationTurnRequired.Error())
+		return true
+	}
 	if errors.Is(err, chatapp.ErrTeammateRemoved) {
 		WriteError(w, http.StatusConflict, errCodeConflict, chatapp.ErrTeammateRemoved.Error())
 		return true

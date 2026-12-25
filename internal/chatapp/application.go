@@ -160,6 +160,7 @@ type AgentRunner interface {
 }
 
 type Application struct {
+	projectRoster            ProjectRoster
 	teammateLookup           TeammateLookup
 	store                    SessionStore
 	messages                 MessageStore
@@ -173,6 +174,7 @@ type Application struct {
 }
 
 type Options struct {
+	ProjectRoster            ProjectRoster
 	TeammateLookup           TeammateLookup
 	Store                    SessionStore
 	Messages                 MessageStore
@@ -185,10 +187,11 @@ type Options struct {
 }
 
 type CreateSessionCommand struct {
-	TeammateID      *string
-	Session         chat.Session
-	PrepareExternal bool
-	WorkspaceSkills []types.WorkspaceSkillSelection
+	ExpectedMembershipRevision *string
+	TeammateID                 *string
+	Session                    chat.Session
+	PrepareExternal            bool
+	WorkspaceSkills            []types.WorkspaceSkillSelection
 }
 
 type CreateSessionResult struct {
@@ -266,6 +269,7 @@ type MessageLimits struct {
 }
 
 type AdmitMessageCommand struct {
+	Recipient       ProjectRecipient
 	Workspace       string
 	Session         chat.Session
 	Content         string
@@ -377,6 +381,7 @@ func New(opts Options) *Application {
 	}
 	messageRequestRenewEvery := messageRequestLeaseTTL / 3
 	return &Application{
+		projectRoster:            opts.ProjectRoster,
 		teammateLookup:           opts.TeammateLookup,
 		store:                    opts.Store,
 		messages:                 messages,
@@ -539,7 +544,7 @@ func (app *Application) CreateSession(ctx context.Context, cmd CreateSessionComm
 	if cmd.Session.Teammate != nil {
 		return nil, Validation(errors.New("teammate snapshots must be resolved from teammate_id"))
 	}
-	if cmd.TeammateID != nil {
+	if cmd.TeammateID != nil || cmd.ExpectedMembershipRevision != nil {
 		if err := app.bindTeammate(ctx, &cmd); err != nil {
 			return nil, err
 		}
@@ -1046,6 +1051,9 @@ func (app *Application) AdmitMessage(ctx context.Context, cmd AdmitMessageComman
 		return nil, Validation(ErrExecutionModeInvalid)
 	}
 
+	if err := cmd.Recipient.Validate(cmd.Session.Teammate != nil && cmd.Session.ProjectID != ""); err != nil {
+		return nil, err
+	}
 	if cmd.Session.Teammate != nil {
 		if err := app.admitTeammateTurn(ctx, cmd); err != nil {
 			return nil, err

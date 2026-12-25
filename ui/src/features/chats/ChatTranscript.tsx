@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { isPlainNavigationClick, taskNavigationURL } from "../../app/navigation";
 
@@ -8,6 +8,7 @@ import { useChatTarget } from "../../app/state/derived";
 import { useWiredSettingsActions } from "../../app/state/coordinators/wired";
 import { getTaskRunArtifact } from "../../lib/api";
 import { formatDurationMs } from "../../lib/format";
+import { chatTeammateLabeler } from "../../lib/teammate-labels";
 import { writeProjectAssistantChatHandoff } from "../../lib/project-assistant-chat-handoff";
 import type {
   ChatActivityRecord,
@@ -34,6 +35,7 @@ import { toChatMessageViewModel, toChatSegmentViewModel } from "./chatTurnViewMo
 
 export type VisibleChatMessage = {
   id: string;
+  teammate?: ChatMessageRecord["teammate"];
   turn_id?: string;
   turn_kind?: string;
   execution_mode?: string;
@@ -196,6 +198,13 @@ export function ChatTranscript({
   });
   const streamingContent = chat.state.streamingContent;
   const activeChatSession = chat.state.activeChatSession;
+  const labelTeammate = useMemo(
+    () =>
+      activeChatSession?.teammate?.project_id
+        ? chatTeammateLabeler(activeChatSession.messages ?? [], activeChatSession.teammate)
+        : undefined,
+    [activeChatSession?.messages, activeChatSession?.teammate],
+  );
   const pendingToolCalls = chat.state.pendingToolCalls;
   const chatLoading = chat.state.chatLoading;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -415,6 +424,7 @@ export function ChatTranscript({
               <ChatTranscriptRow
                 key={item.key}
                 message={m}
+                teammateLabel={m.teammate?.project_id ? labelTeammate?.(m.teammate) : undefined}
                 isHecateAgentChat={isHecateAgentChat}
                 activeModel={activeChatSession?.model}
                 copied={copiedMsgId === m.id}
@@ -546,6 +556,7 @@ export function ChatTranscript({
 
 type ChatTranscriptRowProps = {
   message: VisibleChatMessage;
+  teammateLabel?: string;
   isHecateAgentChat: boolean;
   activeModel?: string;
   copied: boolean;
@@ -570,6 +581,7 @@ type ChatTranscriptRowProps = {
 // unchanged row — skipping its markdown re-parse and subtree render.
 const ChatTranscriptRow = memo(function ChatTranscriptRow({
   message: m,
+  teammateLabel,
   isHecateAgentChat,
   activeModel,
   copied,
@@ -622,6 +634,9 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
     <TranscriptMessageRow
       id={m.id}
       role={role}
+      teammate={
+        teammateLabel && m.teammate ? { id: m.teammate.id, name: teammateLabel } : undefined
+      }
       model={agentModel}
       brand={messageBrand(m, isHecateAgentChat)}
       content={content}
@@ -779,6 +794,7 @@ export function projectVisibleMessage(
 function buildVisibleMessage(m: ChatMessageRecord, id: string): VisibleChatMessage {
   return {
     id,
+    teammate: m.teammate,
     turn_id: m.turn_id,
     turn_kind: m.turn_kind,
     execution_mode: m.execution_mode,

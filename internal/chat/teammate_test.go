@@ -61,6 +61,53 @@ func TestSQLiteStore_RejectsCorruptPersonalTeammate(t *testing.T) {
 	}
 }
 
+func TestSQLiteStore_MigratesMessageTeammate(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSQLiteTestStore(t)
+	if _, err := store.Create(ctx, Session{ID: "legacy", ProjectID: "alpha"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AppendMessage(ctx, "legacy", Message{ID: "old", Role: "user", Content: "legacy"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.client.DB().ExecContext(ctx, "ALTER TABLE "+store.messagesTable+" DROP COLUMN teammate"); err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := newSQLStore(ctx, store.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, ok, err := migrated.Get(ctx, "legacy")
+	if err != nil || !ok || len(legacy.Messages) != 1 || legacy.Messages[0].Teammate != nil || legacy.Messages[0].Content != "legacy" {
+		t.Fatalf("legacy transcript after migration: %+v, %v", legacy, err)
+	}
+	want := TeammateSnapshot{ID: "iris", Name: "Iris", ProjectID: "alpha", MembershipRevision: "rev"}
+	if _, err := migrated.Create(ctx, Session{ID: "chat", ProjectID: "alpha", WorkspaceMode: WorkspaceModePersistent, Teammate: &want}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrated.AppendMessage(ctx, "chat", Message{ID: "new", Role: "user", Teammate: &want}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := newSQLStore(ctx, store.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := reopened.Get(ctx, "chat")
+	if err != nil || !ok || len(got.Messages) != 1 || got.Messages[0].Teammate == nil || *got.Messages[0].Teammate != want {
+		t.Fatalf("project transcript after reopen: %+v, %v", got, err)
+	}
+	for _, raw := range []string{"null", "not JSON", `{"id":"iris","name":"Iris","project_id":"alpha"}`,
+		`{"id":"iris","name":"Iris","project_id":"beta","membership_revision":"rev"}`} {
+		if _, err := store.client.DB().ExecContext(ctx, "UPDATE "+store.messagesTable+" SET teammate = ? WHERE id = 'new'", raw); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := reopened.Get(ctx, "chat"); err == nil {
+			t.Errorf("loaded corrupt message attribution: %s", raw)
+		}
+	}
+}
+
 func runStorePersonalTeammate(t *testing.T, store Store) {
 	t.Helper()
 	ctx := t.Context()
@@ -71,6 +118,8 @@ func runStorePersonalTeammate(t *testing.T, store Store) {
 		"missing id":      func(s *Session) { s.Teammate.ID = " " },
 		"missing name":    func(s *Session) { s.Teammate.Name = "" },
 		"project":         func(s *Session) { s.ProjectID = "alpha" },
+		"project role":    func(s *Session) { s.Teammate.RoleID = "dev" },
+		"membership":      func(s *Session) { s.Teammate.MembershipRevision = "rev" },
 		"external agent":  func(s *Session) { s.AgentID = "codex" },
 		"external peer":   func(s *Session) { s.NativeSessionID = "peer" },
 		"external driver": func(s *Session) { s.DriverKind = "acp" },
@@ -157,5 +206,121 @@ func runStorePersonalTeammate(t *testing.T, store Store) {
 	ordinary.Teammate = &want
 	if _, err := store.Create(ctx, ordinary); err == nil {
 		t.Fatal("duplicate Create bound a teammate to an ordinary chat")
+	}
+	member := TeammateSnapshot{ID: "iris", Name: "Iris", ProjectID: "alpha", MembershipRevision: "rev"}
+	for _, id := range []string{personal.ID, ordinary.ID} {
+		if _, err := store.AppendMessage(ctx, id, Message{ID: "invalid-" + id, Role: "user", Teammate: &member}); err == nil {
+			t.Errorf("appended project attribution to %s", id)
+		}
+	}
+}
+
+func runStoreProjectTeammate(t *testing.T, store Store) {
+	t.Helper()
+	ctx := t.Context()
+	initial := TeammateSnapshot{ID: "iris", Name: "Iris", ProjectID: "alpha", RoleID: "dev", MembershipRevision: "first"}
+	other := TeammateSnapshot{ID: "ada", Name: "Ada", ProjectID: "alpha", MembershipRevision: "second"}
+	session := Session{ID: "project-chat", ProjectID: "alpha", WorkspaceMode: WorkspaceModePersistent, Teammate: &initial}
+	for name, change := range map[string]func(*Session){
+		"wrong project": func(s *Session) { s.Teammate.ProjectID = "beta" },
+		"no project":    func(s *Session) { s.ProjectID = "" },
+		"missing rev":   func(s *Session) { s.Teammate.MembershipRevision = " " },
+		"external":      func(s *Session) { s.AgentID = "codex" },
+		"in place":      func(s *Session) { s.WorkspaceMode = WorkspaceModeInPlace },
+	} {
+		bad := cloneSession(session)
+		change(&bad)
+		if _, err := store.Create(ctx, bad); err == nil {
+			t.Errorf("Create accepted %s", name)
+		}
+	}
+	if _, err := store.Create(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	list, err := store.List(ctx)
+	if err != nil || len(list) != 1 || list[0].Teammate == nil || *list[0].Teammate != initial {
+		t.Fatalf("List: %+v, %v", list, err)
+	}
+	list[0].Teammate.MembershipRevision = "changed"
+	for name, change := range map[string]func(*Session){
+		"move":     func(s *Session) { s.ProjectID = "beta" },
+		"detach":   func(s *Session) { s.ProjectID = "" },
+		"rebind":   func(s *Session) { s.Teammate = &other },
+		"new role": func(s *Session) { s.Teammate.RoleID = "" },
+		"new rev":  func(s *Session) { s.Teammate.MembershipRevision = "new" },
+	} {
+		if _, err := store.UpdateSession(ctx, session.ID, change); err == nil {
+			t.Errorf("UpdateSession accepted %s", name)
+		}
+	}
+	mismatch := other
+	mismatch.ProjectID = "beta"
+	if _, err := store.AppendMessage(ctx, session.ID, Message{ID: "wrong", Role: "user", Teammate: &mismatch}); err == nil {
+		t.Fatal("accepted a turn from another project")
+	}
+	if _, err := store.AppendMessage(ctx, session.ID, Message{ID: "earlier", Role: "user", Teammate: &initial}); err != nil {
+		t.Fatal(err)
+	}
+	fingerprint := MessageRequestFingerprint{1}
+	claim, err := store.ClaimMessageRequest(ctx, session.ID, "key", fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := other
+	committed, err := store.CommitMessageRequest(ctx, claim.Lease, Message{ID: "user", Role: "user", Teammate: &input})
+	if err != nil || len(committed.Messages) != 2 || committed.Messages[1].Teammate == nil || *committed.Messages[1].Teammate != other {
+		t.Fatalf("keyed append: %+v, %v", committed, err)
+	}
+	committed.Messages[1].Teammate.Name = "changed"
+	if _, err := store.AppendMessage(ctx, session.ID, Message{ID: "assistant", Role: "assistant", Teammate: &input}); err != nil {
+		t.Fatal(err)
+	}
+	input.Name = "changed"
+	if _, err := store.UpdateSession(ctx, session.ID, func(s *Session) {
+		s.Messages[0].Teammate = &other
+	}); err == nil {
+		t.Fatal("session update rewrote historical attribution")
+	}
+	if _, err := store.UpdateMessage(ctx, session.ID, "user", func(m *Message) {
+		m.Content = "rejected"
+		m.Teammate.MembershipRevision = "new"
+	}); err == nil {
+		t.Fatal("message update changed membership")
+	}
+	if _, err := store.LinkTaskRun(ctx, session.ID, "user", "assistant", func(s *Session, user, assistant *Message) {
+		s.Title = "rejected"
+		assistant.Teammate = nil
+	}); err == nil {
+		t.Fatal("link removed assistant attribution")
+	}
+	var retained *TeammateSnapshot
+	linked, err := store.LinkTaskRun(ctx, session.ID, "user", "assistant", func(s *Session, user, assistant *Message) {
+		s.TaskID, user.TaskID, assistant.TaskID = "task", "task", "task"
+		retained = user.Teammate
+	})
+	if err != nil || retained == nil || len(linked.Messages) != 3 || linked.Messages[2].Teammate == nil {
+		t.Fatalf("link: %+v, %v", linked, err)
+	}
+	retained.ID = "changed"
+	linked.Messages[2].Teammate.RoleID = "changed"
+	var retainedMessage *Message
+	if _, err := store.UpdateMessage(ctx, session.ID, "assistant", func(m *Message) {
+		m.Content = "reply"
+		retainedMessage = m
+	}); err != nil || retainedMessage == nil || retainedMessage.Teammate == nil {
+		t.Fatalf("update assistant: %v", err)
+	}
+	retainedMessage.Teammate.Name = "changed"
+	replay, err := store.ClaimMessageRequest(ctx, session.ID, "key", fingerprint)
+	got := replay.Session
+	if err != nil || !replay.Replay || replay.CommittedMessageID != "user" || got.Title != "" || got.ProjectID != "alpha" ||
+		got.Teammate == nil || *got.Teammate != initial || len(got.Messages) != 3 || got.Messages[1].Content != "" ||
+		got.Messages[2].Content != "reply" || got.Messages[1].TaskID != "task" || got.Messages[2].TaskID != "task" {
+		t.Fatalf("replayed transcript: %+v, %v", got, err)
+	}
+	for i, want := range []TeammateSnapshot{initial, other, other} {
+		if member := got.Messages[i].Teammate; member == nil || *member != want {
+			t.Errorf("message %d: got %+v, want %+v", i, member, want)
+		}
 	}
 }

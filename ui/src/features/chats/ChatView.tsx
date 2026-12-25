@@ -382,6 +382,7 @@ export function ChatView({
   const isExternalAgentChat =
     activeSessionIsExternal || (!activeSessionIsHecate && state.chatTarget === "external_agent");
   const isTeammate = Boolean(state.activeChatSession?.teammate);
+  const isProjectTeammate = isTeammate && Boolean(state.activeChatSession?.project_id);
   const instructionsAvailable = isHecateChat && !isTeammate;
   const activeSessionID = state.activeChatSessionID;
   const selectedChatCancelling =
@@ -656,8 +657,12 @@ export function ChatView({
         configuredProviders,
       });
   const hecateTaskToolsAvailable = isHecateAgentChat && !hecateAgentToolsDisabledForModel;
+  // Until the first Task is linked this path names the source, not a managed
+  // checkout. Never offer the source for review, discard, or Open in editor.
   const activeWorkspacePath =
-    state.activeChatSession?.workspace || (isTeammate ? "" : state.agentWorkspace);
+    isProjectTeammate && !state.activeChatSession?.task_id
+      ? ""
+      : state.activeChatSession?.workspace || (isTeammate ? "" : state.agentWorkspace);
   // Keep marks when closing the inspector, but never carry them into another chat.
   const workspaceReviewMarks = useRef<WorkspaceReviewMarks>(new Map());
   useLayoutEffect(() => {
@@ -693,6 +698,7 @@ export function ChatView({
       : Boolean(state.model) && !modelRouteUnavailable && !selectedModelIssue;
   const workspaceRequired = isExternalAgentChat || (hecateTaskToolsAvailable && !isTeammate);
   const activeHeaderSubline = buildActiveChatHeaderSubline({
+    linkedProjectName,
     teammateLabel: activeTeammate?.id === "personal" ? activeTeammate.name : activeHeaderFallback,
     isAgentChat,
     isExternalAgentChat,
@@ -1462,7 +1468,14 @@ export function ChatView({
             textareaRef.current?.focus();
             return true;
           }}
-          onCreateChat={(agentID, projectID, agentPresetID, workspaceSkills, teammateID) => {
+          onCreateChat={(
+            agentID,
+            projectID,
+            agentPresetID,
+            workspaceSkills,
+            teammateID,
+            expectedMembershipRevision,
+          ) => {
             if (blockForWorkspaceDiscard()) return;
             createdChatNavigationPendingRef.current = true;
             setApprovalModal(null);
@@ -1472,7 +1485,11 @@ export function ChatView({
             if (teammateID) {
               setStartingTeammate(true);
               void actions
-                .createChatSession({ teammateID })
+                .createChatSession(
+                  projectID
+                    ? { teammateID, projectID, expectedMembershipRevision }
+                    : { teammateID },
+                )
                 .finally(() => setStartingTeammate(false));
               return;
             }
@@ -1655,6 +1672,7 @@ export function ChatView({
                 emptyState={
                   <ChatEmptyState
                     isTeammate={isTeammate}
+                    isProjectTeammate={isProjectTeammate}
                     isAgentChat={isAgentChat}
                     isHecateChat={isHecateChat}
                     isExternalAgentChat={isExternalAgentChat}
@@ -1877,6 +1895,7 @@ export function ChatView({
                 activeHecateRunID={activeHecateRunID}
                 liveSteeringAvailable={
                   isHecateChat &&
+                  !isProjectTeammate &&
                   !!activeHecateAgentSegment &&
                   (activeHecateAgentSegment.status === "queued" ||
                     activeHecateAgentSegment.status === "running") &&
@@ -2080,6 +2099,7 @@ export function ChatView({
 }
 
 function buildActiveChatHeaderSubline({
+  linkedProjectName,
   teammateLabel,
   isAgentChat,
   isExternalAgentChat,
@@ -2090,6 +2110,7 @@ function buildActiveChatHeaderSubline({
   newChatAgentID,
   adapters,
 }: {
+  linkedProjectName: string;
   teammateLabel?: string;
   isAgentChat: boolean;
   isExternalAgentChat: boolean;
@@ -2108,7 +2129,10 @@ function buildActiveChatHeaderSubline({
     return [base, activeSession?.workspace || ""].filter(Boolean).join(" · ");
   }
   if (activeSession?.teammate) {
-    return `${personalTeammateLabel} · ${teammateLabel} · ${hecateTaskToolsAvailable ? "Tools on" : "Tools required"}`;
+    const scope = activeSession.project_id
+      ? `Project teammates · ${linkedProjectName}`
+      : `${personalTeammateLabel} · ${teammateLabel}`;
+    return `${scope} · ${hecateTaskToolsAvailable ? "Tools on" : "Tools required"}`;
   }
   const mode = isHecateAgentChat
     ? hecateTaskToolsAvailable

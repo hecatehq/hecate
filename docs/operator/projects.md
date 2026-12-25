@@ -155,6 +155,12 @@ reviewer on another. You can also work without a roster.
    responsibility** to update just this project, including when a previous
    responsibility is no longer available.
 
+To work together in one thread, select the project in **Chats**, then
+**Project teammates → New**. Choose the first responder. Switch with the
+**@** picker to [hand over the next turn](../runtime/chat-sessions.md#project-teammate-conversations).
+Members without a responsibility can participate too. These conversations
+use Hecate's task runtime and do not create portable assignments.
+
 When you **Assign work**, choose a responsibility. For a Hecate Task, open
 **Review & start**. If the roster has matching teammates, choose one under
 **Teammate (optional)** or leave **No teammate** selected. Hecate never

@@ -5555,7 +5555,7 @@ from `GET /hecate/v1/teammates` (`404` if missing). List and detail responses
 include a frozen `teammate` object, e.g. `{"id":"personal","name":"Hecate"}`.
 Omitting `teammate_id` keeps the standard Chat contract.
 
-Teammate sessions require `workspace_mode="persistent"` (default for this
+Personal teammate sessions require `workspace_mode="persistent"` (default for this
 request). The first task provisions an empty workspace. External owners,
 `project_id`, a source `workspace`, workspace skills, other modes and tools-off
 presets are invalid (`400`). Changing the mode later returns `409`. Send native
@@ -5565,6 +5565,53 @@ After a directory identity is deleted, new messages and new attempts on
 the backing Task return `409`; reading history and replaying committed
 requests still work. Deleting the backing Task also prevents new messages
 in that thread (`409`).
+
+To start a [project teammate conversation](chat-sessions.md#project-teammate-conversations),
+pick an active member from `GET /hecate/v1/projects/{id}/roster`. Use the
+member's exact `membership_revision` for `expected_membership_revision`:
+
+```json
+{
+  "project_id": "project_example",
+  "teammate_id": "teammate_example",
+  "expected_membership_revision": "revision_from_roster",
+  "workspace_mode": "persistent"
+}
+```
+
+These are native Hecate, tools-only sessions. Optionally supply `workspace`
+at creation to seed the managed copy from a linked project root. Other
+paths, in-place or ephemeral modes, workspace skills, external agents, and
+tools-off presets are rejected. Without a source the managed workspace starts
+empty. Before a task is linked, workspace review is unavailable (`409`).
+
+On **every** `POST /hecate/v1/chat/sessions/{id}/messages` in that thread,
+include both recipient fields, even when continuing with the same member:
+
+```json
+{
+  "content": "Review the release plan",
+  "teammate_id": "teammate_reviewer",
+  "expected_membership_revision": "reviewer_revision",
+  "tools_enabled": true
+}
+```
+
+The session's `teammate` identifies the initial contact. Each user/assistant
+pair stores the addressed `teammate` with `id`, `name`, `project_id`,
+`membership_revision` and optional `role_id`. Changing recipient or revision
+creates a new Task with the same managed files. The recipient fields are
+part of the message idempotency fingerprint. Incomplete selections, the
+reserved personal contact, a workspace override on a message, or addressing
+an ordinary or personal chat return `400`. A stale, missing, wrong-project
+or departing membership returns `409`. Reload the roster and explicitly
+select again. No message text is parsed to route a turn.
+
+Session and message creation accept one JSON object (up to 32 MiB). Use
+the documented field names, without duplicate or null project or recipient
+selections. Start new attempts in a
+project teammate conversation through Chat, not a backing Task endpoint
+(`409`); pending approvals and cancellation remain available.
 
 Other native Chat creation also accepts explicit `workspace_skills` as described
 above. External Agent sessions reject that field; their native skill loading
@@ -5670,7 +5717,7 @@ bounded evidence artifacts.
 - `in_place` runs in the selected `workspace`, so tools write directly to that
   folder.
 
-Except for personal teammate conversations, an omitted `workspace_mode`
+Except for teammate conversations, an omitted `workspace_mode`
 is stored and returned as `in_place`. The operator UI sends an explicit mode and defaults new
 project-free Hecate chats to `persistent`; project-linked chat creation uses
 the linked Cairnline Project's default as coordination intent. Once the first

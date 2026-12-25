@@ -66,26 +66,60 @@ type Session struct {
 	Messages       []Message
 }
 
-// TeammateSnapshot freezes a personal chat's identity independently of later
-// directory edits. It conveys no project membership or execution permissions.
+// TeammateSnapshot preserves the initial contact on a session and the selected
+// project member on each turn. Historical attribution grants no permissions.
 type TeammateSnapshot struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	ProjectID          string `json:"project_id,omitempty"`
+	RoleID             string `json:"role_id,omitempty"`
+	MembershipRevision string `json:"membership_revision,omitempty"`
 }
 
 func (session Session) validateTeammate() error {
+	for i := range session.Messages {
+		if err := session.validateMessageTeammate(session.Messages[i].Teammate); err != nil {
+			return err
+		}
+	}
 	if session.Teammate == nil {
 		return nil
 	}
-	if strings.TrimSpace(session.Teammate.ID) == "" || strings.TrimSpace(session.Teammate.Name) == "" {
-		return fmt.Errorf("invalid chat teammate snapshot")
-	}
-	if session.ProjectID != "" || session.WorkspaceMode != WorkspaceModePersistent ||
+	if session.WorkspaceMode != WorkspaceModePersistent ||
 		session.AgentID != DefaultAgentID || session.NativeSessionID != "" ||
 		(session.DriverKind != "" && session.DriverKind != DefaultAgentID) {
-		return fmt.Errorf("personal teammate chats require a persistent Hecate session without a project")
+		return fmt.Errorf("teammate chats require a persistent Hecate session")
+	}
+	return session.Teammate.validate(session.ProjectID)
+}
+
+func (session Session) validateMessageTeammate(teammate *TeammateSnapshot) error {
+	if teammate == nil {
+		return nil
+	}
+	if session.Teammate == nil || session.ProjectID == "" {
+		return fmt.Errorf("message teammate requires a project teammate chat")
+	}
+	return teammate.validate(session.ProjectID)
+}
+
+func (snapshot TeammateSnapshot) validate(projectID string) error {
+	if strings.TrimSpace(snapshot.ID) == "" || strings.TrimSpace(snapshot.Name) == "" || snapshot.ProjectID != projectID {
+		return fmt.Errorf("invalid chat teammate snapshot")
+	}
+	if projectID == "" {
+		if snapshot.MembershipRevision != "" || snapshot.RoleID != "" {
+			return fmt.Errorf("personal teammate chats cannot carry project membership")
+		}
+	} else if strings.TrimSpace(projectID) == "" || strings.TrimSpace(snapshot.MembershipRevision) == "" ||
+		(snapshot.RoleID != "" && strings.TrimSpace(snapshot.RoleID) == "") {
+		return fmt.Errorf("invalid chat teammate membership")
 	}
 	return nil
+}
+
+func (snapshot *TeammateSnapshot) equal(other *TeammateSnapshot) bool {
+	return snapshot == other || snapshot != nil && other != nil && *snapshot == *other
 }
 
 func cloneTeammateSnapshot(snapshot *TeammateSnapshot) *TeammateSnapshot {
@@ -99,20 +133,49 @@ func cloneTeammateSnapshot(snapshot *TeammateSnapshot) *TeammateSnapshot {
 // Keep both full-session mutation paths tied to the original row and binding.
 // Callbacks may mutate the snapshot in place or retain its pointer after return.
 func (session *Session) applyUpdate(update func(*Session)) error {
-	next := *session
-	next.Teammate = cloneTeammateSnapshot(session.Teammate)
+	next := cloneSession(*session)
 	update(&next)
 	if next.ID != session.ID {
 		return fmt.Errorf("chat session id cannot change")
 	}
-	if (session.Teammate == nil) != (next.Teammate == nil) || session.Teammate != nil && *session.Teammate != *next.Teammate {
+	if !session.Teammate.equal(next.Teammate) {
 		return fmt.Errorf("chat teammate cannot change")
 	}
-	teammate := session.Teammate
+	if session.Teammate != nil && session.ProjectID != "" {
+		if len(next.Messages) != len(session.Messages) {
+			return fmt.Errorf("cannot replace project teammate transcript")
+		}
+		for i := range session.Messages {
+			if err := session.Messages[i].validateUpdate(&next.Messages[i]); err != nil {
+				return err
+			}
+		}
+	}
+	if err := next.validateTeammate(); err != nil {
+		return err
+	}
 	*session = next
-	session.Teammate = teammate
 	session.UpdatedAt = time.Now().UTC()
-	return session.validateTeammate()
+	return nil
+}
+
+func (message *Message) validateUpdate(next *Message) error {
+	if message.ID != next.ID || !message.Teammate.equal(next.Teammate) {
+		return fmt.Errorf("chat message id and teammate cannot change")
+	}
+	return nil
+}
+
+func (message *Message) applyUpdate(update func(*Message)) error {
+	next := cloneMessage(*message)
+	update(&next)
+	if err := message.validateUpdate(&next); err != nil {
+		return err
+	}
+	teammate := message.Teammate
+	*message = next
+	message.Teammate = teammate
+	return nil
 }
 
 // AgentPresetSnapshot is the Hecate Chat-safe subset of an Agent Preset.
@@ -181,6 +244,7 @@ type Message struct {
 	TraceID         string
 	SpanID          string
 	Role            string
+	Teammate        *TeammateSnapshot
 	Content         string
 	Attachments     []MessageAttachment
 	RawOutput       string
@@ -682,11 +746,10 @@ func (s *MemoryStore) UpdateSession(_ context.Context, id string, update func(*S
 	if !ok {
 		return Session{}, fmt.Errorf("agent chat session %q not found", id)
 	}
-	session = cloneSession(session)
 	if err := session.applyUpdate(update); err != nil {
 		return Session{}, err
 	}
-	s.storeSessionLocked(id, session)
+	s.storeSessionLocked(id, cloneSession(session))
 	return cloneSession(session), nil
 }
 
@@ -711,8 +774,11 @@ func appendMemoryMessage(session *Session, message Message) error {
 	if message.CreatedAt.IsZero() {
 		message.CreatedAt = time.Now().UTC()
 	}
+	if err := session.validateMessageTeammate(message.Teammate); err != nil {
+		return err
+	}
 	hydrateMessageRuntimeFromSession(&message, *session)
-	session.Messages = append(session.Messages, message)
+	session.Messages = append(session.Messages, cloneMessage(message))
 	session.UpdatedAt = message.CreatedAt
 	if message.Status != "" && message.Role == "assistant" {
 		session.Status = message.Status
@@ -732,7 +798,9 @@ func (s *MemoryStore) UpdateMessage(_ context.Context, sessionID string, message
 			continue
 		}
 		previousStatus := session.Messages[i].Status
-		update(&session.Messages[i])
+		if err := session.Messages[i].applyUpdate(update); err != nil {
+			return Session{}, err
+		}
 		session.UpdatedAt = time.Now().UTC()
 		if session.Messages[i].Status != "" && session.Messages[i].Role == "assistant" && session.Messages[i].Status != previousStatus {
 			session.Status = session.Messages[i].Status
@@ -768,13 +836,12 @@ func (s *MemoryStore) LinkTaskRun(_ context.Context, sessionID, userMessageID, a
 	if assistantIndex < 0 {
 		return Session{}, fmt.Errorf("agent chat message %q not found", assistantMessageID)
 	}
-	session = cloneSession(session)
 	if err := session.applyUpdate(func(item *Session) {
 		update(item, &item.Messages[userIndex], &item.Messages[assistantIndex])
 	}); err != nil {
 		return Session{}, err
 	}
-	s.storeSessionLocked(sessionID, session)
+	s.storeSessionLocked(sessionID, cloneSession(session))
 	return cloneSession(session), nil
 }
 
@@ -880,20 +947,26 @@ func cloneSession(session Session) Session {
 	session.ContextSummary = cloneContextSummary(session.ContextSummary)
 	session.Messages = append([]Message(nil), session.Messages...)
 	for i := range session.Messages {
-		session.Messages[i].AgentInfo = cloneImplementationInfo(session.Messages[i].AgentInfo)
-		session.Messages[i].Attachments = append([]MessageAttachment(nil), session.Messages[i].Attachments...)
-		session.Messages[i].Activities = append([]Activity(nil), session.Messages[i].Activities...)
-		for j := range session.Messages[i].Activities {
-			session.Messages[i].Activities[j].ActionSummary = append([]string(nil), session.Messages[i].Activities[j].ActionSummary...)
-			session.Messages[i].Activities[j].MCPApp = cloneMCPApp(session.Messages[i].Activities[j].MCPApp)
-		}
-		session.Messages[i].Context.Sources = append([]ContextSource(nil), session.Messages[i].Context.Sources...)
-		session.Messages[i].Context.Items = append([]ContextItem(nil), session.Messages[i].Context.Items...)
-		for j := range session.Messages[i].Context.Items {
-			session.Messages[i].Context.Items[j].Metadata = cloneStringMap(session.Messages[i].Context.Items[j].Metadata)
-		}
+		session.Messages[i] = cloneMessage(session.Messages[i])
 	}
 	return session
+}
+
+func cloneMessage(message Message) Message {
+	message.Teammate = cloneTeammateSnapshot(message.Teammate)
+	message.AgentInfo = cloneImplementationInfo(message.AgentInfo)
+	message.Attachments = append([]MessageAttachment(nil), message.Attachments...)
+	message.Activities = append([]Activity(nil), message.Activities...)
+	for i := range message.Activities {
+		message.Activities[i].ActionSummary = append([]string(nil), message.Activities[i].ActionSummary...)
+		message.Activities[i].MCPApp = cloneMCPApp(message.Activities[i].MCPApp)
+	}
+	message.Context.Sources = append([]ContextSource(nil), message.Context.Sources...)
+	message.Context.Items = append([]ContextItem(nil), message.Context.Items...)
+	for i := range message.Context.Items {
+		message.Context.Items[i].Metadata = cloneStringMap(message.Context.Items[i].Metadata)
+	}
+	return message
 }
 
 func cloneAgentPresetSnapshot(snapshot *AgentPresetSnapshot) *AgentPresetSnapshot {

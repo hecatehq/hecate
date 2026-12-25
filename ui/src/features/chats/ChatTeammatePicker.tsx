@@ -4,16 +4,22 @@ import { getTeammates } from "../../lib/api";
 import { personalTeammateLabel, teammateLabels } from "../../lib/teammate-labels";
 import { EntityIndexGroupLabel } from "../shared/EntityWorkspace";
 import { Icon, Icons } from "../shared/ui";
+import { useChatTeammates } from "./useChatTeammates";
 
 export function ChatTeammatePicker({
   disabled,
+  projectID,
+  workspace,
   onCreate,
 }: {
   disabled: boolean;
-  onCreate: (teammateID: string) => void;
+  projectID: string;
+  workspace: string;
+  onCreate: (teammateID: string, revision?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const group = projectID ? "Project teammates" : "Teammates";
 
   function close() {
     setOpen(false);
@@ -23,7 +29,7 @@ export function ChatTeammatePicker({
   return (
     <div
       role="group"
-      aria-label="Teammates"
+      aria-label={group}
       onKeyDown={(event) => {
         if (open && event.key === "Escape") {
           event.stopPropagation();
@@ -34,13 +40,13 @@ export function ChatTeammatePicker({
       <EntityIndexGroupLabel
         style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
       >
-        Teammates
+        {group}
         <button
           ref={trigger}
           type="button"
           className="btn btn-ghost btn-sm"
           aria-expanded={open}
-          aria-label="New teammate conversation"
+          aria-label={projectID ? "New project teammate conversation" : "New teammate conversation"}
           disabled={disabled}
           onClick={() => setOpen(!open)}
         >
@@ -50,9 +56,11 @@ export function ChatTeammatePicker({
       {open && (
         <TeammateChoices
           disabled={disabled}
-          onPick={(id) => {
+          projectID={projectID}
+          workspace={workspace}
+          onPick={(id, revision) => {
             close();
-            onCreate(id);
+            onCreate(id, revision);
           }}
         />
       )}
@@ -62,14 +70,20 @@ export function ChatTeammatePicker({
 
 function TeammateChoices({
   disabled,
+  projectID,
+  workspace,
   onPick,
 }: {
   disabled: boolean;
-  onPick: (id: string) => void;
+  projectID: string;
+  workspace: string;
+  onPick: (id: string, revision?: string) => void;
 }) {
+  const project = useChatTeammates(projectID);
   const [directory, setDirectory] = useState<Map<string, string> | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (projectID) return;
     const controller = new AbortController();
     const { signal } = controller;
     getTeammates(signal)
@@ -80,20 +94,36 @@ function TeammateChoices({
         if (!signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, []);
-
-  const choices = new Map([["personal", personalTeammateLabel], ...(directory ?? [])]);
+  }, [projectID]);
+  const available = projectID
+    ? project.choices
+    : Array.from(
+        new Map([["personal", personalTeammateLabel], ...(directory ?? [])]),
+        ([value, label]) => ({ value, label, revision: undefined }),
+      );
   return (
     <div
       style={{ display: "grid", gap: 2, padding: "0 8px 8px", fontSize: 11, color: "var(--t3)" }}
     >
-      {Array.from(choices, ([id, label]) => (
+      {projectID && available.length > 0 && (
+        <span style={{ overflowWrap: "anywhere", lineHeight: 1.5 }}>
+          {workspace ? (
+            <>
+              Managed copy of <bdi>{workspace}</bdi>.
+            </>
+          ) : (
+            "Empty managed workspace."
+          )}{" "}
+          Tools on. New chat work policy and skills don’t carry over.
+        </span>
+      )}
+      {available.map(({ value: id, label, revision }) => (
         <button
           key={id}
           className="btn btn-ghost btn-sm"
           type="button"
           disabled={disabled}
-          onClick={() => onPick(id)}
+          onClick={() => onPick(id, revision)}
           style={{ minWidth: 0, justifyContent: "flex-start" }}
           title={label}
         >
@@ -102,12 +132,14 @@ function TeammateChoices({
           </span>
         </button>
       ))}
-      {failed ? (
+      {(projectID ? project.failed : failed) ? (
         <span role="status">Could not load teammates. Reopen to retry.</span>
-      ) : !directory ? (
+      ) : (projectID ? project.loading : !directory) ? (
         <span role="status">Loading teammates…</span>
-      ) : !directory.size ? (
-        <span>No other teammates yet.</span>
+      ) : (projectID ? !available.length : !directory?.size) ? (
+        <span>
+          {projectID ? "Add a teammate to this project’s roster first." : "No other teammates yet."}
+        </span>
       ) : null}
     </div>
   );

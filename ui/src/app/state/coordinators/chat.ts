@@ -66,6 +66,7 @@ import {
   projectDefaultChatWorkspaceMode,
   projectDefaultWorkspace,
 } from "../../../lib/project-workspace";
+import { resolveProjectChatRecipient } from "../../../lib/project-chat-recipient";
 import {
   toChatMessageViewModel,
   toChatSegmentViewModel,
@@ -89,6 +90,7 @@ import {
   type ChatSessionSnapshotSource,
   type ChatStopFence,
   type ComposerDraftScope,
+  type SavedComposerDraft,
 } from "../chat";
 import { reconcileChatSession } from "../reconcileChatSession";
 import { useProjects } from "../projects";
@@ -123,7 +125,29 @@ import type {
   ChatSessionRecord,
   ChatStreamEvent,
   ChatWorkspaceMode,
+  ProjectChatRecipient,
 } from "../../../types/chat";
+
+function savedDraftText(draft: SavedComposerDraft): string {
+  return typeof draft === "string" ? draft : draft.content;
+}
+
+function addressedDraft(
+  content: string,
+  recipient: ProjectChatRecipient | null,
+): SavedComposerDraft {
+  return recipient ? { content, recipient } : content;
+}
+
+function sameSavedDraft(left: SavedComposerDraft, right: SavedComposerDraft) {
+  if (typeof left === "string" || typeof right === "string") return left === right;
+  return (
+    left.content === right.content &&
+    left.recipient.sessionID === right.recipient.sessionID &&
+    left.recipient.teammateID === right.recipient.teammateID &&
+    left.recipient.expectedMembershipRevision === right.recipient.expectedMembershipRevision
+  );
+}
 
 type ChatWorkspaceDiscardDecision = {
   authoritative: boolean;
@@ -584,6 +608,7 @@ export function findReusableEmptyDraftSession(
 
 export type CreateChatSessionOptions = {
   teammateID?: string;
+  expectedMembershipRevision?: string;
   workspaceSkills?: import("../../../types/workspace-skill").WorkspaceSkillSelection[];
   agentID?: string;
   agentPresetID?: string;
@@ -935,8 +960,8 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     });
   }
 
-  function saveSessionComposerDraft(sessionID: string, draft: string) {
-    if (!sessionID || !draft.trim()) return;
+  function saveSessionComposerDraft(sessionID: string, draft: SavedComposerDraft) {
+    if (!sessionID || !savedDraftText(draft).trim()) return;
     setSavedComposerDraftsBySessionID((current) => {
       const next = new Map(current);
       next.set(sessionID, [...(current.get(sessionID) ?? []), draft]);
@@ -944,11 +969,11 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     });
   }
 
-  function consumeSavedComposerDraft(sessionID: string, draft: string) {
+  function consumeSavedComposerDraft(sessionID: string, draft: SavedComposerDraft) {
     setSavedComposerDraftsBySessionID((current) => {
       const saved = current.get(sessionID);
       if (!saved?.length) return current;
-      const index = saved.indexOf(draft);
+      const index = saved.findIndex((item) => sameSavedDraft(item, draft));
       if (index < 0) return current;
       const nextSaved = [...saved.slice(0, index), ...saved.slice(index + 1)];
       const next = new Map(current);
@@ -962,19 +987,27 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const saved = savedComposerDraftsBySessionID.get(sessionID);
     const restored = saved?.[0];
     if (!restored) return false;
+    if (typeof restored !== "string" && activeChatSessionID !== sessionID) return false;
     const currentDraft = activeChatSessionID === sessionID ? getMessageSnapshot().content : "";
+    const recipient = resolveProjectChatRecipient(
+      activeChatSession,
+      chat.state.projectChatRecipient,
+    );
     setSavedComposerDraftsBySessionID((current) => {
       const currentSaved = current.get(sessionID);
       if (!currentSaved?.length) return current;
       const nextSaved = currentSaved.slice(1);
-      if (currentDraft.trim()) nextSaved.push(currentDraft);
+      if (currentDraft.trim()) nextSaved.push(addressedDraft(currentDraft, recipient));
       const next = new Map(current);
       if (nextSaved.length > 0) next.set(sessionID, nextSaved);
       else next.delete(sessionID);
       return next;
     });
-    rememberChatComposerDraft(sessionID, restored);
-    if (activeChatSessionID === sessionID) setMessage(restored);
+    rememberChatComposerDraft(sessionID, savedDraftText(restored));
+    if (activeChatSessionID === sessionID) {
+      if (typeof restored !== "string") chat.actions.setProjectChatRecipient(restored.recipient);
+      setMessage(savedDraftText(restored));
+    }
     return true;
   }
 
@@ -1547,8 +1580,18 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
   ): QueuedChatMessage {
     const projectID =
       activeChatSession?.id === sessionID ? (activeChatSession.project_id ?? "").trim() : "";
+    const recipient = resolveProjectChatRecipient(
+      activeChatSession,
+      chat.state.projectChatRecipient,
+    );
     return {
       id: `queued-chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      ...(recipient?.sessionID === sessionID
+        ? {
+            teammate_id: recipient.teammateID,
+            expected_membership_revision: recipient.expectedMembershipRevision,
+          }
+        : {}),
       session_id: sessionID,
       project_id: projectID,
       content,
@@ -1570,6 +1613,10 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     toolsEnabled: boolean,
   ): boolean {
     const queued = buildQueuedChatMessage(content, executionMode, sessionID, toolsEnabled);
+    if (activeChatSession?.teammate && activeChatSession.project_id && !queued.teammate_id) {
+      setChatErrorState(new Error("Choose a project teammate before queueing this message."));
+      return false;
+    }
     const admission = enqueueQueuedChatMessage(queued);
     if (admission !== "admitted") {
       const resetObserved = admission === "reset_observed";
@@ -1642,7 +1689,15 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
   }
 
   function removeDeliveredQueuedSnapshot(queued: QueuedChatMessage) {
-    consumeSavedComposerDraft(queued.session_id, queued.content);
+    const address =
+      queued.teammate_id && queued.expected_membership_revision
+        ? {
+            sessionID: queued.session_id,
+            teammateID: queued.teammate_id,
+            expectedMembershipRevision: queued.expected_membership_revision,
+          }
+        : null;
+    consumeSavedComposerDraft(queued.session_id, addressedDraft(queued.content, address));
     removeQueuedSnapshot(queued);
   }
 
@@ -2146,6 +2201,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       setActiveRecoverableComposerDraftID(null);
     }
     claimSubmittedComposer();
+    let submittedRecipient: ProjectChatRecipient | null = null;
     let textDraftRecovered = false;
     const recoverRejectedTextDraft = () => {
       if (queued || attachmentDrafts.length > 0 || textDraftRecovered) return;
@@ -2156,13 +2212,17 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       const turnStillCurrent = isCurrentChatTurn(turnGeneration);
       const selectionStillCurrent = isCurrentActiveChatTransition(submitTransitionGeneration);
       if (turnStillCurrent && selectionStillCurrent && !hasNewerDraft) {
+        if (submittedRecipient) chat.actions.setProjectChatRecipient(submittedRecipient);
         setMessage((current) => (current.trim() ? current : composerContentSnapshot));
         if (targetSessionID) rememberChatComposerDraft(targetSessionID, composerContentSnapshot);
         if (!targetSessionID && submittedRecoveryID !== null) {
           setActiveRecoverableComposerDraftID(submittedRecoveryID);
         }
       } else if (targetSessionID) {
-        saveSessionComposerDraft(targetSessionID, composerContentSnapshot);
+        saveSessionComposerDraft(
+          targetSessionID,
+          addressedDraft(composerContentSnapshot, submittedRecipient),
+        );
         if (!selectionStillCurrent) {
           params.setNoticeMessage(
             "error",
@@ -2245,7 +2305,10 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
 
     function clearCommittedComposerDraft(sessionID: string) {
       clearRecoverableComposerDraft(submittedRecoveryID);
-      consumeSavedComposerDraft(sessionID, composerContentSnapshot);
+      consumeSavedComposerDraft(
+        sessionID,
+        addressedDraft(composerContentSnapshot, submittedRecipient),
+      );
       setComposerDraftsBySessionID((current) => {
         if (current.get(sessionID) !== composerContentSnapshot) return current;
         const next = new Map(current);
@@ -2347,12 +2410,14 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         } catch (error) {
           if (preAdmissionCancelled) throw preAdmissionCancellation;
           if (!submitRequestIsFresh()) return;
-          if (queued) {
+          if (queued || chatSessions.some((s) => s.id === sessionID && s.teammate)) {
             // A queued turn is permanently scoped to its original session.
             // A missing or temporarily unreadable target may be retried, but
             // must never be retargeted by silently creating another chat.
             settleQueuedLocalFailure();
-            setQueuedChatErrorStateIfSelected(error, "failed to load the queued chat session");
+            if (queued)
+              setQueuedChatErrorStateIfSelected(error, "failed to load the queued chat session");
+            else setChatErrorState(error, "failed to load the teammate conversation");
             return;
           }
           // The server owns chat persistence. If localStorage points at a
@@ -2364,6 +2429,33 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           submitProjectID = activeProjectID;
           setActiveChatSessionID("");
         }
+      }
+      // Capture the operator's choice before any upload. A queued send must
+      // never acquire a newer roster revision or follow the live picker.
+      submittedRecipient = queued
+        ? null
+        : resolveProjectChatRecipient(sessionForSubmit, chat.state.projectChatRecipient);
+      const recipientID = queued ? queued.teammate_id : submittedRecipient?.teammateID;
+      const revision = queued
+        ? queued.expected_membership_revision
+        : submittedRecipient?.expectedMembershipRevision;
+      const projectThread = Boolean(sessionForSubmit?.teammate && sessionForSubmit.project_id);
+      if (
+        (projectThread &&
+          (!recipientID ||
+            !revision ||
+            isExternalAgent ||
+            !turnToolsEnabled ||
+            (queued && queued.project_id !== sessionForSubmit?.project_id))) ||
+        (!projectThread && (recipientID || revision))
+      ) {
+        const error = new Error(
+          "This message needs a confirmed project teammate. Check the conversation and choose a current recipient.",
+        );
+        if (queued) setQueuedChatErrorStateIfSelected(error);
+        else setChatErrorState(error);
+        settleQueuedLocalFailure();
+        return;
       }
       turnWorkspace = turnWorkspace || sessionForSubmit?.workspace?.trim() || "";
       if (!isDirectModelTurn && !sessionForSubmit?.teammate && !turnWorkspace) {
@@ -2698,6 +2790,9 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       messagePostStarted = true;
       const updated = await createChatMessageRequest(sessionID, {
         content: pendingContent,
+        ...(projectThread
+          ? { teammate_id: recipientID, expected_membership_revision: revision }
+          : {}),
         ...(queued ? { client_request_id: queued.id } : {}),
         ...(uploadedAttachments.length > 0
           ? { attachment_ids: uploadedAttachments.map((attachment) => attachment.id) }
@@ -3314,10 +3409,19 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
 
   async function createChatSession(options?: CreateChatSessionOptions) {
     const teammateID = options?.teammateID?.trim();
+    const revision = options?.expectedMembershipRevision;
+    const rosterProjectID = options?.projectID?.trim() ?? "";
+    if (
+      (revision !== undefined || (teammateID && rosterProjectID)) &&
+      (!revision?.trim() || !teammateID || !rosterProjectID || rosterProjectID !== activeProjectID)
+    ) {
+      setChatErrorState(new Error("Choose a teammate from the selected project's roster."));
+      return;
+    }
     if (teammateID) {
-      // Start a distinct personal thread. No Project, draft, policy or workspace
-      // selection from the ordinary new-chat form belongs to this conversation.
-      options = { agentID: "hecate", projectID: "", draft: "" };
+      // A project thread explicitly selects a membership; a personal one
+      // never inherits project defaults, even if a different form has them.
+      options = { agentID: "hecate", projectID: rosterProjectID, draft: "" };
     }
     if (blockWhileChatOwnershipMutationRuns("starting a new chat")) return;
     if (hasPendingChatAttachments()) {
@@ -3361,7 +3465,8 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         : !requestedAgentID && defaultChatTarget === "external_agent";
     const createAgentID = createExternalAgent ? requestedAgentID || agentAdapterID : "hecate";
     const requestedAgentPresetID = createExternalAgent ? "" : options?.agentPresetID?.trim() || "";
-    const createWorkspace = teammateID ? "" : workspaceForNewChat(createProjectID);
+    const createWorkspace =
+      teammateID && !rosterProjectID ? "" : workspaceForNewChat(createProjectID);
     const createDraftScope = composerDraftScope({
       projectID: createProjectID,
       agentID: createAgentID,
@@ -3585,6 +3690,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           ...(createProjectID ? { project_id: createProjectID } : {}),
           agent_id: "hecate",
           ...(teammateID ? { teammate_id: teammateID } : {}),
+          ...(revision ? { expected_membership_revision: revision } : {}),
           ...(requestedAgentPresetID ? { agent_preset_id: requestedAgentPresetID } : {}),
           ...(options?.workspaceSkills?.length
             ? { workspace_skills: options.workspaceSkills }
@@ -3606,12 +3712,16 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
             created.data.teammate?.id !== teammateID ||
             !created.data.teammate.name?.trim() ||
             created.data.agent_id !== "hecate" ||
-            created.data.project_id ||
-            created.data.workspace ||
+            (created.data.project_id ?? "") !== createProjectID ||
+            (created.data.teammate.project_id ?? "") !== createProjectID ||
+            created.data.teammate.membership_revision !== revision ||
+            Boolean(created.data.workspace) !== Boolean(createWorkspace) ||
             created.data.workspace_mode !== "persistent")
         ) {
           throw new Error(
-            "The runtime did not confirm the requested personal teammate. No message was sent.",
+            rosterProjectID
+              ? "The runtime did not confirm this project teammate. No message was sent."
+              : "The runtime did not confirm the requested personal teammate. No message was sent.",
           );
         }
         const createWon = canActivateCreatedSession();
@@ -3705,7 +3815,9 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       options.draft === undefined && !storedTargetDraft.trim()
         ? savedComposerDraftsBySessionID.get(id)?.[0]
         : undefined;
-    const targetDraft = savedTargetDraft ?? storedTargetDraft;
+    // Keep an addressed recovery paired until the detail read succeeds.
+    // A failed or superseded read must not park just its text as a draft.
+    const targetDraft = typeof savedTargetDraft === "string" ? savedTargetDraft : storedTargetDraft;
     if (id && options.draft !== undefined && storedTargetComposerDraft === undefined) {
       rememberChatComposerDraft(id, options.draft);
     }
@@ -3772,9 +3884,17 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         params.setNoticeMessage("error", "Remove attached files before switching chats.");
         return false;
       }
-      if (savedTargetDraft) {
+      if (
+        savedTargetDraft &&
+        (typeof savedTargetDraft === "string" ||
+          getMessageSnapshot().revision === selectionTransferSnapshot.revision)
+      ) {
         consumeSavedComposerDraft(id, savedTargetDraft);
-        rememberChatComposerDraft(id, savedTargetDraft);
+        rememberChatComposerDraft(id, savedDraftText(savedTargetDraft));
+        if (typeof savedTargetDraft !== "string") {
+          chat.actions.setProjectChatRecipient(savedTargetDraft.recipient);
+          setMessage(savedTargetDraft.content);
+        }
       }
       applyChatSession(session, latest.source);
       if (session.agent_id && session.agent_id !== "hecate") {

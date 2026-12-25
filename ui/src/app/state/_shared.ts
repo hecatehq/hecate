@@ -40,6 +40,9 @@ export type QueuedChatMessage = {
   // project is deleted. Legacy records may omit it; an unknown owner then
   // makes project cleanup fail closed instead of claiming the prompt is gone.
   project_id?: string;
+  // Keep the address of a queued turn independent from the current composer.
+  teammate_id?: string;
+  expected_membership_revision?: string;
   content: string;
   // Missing means ready for FIFO drain. A submitting fence is written through
   // before dispatch; on reload the parser converts it to reconcile_required.
@@ -222,6 +225,23 @@ export function parseQueuedChatMessageList(
         ? candidate.execution_mode
         : "";
     if (!executionMode) return [];
+    const teammateID = candidate.teammate_id;
+    const revision = candidate.expected_membership_revision;
+    const addressed = "teammate_id" in candidate || "expected_membership_revision" in candidate;
+    if (
+      addressed &&
+      (!projectID ||
+        executionMode !== "hecate_task" ||
+        candidate.tools_enabled !== true ||
+        typeof teammateID !== "string" ||
+        !teammateID ||
+        teammateID === "personal" ||
+        teammateID !== teammateID.trim() ||
+        typeof revision !== "string" ||
+        !revision ||
+        revision !== revision.trim())
+    )
+      return [];
     const rawDeliveryState = candidate.delivery_state;
     const deliveryState: QueuedChatDeliveryState | undefined =
       rawDeliveryState === "submitting"
@@ -255,6 +275,9 @@ export function parseQueuedChatMessageList(
         id,
         session_id: sessionID,
         ...(hasProjectID ? { project_id: projectID } : {}),
+        ...(addressed
+          ? { teammate_id: teammateID as string, expected_membership_revision: revision as string }
+          : {}),
         content,
         ...(deliveryState ? { delivery_state: deliveryState } : {}),
         ...(deliveryBaselineMessageIDs

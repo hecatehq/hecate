@@ -43,6 +43,17 @@ func runStoreListActiveTeammateRuns(t *testing.T, store Store) {
 	add("c", "queued", project, project, member)
 	running := add("a", "running", project, "", member)
 	add("B", "awaiting_approval", project, project, member)
+	roleless := member
+	roleless.RoleID = ""
+	add("chat", "running", project, project, roleless)
+	add("other-project-chat", "running", "beta", "beta", roleless)
+	oldRoleless := roleless
+	oldRoleless.MembershipRevision = "old"
+	add("old-chat", "running", project, project, oldRoleless)
+	wantChat := []ActiveTeammateRun{{TaskID: "task-chat", RunID: "chat", Title: "Title chat", Status: "running"}}
+	if got, err := store.ListActiveTeammateRuns(ctx, project, roleless); err != nil || !slices.Equal(got, wantChat) {
+		t.Fatalf("roleless membership: got %+v, %v; want %+v", got, err, wantChat)
+	}
 
 	member.Name = "Renamed"
 	check := func(want ...ActiveTeammateRun) {

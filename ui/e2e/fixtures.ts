@@ -496,7 +496,12 @@ export type GatewayMockOptions = {
   settingsConfig?: SettingsConfig;
   projects?: ProjectRecord[];
   models?: ModelRecord[];
-  teammates?: Array<{ id: string; name: string }>;
+  teammates?: Array<{
+    id: string;
+    name: string;
+    project_id?: string;
+    membership_revision?: string;
+  }>;
 };
 
 export type GatewayMockState = {
@@ -740,7 +745,7 @@ export async function mockGatewayAPIs(
           capabilities: modelCapabilities(body.provider || "auto", body.model || ""),
           rtk_enabled: Boolean(body.rtk_enabled),
           ...(teammate ? { teammate, workspace_mode: "persistent" } : {}),
-          workspace: teammate ? "" : body.workspace || "/tmp/hecate-e2e",
+          workspace: body.workspace || (teammate ? "" : "/tmp/hecate-e2e"),
           workspace_branch: "",
           status: "idle",
           message_count: 0,
@@ -940,6 +945,13 @@ export async function mockGatewayAPIs(
       const segmentID = `segment-${sequence}`;
       const isExternal = executionMode === "external_agent";
       const isTaskBacked = executionMode === "hecate_task" && toolsEnabled !== false;
+      const recipient = session.teammate?.project_id
+        ? opts.teammates?.find(
+            (item) =>
+              item.id === body.teammate_id &&
+              item.membership_revision === body.expected_membership_revision,
+          )
+        : undefined;
       if (session.teammate && isTaskBacked) {
         session.workspace = `/tmp/managed/${id}`;
         session.task_id = `task_${id}`;
@@ -981,6 +993,7 @@ export async function mockGatewayAPIs(
       session.messages.push(
         {
           id: `agent-msg-user-${sequence}`,
+          ...(recipient ? { teammate: recipient } : {}),
           turn_id: turnID,
           turn_kind: turnKind,
           execution_mode: executionMode,
@@ -993,6 +1006,7 @@ export async function mockGatewayAPIs(
         },
         {
           id: `agent-msg-assistant-${sequence}`,
+          ...(recipient ? { teammate: recipient } : {}),
           turn_id: turnID,
           turn_kind: turnKind,
           execution_mode: executionMode,

@@ -75,8 +75,8 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			session.WorkspaceBranch = workspaceGitBranch(resolved)
 		}
 	}
-	// A personal teammate starts in an empty managed directory. The runner
-	// provisions it on the first turn and linkHecateTaskRun pins its path.
+	// Teammate threads can start empty; the runner provisions their managed
+	// directory on the first turn and linkHecateTaskRun pins its path.
 	if strings.TrimSpace(session.Workspace) == "" && (session.Teammate == nil || session.TaskID != "") {
 		writeAgentChatWorkspaceRequired(w, chat.ExecutionModeHecateTask)
 		return
@@ -272,7 +272,19 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			}
 		}
 	}
-	forceNewTask := shouldStartNewHecateAgentSegment(session, session.Provider, session.Model) || len(mcpServers) > 0
+	var projectTurn chatapp.ProjectTurn
+	releaseRoster := func() {}
+	if session.Teammate != nil && session.ProjectID != "" {
+		projectTurn, releaseRoster, err = h.prepareProjectChatTurn(r.Context(), session, req.projectRecipient())
+		if err != nil {
+			h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
+			return
+		}
+		defer releaseRoster()
+		runCtx = context.WithValue(runCtx, projectChatTurnKey{}, session.ID)
+		runCtx = context.WithValue(runCtx, rosterAdmissionReleaseKey{}, releaseRoster)
+	}
+	forceNewTask := projectTurn.ChangeRecipient || shouldStartNewHecateAgentSegment(session, session.Provider, session.Model) || len(mcpServers) > 0
 	segmentID := hecateAgentSegmentID(session)
 	messageSnapshotSession := session
 	if forceNewTask {
@@ -286,6 +298,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	messageSnapshot := hecateAgentMessageSnapshot(messageSnapshotSession, caps, segmentID)
 	appendAttempted = true
 	updated, err := requestGuard.appendUserMessage(r.Context(), session.ID, chat.Message{
+		Teammate:      projectTurn.Recipient,
 		ID:            userID,
 		TurnID:        turnID,
 		ExecutionMode: messageSnapshot.ExecutionMode,
@@ -343,6 +356,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		chatcontext.TaskRunRefs(messageSnapshot.TaskID, "", session.ProjectID),
 	))
 	updated, err = h.agentChat.AppendMessage(initialWriteCtx, session.ID, chat.Message{
+		Teammate:      projectTurn.Recipient,
 		ID:            assistantID,
 		TurnID:        turnID,
 		ExecutionMode: messageSnapshot.ExecutionMode,
@@ -381,8 +395,9 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		inputRef = userID
 	}
 	task, run, err := h.hecateAgentTaskOrchestrator().StartOrContinue(runCtx, hecateAgentTaskRunCommand{
+		Teammate:                projectTurn.TaskTeammate(),
 		Session:                 session,
-		Prompt:                  content,
+		Prompt:                  projectTurn.Prompt(session, content, forceNewTask),
 		InputRef:                inputRef,
 		InputProviderInstance:   admittedInputProviderInstance,
 		ToolCallingVerification: admittedToolCallingVerification,
@@ -391,6 +406,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		MCPServers:              mcpServers,
 		ContextPacket:           contextPacket,
 	})
+	releaseRoster()
 	if err != nil {
 		completedAt := time.Now().UTC()
 		status := "failed"

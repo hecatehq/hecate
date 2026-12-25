@@ -38,7 +38,10 @@ func renderChatTeammate(t *chat.TeammateSnapshot) *ChatTeammateItem {
 	if t == nil {
 		return nil
 	}
-	return &ChatTeammateItem{ID: t.ID, Name: t.Name}
+	return &ChatTeammateItem{
+		ID: t.ID, Name: t.Name, ProjectID: t.ProjectID,
+		RoleID: t.RoleID, MembershipRevision: t.MembershipRevision,
+	}
 }
 
 func renderChatSessionSummary(session chat.Session) ChatSessionSummaryItem {
@@ -74,6 +77,7 @@ func renderChatSession(session chat.Session, limits agentChatSnapshotConfig) Cha
 	messages := make([]ChatMessageItem, 0, len(session.Messages))
 	for _, message := range session.Messages {
 		messages = append(messages, ChatMessageItem{
+			Teammate:        renderChatTeammate(message.Teammate),
 			ID:              message.ID,
 			TurnID:          message.TurnID,
 			TurnKind:        chat.MessageTurnKind(session, message),

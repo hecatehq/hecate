@@ -28,6 +28,22 @@ function makeTask(overrides: Partial<TaskRecord> = {}): TaskRecord {
   } as TaskRecord;
 }
 
+function makeProjectTeammateChatTask(overrides: Partial<TaskRecord> = {}) {
+  return makeTask({
+    execution_kind: "agent_loop",
+    origin_kind: "chat",
+    origin_id: "chat_123",
+    project_id: "project_123",
+    teammate: {
+      teammate_id: "tm_1",
+      name: "Athena",
+      role_id: "review",
+      membership_revision: "m1",
+    },
+    ...overrides,
+  });
+}
+
 function makeRun(overrides: Partial<TaskRunRecord> = {}): TaskRunRecord {
   return {
     id: "run-1",
@@ -243,6 +259,20 @@ describe("TaskDetail run picker", () => {
     expect(screen.getByRole("heading", { name: "No Runs yet" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Start first Run" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Select run" })).toBeNull();
+  });
+
+  it("directs a project teammate Task without Runs back to Chat for its first message", () => {
+    setup({
+      task: makeProjectTeammateChatTask({ latest_run_id: undefined }),
+      run: null,
+      runs: [],
+      selectedRunID: "",
+      onStartRun: vi.fn(),
+    }).render();
+
+    expect(screen.queryByRole("button", { name: "Start first Run" })).toBeNull();
+    expect(screen.getByText(/send a new message in the project conversation/i)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open source Chat" })).toBeVisible();
   });
 
   it("does not suggest scheduling a no-Run Chat-origin Task", () => {
@@ -524,6 +554,19 @@ describe("TaskDetail run picker", () => {
     render();
     expect(screen.getByRole("button", { name: "Retry as new Run" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Resume in new Run" })).toBeTruthy();
+  });
+
+  it.each([
+    ["personal teammate chat", { project_id: undefined }],
+    ["ordinary project chat", { teammate: undefined }],
+    ["project assignment", { origin_kind: "project_work_item" }],
+  ] as const)("preserves recovery for a %s", (_, overrides) => {
+    setup({
+      task: makeProjectTeammateChatTask(overrides),
+      run: makeRun({ status: "failed" }),
+    }).render();
+    expect(screen.getByRole("button", { name: "Retry as new Run" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Resume in new Run" })).toBeVisible();
   });
 
   it("opens a context inspector for the selected run", async () => {
@@ -1801,6 +1844,24 @@ describe("TaskDetail Run model context viewer", () => {
     render();
     expect(screen.queryByText(/Run model context/)).toBeNull();
   });
+
+  it.each(["failed", "cancelled", "completed"])(
+    "keeps new attempts in Chat for a %s project teammate Run",
+    (status) => {
+      setup({
+        task: makeProjectTeammateChatTask({ status }),
+        run: makeRun({
+          status,
+          otel_status_message: status === "failed" ? "cost_ceiling_exceeded" : undefined,
+        }),
+        artifacts: [makeConvoArtifact()],
+      }).render();
+
+      expect(screen.getByText(/send a new message in the project conversation/i)).toBeVisible();
+      expect(screen.getByText(/Run model context · 4 entries/)).toBeVisible();
+      expect(screen.queryByRole("button", { name: /retry|resume/i })).toBeNull();
+    },
+  );
 
   it("shows a retry control on each assistant model call for terminal Runs", async () => {
     const { render } = setup({

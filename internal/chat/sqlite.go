@@ -88,13 +88,9 @@ func (s *SQLiteStore) Create(ctx context.Context, session Session) (Session, err
 	if err := session.validateTeammate(); err != nil {
 		return Session{}, err
 	}
-	var teammate sql.NullString
-	if session.Teammate != nil {
-		raw, err := json.Marshal(session.Teammate)
-		if err != nil {
-			return Session{}, err
-		}
-		teammate = sql.NullString{String: string(raw), Valid: true}
+	teammate, err := marshalTeammateSnapshot(session.Teammate)
+	if err != nil {
+		return Session{}, err
 	}
 	now := time.Now().UTC()
 	if session.CreatedAt.IsZero() {
@@ -501,7 +497,7 @@ func (s *SQLiteStore) AppendMessage(ctx context.Context, sessionID string, messa
 		return Session{}, fmt.Errorf("begin sqlite agent chat tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := s.appendMessageTx(ctx, tx, sessionID, message); err != nil {
+	if err := s.appendMessageTx(ctx, tx, session, message); err != nil {
 		return Session{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -510,7 +506,15 @@ func (s *SQLiteStore) AppendMessage(ctx context.Context, sessionID string, messa
 	return s.loadSession(ctx, sessionID)
 }
 
-func (s *SQLiteStore) appendMessageTx(ctx context.Context, tx storage.Tx, sessionID string, message Message) error {
+func (s *SQLiteStore) appendMessageTx(ctx context.Context, tx storage.Tx, session Session, message Message) error {
+	if err := session.validateMessageTeammate(message.Teammate); err != nil {
+		return err
+	}
+	teammate, err := marshalTeammateSnapshot(message.Teammate)
+	if err != nil {
+		return err
+	}
+	sessionID := session.ID
 	if s.client.Dialect() == storage.DialectPostgres {
 		var lockedID string
 		if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT id FROM %s WHERE id = ? FOR UPDATE`, s.sessionsTable), sessionID).Scan(&lockedID); err != nil {
@@ -534,10 +538,10 @@ func (s *SQLiteStore) appendMessageTx(ctx context.Context, tx storage.Tx, sessio
 		fmt.Sprintf(
 			`INSERT INTO %s (
 				id, session_id, sequence, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id,
-				role, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code,
+				role, teammate, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code,
 				cost_mode, provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at,
 				error, agent_failure_kind, activities, usage, timing, context_packet
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			s.messagesTable,
 		),
 		message.ID,
@@ -553,6 +557,7 @@ func (s *SQLiteStore) appendMessageTx(ctx context.Context, tx storage.Tx, sessio
 		message.TraceID,
 		message.SpanID,
 		message.Role,
+		teammate,
 		message.Content,
 		marshalMessageAttachments(message.Attachments),
 		message.RawOutput,
@@ -620,7 +625,9 @@ func (s *SQLiteStore) UpdateMessage(ctx context.Context, sessionID string, messa
 		return Session{}, err
 	}
 	previousStatus := message.Status
-	update(&message)
+	if err := message.applyUpdate(update); err != nil {
+		return Session{}, err
+	}
 	if err := s.updateMessageRecord(ctx, tx, sessionID, message); err != nil {
 		return Session{}, fmt.Errorf("update sqlite agent chat message: %w", err)
 	}
@@ -728,18 +735,25 @@ func (s *SQLiteStore) LinkTaskRun(ctx context.Context, sessionID, userMessageID,
 	if err != nil {
 		return Session{}, err
 	}
+	user, assistant := cloneMessage(userMessage), cloneMessage(assistantMessage)
 	if err := session.applyUpdate(func(item *Session) {
-		update(item, &userMessage, &assistantMessage)
+		update(item, &user, &assistant)
 	}); err != nil {
+		return Session{}, err
+	}
+	if err := userMessage.validateUpdate(&user); err != nil {
+		return Session{}, err
+	}
+	if err := assistantMessage.validateUpdate(&assistant); err != nil {
 		return Session{}, err
 	}
 	if err := s.updateSessionRecord(ctx, tx, session); err != nil {
 		return Session{}, fmt.Errorf("update agent chat task-run session link: %w", err)
 	}
-	if err := s.updateMessageRecord(ctx, tx, sessionID, userMessage); err != nil {
+	if err := s.updateMessageRecord(ctx, tx, sessionID, user); err != nil {
 		return Session{}, fmt.Errorf("update agent chat task-run user link: %w", err)
 	}
-	if err := s.updateMessageRecord(ctx, tx, sessionID, assistantMessage); err != nil {
+	if err := s.updateMessageRecord(ctx, tx, sessionID, assistant); err != nil {
 		return Session{}, fmt.Errorf("update agent chat task-run assistant link: %w", err)
 	}
 	committed, err := s.loadSessionFrom(ctx, tx, sessionID)
@@ -803,6 +817,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 				turn_id TEXT NOT NULL DEFAULT '',
 				task_id TEXT NOT NULL DEFAULT '',
 				role TEXT NOT NULL,
+				teammate TEXT,
 				content TEXT NOT NULL,
 				attachments TEXT NOT NULL DEFAULT '[]',
 				raw_output TEXT NOT NULL DEFAULT '',
@@ -913,6 +928,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 		definition string
 	}{
 		{name: "run_id", definition: "TEXT NOT NULL DEFAULT ''"},
+		{name: "teammate", definition: "TEXT"},
 		{name: "execution_mode", definition: "TEXT NOT NULL DEFAULT ''"},
 		// Boolean stored as INTEGER (0/1). DEFAULT 1 so existing rows
 		// land on "tools on" — the agent path is the safe assumption.
@@ -1343,6 +1359,9 @@ func (s *SQLiteStore) loadSessionFrom(ctx context.Context, runner queryRunner, i
 	}
 	session.Messages = messages
 	for i := range session.Messages {
+		if err := session.validateMessageTeammate(session.Messages[i].Teammate); err != nil {
+			return Session{}, err
+		}
 		hydrateMessageRuntimeFromSession(&session.Messages[i], session)
 	}
 	return session, nil
@@ -1356,7 +1375,7 @@ func (s *SQLiteStore) loadMessagesFrom(ctx context.Context, runner queryRunner, 
 	rows, err := runner.QueryContext(
 		ctx,
 		fmt.Sprintf(
-			`SELECT id, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id, role, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code, cost_mode,
+			`SELECT id, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id, role, teammate, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code, cost_mode,
 				        provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at, error, agent_failure_kind, activities, usage, timing, context_packet
 			 FROM %s
 			 WHERE session_id = ?
@@ -1373,6 +1392,7 @@ func (s *SQLiteStore) loadMessagesFrom(ctx context.Context, runner queryRunner, 
 	var messages []Message
 	for rows.Next() {
 		var message Message
+		var teammate sql.NullString
 		var startedAt, completedAt sql.NullTime
 		var activities string
 		var usage string
@@ -1395,6 +1415,7 @@ func (s *SQLiteStore) loadMessagesFrom(ctx context.Context, runner queryRunner, 
 			&message.TraceID,
 			&message.SpanID,
 			&message.Role,
+			&teammate,
 			&message.Content,
 			&attachments,
 			&message.RawOutput,
@@ -1424,6 +1445,10 @@ func (s *SQLiteStore) loadMessagesFrom(ctx context.Context, runner queryRunner, 
 			&contextPacket,
 		); err != nil {
 			return nil, fmt.Errorf("scan sqlite agent chat message: %w", err)
+		}
+		message.Teammate, err = unmarshalTeammateSnapshot(teammate)
+		if err != nil {
+			return nil, err
 		}
 		if startedAt.Valid {
 			message.StartedAt = startedAt.Time
@@ -1507,6 +1532,7 @@ type txRunner interface {
 
 func loadMessage(ctx context.Context, tx txRunner, table string, sessionID string, messageID string, forUpdate bool) (Message, error) {
 	var message Message
+	var teammate sql.NullString
 	var startedAt, completedAt sql.NullTime
 	var activities string
 	var usage string
@@ -1524,7 +1550,7 @@ func loadMessage(ctx context.Context, tx txRunner, table string, sessionID strin
 	err := tx.QueryRowContext(
 		ctx,
 		fmt.Sprintf(
-			`SELECT id, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id, role, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code, cost_mode,
+			`SELECT id, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id, role, teammate, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code, cost_mode,
 			        provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at, error, agent_failure_kind, activities, usage, timing, context_packet
 			 FROM %s
 			 WHERE id = ? AND session_id = ?%s`,
@@ -1545,6 +1571,7 @@ func loadMessage(ctx context.Context, tx txRunner, table string, sessionID strin
 		&message.TraceID,
 		&message.SpanID,
 		&message.Role,
+		&teammate,
 		&message.Content,
 		&attachments,
 		&message.RawOutput,
@@ -1578,6 +1605,10 @@ func loadMessage(ctx context.Context, tx txRunner, table string, sessionID strin
 			return Message{}, fmt.Errorf("agent chat message %q not found", messageID)
 		}
 		return Message{}, fmt.Errorf("read sqlite agent chat message: %w", err)
+	}
+	message.Teammate, err = unmarshalTeammateSnapshot(teammate)
+	if err != nil {
+		return Message{}, err
 	}
 	if startedAt.Valid {
 		message.StartedAt = startedAt.Time
@@ -1742,17 +1773,36 @@ func unmarshalContextSummary(raw string) ContextSummary {
 	return cloneContextSummary(summary)
 }
 
-// Only SQL NULL denotes an ordinary or legacy session. A malformed snapshot
-// must not silently turn a personal conversation into a movable chat.
-func (session *Session) loadTeammate(raw sql.NullString) error {
+func marshalTeammateSnapshot(snapshot *TeammateSnapshot) (sql.NullString, error) {
+	if snapshot == nil {
+		return sql.NullString{}, nil
+	}
+	raw, err := json.Marshal(snapshot)
+	if err != nil {
+		return sql.NullString{}, err
+	}
+	return sql.NullString{String: string(raw), Valid: true}, nil
+}
+
+// Only SQL NULL denotes missing attribution. Malformed snapshots must not
+// silently turn a teammate conversation into a movable chat.
+func unmarshalTeammateSnapshot(raw sql.NullString) (*TeammateSnapshot, error) {
 	if !raw.Valid {
-		return nil
+		return nil, nil
 	}
 	var snapshot TeammateSnapshot
-	if err := json.Unmarshal([]byte(raw.String), &snapshot); err != nil {
-		return errors.New("invalid stored chat teammate snapshot")
+	if err := json.Unmarshal([]byte(raw.String), &snapshot); err != nil || snapshot.validate(snapshot.ProjectID) != nil {
+		return nil, errors.New("invalid stored chat teammate snapshot")
 	}
-	session.Teammate = &snapshot
+	return &snapshot, nil
+}
+
+func (session *Session) loadTeammate(raw sql.NullString) error {
+	teammate, err := unmarshalTeammateSnapshot(raw)
+	if err != nil {
+		return err
+	}
+	session.Teammate = teammate
 	return session.validateTeammate()
 }
 

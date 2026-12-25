@@ -926,11 +926,12 @@ type AgentAdapterSetupCommandStatusItem struct {
 }
 
 type CreateChatSessionRequest struct {
-	TeammateID      *string                         `json:"teammate_id,omitempty"`
-	WorkspaceSkills []types.WorkspaceSkillSelection `json:"workspace_skills,omitempty"`
-	Title           string                          `json:"title,omitempty"`
-	ProjectID       string                          `json:"project_id,omitempty"`
-	AgentID         string                          `json:"agent_id,omitempty"`
+	ExpectedMembershipRevision *string                         `json:"expected_membership_revision,omitempty"`
+	TeammateID                 *string                         `json:"teammate_id,omitempty"`
+	WorkspaceSkills            []types.WorkspaceSkillSelection `json:"workspace_skills,omitempty"`
+	Title                      string                          `json:"title,omitempty"`
+	ProjectID                  string                          `json:"project_id,omitempty"`
+	AgentID                    string                          `json:"agent_id,omitempty"`
 	// AgentPresetID selects a Hecate-owned preset only when creating a
 	// Hecate Chat session. The handler stores an immutable, narrow runtime
 	// snapshot rather than a live profile reference.
@@ -948,7 +949,9 @@ type CreateChatSessionRequest struct {
 }
 
 type CreateChatMessageRequest struct {
-	Content string `json:"content"`
+	TeammateID                 *string `json:"teammate_id,omitempty"`
+	ExpectedMembershipRevision *string `json:"expected_membership_revision,omitempty"`
+	Content                    string  `json:"content"`
 	// ClientRequestID is an optional session-scoped idempotency key. Browser
 	// queued turns persist their queue item id here and reuse it for retries.
 	ClientRequestID string `json:"client_request_id,omitempty"`
@@ -987,8 +990,11 @@ type SetAgentChatSettingsRequest struct {
 }
 
 type ChatTeammateItem struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ProjectID          string `json:"project_id,omitempty"`
+	RoleID             string `json:"role_id,omitempty"`
+	MembershipRevision string `json:"membership_revision,omitempty"`
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
 }
 
 type ChatSessionSummaryItem struct {
@@ -1099,10 +1105,11 @@ type ChatSegmentItem struct {
 }
 
 type ChatMessageItem struct {
-	ID            string `json:"id"`
-	TurnID        string `json:"turn_id"`
-	TurnKind      string `json:"turn_kind,omitempty"`
-	ExecutionMode string `json:"execution_mode,omitempty"`
+	Teammate      *ChatTeammateItem `json:"teammate,omitempty"`
+	ID            string            `json:"id"`
+	TurnID        string            `json:"turn_id"`
+	TurnKind      string            `json:"turn_kind,omitempty"`
+	ExecutionMode string            `json:"execution_mode,omitempty"`
 	// ToolsEnabled is the per-turn tools-on/off signal the gateway
 	// recorded when this message was appended. Always present on the
 	// wire (no `omitempty`) so `false` is a meaningful "tools were
