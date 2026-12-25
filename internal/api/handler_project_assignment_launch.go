@@ -831,6 +831,10 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 		return
 	}
 	named := req.TeammateID != nil || req.ExpectedMembershipRevision != nil
+	if req.TeammateRecallToken != nil && (!named || strings.TrimSpace(*req.TeammateRecallToken) == "") {
+		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "private lessons require a named teammate and a review token")
+		return
+	}
 	if named && (req.TeammateID == nil || req.ExpectedMembershipRevision == nil || assignment.DriverKind != projectwork.AssignmentDriverHecateTask) {
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, projectworkapp.ErrTeammateSelection.Error())
 		return
@@ -947,6 +951,14 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 				WriteError(w, http.StatusInternalServerError, errCodeGatewayError, "could not validate the assignment teammate")
 			}
 			return
+		}
+		if req.TeammateRecallToken != nil {
+			plan.TeammateRecall, err = h.assignmentTeammateRecall(ctx, projectID, plan, *req.TeammateRecallToken)
+			if err != nil {
+				writeRecallAdmissionError(w, err)
+				return
+			}
+			plan.RequestedProvider = plan.TeammateRecall.Provider
 		}
 		ctx = context.WithValue(ctx, rosterAdmissionReleaseKey{}, releaseRoster)
 	}
@@ -1682,7 +1694,7 @@ func decodeOptionalProjectWorkAssignmentStartRequest(w http.ResponseWriter, r *h
 	// A typo, duplicate key or explicit null must never silently turn a
 	// named selection into an unnamed launch.
 	var fields map[string]*string
-	if err != nil || json.Unmarshal(body, &fields) != nil || fields == nil {
+	if err != nil || !validSelectionKeys(body) || json.Unmarshal(body, &fields) != nil || fields == nil {
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "expected one assignment start object")
 		return req, false
 	}
@@ -1698,6 +1710,8 @@ func decodeOptionalProjectWorkAssignmentStartRequest(w http.ResponseWriter, r *h
 			req.TeammateID = value
 		case "expected_membership_revision":
 			req.ExpectedMembershipRevision = value
+		case "teammate_recall_token":
+			req.TeammateRecallToken = value
 		default:
 			WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "unknown assignment start field")
 			return req, false

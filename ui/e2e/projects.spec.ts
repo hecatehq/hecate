@@ -227,6 +227,7 @@ test("native assignment keeps the reviewed teammate visible after launch", async
         object: "project_assignment_launch_readiness",
         data: {
           ...assignmentLaunchReadiness(project.id, firstWorkItem.id, assignment),
+          profile_posture: { project_memory_policy: "include" },
           eligible_teammates: [
             { ...teammate, name: "Apollo", teammate_id: "tm_1", membership_revision: "m8" },
             teammate,
@@ -235,9 +236,40 @@ test("native assignment keeps the reviewed teammate visible after launch", async
       },
     });
   });
+  await page.route("**/teammates/tm_2/memory/recall?*", async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get("project_id")).toBe(project.id);
+    expect(query.get("expected_membership_revision")).toBe("m7");
+    const target = { provider: "anthropic", model: "claude-sonnet-4-6" };
+    expect(route.request().postDataJSON()).toEqual(target);
+    await route.fulfill({
+      json: {
+        object: "teammate_recall",
+        data: {
+          ...target,
+          scope: "project",
+          project_id: project.id,
+          teammate_id: teammate.teammate_id,
+          membership_revision: "m7",
+          lessons: [
+            {
+              id: "one",
+              scope: "project",
+              version: 1,
+              selected: true,
+              reason: "saved",
+              text: "Check review criteria",
+            },
+          ],
+          review_token: "assignment-review",
+        },
+      },
+    });
+  });
   await page.route(path + "/start", async (route) => {
     expect(route.request().postDataJSON()).toEqual({
       driver_kind: "hecate_task",
+      teammate_recall_token: "assignment-review",
       teammate_id: teammate.teammate_id,
       expected_membership_revision: teammate.membership_revision,
     });
@@ -251,6 +283,9 @@ test("native assignment keeps the reviewed teammate visible after launch", async
   const picker = dialog.getByRole("combobox", { name: "Teammate (optional)" });
   await expect(picker).toHaveValue("");
   await picker.selectOption({ label: "Athena" });
+  await dialog.getByRole("button", { name: "Preview private lessons" }).click();
+  await expect(dialog.getByText("Check review criteria")).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "Use these lessons" }).check();
   await dialog.getByRole("button", { name: "Start assignment" }).click();
   await expect(story.getByText("Athena", { exact: true })).toBeVisible();
   await page.reload();

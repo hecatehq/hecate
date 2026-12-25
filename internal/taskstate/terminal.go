@@ -88,7 +88,7 @@ func terminalTransitionFinishedAt(tr TerminalRunTransition) time.Time {
 }
 
 func terminalRunCandidate(tr TerminalRunTransition, stored types.TaskRun) types.TaskRun {
-	run := mergeStoredRichInputRoute(tr.Run, stored)
+	run := mergeStoredDispatchMetadata(tr.Run, stored)
 	// Cancellation can race either side of an approval pause. Only the
 	// stored Run knows whether the executor's checkpoint is still complete.
 	if run.Status == "cancelled" && tr.TrustedSupplementalRunMetadata == nil {
@@ -100,7 +100,7 @@ func terminalRunCandidate(tr TerminalRunTransition, stored types.TaskRun) types.
 func mergeTrustedTerminalRunMetadata(winner types.TaskRun, supplemental *TerminalRunSupplementalMetadata) types.TaskRun {
 	merged := winner
 	if supplemental == nil {
-		return mergeStoredRichInputRoute(merged, winner)
+		return mergeStoredDispatchMetadata(merged, winner)
 	}
 	if strings.TrimSpace(supplemental.Provider) != "" {
 		merged.Provider = supplemental.Provider
@@ -135,14 +135,15 @@ func mergeTrustedTerminalRunMetadata(winner types.TaskRun, supplemental *Termina
 	if supplemental.TeammateTokens > merged.TeammateTokens {
 		merged.TeammateTokens = supplemental.TeammateTokens
 	}
-	return mergeStoredRichInputRoute(merged, winner)
+	return mergeStoredDispatchMetadata(merged, winner)
 }
 
-// mergeStoredRichInputRoute keeps the authoritative rich-input fence when a
+// mergeStoredDispatchMetadata keeps the authoritative receipts and fence when a
 // terminal transition was built from an older run snapshot. The dispatch
 // boundary writes this metadata independently of finalization, so cancellation
 // and cleanup paths must never erase it while settling the winning status.
-func mergeStoredRichInputRoute(candidate, stored types.TaskRun) types.TaskRun {
+func mergeStoredDispatchMetadata(candidate, stored types.TaskRun) types.TaskRun {
+	candidate.TeammateDelivery = stored.TeammateDelivery
 	if strings.TrimSpace(stored.InputRef) == "" {
 		return candidate
 	}

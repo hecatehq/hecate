@@ -1,0 +1,126 @@
+package gateway
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hecatehq/hecate/internal/config"
+	"github.com/hecatehq/hecate/internal/governor"
+	"github.com/hecatehq/hecate/internal/profiler"
+	"github.com/hecatehq/hecate/internal/providerdispatch"
+	"github.com/hecatehq/hecate/internal/providers"
+	"github.com/hecatehq/hecate/internal/telemetry"
+	"github.com/hecatehq/hecate/pkg/types"
+)
+
+const recallSecret = "private-lesson-水"
+
+type recallProvider struct {
+	sequenceProvider
+	requests []types.ChatRequest
+}
+
+func (p *recallProvider) Chat(_ context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
+	p.requests = append(p.requests, req)
+	if len(p.requests) == 1 {
+		return nil, &providers.UpstreamError{StatusCode: 503, Type: recallSecret, Message: recallSecret}
+	}
+	return &types.ChatResponse{Model: recallSecret, Choices: []types.ChatChoice{{Message: types.Message{Content: "ok"}}}}, nil
+}
+
+func (p *recallProvider) ChatStream(_ context.Context, req types.ChatRequest, w io.Writer) error {
+	p.requests = append(p.requests, req)
+	if len(p.requests) == 1 {
+		return errors.New(recallSecret)
+	}
+	_, err := io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n")
+	return err
+}
+
+func TestGateway_TeammateRecallOnlyAtBoundDispatch(t *testing.T) {
+	for _, mode := range []string{"sync", "stream", "model rewrite", "revoked on retry", "policy denied"} {
+		t.Run(mode, func(t *testing.T) {
+			p := &recallProvider{sequenceProvider: sequenceProvider{name: "bound", kind: providers.KindLocal}}
+			registry := providers.NewRegistry(p)
+			instance, _ := registry.GetInstance("bound")
+			grant := types.TeammateRecall{Provider: "bound", Model: "model-a", Instance: instance.Identity, Bytes: len(recallSecret)}
+			route := types.RouteDecision{Provider: "bound", Model: "model-a", ProviderInstance: grant.Instance}
+			if mode == "model rewrite" {
+				route.Model = "model-b"
+			}
+			maxTokens := 100
+			if mode == "policy denied" {
+				maxTokens = 2 // The public input fits, but not the private reservation.
+			}
+			var logs bytes.Buffer
+			store := governor.NewMemoryUsageStore()
+			service := NewService(Dependencies{
+				Logger: slog.New(slog.NewJSONHandler(&logs, nil)), Router: staticFallbackRouter{route: route},
+				Governor:  governor.NewStaticGovernor(config.GovernorConfig{MaxPromptTokens: maxTokens}, store, store),
+				Providers: registry, Tracer: profiler.NewInMemoryTracer(nil), Metrics: telemetry.NewMetrics(),
+				Resilience:       ResilienceOptions{MaxAttempts: 2, RetryBackoff: time.Millisecond, FailoverEnabled: true},
+				TraceBodyCapture: true, TraceBodyMode: traceBodyModeRedactedText,
+			})
+			req := types.ChatRequest{
+				RequestID: "req-private", Model: grant.Model, Scope: types.RequestScope{ProviderHint: grant.Provider},
+				Messages: []types.Message{{Role: "system", Content: "sys"}, {Role: "user", ContentBlocks: []types.ContentBlock{{Type: "text", Text: "q"}}}},
+			}
+			if err := providerdispatch.ReserveTeammateRecall(&req, grant); err != nil {
+				t.Fatal(err)
+			}
+			var checks int
+			ctx := providerdispatch.WithTeammateRecall(t.Context(), grant, func(context.Context) (string, error) {
+				checks++
+				if mode == "revoked on retry" && checks > 1 {
+					return "", errors.New(recallSecret)
+				}
+				return recallSecret, nil
+			})
+			wantChecks, wantCalls := 2, 2
+			if mode == "stream" {
+				if resp, err := service.HandleChatStreamCapture(ctx, req, nil); err == nil || strings.Contains(err.Error(), recallSecret) || resp == nil {
+					t.Fatalf("stream should report safe attempted failure: %v, %v", resp, err)
+				}
+				if resp, err := service.HandleChatStreamCapture(ctx, req, nil); err != nil || resp.Choices[0].Message.Content != "ok" {
+					t.Fatalf("second stream: %v, %v", resp, err)
+				}
+			} else {
+				trace := profiler.NewTrace(req.RequestID, nil)
+				defer trace.Finalize()
+				result, err := service.HandleChatWithTrace(ctx, req, trace)
+				if (err != nil) != (mode != "sync") || (err != nil && strings.Contains(err.Error(), recallSecret)) {
+					t.Fatalf("result=%+v err=%v", result, err)
+				}
+				switch mode {
+				case "revoked on retry":
+					wantCalls = 1
+				case "policy denied", "model rewrite":
+					wantChecks, wantCalls = 0, 0
+				}
+				events, _ := json.Marshal(trace.Events())
+				if strings.Contains(string(events), recallSecret) || strings.Contains(string(events), "body.captured") {
+					t.Fatal("body leaked into traced private dispatch")
+				}
+			}
+			if checks != wantChecks || len(p.requests) != wantCalls || strings.Contains(logs.String(), recallSecret) {
+				t.Fatalf("checks=%d calls=%d logs=%s", checks, len(p.requests), &logs)
+			}
+			if req.Messages[1].Content != strings.Repeat("x", len(recallSecret)) {
+				t.Fatal("mutated plan")
+			}
+			for _, wire := range p.requests {
+				if len(wire.Messages) != 3 || wire.Messages[0].Content != "sys" || wire.Messages[1].Role != "user" ||
+					wire.Messages[1].Content != recallSecret || wire.Messages[2].ContentBlocks[0].Text != "q" {
+					t.Fatal("incorrect private dispatch message placement")
+				}
+			}
+		})
+	}
+}

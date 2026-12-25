@@ -228,6 +228,7 @@ export type ChatState = {
   systemPrompt: string;
   chatCreating: boolean;
   chatTurnSessionID: string;
+  chatTurnHasRecall: boolean;
   chatTurnActive: boolean;
   chatTurnKind: ChatTurnKind | "";
   chatTurnCancellationAvailable: boolean;
@@ -256,7 +257,7 @@ export type ChatActions = {
   beginChatCreation: () => number | null;
   completeChatCreation: (generation: number) => void;
   isChatCreationActive: () => boolean;
-  beginChatTurn: (sessionID: string, kind: ChatTurnKind) => number | null;
+  beginChatTurn: (sessionID: string, kind: ChatTurnKind, hasRecall?: boolean) => number | null;
   bindChatTurnSession: (generation: number, sessionID: string) => void;
   registerChatTurnPreAdmissionCancel: (
     generation: number,
@@ -658,6 +659,7 @@ export function ChatProvider({
   );
   const [chatCreating, setChatCreating] = useState(initialState?.chatCreating ?? false);
   const [chatTurnSessionID, setChatTurnSessionID] = useState(initialState?.chatTurnSessionID ?? "");
+  const [chatTurnHasRecall, setChatTurnHasRecall] = useState(false);
   const [chatTurnActive, setChatTurnActive] = useState(initialState?.chatTurnActive ?? false);
   const [chatTurnKind, setChatTurnKind] = useState<ChatTurnKind | "">(
     initialState?.chatTurnKind ?? "",
@@ -1081,7 +1083,7 @@ export function ChatProvider({
     setChatCreating(false);
   }, []);
   const isChatCreationActive = useCallback(() => activeChatCreationRef.current !== null, []);
-  const beginChatTurn = useCallback((sessionID: string, kind: ChatTurnKind) => {
+  const beginChatTurn = useCallback((sessionID: string, kind: ChatTurnKind, hasRecall = false) => {
     if (activeChatTurnRef.current !== null) return null;
     chatTurnGenerationRef.current += 1;
     const generation = chatTurnGenerationRef.current;
@@ -1093,6 +1095,8 @@ export function ChatProvider({
       cancelBeforeAdmission: null,
     };
     setChatTurnSessionID(sessionID);
+    // Cover the gap before the assistant packet confirms a new Task's lesson selection.
+    setChatTurnHasRecall(hasRecall);
     setChatTurnActive(true);
     setChatTurnKind(kind);
     setChatTurnCancellationAvailable(false);
@@ -1183,6 +1187,7 @@ export function ChatProvider({
     if (activeChatTurnRef.current?.generation !== generation) return;
     activeChatTurnRef.current = null;
     setChatTurnSessionID("");
+    setChatTurnHasRecall(false);
     setChatTurnActive(false);
     setChatTurnKind("");
     setChatTurnCancellationAvailable(false);
@@ -1534,6 +1539,7 @@ export function ChatProvider({
         setChatTurnSessionID("");
         setChatTurnActive(false);
         setChatTurnKind("");
+        setChatTurnHasRecall(false);
         setChatTurnCancellationAvailable(false);
       }
       const requestOwner = chatRequestOperationOwnerRef.current;
@@ -1758,6 +1764,7 @@ export function ChatProvider({
       systemPrompt,
       chatCreating,
       chatTurnSessionID,
+      chatTurnHasRecall,
       chatTurnActive,
       chatTurnKind,
       chatTurnCancellationAvailable,
@@ -1806,6 +1813,7 @@ export function ChatProvider({
       systemPrompt,
       chatCreating,
       chatTurnSessionID,
+      chatTurnHasRecall,
       chatTurnActive,
       chatTurnKind,
       chatTurnCancellationAvailable,

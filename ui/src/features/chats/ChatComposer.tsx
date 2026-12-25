@@ -20,7 +20,9 @@ import { type ChatSetupRepairState } from "../../lib/chat-setup-readiness";
 import { describeGatewayError, formatErrorCode } from "../../lib/error-diagnostics";
 import { usePersistedState } from "../../lib/persistedState";
 import type { SelectedModelIssue } from "../../lib/provider-issues";
-import { providerDisplayName } from "../../lib/provider-utils";
+import { providerDisplayName, runtimeProviderForKey } from "../../lib/provider-utils";
+import { taskUsesLessons } from "../../lib/teammate-recall";
+import { useTeammateRecall } from "../shared/useTeammateRecall";
 import type { ChatAvailableCommandRecord, ChatConfigOptionRecord } from "../../types/chat";
 import type { ModelRecord } from "../../types/model";
 import type {
@@ -340,7 +342,56 @@ export function ChatComposer(props: ChatComposerProps) {
     hasDraft,
     setProjectChatRecipient,
   ]);
-  const sendDisabled = setupSendDisabled || Boolean(recipient && !recipient.selected);
+  const activeRecall = taskUsesLessons(activeChatSession);
+  const teammate =
+    isHecateChat && activeSessionID === activeChatSession?.id
+      ? activeChatSession.teammate
+      : undefined;
+  const staleRecall = Boolean(
+    teammate && chatErrorStatus === 409 && chatErrorCode === "teammate.recall_stale",
+  );
+  const recall = useTeammateRecall({
+    owner: JSON.stringify([
+      activeSessionID,
+      activeChatSession?.task_id,
+      draftAddress?.expectedExecutionRevision,
+    ]),
+    target: !teammate
+      ? undefined
+      : activeChatSession?.project_id
+        ? recipient?.selected && draftAddress
+          ? {
+              scope: "project",
+              teammate_id: draftAddress.teammateID,
+              project_id: activeChatSession.project_id,
+              membership_revision: draftAddress.expectedMembershipRevision,
+            }
+          : undefined
+        : { scope: "personal", teammate_id: teammate.id },
+    provider: providerFilter,
+    resolvedProvider: teammate
+      ? runtimeProviderForKey(providerFilter, providers, settings.state.config?.providers)?.name
+      : undefined,
+    model,
+    disabled:
+      composerRouteControlsDisabled ||
+      agentBusy ||
+      queueingMessage ||
+      attachmentTurnInFlight ||
+      chat.state.chatOwnershipMutationInFlight,
+    chat: { active: activeRecall, stale: staleRecall },
+  });
+  const pendingRecall =
+    chat.state.chatTurnHasRecall && chat.state.chatTurnSessionID === activeSessionID;
+  const recallBlocksQueue = Boolean(
+    queueingMessage &&
+    (activeRecall || pendingRecall || staleRecall || recall.token || recall.fresh),
+  );
+  const sendDisabled =
+    setupSendDisabled ||
+    Boolean(recipient && !recipient.selected) ||
+    recall.mustStartFresh ||
+    recallBlocksQueue;
   const chatCancelling =
     rawChatCancelling && chat.state.chatCancellingSessionID === activeSessionID;
   const [steeringSending, setSteeringSending] = useState(false);
@@ -835,7 +886,15 @@ export function ChatComposer(props: ChatComposerProps) {
       return;
     }
     attachmentSelectionGenerationRef.current += 1;
-    void chatActions.submitChat(e);
+    if (recall.token || recall.fresh) {
+      void chatActions.submitChat(e, {
+        ...(recall.token ? { teammate_recall_token: recall.token } : {}),
+        ...(recall.fresh ? { start_fresh: true } : {}),
+      });
+    } else {
+      void chatActions.submitChat(e);
+    }
+    recall.reset();
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
@@ -990,7 +1049,7 @@ export function ChatComposer(props: ChatComposerProps) {
           />
         </div>
       )}
-      {(messageControlsVisible || recipient) && (
+      {(messageControlsVisible || recipient || teammate) && (
         <fieldset
           aria-label={
             isExternalAgentChat ? "External agent message controls" : "Hecate message controls"
@@ -1090,6 +1149,7 @@ export function ChatComposer(props: ChatComposerProps) {
               />
             </>
           )}
+          {recall.controls}
         </fieldset>
       )}
       {composerVisible && (
@@ -1527,7 +1587,15 @@ export function ChatComposer(props: ChatComposerProps) {
               </button>
             </div>
           </div>
-          {isHecateChat && activeHecateTaskID && queueingMessage && (
+          {recallBlocksQueue && (
+            <p
+              role="status"
+              style={{ maxWidth: 820, margin: "6px auto 0", color: "var(--t2)", fontSize: 11 }}
+            >
+              Wait for the current turn to finish. Private lesson choices cannot be queued.
+            </p>
+          )}
+          {!recallBlocksQueue && isHecateChat && activeHecateTaskID && queueingMessage && (
             <p style={{ maxWidth: 820, margin: "6px auto 0", color: "var(--t2)", fontSize: 11 }}>
               {recipient
                 ? "The selected teammate will receive this message after the current run."

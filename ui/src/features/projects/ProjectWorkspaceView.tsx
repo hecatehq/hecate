@@ -32,7 +32,7 @@ import type {
   ProjectWorkRoleRecord,
   UpdateProjectSkillPayload,
 } from "../../types/project";
-import type { AssignmentTeammateRecord } from "../../types/teammate";
+import type { AssignmentTeammateSelection } from "../../types/teammate";
 import { Badge, Icon, Icons, InlineError } from "../shared/ui";
 import { ProjectAssistantPanel } from "./ProjectAssistantPanel";
 import { ProjectMemoryPanel } from "./ProjectMemoryPanel";
@@ -149,7 +149,7 @@ export type ProjectWorkspaceViewProps = {
   onSetHandoffStatus: (handoff: ProjectHandoffRecord, status: string) => void;
   onStartAssignment: (
     assignment: ProjectAssignmentRecord,
-    teammate?: AssignmentTeammateRecord,
+    teammate?: AssignmentTeammateSelection,
   ) => void;
   onSetupReadinessAction: (action: ProjectSetupReadinessAction) => void;
   onUpdateProjectSkill: (skill: ProjectSkillRecord, patch: UpdateProjectSkillPayload) => void;

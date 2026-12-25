@@ -247,12 +247,13 @@ func (s *Service) handleChatWithTrace(ctx context.Context, req types.ChatRequest
 		return nil, err
 	}
 
-	if s.traceBodyCapture {
+	captureBodies := s.traceBodyCapture && !providerdispatch.HasTeammateRecall(ctx)
+	if captureBodies {
 		s.captureRequestBody(trace, req)
 	}
 
 	result, err = s.executePlan(ctx, trace, plan)
-	if err == nil && s.traceBodyCapture && result != nil && result.Response != nil {
+	if err == nil && captureBodies && result != nil && result.Response != nil {
 		s.captureResponseBody(trace, result.Response)
 	}
 	return result, err
@@ -637,7 +638,12 @@ func (s *Service) HandleChatStreamCapture(ctx context.Context, req types.ChatReq
 		return streamRouteResponse(handle.Metadata, req.Model), err
 	}
 	model := captured.Model
-	if model == "" {
+	if providerdispatch.HasTeammateRecall(ctx) {
+		if captured.FinishReason == "" && captured.Content == "" && len(captured.ToolCalls) == 0 {
+			return streamRouteResponse(handle.Metadata, req.Model), errors.New("private provider stream returned no response")
+		}
+		model = handle.Metadata.Model
+	} else if model == "" {
 		model = req.Model
 	}
 	finishReason := captured.FinishReason
@@ -784,9 +790,18 @@ func (s *Service) RouteForStream(ctx context.Context, req types.ChatRequest) (*S
 				recordRichInputRouteFenceBlocked(trace, dispatchRoute, 0, err)
 				return err
 			}
+			wireReq, err := providerdispatch.PrepareTeammateRecall(ctx, dispatchRoute, streamReq)
+			if err != nil {
+				recordProviderCallBlocked(trace, dispatchRoute, 0, err)
+				return err
+			}
 
 			attempted.Store(true)
-			return dispatchStreamer.ChatStream(ctx, streamReq, w)
+			err = dispatchStreamer.ChatStream(ctx, wireReq, w)
+			if providerdispatch.HasTeammateRecall(ctx) {
+				return providers.PrivateInputError(err)
+			}
+			return err
 		},
 	}
 	return handle, ctx, nil

@@ -19,7 +19,11 @@ import {
   projectOperationRequestsFocusTarget,
   type ProjectWorkItemDetailProps,
 } from "./ProjectWorkItemDetail";
-import { getProjectAssignmentLaunchReadiness, getProjectAssignmentPreflight } from "../../lib/api";
+import {
+  getProjectAssignmentLaunchReadiness,
+  getProjectAssignmentPreflight,
+  previewTeammateRecall,
+} from "../../lib/api";
 
 vi.mock("../../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/api")>();
@@ -28,6 +32,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
     getProjectAssignmentContext: vi.fn(),
     getProjectAssignmentLaunchReadiness: vi.fn(),
     getProjectAssignmentPreflight: vi.fn(),
+    previewTeammateRecall: vi.fn(),
   };
 });
 
@@ -1295,6 +1300,93 @@ describe("ProjectWorkItemDetail", () => {
       revised,
     );
   });
+
+  it("reviews and authorizes private lessons only for a named native assignment and its launch route", async () => {
+    const teammate = {
+      teammate_id: "tm_1",
+      name: "Athena",
+      role_id: "developer",
+      membership_revision: "m1",
+    };
+    getProjectAssignmentLaunchReadinessMock.mockResolvedValue({
+      object: "project_assignment_launch_readiness",
+      data: launchReadiness({ eligible_teammates: [teammate] }),
+    });
+    vi.mocked(previewTeammateRecall).mockImplementationOnce(async (target, route) => ({
+      object: "teammate_recall",
+      data: {
+        ...target,
+        ...route,
+        review_token: "review-A",
+        lessons: [
+          {
+            id: "l1",
+            scope: "personal",
+            version: 3,
+            reason: "reusable",
+            selected: true,
+            text: "Prefer whiteboard sessions.",
+          },
+          { id: "l2", scope: "project", version: 1, reason: "budget", selected: false },
+        ],
+      },
+    }));
+    const { handlers } = renderDetail();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Review & start" }));
+    const modal = within(await screen.findByRole("dialog"));
+    expect(modal.queryByRole("button", { name: "Preview private lessons" })).toBeNull();
+    await user.selectOptions(await modal.findByRole("combobox"), "tm_1");
+    expect(previewTeammateRecall).not.toHaveBeenCalled();
+    await user.click(modal.getByRole("button", { name: "Preview private lessons" }));
+    expect(previewTeammateRecall).toHaveBeenCalledExactlyOnceWith(
+      { scope: "project", project_id: "proj_1", teammate_id: "tm_1", membership_revision: "m1" },
+      { provider: "openai", model: "gpt-5" },
+      expect.any(AbortSignal),
+    );
+    expect(await modal.findByText("Prefer whiteboard sessions.")).toBeVisible();
+    expect(modal.getByText(/1 withheld: Over the lesson limit/)).toBeVisible();
+    await user.click(modal.getByRole("checkbox", { name: "Use these lessons" }));
+    expect(handlers.onStartAssignment).not.toHaveBeenCalled();
+    await user.click(modal.getByRole("button", { name: "Start assignment" }));
+    expect(handlers.onStartAssignment).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "assign_1" }),
+      { ...teammate, teammate_recall_token: "review-A" },
+    );
+  });
+
+  it.each(["visible_only", undefined])(
+    "does not offer private lessons under memory policy %s",
+    async (policy) => {
+      const teammate = {
+        teammate_id: "tm_1",
+        name: "Athena",
+        role_id: "developer",
+        membership_revision: "m1",
+      };
+      const posture = launchReadiness().profile_posture!;
+      getProjectAssignmentLaunchReadinessMock.mockResolvedValue({
+        object: "project_assignment_launch_readiness",
+        data: launchReadiness({
+          eligible_teammates: [teammate],
+          profile_posture: policy ? { ...posture, project_memory_policy: policy } : undefined,
+        }),
+      });
+      const { handlers } = renderDetail();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Review & start" }));
+      const modal = within(await screen.findByRole("dialog"));
+      await user.selectOptions(await modal.findByRole("combobox"), "tm_1");
+      expect(modal.queryByRole("button", { name: "Preview private lessons" })).toBeNull();
+      expect(modal.getByText(/Project memory set to Include/)).toBeVisible();
+      expect(previewTeammateRecall).not.toHaveBeenCalled();
+      await user.click(modal.getByRole("button", { name: "Start assignment" }));
+      expect(handlers.onStartAssignment).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "assign_1" }),
+        teammate,
+      );
+    },
+  );
 
   it("never offers a teammate for an External Agent even if a stale task preview arrives", async () => {
     getProjectAssignmentLaunchReadinessMock.mockResolvedValueOnce({

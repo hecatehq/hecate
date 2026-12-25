@@ -179,6 +179,14 @@ roles suspends applicability until you review and correct the lesson. A
 departing member's notebook becomes inaccessible; completing removal or
 deleting the project deletes it, even if the same teammate rejoins later.
 
+To [use private lessons](../runtime/chat-sessions.md#using-lessons-on-a-task)
+on an assignment, select a roster member in **Review & start**. Use a
+native task preset with **Project memory** set to **Include** and a specific
+provider and model. Preview the lessons and check **Use these lessons**.
+The default visible-only preset doesn't send them. A stale selection needs
+a new assignment or a fresh review before launch. The notebook and delivery
+records stay in Hecate, separate from portable coordination.
+
 To work together in one thread, select the project in **Chats**, then
 **Project teammates → New**. Choose the first responder. Switch with the
 **@** picker to [hand over the next turn](../runtime/chat-sessions.md#project-teammate-conversations).

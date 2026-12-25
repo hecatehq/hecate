@@ -43,6 +43,16 @@ export type AssignmentTeammateRecord = {
   membership_revision: string;
 };
 
+// Launch-only choices never belong to the persisted roster or assignment.
+export type AssignmentTeammateSelection = AssignmentTeammateRecord & {
+  teammate_recall_token?: string;
+};
+
+export type ChatRecallSelection = {
+  teammate_recall_token?: string;
+  start_fresh?: boolean;
+};
+
 export type TeammateOutcomeTarget = { teammate_id: string } & (
   | { scope: "personal"; project_id?: never; membership_revision?: never }
   | { scope: "project"; project_id: string; membership_revision: string }
@@ -89,6 +99,23 @@ export type TeammateMemoryResponse = {
     lessons: TeammateLesson[];
     preview_digest?: string;
     prior_status?: TeammateLesson["status"];
+  };
+};
+
+export type TeammateRecallResponse = {
+  object: "teammate_recall";
+  data: TeammateOutcomeTarget & {
+    provider: string;
+    model: string;
+    review_token?: string;
+    lessons: {
+      id: string;
+      scope: "personal" | "project";
+      version: number;
+      selected: boolean;
+      reason: string;
+      text?: string;
+    }[];
   };
 };
 

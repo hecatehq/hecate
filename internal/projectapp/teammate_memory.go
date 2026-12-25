@@ -108,15 +108,19 @@ func (r Roster) ChangeMemory(ctx context.Context, scope ExperienceScope, change 
 	return MemoryView{Book: book, AsOf: now}, nil
 }
 
+func validLessonText(text string) bool {
+	return text != "" && len(text) <= 1024 && utf8.ValidString(text) && !strings.ContainsFunc(text, func(r rune) bool {
+		return unicode.Is(unicode.Bidi_Control, r) || (unicode.IsControl(r) && r != '\n' && r != '\t')
+	})
+}
+
 func (c MemoryChange) apply(book *projectruntime.TeammateMemory, i int, status string, scope ExperienceScope, now time.Time) error {
 	if c.Action != "add" && i < 0 {
 		return ErrLesson
 	}
 	if c.Action == "add" || c.Action == "correct" {
 		text := strings.TrimSpace(c.Text)
-		if text == "" || len(text) > 1024 || !utf8.ValidString(text) || strings.ContainsFunc(text, func(r rune) bool {
-			return unicode.Is(unicode.Bidi_Control, r) || (unicode.IsControl(r) && r != '\n' && r != '\t')
-		}) || (c.Reusable && scope.ProjectID != "") || (!c.ExpiresAt.IsZero() && !c.ExpiresAt.After(now)) {
+		if !validLessonText(text) || (c.Reusable && scope.ProjectID != "") || (!c.ExpiresAt.IsZero() && !c.ExpiresAt.After(now)) {
 			return ErrLesson
 		}
 		if c.Action == "add" {
@@ -143,6 +147,7 @@ func (c MemoryChange) apply(book *projectruntime.TeammateMemory, i int, status s
 	switch {
 	case c.Action == "pause" && status == "saved":
 		book.Lessons[i].Paused = true
+		book.Lessons[i].RecallGeneration = rand.Text()
 	case c.Action == "resume" && status == "paused":
 		book.Lessons[i].Paused = false
 	case c.Action == "forget":

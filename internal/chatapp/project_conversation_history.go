@@ -30,6 +30,9 @@ func (turn ProjectTurn) Prompt(session chat.Session, content string, newTask boo
 scan:
 	for i := len(session.Messages) - 1; i > 0 && len(recent) < projectHistoryTurns; i-- {
 		reply, request := session.Messages[i], session.Messages[i-1]
+		if reply.HistoryBoundary || request.HistoryBoundary {
+			break
+		}
 		if reply.Status != "completed" || reply.Role != "assistant" || request.Role != "user" ||
 			reply.TurnID == "" || request.TurnID != reply.TurnID ||
 			reply.Teammate == nil || reply.Teammate.ProjectID != session.ProjectID ||

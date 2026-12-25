@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ApiError } from "../../lib/api";
+import { lessonReason } from "../../lib/teammate-recall";
 import type {
   ContextPacketItemRecord,
   ContextPacketRecord,
@@ -30,6 +31,7 @@ const sectionOrder = [
   "profile",
   "instructions",
   "skills",
+  "teammate_memory",
   "memory",
   "sources",
   "project_work",
@@ -374,8 +376,12 @@ function ContextSectionGroup({ group }: { group: ContextSectionGroupRecord }) {
           {humanSectionLabel(group.section)}
         </div>
         <span className="badge badge-muted">{group.items.length}</span>
-        {includedCount > 0 && <Badge status="ok" label={`${includedCount} included`} />}
-        {excludedCount > 0 && <Badge status="disabled" label={`${excludedCount} inspect-only`} />}
+        {group.section !== "teammate_memory" && includedCount > 0 && (
+          <Badge status="ok" label={`${includedCount} included`} />
+        )}
+        {group.section !== "teammate_memory" && excludedCount > 0 && (
+          <Badge status="disabled" label={`${excludedCount} inspect-only`} />
+        )}
       </div>
       <div style={{ display: "grid", gap: 8 }}>
         {group.items.map((item, index) => (
@@ -407,6 +413,53 @@ function ProjectLinkedHecateContextNotice({ packet }: { packet: ContextPacketRec
 }
 
 function ContextItemRow({ item }: { item: ContextPacketItemRecord }) {
+  if (item.kind === "teammate_lesson" || item.section === "teammate_memory") {
+    const meta = item.metadata ?? {};
+    const status =
+      meta.status === "sent"
+        ? "Sent"
+        : meta.status === "selected"
+          ? "Selected"
+          : meta.status === "withheld"
+            ? "Withheld"
+            : "Delivery uncertain";
+    return (
+      <div
+        style={{
+          display: "grid",
+          gap: 4,
+          color: "var(--t1)",
+          fontSize: 12,
+          overflowWrap: "anywhere",
+        }}
+      >
+        <div>
+          <Badge status={meta.status === "sent" ? "ok" : "disabled"} label={status} />{" "}
+          {item.title || "Private lesson"}
+        </div>
+        <div>
+          {[
+            meta.scope,
+            meta.lesson_id,
+            meta.version && `v${meta.version}`,
+            meta.reason && lessonReason(meta.reason),
+            meta.provider,
+            meta.model,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
+        {meta.attempts && (
+          <div>
+            {meta.attempts} attempted · {meta.confirmed} confirmed · {meta.withheld} withheld
+          </div>
+        )}
+        {item.inclusion_reason && item.inclusion_reason !== meta.reason && (
+          <div>{item.inclusion_reason}</div>
+        )}
+      </div>
+    );
+  }
   const detail =
     item.body_ref && item.body_ref !== item.origin
       ? [item.origin, item.body_ref].filter(Boolean).join(" · ")
@@ -601,6 +654,8 @@ function humanSectionLabel(section: string): string {
       return "Work context";
     case "memory":
       return "Memory";
+    case "teammate_memory":
+      return "Private lessons";
     case "sources":
       return "Project sources";
     case "workspace":

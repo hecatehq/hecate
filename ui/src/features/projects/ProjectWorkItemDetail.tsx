@@ -20,7 +20,8 @@ import type {
   ProjectWorkItemRecord,
   ProjectWorkRoleRecord,
 } from "../../types/project";
-import type { AssignmentTeammateRecord } from "../../types/teammate";
+import type { AssignmentTeammateRecord, AssignmentTeammateSelection } from "../../types/teammate";
+import { useTeammateRecall } from "../shared/useTeammateRecall";
 import { ContextInspectorModalTrigger, ContextInspectorPanel } from "../shared/ContextInspector";
 import { MarkdownContent } from "../shared/MarkdownContent";
 import { Badge, Icon, Icons, InlineError, Modal } from "../shared/ui";
@@ -150,7 +151,7 @@ export type ProjectWorkItemDetailProps = {
   onFocusTargetHandled?: () => void;
   onStartAssignment: (
     assignment: ProjectAssignmentRecord,
-    teammate?: AssignmentTeammateRecord,
+    teammate?: AssignmentTeammateSelection,
   ) => void;
   onSetHandoffStatus: (handoff: ProjectHandoffRecord, status: string) => void;
   project: ProjectRecord | null;
@@ -1465,7 +1466,7 @@ function AssignmentRow({
   onOpenChat?: () => void;
   onOpenTask?: (taskID: string, runID?: string) => void;
   onResume: () => void;
-  onStart: (teammate?: AssignmentTeammateRecord) => void;
+  onStart: (teammate?: AssignmentTeammateSelection) => void;
   project: ProjectRecord | null;
   primaryEmphasis?: boolean;
   promoteCompletionAction: boolean;
@@ -1701,7 +1702,7 @@ function AssignmentLaunchPreflightModal({
   confirmLabel: string;
   loadingLabel: string;
   onClose: () => void;
-  onConfirm: (teammate?: AssignmentTeammateRecord) => void;
+  onConfirm: (teammate?: AssignmentTeammateSelection) => void;
   onReload: () => void;
   pending: boolean;
   repairActions?: AssignmentLaunchRepairActions;
@@ -1731,6 +1732,24 @@ function AssignmentLaunchPreflightModal({
   const readinessNotice = ready ? assignmentLaunchReadinessNotice(state.readiness) : null;
   const readinessWarnings = ready ? (state.readiness.warnings ?? []) : [];
   const canConfirm = ready && !readinessNotice && !stale;
+  const allowsLessons =
+    ready && state.readiness.profile_posture?.project_memory_policy === "include";
+  const recall = useTeammateRecall({
+    owner: JSON.stringify([assignment.id, assignment.work_item_id, assignment.role_id]),
+    target:
+      teammate && canConfirm && allowsLessons
+        ? {
+            scope: "project",
+            teammate_id: teammate.teammate_id,
+            project_id: assignment.project_id,
+            membership_revision: teammate.membership_revision,
+          }
+        : undefined,
+    provider: ready ? state.readiness.provider : undefined,
+    resolvedProvider: ready ? state.readiness.model_readiness?.matched_provider : undefined,
+    model: ready ? state.readiness.model : undefined,
+    disabled: pending,
+  });
   const runRepairAction = useCallback(
     (action?: () => void) => {
       onClose();
@@ -1754,7 +1773,17 @@ function AssignmentLaunchPreflightModal({
           <button
             className="btn btn-primary"
             type="button"
-            onClick={() => onConfirm(teammate)}
+            onClick={() =>
+              onConfirm(
+                teammate && {
+                  teammate_id: teammate.teammate_id,
+                  membership_revision: teammate.membership_revision,
+                  name: teammate.name,
+                  role_id: teammate.role_id,
+                  ...(recall.token ? { teammate_recall_token: recall.token } : {}),
+                },
+              )
+            }
             disabled={!canConfirm || pending}
             title={
               readinessNotice
@@ -1824,6 +1853,13 @@ function AssignmentLaunchPreflightModal({
                 )}
               </div>
             )}
+            {teammate && !allowsLessons && (
+              <span style={subtleTextStyle}>
+                This preset does not send private lessons. Choose a preset with Project memory set
+                to Include to review them.
+              </span>
+            )}
+            {recall.controls}
             <AssignmentLaunchPosture readiness={state.readiness} />
             <ContextInspectorPanel
               packet={state.packet}

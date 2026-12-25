@@ -262,6 +262,11 @@ func (e *ResilientExecutor) Execute(ctx context.Context, trace *profiler.Trace, 
 				recordRichInputRouteFenceBlocked(trace, dispatchRoute, index, lastErr)
 				return lastAttempt, lastErr
 			}
+			wireReq, dispatchErr := providerdispatch.PrepareTeammateRecall(ctx, dispatchRoute, attemptReq)
+			if dispatchErr != nil {
+				recordProviderCallBlocked(trace, dispatchRoute, index, dispatchErr)
+				return lastAttempt, dispatchErr
+			}
 			totalAttempts++
 			lastAttempt = &providerCallResult{
 				Decision:             candidate,
@@ -280,8 +285,16 @@ func (e *ResilientExecutor) Execute(ctx context.Context, trace *profiler.Trace, 
 			})
 
 			start := time.Now()
-			resp, err := dispatchProvider.Chat(ctx, attemptReq)
+			resp, err := dispatchProvider.Chat(ctx, wireReq)
 			latency := time.Since(start)
+			if providerdispatch.HasTeammateRecall(ctx) {
+				// Neither a custom provider's error nor its echoed model field
+				// may enter ordinary health, telemetry, retry or history paths.
+				err = providers.PrivateInputError(err)
+				if err == nil && resp != nil {
+					resp.Model = dispatchRoute.Model
+				}
+			}
 			if err == nil {
 				recordTrace(trace, "provider.call.finished", "provider", map[string]any{
 					telemetry.AttrGenAIProviderName:       candidate.Provider,

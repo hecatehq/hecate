@@ -12,6 +12,9 @@ import (
 )
 
 func validateRunStartTransition(tr RunStartTransition) error {
+	if tr.Run.TeammateDelivery != (types.TeammateDelivery{}) {
+		return fmt.Errorf("a new run cannot inherit delivery receipts")
+	}
 	if strings.TrimSpace(tr.Task.ID) == "" {
 		return fmt.Errorf("task id is required")
 	}

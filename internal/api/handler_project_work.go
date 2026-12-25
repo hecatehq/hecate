@@ -79,6 +79,7 @@ type updateProjectWorkAssignmentRequest struct {
 }
 
 type startProjectWorkAssignmentRequest struct {
+	TeammateRecallToken        *string `json:"teammate_recall_token,omitempty"`
 	DriverKind                 string  `json:"driver_kind,omitempty"`
 	TeammateID                 *string `json:"teammate_id,omitempty"`
 	ExpectedMembershipRevision *string `json:"expected_membership_revision,omitempty"`

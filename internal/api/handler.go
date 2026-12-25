@@ -451,6 +451,7 @@ func NewHandler(cfg config.Config, logger *slog.Logger, service *gateway.Service
 	h.wireAgentChatRunnerHooks(agentChatRunner)
 	runner.SetProjectAssistantDraftTool(h)
 	runner.SetAgentInputResolver(h.resolveHecateAgentInput)
+	runner.SetTeammateRecallResolver(h.resolveTeammateRecall)
 	h.startAgentChatIdleSweeper()
 	return h
 }

@@ -35,7 +35,7 @@ func TestStoreConformance_TeammateMemory(t *testing.T) {
 func testNotebook(revision string, owner RosterMember) TeammateMemory {
 	at := time.Date(2026, 6, 1, 0, 0, 0, 123, time.UTC)
 	return TeammateMemory{Revision: revision, Lessons: []TeammateLesson{{
-		ID: "lesson", Paused: true, Versions: []TeammateLessonVersion{
+		ID: "lesson", Paused: true, RecallGeneration: "generation", Versions: []TeammateLessonVersion{
 			{Text: "first", Source: "operator", CreatedAt: at, MembershipRevision: owner.MembershipRevision},
 			{Text: revision, Source: "operator", CreatedAt: at.Add(time.Hour), ExpiresAt: at.Add(24 * time.Hour),
 				MembershipRevision: owner.MembershipRevision, Reusable: owner.ProjectID == ""},

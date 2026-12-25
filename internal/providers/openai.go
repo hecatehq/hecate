@@ -979,7 +979,7 @@ func (p *OpenAICompatibleProvider) chatUpstream(ctx context.Context, req types.C
 	}
 	injectTraceContext(httpReq)
 
-	resp, err := p.httpClient.Do(httpReq)
+	resp, err := doChatRequest(p.httpClient, httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("send upstream request: %w", err)
 	}
@@ -1135,7 +1135,7 @@ func (p *OpenAICompatibleProvider) ChatStream(ctx context.Context, req types.Cha
 	}
 	injectTraceContext(httpReq)
 
-	resp, err := p.httpClient.Do(httpReq)
+	resp, err := doChatRequest(p.httpClient, httpReq)
 	if err != nil {
 		return fmt.Errorf("send upstream request: %w", err)
 	}

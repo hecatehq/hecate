@@ -1,0 +1,114 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { previewTeammateRecall } from "../../lib/api";
+import type { TeammateRecallResponse } from "../../types/teammate";
+import { useTeammateRecall } from "./useTeammateRecall";
+
+vi.mock("../../lib/api", () => ({ previewTeammateRecall: vi.fn() }));
+
+const target = { scope: "personal", teammate_id: "tm_1" } as const;
+const reviewed: TeammateRecallResponse = {
+  object: "teammate_recall",
+  data: {
+    ...target,
+    provider: "cloud",
+    model: "small",
+    review_token: "opaque-token",
+    lessons: [
+      {
+        id: "l1",
+        version: 1,
+        scope: "personal",
+        selected: true,
+        reason: "saved",
+        text: "Operator note",
+      },
+    ],
+  },
+};
+
+function Controls({ provider = "cloud", model = "small", owner = "chat_1", active = false }) {
+  const { controls, token, fresh } = useTeammateRecall({
+    owner,
+    target,
+    provider,
+    model,
+    chat: { active, stale: false },
+  });
+  return (
+    <>
+      {controls}
+      {token && <span>Opted in</span>}
+      {fresh && <span>Fresh turn</span>}
+    </>
+  );
+}
+
+describe("private lesson review", () => {
+  it.each([{ provider: "auto" }, { model: "" }])("requires an explicit route: %j", (props) => {
+    render(<Controls {...props} />);
+    expect(screen.queryByRole("button", { name: "Preview private lessons" })).toBeNull();
+    expect(screen.getByText(/Choose a specific provider and model/)).toBeVisible();
+  });
+
+  it("aborts pending reads and ignores late wording after a route change", async () => {
+    let finish!: (response: TeammateRecallResponse) => void;
+    vi.mocked(previewTeammateRecall).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const view = render(<Controls />);
+    await userEvent.click(screen.getByRole("button", { name: "Preview private lessons" }));
+    const signal = vi.mocked(previewTeammateRecall).mock.lastCall![2];
+    view.rerender(<Controls model="large" />);
+    expect(signal.aborted).toBe(true);
+    await act(async () => finish(reviewed));
+    expect(screen.queryByText("Operator note")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("does not restore prior consent when returning to the same route", async () => {
+    vi.mocked(previewTeammateRecall).mockResolvedValueOnce(reviewed);
+    const view = render(<Controls active />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Start fresh" }));
+    await user.click(screen.getByRole("button", { name: "Preview private lessons" }));
+    await user.click(screen.getByRole("checkbox", { name: "Use these lessons" }));
+    expect(screen.getByText("Opted in")).toBeVisible();
+    expect(screen.getByText("Fresh turn")).toBeVisible();
+    view.rerender(<Controls provider="other" active />);
+    view.rerender(<Controls active />);
+    expect(screen.queryByText("Opted in")).toBeNull();
+    expect(screen.queryByText("Fresh turn")).toBeNull();
+    expect(screen.queryByText("Operator note")).toBeNull();
+  });
+
+  it("rejects an unexpected destination before displaying the wording", async () => {
+    vi.mocked(previewTeammateRecall).mockResolvedValueOnce(reviewed);
+    render(<Controls provider="other" />);
+    await userEvent.click(screen.getByRole("button", { name: "Preview private lessons" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not verify");
+    expect(screen.queryByText("Operator note")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("shows why no lessons are selected and never offers to send hidden text", async () => {
+    vi.mocked(previewTeammateRecall).mockResolvedValueOnce({
+      object: "teammate_recall",
+      data: {
+        ...target,
+        provider: "cloud",
+        model: "small",
+        lessons: [{ ...reviewed.data.lessons[0], reason: "paused", selected: false }],
+      },
+    });
+    render(<Controls />);
+    await userEvent.click(screen.getByRole("button", { name: "Preview private lessons" }));
+    expect(await screen.findByText(/0 selected · 1 withheld: Paused/)).toBeVisible();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByText("Operator note")).toBeNull();
+  });
+});

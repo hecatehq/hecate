@@ -3647,6 +3647,7 @@ after trusted runtime identity is established.
 | `GET /teammates/{teammate_id}/outcomes`        | `teammate_outcomes`             | Read a scoped sample of first attempts.                                 |
 | `GET /teammates/{teammate_id}/memory`          | `teammate_memory`               | Read private lessons and current revision.                              |
 | `POST /teammates/{teammate_id}/memory/preview` | `teammate_memory`               | Preview a private lesson change without writing.                        |
+| `POST /teammates/{teammate_id}/memory/recall`  | `teammate_recall`               | Review eligible lesson versions for a specific provider and model.      |
 | `POST /teammates/{teammate_id}/memory/confirm` | `teammate_memory`               | Apply that exact reviewed change once.                                  |
 | `POST /teammates`                              | `teammate`                      | Create an identity without adding it to a project.                      |
 | `PUT /teammates/{teammate_id}`                 | `teammate`                      | Replace name and description; optionally change the Chat profile.       |
@@ -3723,7 +3724,7 @@ explicit scope query, membership checks and private, no-store responses.
 Read `data.revision` (initially `""`) and `data.lessons`. Each lesson has
 an `id`, a current `status` (`saved`, `paused`, `expired`, `needs_review`)
 and oldest-first `versions` with `text`, `source: "operator"`, `created_at`,
-optional `expires_at` and `reusable`. No version is sent to a model.
+optional `expires_at` and `reusable`. Notebook mutations never call a model.
 
 For example, POST to `/teammates/personal/memory/preview?scope=personal`:
 
@@ -3746,6 +3747,39 @@ Use the revision in the confirmed response for the next preview.
 - Invalid changes return `400`. Mismatched confirmation, stale revisions
   and elapsed expiry during review return `409`. Reload and review again.
   Never blindly retry a confirmation.
+
+**Private lesson recall** is separate from changing the notebook.
+POST to `/teammates/{teammate_id}/memory/recall` with that same scope
+query and an explicit destination (no Auto):
+
+```json
+{ "provider": "openai", "model": "gpt-4o-mini" }
+```
+
+The private, no-store response includes the scope, canonical provider,
+model and `data.lessons[]` with `id`, `scope`, `version`, `selected`,
+`reason` and, only for selected lessons, `text`. Present the selection
+and destination for approval. Never save the preview or queue it.
+If there is a selection, pass `data.review_token` as
+`teammate_recall_token` on a native teammate message or named
+`hecate_task` assignment start with that destination. Assignments require
+an effective `project_memory_policy` of `include`. The token is a review
+precondition, not a credential. It cannot grant permissions or bypass
+membership and profile checks.
+
+The caller approves at most four whole lessons, up to 4,096 bytes including
+framing. Existing guidance can reduce both budgets at launch. New lessons
+are never substituted. A new review starts a new Chat task; continuing that
+task retains only its selection. A stale selection returns HTTP 409 with
+`error.type: "teammate.recall_stale"` at admission. Offer `start_fresh: true`
+on the next teammate message without a token to keep the files and omit
+earlier context. Do not retry a stale task directly.
+
+Context items of kind `teammate_lesson` in section `teammate_memory`
+report lesson ID, scope, version, destination, reason and status in
+`metadata`, never the wording. A selected item can become `sent`,
+`uncertain` or `withheld`. Attempt and confirmation counts refer to the
+whole selection on that run, not to independent sends per item.
 
 If the project's roles include `architect`, use the returned teammate
 `data.id` as `{teammate_id}` in

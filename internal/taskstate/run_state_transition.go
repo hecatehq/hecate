@@ -91,7 +91,7 @@ func (s *MemoryStore) ApplyRunStateTransition(_ context.Context, tr RunStateTran
 	}
 
 	task := cloneTask(tr.Task)
-	run := mergeStoredRichInputRoute(tr.Run, storedRun)
+	run := mergeStoredDispatchMetadata(tr.Run, storedRun)
 	s.tasks[task.ID] = task
 	s.storeRunLocked(run)
 	if tr.ApprovalResolution != nil {
@@ -154,7 +154,7 @@ func (s *SQLiteStore) ApplyRunStateTransition(ctx context.Context, tr RunStateTr
 		}
 	}
 
-	run := mergeStoredRichInputRoute(tr.Run, storedRun)
+	run := mergeStoredDispatchMetadata(tr.Run, storedRun)
 	payload, err := json.Marshal(run)
 	if err != nil {
 		return RunStateTransitionResult{}, err

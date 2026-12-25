@@ -110,9 +110,9 @@ Open **Chat settings → Private memory** in a personal teammate conversation,
 or **Private memory** next to one project roster member. Pick **Add lesson**,
 enter a short instruction, optionally choose an expiry in local time, then
 preview and confirm. Closing the preview without confirming saves nothing.
-This is a private notebook on the connected runtime. It does **not** change
-answers yet. Hecate doesn't infer lessons, insert them into prompts or send
-them to a model, another teammate or an External Agent.
+This saves a private notebook on the connected runtime. Saving or previewing
+a lesson does not send it to a model. Hecate does not learn lessons
+automatically or share them with other teammates or External Agents.
 
 - A personal lesson belongs to this teammate, not just this conversation.
   Leave cross-project reuse off for private details. To approve a general
@@ -133,6 +133,33 @@ other operators with access to this runtime. Don't save credentials. Like
 the roster, lessons survive restarts on SQLite and PostgreSQL only. Removing
 a directory entry deletes its personal notebook. Forgetting a lesson does
 not erase other records you wrote separately or copies in database backups.
+
+### Using lessons on a task
+
+Choose a specific provider and model in a teammate conversation. Select
+**Preview private lessons**, check the destination and wording, then select
+**Use these lessons** before sending your message. The provider may be in
+the cloud. The model can repeat what it sees in replies, tools or files.
+Pausing or forgetting a lesson cannot undo an earlier disclosure.
+
+This starts a new task in the same workspace. Follow-ups and retries on
+that task reuse only the reviewed selection. Project lessons come first,
+then reusable personal lessons. Hecate sends at most four whole lessons
+and may withhold more to respect existing context limits. The advice
+doesn't grant tools, permissions or approval.
+
+Use the Context Inspector to check the destination and lesson versions:
+**selected** means planned, **withheld** means not dispatched, **sent**
+means the provider returned a valid response, and **uncertain** means an
+attempt may have reached the provider. A send doesn't prove the model
+followed the advice.
+
+Choose **Start fresh** and send your next message to stop using the
+selection. If an approval is stale, Hecate blocks reuse and keeps the
+draft. Start fresh without the lessons or review them again. A fresh task
+keeps the files and leaves earlier tasks available for inspection, but
+doesn't resend previous messages, summaries or attachments. A project
+handoff also stops history at the last private exchange.
 
 ## Other Chat sessions
 

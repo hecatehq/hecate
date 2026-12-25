@@ -67,6 +67,8 @@ import {
   projectDefaultWorkspace,
 } from "../../../lib/project-workspace";
 import { resolveProjectChatRecipient } from "../../../lib/project-chat-recipient";
+import { taskUsesLessons } from "../../../lib/teammate-recall";
+import type { ChatRecallSelection } from "../../../types/teammate";
 import {
   toChatMessageViewModel,
   toChatSegmentViewModel,
@@ -634,7 +636,10 @@ type ChatActionsReturn = {
   resetChatWorkspaceState: () => void;
   submitAgentChat: (queued?: QueuedChatMessage) => Promise<void>;
   reconcileQueuedChatMessage: (id: string) => Promise<boolean>;
-  submitChat: (event: SyntheticEvent<HTMLFormElement>) => Promise<void>;
+  submitChat: (
+    event: SyntheticEvent<HTMLFormElement>,
+    recall?: ChatRecallSelection,
+  ) => Promise<void>;
   steerActiveRun: (taskID: string, runID: string) => Promise<boolean>;
   cancelAgentChat: () => Promise<void>;
   compactChatSession: (sessionID?: string) => Promise<boolean>;
@@ -1468,9 +1473,9 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     return mcpServerFormEntriesToPayload(agentMCPServers, { includeApprovalPolicy: false });
   }
 
-  async function submitChat(event: SyntheticEvent<HTMLFormElement>) {
+  async function submitChat(event: SyntheticEvent<HTMLFormElement>, recall?: ChatRecallSelection) {
     event.preventDefault();
-    await submitAgentChat();
+    await submitAgentChat(undefined, recall);
   }
 
   async function steerActiveRun(taskID: string, runID: string): Promise<boolean> {
@@ -1934,7 +1939,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     }
   }
 
-  async function submitAgentChat(queued?: QueuedChatMessage) {
+  async function submitAgentChat(queued?: QueuedChatMessage, recall?: ChatRecallSelection) {
     // A preparatory create owns its detached draft while the session id is
     // unknown. Keyboard/programmatic submits must not race a second create.
     if (!queued && isChatCreationActive() && !activeChatSessionID) return;
@@ -2113,6 +2118,19 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       (chatLoading || isChatTurnActive() || chatSessionIsBusy(activeChatSession))
     ) {
       claimCurrentSubmit();
+      if (
+        recall ||
+        taskUsesLessons(activeChatSession) ||
+        (chat.state.chatTurnHasRecall && chat.state.chatTurnSessionID === activeChatSessionID) ||
+        chat.state.chatErrorCode === "teammate.recall_stale"
+      ) {
+        setChatErrorState(
+          new Error(
+            "Wait for the current turn to finish. Private lesson choices cannot be queued.",
+          ),
+        );
+        return;
+      }
       queueChatMessage(content, turnExecutionMode, activeChatSessionID, turnToolsEnabled);
       return;
     }
@@ -2174,6 +2192,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const turnGeneration = beginChatTurn(
       activeChatSessionID,
       isExternalAgent ? "external_agent" : isDirectModelTurn ? "direct_model" : "hecate_task",
+      Boolean(recall),
     );
     if (turnGeneration === null) {
       if (implicitCreateIntent !== null) finishChatSessionCreate(implicitCreateIntent);
@@ -2816,6 +2835,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       messagePostStarted = true;
       const updated = await createChatMessageRequest(sessionID, {
         content: pendingContent,
+        ...(!queued && !isExternalAgent && sessionForSubmit?.teammate ? recall : undefined),
         ...(projectThread
           ? { teammate_id: recipientID, expected_membership_revision: revision }
           : {}),

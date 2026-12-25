@@ -697,6 +697,39 @@ describe("TranscriptMessageRow", () => {
     expect(screen.getByText("Configured for this turn")).toBeInTheDocument();
   });
 
+  it("shows delivery evidence and withheld reasons without private lesson bodies", async () => {
+    const contextPacket: ChatContextPacketRecord = {
+      items: ["sent", "uncertain", "selected", "withheld"].map((status, index) => ({
+        section: "teammate_memory",
+        kind: "teammate_lesson",
+        trust_level: "operator_memory",
+        title: "Private lesson",
+        included: status === "sent",
+        origin: "private source",
+        body: "private wording",
+        body_ref: "private location",
+        metadata: {
+          scope: "project",
+          lesson_id: "l" + index,
+          version: "3",
+          provider: "local",
+          model: "small",
+          status,
+          reason: status === "withheld" ? "expired" : "saved",
+        },
+      })),
+    };
+    render(<TranscriptMessageRow {...baseProps} contextPacket={contextPacket} />);
+    await userEvent.click(screen.getByText(/what the agent saw/));
+    for (const label of ["Sent", "Delivery uncertain", "Selected", "Withheld"]) {
+      expect(screen.getByText(label)).toBeVisible();
+    }
+    expect(screen.getByText(/project · l3 · v3 · Expired · local · small/)).toBeVisible();
+    expect(
+      screen.queryByText(/private wording|private source|private location|inspect-only/),
+    ).toBeNull();
+  });
+
   it("renders legacy context sources when itemized packet data is absent", async () => {
     const user = userEvent.setup();
     const contextPacket: ChatContextPacketRecord = {

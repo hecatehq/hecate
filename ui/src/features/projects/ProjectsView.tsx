@@ -139,7 +139,7 @@ import type {
   UpdateProjectPayload,
   UpdateProjectSkillPayload,
 } from "../../types/project";
-import type { AssignmentTeammateRecord } from "../../types/teammate";
+import type { AssignmentTeammateSelection } from "../../types/teammate";
 import type { AgentPresetRecord } from "../../types/agent-preset";
 import { ConfirmModal, Icon, Icons, InlineError, type ProviderOption } from "../shared/ui";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
@@ -3278,7 +3278,7 @@ export function ProjectsView({
 
   async function handleStartAssignment(
     assignment: ProjectAssignmentRecord,
-    teammate?: AssignmentTeammateRecord,
+    teammate?: AssignmentTeammateSelection,
   ): Promise<boolean> {
     const workItemID = selectedWorkItemID;
     if (
@@ -3325,7 +3325,10 @@ export function ProjectsView({
         if (isCurrent()) {
           setAssignmentErrors((current) => ({
             ...current,
-            [assignment.id]: errorMessage(error, "Failed to start assignment."),
+            [assignment.id]:
+              error instanceof ApiError && error.code === "teammate.recall_stale"
+                ? "Private lessons or the destination changed. Reopen Review & start to review them again."
+                : errorMessage(error, "Failed to start assignment."),
           }));
         }
         return false;

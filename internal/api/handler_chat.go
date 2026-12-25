@@ -1160,6 +1160,14 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 	if !decodeChatSubmission(w, r, &req) {
 		return
 	}
+	if (req.TeammateRecallToken != nil || req.StartFresh != nil) && (session.Teammate == nil || !isHecateChatSession(session)) {
+		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "private lessons and fresh starts require a native teammate conversation")
+		return
+	}
+	if req.TeammateRecallToken != nil && strings.TrimSpace(*req.TeammateRecallToken) == "" {
+		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "a private lesson review token cannot be empty")
+		return
+	}
 	if isHecateChatSession(session) && !session.AgentPreset.Empty() && !session.AgentPreset.ToolsEnabled {
 		if req.ToolsEnabled != nil && *req.ToolsEnabled {
 			WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "the selected agent preset disables tools for this chat")

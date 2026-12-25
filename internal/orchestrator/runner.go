@@ -178,6 +178,8 @@ type Runner struct {
 	metrics           *telemetry.OrchestratorMetrics
 	resolveSysPrompt  SystemPromptResolver
 	resolveAgentInput AgentInputResolver
+	// Consult the live notebook, never a body cached on the runner.
+	resolveTeammateRecall func(context.Context, types.Task) (string, error)
 	// mcpHostFactory is the factory used when building or rebuilding the
 	// agent_loop executor. Stored here so SetAgentLLMClient (which
 	// rebuilds the executor from scratch) can re-bind the same factory
@@ -615,7 +617,20 @@ func (r *Runner) beginOriginRunMutation(ctx context.Context, task types.Task, ru
 	if r == nil {
 		return nil, nil
 	}
-	return r.originRunGate.Load().BeginTask(ctx, task, runID)
+	lease, err := r.originRunGate.Load().BeginTask(ctx, task, runID)
+	if err != nil || task.TeammateRecall == nil {
+		return lease, err
+	}
+	// Starts, retries, approval grants, claims and crash recovery all pass
+	// through this gate. A successful check is not a cache for dispatch.
+	if _, err := r.checkTeammateRecall(ctx, task); err != nil {
+		lease.Release()
+		if runID != "" && errors.Is(err, types.ErrTeammateRecallStale) {
+			_ = r.recordTeammateDelivery(ctx, task, runID, taskstate.TeammateWithheld)
+		}
+		return nil, err
+	}
+	return lease, nil
 }
 
 func (r *Runner) StartTaskWithRunInitializer(ctx context.Context, task types.Task, idgen func(prefix string) string, init func(*types.TaskRun)) (*StartTaskResult, error) {
@@ -769,6 +784,9 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 		return nil, fmt.Errorf("%w: %q", taskstate.ErrTaskNotFound, task.ID)
 	}
 	task = currentTask
+	if task.TeammateRecall != nil && options.Schedule != nil {
+		return nil, types.ErrTeammateRecallStale
+	}
 	lease, err := r.beginOriginRunMutation(ctx, task, "")
 	if err != nil {
 		return nil, err
@@ -1543,6 +1561,12 @@ func (r *Runner) executeRun(ctx context.Context, trace *profiler.Trace, task typ
 		AttachmentContextBytes:      agentInput.AttachmentContextBytes,
 		RecordProviderAttempt: func(route types.RouteDecision) error {
 			return r.recordAgentInputProviderAttempt(ctx, task, run, route)
+		},
+		teammateRecall: func(ctx context.Context) (string, error) {
+			return r.checkTeammateRecall(ctx, task)
+		},
+		recordTeammateDelivery: func(ctx context.Context, action taskstate.TeammateDeliveryAction) error {
+			return r.recordTeammateDelivery(ctx, task, run.ID, action)
 		},
 	})
 	if err != nil {

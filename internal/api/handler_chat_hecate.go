@@ -292,6 +292,26 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		runCtx = context.WithValue(runCtx, rosterAdmissionReleaseKey{}, releaseRoster)
 	}
 	forceNewTask := projectTurn.NewSegment || shouldStartNewHecateAgentSegment(session, session.Provider, session.Model) || len(mcpServers) > 0
+	fresh := req.TeammateRecallToken != nil || (req.StartFresh != nil && *req.StartFresh)
+	if fresh && session.ProjectID == "" {
+		if _, err := h.projectChatRestart(r.Context(), session); err != nil {
+			h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
+			return
+		}
+	}
+	forceNewTask = forceNewTask || fresh
+	recall, taskSystemPrompt, err := h.teammateTurnContext(r.Context(), session, projectTurn, req, forceNewTask)
+	if err != nil {
+		writeRecallAdmissionError(w, err)
+		return
+	}
+	prompt := content
+	if recall != nil {
+		session.Provider = recall.Provider
+	}
+	if !fresh {
+		prompt = projectTurn.Prompt(session, content, forceNewTask)
+	}
 	segmentID := hecateAgentSegmentID(session)
 	messageSnapshotSession := session
 	if forceNewTask {
@@ -305,10 +325,11 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	messageSnapshot := hecateAgentMessageSnapshot(messageSnapshotSession, caps, segmentID)
 	appendAttempted = true
 	updated, err := requestGuard.appendUserMessage(r.Context(), session.ID, chat.Message{
-		Teammate:      projectTurn.Recipient,
-		ID:            userID,
-		TurnID:        turnID,
-		ExecutionMode: messageSnapshot.ExecutionMode,
+		HistoryBoundary: fresh || recall != nil,
+		Teammate:        projectTurn.Recipient,
+		ID:              userID,
+		TurnID:          turnID,
+		ExecutionMode:   messageSnapshot.ExecutionMode,
 		// Hecate-task handler: the operator submitted with tools on
 		// (otherwise the dispatcher routes to the model-chat handler
 		// path). Record the intent so a future read against this row
@@ -355,37 +376,38 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	}))
 
 	initialWriteCtx, initialWriteCancel := newAgentChatPersistenceContext(r.Context())
-	taskSystemPrompt := h.hecateChatTaskSystemPrompt(initialWriteCtx, session, req.SystemPrompt, forceNewTask)
 	contextPacket := h.hecateTaskContextPacket(initialWriteCtx, session, messageSnapshot.Provider, messageSnapshot.Model, taskSystemPrompt, hecateTaskContextOptions{
 		forceNewTask: forceNewTask, projectProfile: projectTurn.Preset != nil,
 	})
+	appendLessonReceipts(&contextPacket, recall)
 	contextPacket.ID = newChatID("ctx")
 	contextPacket = chatcontext.Normalize(contextPacket, chatcontext.MergeRefs(
 		chatcontext.ChatMessageRefs(session.ID, turnID, assistantID, session.ProjectID),
 		chatcontext.TaskRunRefs(messageSnapshot.TaskID, "", session.ProjectID),
 	))
 	updated, err = h.agentChat.AppendMessage(initialWriteCtx, session.ID, chat.Message{
-		Teammate:      projectTurn.Recipient,
-		ID:            assistantID,
-		TurnID:        turnID,
-		ExecutionMode: messageSnapshot.ExecutionMode,
-		ToolsEnabled:  true,
-		SegmentID:     messageSnapshot.SegmentID,
-		TaskID:        messageSnapshot.TaskID,
-		RequestID:     RequestIDFromContext(r.Context()),
-		TraceID:       trace.TraceID,
-		SpanID:        trace.RootSpanID(),
-		Provider:      messageSnapshot.Provider,
-		Model:         messageSnapshot.Model,
-		Capabilities:  messageSnapshot.Capabilities,
-		Role:          "assistant",
-		Content:       "",
-		Status:        "running",
-		CostMode:      "hecate",
-		Workspace:     session.Workspace,
-		Context:       contextPacket,
-		CreatedAt:     startedAt,
-		StartedAt:     startedAt,
+		HistoryBoundary: fresh || recall != nil,
+		Teammate:        projectTurn.Recipient,
+		ID:              assistantID,
+		TurnID:          turnID,
+		ExecutionMode:   messageSnapshot.ExecutionMode,
+		ToolsEnabled:    true,
+		SegmentID:       messageSnapshot.SegmentID,
+		TaskID:          messageSnapshot.TaskID,
+		RequestID:       RequestIDFromContext(r.Context()),
+		TraceID:         trace.TraceID,
+		SpanID:          trace.RootSpanID(),
+		Provider:        messageSnapshot.Provider,
+		Model:           messageSnapshot.Model,
+		Capabilities:    messageSnapshot.Capabilities,
+		Role:            "assistant",
+		Content:         "",
+		Status:          "running",
+		CostMode:        "hecate",
+		Workspace:       session.Workspace,
+		Context:         contextPacket,
+		CreatedAt:       startedAt,
+		StartedAt:       startedAt,
 		Activities: []chat.Activity{
 			newChatActivity("started", "running", "Starting Hecate Chat tools", "Creating or continuing the backing task run"),
 		},
@@ -406,7 +428,8 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	task, run, err := h.hecateAgentTaskOrchestrator().StartOrContinue(runCtx, hecateAgentTaskRunCommand{
 		Teammate:                projectTurn.TaskTeammate(),
 		Session:                 session,
-		Prompt:                  projectTurn.Prompt(session, content, forceNewTask),
+		Prompt:                  prompt,
+		TeammateRecall:          recall,
 		InputRef:                inputRef,
 		InputProviderInstance:   admittedInputProviderInstance,
 		ToolCallingVerification: admittedToolCallingVerification,
@@ -917,6 +940,7 @@ func (h *Handler) waitForHecateAgentRun(ctx context.Context, taskID, runID, sess
 					chatcontext.TaskRunRefs(taskID, run.ID, ""),
 				))
 				message.Status = agentChatStatusFromTaskRun(run.Status)
+				updateLessonDelivery(&message.Context, run)
 				if liveContent != "" {
 					message.Content = liveContent
 				}
@@ -1116,7 +1140,11 @@ func (h *Handler) finishHecateAgentMessage(ctx context.Context, sessionID, messa
 		message.Error = errorText
 		message.StartedAt = startedAt
 		message.CompletedAt = completedAt
+		if run == nil {
+			updateLessonDelivery(&message.Context, types.TaskRun{Status: status})
+		}
 		if run != nil {
+			updateLessonDelivery(&message.Context, *run)
 			message.RunID = run.ID
 			message.RequestID = firstNonEmpty(run.RequestID, message.RequestID)
 			message.TraceID = firstNonEmpty(run.TraceID, message.TraceID)

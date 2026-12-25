@@ -424,7 +424,7 @@ func (p *AnthropicProvider) chatUpstream(ctx context.Context, req types.ChatRequ
 	}
 	injectTraceContext(httpReq)
 
-	resp, err := p.httpClient.Do(httpReq)
+	resp, err := doChatRequest(p.httpClient, httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("send upstream request: %w", err)
 	}
@@ -1175,7 +1175,7 @@ func (p *AnthropicProvider) ChatStream(ctx context.Context, req types.ChatReques
 	}
 	injectTraceContext(httpReq)
 
-	resp, err := p.httpClient.Do(httpReq)
+	resp, err := doChatRequest(p.httpClient, httpReq)
 	if err != nil {
 		return fmt.Errorf("send upstream request: %w", err)
 	}

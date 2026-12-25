@@ -150,12 +150,22 @@ flowchart LR
     History -->|first attempts only| Outcomes["Scoped work history"]
     Operator["Operator · Private memory"] -->|preview / confirm| Lessons["projectapp · scope and version"]
     Lessons -->|read or compare-and-set| Notebook["projectruntime · private notebook"]
+    Operator -->|review route and selection| Review["projectapp · bounded recall"]
+    Review -->|references only| Task
+    Notebook --> Review
+    Run -->|revalidate grant per dispatch| Review
+    Review -->|transient advisory only| Dispatch["Gateway · pinned provider and model"]
+    Dispatch -->|attempt and confirmation| History
 ```
 
 Private lessons follow their directory or roster owner, with a separate
 singleton for the built-in personal contact. The store checks active
-membership and notebook revision in the write itself. No path connects
-the notebook to prompt assembly, project guidance, model calls or ACP.
+membership and notebook revision in the write itself. Native conversations
+and named assignments share the selector. A reviewed task pins the route
+and lesson versions. The gateway replaces a budget reservation with
+untrusted user-level advice only on the provider-bound copy. Hecate
+records attempts before dispatch; an unconfirmed attempt is uncertain,
+including on recovery. There is no notebook bridge to Cairnline or ACP.
 
 The identity is an attribution snapshot, not an instruction or grant.
 Only a separate tools-enabled Chat preset can supply a teammate's policy.

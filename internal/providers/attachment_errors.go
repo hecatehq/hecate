@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 
+	"github.com/hecatehq/hecate/internal/providerdispatch"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
@@ -26,6 +28,15 @@ func attachmentSafeError(req types.ChatRequest, err error) error {
 	if !privateInput {
 		return err
 	}
+	return PrivateInputError(err)
+}
+
+// PrivateInputError retains retry semantics without retaining any upstream
+// content. Recall uses an out-of-band grant, not an attachment block.
+func PrivateInputError(err error) error {
+	if err == nil {
+		return nil
+	}
 	if errors.Is(err, context.Canceled) {
 		return context.Canceled
 	}
@@ -41,6 +52,19 @@ func attachmentSafeError(req types.ChatRequest, err error) error {
 		return attachmentNetworkError{timeout: network.Timeout(), temporary: network.Temporary()}
 	}
 	return errors.New(attachmentProviderError)
+}
+
+// A 307/308 can replay the request body to a different destination.
+// Never mutate the shared client, including during concurrent public calls.
+func doChatRequest(client *http.Client, req *http.Request) (*http.Response, error) {
+	if !providerdispatch.HasTeammateRecall(req.Context()) {
+		return client.Do(req)
+	}
+	pinned := *client
+	pinned.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return errors.New("private lesson requests cannot follow redirects")
+	}
+	return pinned.Do(req)
 }
 
 type attachmentNetworkError struct {
