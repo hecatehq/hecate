@@ -1107,6 +1107,33 @@ func runStoreAvailableCommandsAuthorityRoundTrip(t *testing.T, store Store) {
 	}
 }
 
+func runStoreAgentFailureRoundTrip(t *testing.T, store Store) {
+	t.Helper()
+	ctx := t.Context()
+	const id = "chat_agent_failure"
+	if _, err := store.Create(ctx, Session{ID: id, AgentID: "cursor_agent", Title: "Setup"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AppendMessage(ctx, id, Message{
+		ID: "failed", Role: "assistant", Status: "failed", Error: "review app", AgentFailureKind: agentcontrols.FailureAppChanged,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A detached terminal update reads and rewrites this row after failure.
+	if _, err := store.UpdateMessage(ctx, id, "failed", func(m *Message) {
+		if m.AgentFailureKind != agentcontrols.FailureAppChanged {
+			t.Errorf("failure kind lost on append or reload: %q", m.AgentFailureKind)
+		}
+		m.AgentFailureKind = agentcontrols.FailureAuthRequired
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := store.Get(ctx, id)
+	if err != nil || !ok || len(got.Messages) != 1 || got.Messages[0].AgentFailureKind != agentcontrols.FailureAuthRequired {
+		t.Fatalf("Get after update: ok=%v messages=%+v err=%v", ok, got.Messages, err)
+	}
+}
+
 func runStoreAgentInfoRoundTrip(t *testing.T, store Store) {
 	t.Helper()
 	ctx := context.Background()

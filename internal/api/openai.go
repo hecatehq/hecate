@@ -1133,6 +1133,9 @@ type ChatMessageItem struct {
 	Usage           *ChatUsageItem                    `json:"usage,omitempty"`
 	Timing          *ChatTimingItem                   `json:"timing,omitempty"`
 	ContextPacket   *ChatContextPacketItem            `json:"context_packet,omitempty"`
+
+	// Setup guidance is separate from the human-readable error.
+	AgentFailureKind agentcontrols.FailureKind `json:"agent_failure_kind,omitempty"`
 }
 
 type ChatAttachmentItem struct {

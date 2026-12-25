@@ -155,6 +155,7 @@ type Message struct {
 	StartedAt        time.Time
 	CompletedAt      time.Time
 	Error            string
+	AgentFailureKind agentcontrols.FailureKind
 	Activities       []Activity
 	Usage            Usage
 	Timing           Timing

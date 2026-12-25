@@ -65,6 +65,16 @@ func TestExternalAgentTurnOutcomeFailureAppendsNormalizedError(t *testing.T) {
 	}
 }
 
+func TestExternalAgentTurnOutcomeSuppressesSetupAfterStopOrDeadline(t *testing.T) {
+	t.Parallel()
+	for _, ctxErr := range []error{context.Canceled, context.DeadlineExceeded} {
+		outcome := newExternalAgentTurnOutcome("Cursor", agentadapters.RunResult{}, agentadapters.ErrExecutableIdentityChanged, ctxErr, time.Time{}, time.Time{})
+		if outcome.FailureKind != "" {
+			t.Fatalf("%v: unexpected setup action for %q", ctxErr, outcome.FailureKind)
+		}
+	}
+}
+
 func TestExternalAgentTurnOutcomeCancelledDoesNotInventOutput(t *testing.T) {
 	t.Parallel()
 

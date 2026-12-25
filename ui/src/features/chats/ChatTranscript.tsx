@@ -64,6 +64,7 @@ export type VisibleChatMessage = {
   context_packet?: ChatContextPacketRecord;
   duration_ms?: number;
   error?: string;
+  agent_failure_kind?: ChatMessageRecord["agent_failure_kind"];
 };
 
 export type TranscriptItem =
@@ -679,7 +680,11 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
       agentTiming={role === "assistant" ? m.timing : undefined}
       contextPacket={role === "assistant" ? m.context_packet : undefined}
       error={role === "assistant" ? m.error : undefined}
-      setupAction={externalAgentSetupAction(role, m, openExternalAgentSetup)}
+      setupAction={
+        turn.isExternalAgent && !isHecateAgentChat
+          ? externalAgentSetupAction(m, openExternalAgentSetup)
+          : undefined
+      }
       onCopy={onCopy}
       copied={copied}
       copiedDebug={copiedDebug}
@@ -801,6 +806,7 @@ function buildVisibleMessage(m: ChatMessageRecord, id: string): VisibleChatMessa
     usage: m.usage,
     duration_ms: m.duration_ms,
     error: m.error,
+    agent_failure_kind: m.agent_failure_kind,
     timing: m.timing,
     context_packet: m.context_packet,
   };
@@ -982,34 +988,40 @@ function messageBrand(message: VisibleChatMessage, isHecateAgentChat: boolean): 
 }
 
 function externalAgentSetupAction(
-  role: string,
   message: VisibleChatMessage,
   openExternalAgentSetup: (adapterID?: string) => void,
 ): { label: string; title: string; onClick: () => void } | undefined {
-  if (role !== "assistant" || !message.agent_id || message.agent_id === "hecate") return undefined;
-  const error = typeof message.error === "string" ? message.error : "";
-  if (!isExternalAgentSetupError(error)) return undefined;
-  const label = message.agent_name || externalAgentDisplayName(message.agent_id);
+  if (
+    message.role !== "assistant" ||
+    message.agent_status !== "failed" ||
+    !message.agent_id ||
+    message.agent_id === "hecate"
+  )
+    return undefined;
+  const name = message.agent_name || externalAgentDisplayName(message.agent_id);
+  let label: string;
+  switch (message.agent_failure_kind) {
+    case "app_unapproved":
+    case "app_changed":
+      label = `Review ${name} app`;
+      break;
+    case "auth_required":
+      label = `Open ${name} sign-in settings`;
+      break;
+    case "app_unavailable":
+    case "remote_credential_required":
+      label = `Open ${name} setup`;
+      break;
+    default:
+      // Lost native sessions need a separate conversation, not setup.
+      // Unknown kinds and historical errors remain informational only.
+      return undefined;
+  }
   return {
-    label: `Open ${label} setup`,
-    title: `Open Connections and scroll to ${label} setup`,
+    label,
+    title: `Open Connections and scroll to ${name} setup`,
     onClick: () => openExternalAgentSetup(message.agent_id),
   };
-}
-
-function isExternalAgentSetupError(error: string): boolean {
-  const normalized = error.toLowerCase();
-  return (
-    normalized.includes("auth_required") ||
-    normalized.includes("authentication required") ||
-    normalized.includes("unauthenticated") ||
-    normalized.includes("not authenticated") ||
-    normalized.includes("not signed in") ||
-    normalized.includes("not logged in") ||
-    normalized.includes("login required") ||
-    normalized.includes("command not found") ||
-    normalized.includes("not installed")
-  );
 }
 
 function externalAgentDisplayName(agentID: string): string {

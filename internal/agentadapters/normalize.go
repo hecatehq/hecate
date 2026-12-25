@@ -3,7 +3,11 @@ package agentadapters
 import (
 	"encoding/json"
 	"errors"
+	"os/exec"
 	"strings"
+
+	acp "github.com/coder/acp-go-sdk"
+	"github.com/hecatehq/hecate/internal/agentcontrols"
 )
 
 func normalizeOutput(adapterID, raw string) string {
@@ -24,25 +28,50 @@ func NormalizeOutput(adapterID, raw string) string {
 	return normalizeOutput(adapterID, raw)
 }
 
+// DescribeTurnFailure separates recovery evidence from display text. A peer's
+// stdout, stderr or JSON-looking prose must never select a recovery control.
+func DescribeTurnFailure(adapterName string, err error) (string, agentcontrols.FailureKind) {
+	// A second failure (e.g. private file cleanup) must not disappear behind
+	// a setup suggestion for the first.
+	var joined interface{ Unwrap() []error }
+	if errors.As(err, &joined) {
+		return "The External Agent reported multiple failures. Review the run diagnostics, including cleanup, before retrying.", ""
+	}
+	switch {
+	case errors.Is(err, ErrExecutableTrustRequired):
+		return "External Agent app approval is required. Open Connections, review the measured executable identity, and approve it before retrying.", agentcontrols.FailureAppUnapproved
+	case errors.Is(err, ErrExecutableIdentityChanged), errors.Is(err, ErrExecutableTrustConflict):
+		return "The External Agent app changed after approval. Open Connections, review the new executable identity, and approve it again if expected.", agentcontrols.FailureAppChanged
+	case errors.Is(err, ErrExecutableIdentityUnavailable), errors.Is(err, ErrExecutableIdentityRaced):
+		return "Hecate could not verify the External Agent app identity. Check the installation and refresh Connections before retrying.", agentcontrols.FailureAppUnavailable
+	case errors.Is(err, exec.ErrNotFound):
+		return "Hecate couldn't find " + adapterName + " on this runtime. Check its installation in Connections.", agentcontrols.FailureAppUnavailable
+	case errors.Is(err, ErrRemoteCredentialRequired):
+		return adapterName + " needs credentials on the remote runtime. Review the supported sign-in methods in Connections.", agentcontrols.FailureRemoteCredentialRequired
+	case isNativeSessionMissingError(err):
+		return adapterName + " couldn't restore its conversation. Your Hecate transcript is still here. Choose New chat to start a separate conversation.", agentcontrols.FailureNativeSessionMissing
+	}
+	// Command bridges also use -32000 for generic prompt failures. Require
+	// the ACP auth response, not just its number or a substring of its data.
+	var rpcErr *acp.RequestError
+	if errors.As(err, &rpcErr) && rpcErr.Code == -32000 && rpcErr.Message == "Authentication required" {
+		return adapterName + " requires sign-in. Check the agent's credentials in Connections, separate from Hecate's model provider keys.", agentcontrols.FailureAuthRequired
+	}
+	return normalizeOtherError(adapterName, err), ""
+}
+
 func NormalizeError(adapterName string, err error) string {
+	message, _ := DescribeTurnFailure(adapterName, err)
+	return message
+}
+
+func normalizeOtherError(adapterName string, err error) string {
 	if err == nil {
 		return ""
 	}
 	raw := strings.TrimSpace(err.Error())
 	if raw == "" {
 		return ""
-	}
-	if errors.Is(err, ErrRemoteCredentialRequired) {
-		return raw
-	}
-	if errors.Is(err, ErrExecutableTrustRequired) {
-		return "External Agent app approval is required. Open Connections, review the measured executable identity, and approve it before retrying."
-	}
-	if errors.Is(err, ErrExecutableIdentityChanged) || errors.Is(err, ErrExecutableTrustConflict) {
-		return "The External Agent app changed after approval. Open Connections, review the new executable identity, and approve it again if expected."
-	}
-	if errors.Is(err, ErrExecutableIdentityUnavailable) || errors.Is(err, ErrExecutableIdentityRaced) {
-		return "Hecate could not verify the External Agent app identity. Check the installation and refresh Connections before retrying."
 	}
 	if adapterName == "Claude Code" && isAuthErrorText(raw) {
 		return claudeCodeAuthErrorMessage()

@@ -42,6 +42,22 @@ inputs are rebuilt through the normal live-capability and private-staging path
 for that retry. Any established or ambiguous history keeps the old native id
 and surfaces an actionable failure instead.
 
+When a turn fails, look for a recovery action in the transcript:
+
+- **Review app** opens the agent's row in Connections if approval is missing
+  or the executable changed. Review the current path and fingerprint before
+  deciding whether to approve it.
+- **Open setup** or **Open sign-in settings** takes you to the same row for
+  installation, remote credential, or agent sign-in problems. Agent sign-in
+  is separate from Hecate's model provider credentials.
+- If the native conversation is gone, choose **New chat** to start a separate
+  conversation. The existing Hecate transcript stays available.
+
+Opening the row does not run a check, sign in, approve the app, or resend a
+prompt. These notices describe a past failure, not current readiness. Older
+messages and unclassified failures may have no shortcut. See the trace and
+raw diagnostics when available.
+
 ```mermaid
 flowchart LR
     Start["Start ACP session"] --> Stored{"Stored native id?"}
@@ -59,6 +75,8 @@ flowchart LR
     History -->|"yes"| Fresh["Create replacement ACP session"]
     Fresh --> Persist["Persist replacement native id"]
     Persist --> Retry["Retry prompt once with rebuilt file blocks"]
+    Closed --> Guidance["Show New chat guidance; keep this transcript"]
+    Result -->|"Recognized setup failure"| Setup["Offer navigation to Connections"]
 ```
 
 The built-in Go Codex and Claude Code adapters use command-backed sessions today.

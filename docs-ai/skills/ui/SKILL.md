@@ -559,6 +559,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   Render only `http`/`https` locators as links; show every other locator as
   plain escaped text. Source notes are metadata, not project memory, until the
   operator promotes or rewrites them as memory.
+- Failed External Agent assistant turns may link to their Connections row
+  only for known setup values of `agent_failure_kind`. Never derive setup
+  actions from display errors, raw diagnostics or historical auth markers.
+  Keep missing native conversations informational: opening a notice must not
+  create a new chat, execute a probe, resend a prompt or approve an app.
 - External Agent availability belongs in the picker; optional launch
   diagnostics belong in Connections and can also inform picker detail.
   Distinguish missing binaries, required remote credentials, auth/billing

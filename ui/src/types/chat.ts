@@ -136,6 +136,13 @@ export type ChatMessageRecord = {
   completed_at?: string;
   duration_ms?: number;
   error?: string;
+  agent_failure_kind?:
+    | "app_unapproved"
+    | "app_changed"
+    | "app_unavailable"
+    | "auth_required"
+    | "remote_credential_required"
+    | "native_session_missing";
   activities?: ChatActivityRecord[];
   usage?: ChatUsageRecord;
   timing?: ChatTimingRecord;

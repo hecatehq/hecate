@@ -1967,6 +1967,24 @@ func TestAgentChatShowsFreshSessionRecoveryActivity(t *testing.T) {
 	}
 }
 
+func TestAgentChatPersistsTypedSetupFailure(t *testing.T) {
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	apiHandler := newTestAPIHandlerWithSettings(logger, []providers.Provider{&fakeProvider{}}, config.Config{}, nil)
+	apiHandler.SetAgentChatRunner(&fakeAgentChatRunner{err: agentadapters.ErrExecutableIdentityChanged})
+	client := newAPITestClient(t, NewServer(logger, apiHandler))
+	created := mustRequestJSON[ChatSessionResponse](client, http.MethodPost, "/hecate/v1/chat/sessions", fmt.Sprintf(`{"agent_id":"claude_code","workspace":%q}`, t.TempDir()))
+	path := "/hecate/v1/chat/sessions/" + created.Data.ID
+	sent := mustRequestJSON[ChatSessionResponse](client, http.MethodPost, path+"/messages", `{"content":"hello"}`)
+	reloaded := mustRequestJSON[ChatSessionResponse](client, http.MethodGet, path, "")
+	for _, response := range []ChatSessionResponse{sent, reloaded} {
+		messages := response.Data.Messages
+		if len(messages) != 2 || messages[0].AgentFailureKind != "" || messages[1].Status != "failed" ||
+			messages[1].AgentFailureKind != agentcontrols.FailureAppChanged || !strings.Contains(messages[1].Error, "changed after approval") {
+			t.Fatalf("unexpected failure projection: %+v", messages)
+		}
+	}
+}
+
 func TestAgentChatTagsAdapterJSONRPCBillingError(t *testing.T) {
 	dir := t.TempDir()
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
@@ -1985,6 +2003,9 @@ func TestAgentChatTagsAdapterJSONRPCBillingError(t *testing.T) {
 	}
 	if !strings.Contains(assistant.Content, "Claude Code error (billing_error): Credit balance is too low") {
 		t.Fatalf("assistant content = %q, want errorKind-tagged adapter error", assistant.Content)
+	}
+	if assistant.AgentFailureKind != "" {
+		t.Fatalf("unclassified error must not suggest recovery, got %q", assistant.AgentFailureKind)
 	}
 	if strings.Contains(assistant.Content, `"code":-32603`) {
 		t.Fatalf("assistant content leaked raw JSON-RPC error: %q", assistant.Content)

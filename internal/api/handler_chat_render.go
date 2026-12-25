@@ -104,6 +104,8 @@ func renderChatSession(session chat.Session, limits agentChatSnapshotConfig) Cha
 			Usage:           renderChatUsage(message.Usage),
 			Timing:          renderChatTiming(message.Timing),
 			ContextPacket:   renderChatContextPacket(message.Context),
+
+			AgentFailureKind: message.AgentFailureKind,
 		})
 	}
 	return ChatSessionItem{

@@ -1647,6 +1647,7 @@ func (h *Handler) handleCreateExternalAgentChatMessage(w http.ResponseWriter, r 
 		message.StartedAt = startedAt
 		message.CompletedAt = completedAt
 		message.Error = errorText
+		message.AgentFailureKind = outcome.FailureKind
 		message.Usage = agentChatUsageFromResult(result.Usage)
 		if result.SessionResumed {
 			message.Activities = append([]chat.Activity{newChatActivity("resumed", "completed", "Resumed external session", adapter.Name+" restored "+result.NativeSessionID)}, message.Activities...)
