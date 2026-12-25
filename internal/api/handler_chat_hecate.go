@@ -11,6 +11,7 @@ import (
 
 	"github.com/hecatehq/hecate/internal/agentadapters"
 	"github.com/hecatehq/hecate/internal/chat"
+	"github.com/hecatehq/hecate/internal/chatapp"
 	"github.com/hecatehq/hecate/internal/chatattachments"
 	"github.com/hecatehq/hecate/internal/chatcontext"
 	"github.com/hecatehq/hecate/internal/modelcaps"
@@ -74,7 +75,9 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			session.WorkspaceBranch = workspaceGitBranch(resolved)
 		}
 	}
-	if strings.TrimSpace(session.Workspace) == "" {
+	// A personal teammate starts in an empty managed directory. The runner
+	// provisions it on the first turn and linkHecateTaskRun pins its path.
+	if strings.TrimSpace(session.Workspace) == "" && (session.Teammate == nil || session.TaskID != "") {
 		writeAgentChatWorkspaceRequired(w, chat.ExecutionModeHecateTask)
 		return
 	}
@@ -112,7 +115,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	// A manual verification is generation- and expiry-bound. A persisted Chat
 	// snapshot is only an operator-facing hint, never durable admission proof,
 	// so resolve it again for every tools-on turn before creating a task.
-	if !modelcaps.ToolCapable(caps) || caps.ToolVerification != nil {
+	if session.Teammate != nil || !modelcaps.ToolCapable(caps) || caps.ToolVerification != nil {
 		resolved, err := h.resolveModelCapabilities(r.Context(), session.Provider, session.Model)
 		if err != nil {
 			writeAgentChatModelResolutionError(w, err)
@@ -159,6 +162,10 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		admittedInputProviderInstance = route.Instance
 	}
 	if !modelcaps.ToolCapable(caps) {
+		if session.Teammate != nil {
+			WriteError(w, http.StatusUnprocessableEntity, errCodeModelCapability, chatapp.ErrTeammateTools.Error())
+			return
+		}
 		WriteErrorDetails(w, http.StatusUnprocessableEntity, errCodeModelCapability, "Tools are unavailable for this model. Send as direct model chat or choose a tool-capable model.", ErrorDetails{
 			Fields: map[string]any{
 				"provider":     session.Provider,

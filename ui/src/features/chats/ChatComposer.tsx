@@ -372,7 +372,9 @@ export function ChatComposer(props: ChatComposerProps) {
   const baselineComposerStatus = isExternalAgentChat
     ? "External agents run as your OS user in the selected workspace — no sandbox"
     : hecateTaskToolsAvailable
-      ? "Tools use task approvals and per-call sandboxing in the selected workspace."
+      ? activeChatSession?.teammate
+        ? "Tools use task approvals and per-call sandboxing in this conversation’s managed workspace."
+        : "Tools use task approvals and per-call sandboxing in the selected workspace."
       : "";
   const workspaceModeStatusText = workspaceModePending
     ? "Confirming workspace execution. Sending and chat settings are paused."
@@ -1014,6 +1016,7 @@ export function ChatComposer(props: ChatComposerProps) {
             </>
           ) : hecateAgentModelLocked ? (
             <LockedHecateModelSnapshot
+              isTeammate={Boolean(activeChatSession?.teammate)}
               provider={providerLabelForHecateChat(
                 hecateChatProviderValue,
                 settings.state.config?.providers,

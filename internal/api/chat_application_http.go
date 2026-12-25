@@ -11,6 +11,7 @@ var chatAppErrorMappings = []appErrorMapping{
 	validationAppErrorMapping(http.StatusBadRequest, errCodeInvalidRequest),
 	conflictAppErrorMapping(http.StatusConflict, errCodeConflict),
 	sentinelAppErrorMapping(http.StatusNotFound, errCodeNotFound, chatapp.ErrSessionNotFound),
+	sentinelAppErrorMapping(http.StatusNotFound, errCodeNotFound, chatapp.ErrTeammateNotFound),
 	sentinelAppErrorMapping(http.StatusBadRequest, errCodeInvalidRequest, chatapp.ErrNoSettingsProvided),
 	sentinelAppErrorMapping(http.StatusBadRequest, errCodeInvalidRequest, chatapp.ErrNothingToCompact),
 	sentinelAppErrorMapping(http.StatusConflict, errCodeRuntimeMismatch,
@@ -65,7 +66,7 @@ func writeChatAdmissionError(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, chatapp.ErrTooManyAttachments), errors.Is(err, chatapp.ErrDuplicateAttachmentID), errors.Is(err, chatapp.ErrAttachmentIDRequired):
 		WriteError(w, http.StatusUnprocessableEntity, errCodeAttachmentInvalid, err.Error())
 	default:
-		return false
+		return writeChatAppError(w, err)
 	}
 	return true
 }

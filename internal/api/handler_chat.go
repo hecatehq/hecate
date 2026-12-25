@@ -91,6 +91,16 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 	}
 	projectID := strings.TrimSpace(req.ProjectID)
 	isExternalAgent := agentID != chat.DefaultAgentID
+	workspace := strings.TrimSpace(req.Workspace)
+	if req.TeammateID != nil {
+		if err := chatapp.ValidateTeammateScope(isExternalAgent, projectID, workspace); err != nil {
+			writeChatAppError(w, err)
+			return
+		}
+		if strings.TrimSpace(req.WorkspaceMode) == "" {
+			req.WorkspaceMode = chat.WorkspaceModePersistent
+		}
+	}
 	presetID := strings.TrimSpace(req.AgentPresetID)
 	if isExternalAgent && presetID != "" {
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "agent_preset_id is only supported for Hecate Chat sessions")
@@ -117,7 +127,6 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 		}
 		agentPreset = chatAgentPresetSnapshot(profile)
 	}
-	workspace := strings.TrimSpace(req.Workspace)
 	workspaceMode, err := chatapp.NormalizeWorkspaceMode(req.WorkspaceMode)
 	if err != nil {
 		writeChatAppError(w, err)
@@ -234,6 +243,7 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 		}
 	}
 	result, err := h.chatApplication().CreateSession(r.Context(), chatapp.CreateSessionCommand{
+		TeammateID:      req.TeammateID,
 		Session:         session,
 		PrepareExternal: isExternalAgent,
 		WorkspaceSkills: req.WorkspaceSkills,
@@ -244,8 +254,7 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 			writeAgentChatPrepareError(w, externalAdapter.Name, prepareErr.Unwrap())
 			return
 		}
-		if chatapp.IsValidationError(err) {
-			writeChatAppError(w, err)
+		if writeChatAppError(w, err) {
 			return
 		}
 		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
@@ -1212,7 +1221,8 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 		}
 	}()
 	limits := h.agentChatSnapshotConfig()
-	admission, err := h.chatApplication().AdmitMessage(chatapp.AdmitMessageCommand{
+	admission, err := h.chatApplication().AdmitMessage(r.Context(), chatapp.AdmitMessageCommand{
+		Workspace:       strings.TrimSpace(req.Workspace),
 		Session:         session,
 		Content:         req.Content,
 		ExecutionMode:   req.ExecutionMode,
@@ -1239,7 +1249,7 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 		}
 	}
 	hecateToolsUnavailable := false
-	if admission.ToolsEnabled && admission.ExecutionMode == chat.ExecutionModeHecateTask && !isExternalChatSession(session) {
+	if session.Teammate == nil && admission.ToolsEnabled && admission.ExecutionMode == chat.ExecutionModeHecateTask && !isExternalChatSession(session) {
 		// Capability-driven downgrade lets a Hecate turn with tools on fall
 		// back to the direct model path without changing its runtime owner.
 		hecateToolsUnavailable = h.hecateTaskShouldFallbackToDirectModel(r.Context(), session, req)

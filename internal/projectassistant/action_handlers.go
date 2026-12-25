@@ -164,6 +164,20 @@ func (s *Service) applySetProjectDefaults(ctx context.Context, action Action, _ 
 	return ActionResult{Kind: ActionSetProjectDefaults, ID: updated.ID, Data: map[string]string{"project_id": updated.ID}}, nil
 }
 
+func (s *Service) requireMovableChatSession(ctx context.Context, sessionID string) error {
+	session, ok, err := s.chats.Get(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: chat session %q", ErrNotFound, sessionID)
+	}
+	if session.Teammate != nil {
+		return fmt.Errorf("%w: personal teammate chats cannot be moved to a project", ErrConflict)
+	}
+	return nil
+}
+
 func (s *Service) applyMoveChatSession(ctx context.Context, action Action, _ []ActionResult) (ActionResult, error) {
 	if s.chats == nil {
 		return ActionResult{}, ErrStoreNotConfigured
@@ -182,10 +196,8 @@ func (s *Service) applyMoveChatSession(ctx context.Context, action Action, _ []A
 			return ActionResult{}, err
 		}
 	}
-	if _, ok, err := s.chats.Get(ctx, sessionID); err != nil {
+	if err := s.requireMovableChatSession(ctx, sessionID); err != nil {
 		return ActionResult{}, err
-	} else if !ok {
-		return ActionResult{}, fmt.Errorf("%w: chat session %q", ErrNotFound, sessionID)
 	}
 	updated, err := s.chats.UpdateSession(ctx, sessionID, func(session *chat.Session) {
 		session.ProjectID = projectID

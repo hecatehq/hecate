@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/hecatehq/hecate/internal/chatapp"
 	"github.com/hecatehq/hecate/internal/projectworkapp"
 	"github.com/hecatehq/hecate/internal/taskapp"
 )
@@ -37,6 +38,10 @@ var taskAppErrorMappings = []appErrorMapping{
 }
 
 func writeTaskAppError(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, chatapp.ErrTeammateRemoved) {
+		WriteError(w, http.StatusConflict, errCodeConflict, chatapp.ErrTeammateRemoved.Error())
+		return true
+	}
 	if errors.Is(err, projectworkapp.ErrTeammateChanged) {
 		const message = "The original teammate's project responsibility changed. Start a new assignment to choose a teammate."
 		WriteErrorDetails(w, http.StatusConflict, errCodeConflict, message, ErrorDetails{

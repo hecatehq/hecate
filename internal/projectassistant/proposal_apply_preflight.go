@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hecatehq/hecate/internal/chat"
 	"github.com/hecatehq/hecate/internal/memory"
 	"github.com/hecatehq/hecate/internal/projects"
 	"github.com/hecatehq/hecate/internal/projectwork"
@@ -258,10 +257,7 @@ func (p *applyPreflight) moveChatSession(ctx context.Context, action Action) err
 			return err
 		}
 	}
-	if _, err := p.requireChatSession(ctx, sessionID); err != nil {
-		return err
-	}
-	return nil
+	return p.service.requireMovableChatSession(ctx, sessionID)
 }
 
 func (p *applyPreflight) createRole(ctx context.Context, action Action) error {
@@ -779,21 +775,6 @@ func (p *applyPreflight) handoffExists(ctx context.Context, projectID, handoffID
 		}
 	}
 	return false, nil
-}
-
-func (p *applyPreflight) requireChatSession(ctx context.Context, sessionID string) (chat.Session, error) {
-	sessionID = strings.TrimSpace(sessionID)
-	if sessionID == "" {
-		return chat.Session{}, fmt.Errorf("%w: chat_session_id is required", ErrInvalid)
-	}
-	session, ok, err := p.service.chats.Get(ctx, sessionID)
-	if err != nil {
-		return chat.Session{}, err
-	}
-	if !ok {
-		return chat.Session{}, fmt.Errorf("%w: chat session %q", ErrNotFound, sessionID)
-	}
-	return session, nil
 }
 
 func (p *applyPreflight) memoryCandidateExists(ctx context.Context, projectID, candidateID string) (bool, error) {

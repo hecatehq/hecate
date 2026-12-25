@@ -10,6 +10,7 @@ export type ChatSetupRepairKind =
   | "no_provider"
   | "no_routable_model"
   | "selected_model_not_ready"
+  | "teammate_tools_unavailable"
   | "workspace_required"
   | "external_agent_unavailable"
   | "external_agent_setup";
@@ -37,6 +38,7 @@ export function resolveChatSetupRepairState({
   selectedModelIssue,
   workspace,
   workspaceRequired,
+  teammateToolsUnavailable,
   selectedAgentID,
   selectedAgentName,
   selectedAgentAvailable,
@@ -50,6 +52,7 @@ export function resolveChatSetupRepairState({
   selectedModelIssue: SelectedModelIssue | null;
   workspace: string;
   workspaceRequired?: boolean;
+  teammateToolsUnavailable?: boolean;
   selectedAgentID?: string;
   selectedAgentName?: string;
   selectedAgentAvailable: boolean;
@@ -136,6 +139,18 @@ export function resolveChatSetupRepairState({
         : "Open Connections",
       tone: "amber",
       suggestedModel: selectedModelIssue.suggestedModel,
+    };
+  }
+
+  if (teammateToolsUnavailable) {
+    return {
+      kind: "teammate_tools_unavailable",
+      title: "Choose a tool-capable model",
+      message:
+        "Teammates require tools. Choose a model with tool support or check its capabilities in Connections.",
+      action: "open_connections",
+      actionLabel: "Open Connections",
+      tone: "amber",
     };
   }
 

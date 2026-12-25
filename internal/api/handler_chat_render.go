@@ -34,8 +34,16 @@ func (h *Handler) agentChatSnapshotConfig() agentChatSnapshotConfig {
 	return agentChatSnapshotConfigFromServer(h.config.Server)
 }
 
+func renderChatTeammate(t *chat.TeammateSnapshot) *ChatTeammateItem {
+	if t == nil {
+		return nil
+	}
+	return &ChatTeammateItem{ID: t.ID, Name: t.Name}
+}
+
 func renderChatSessionSummary(session chat.Session) ChatSessionSummaryItem {
 	return ChatSessionSummaryItem{
+		Teammate:        renderChatTeammate(session.Teammate),
 		ID:              session.ID,
 		Title:           session.Title,
 		ProjectID:       session.ProjectID,
@@ -109,6 +117,7 @@ func renderChatSession(session chat.Session, limits agentChatSnapshotConfig) Cha
 		})
 	}
 	return ChatSessionItem{
+		Teammate:             renderChatTeammate(session.Teammate),
 		ID:                   session.ID,
 		Title:                session.Title,
 		ProjectID:            session.ProjectID,

@@ -725,9 +725,12 @@ function AuthenticatedShell({
   );
 
   const isBare = BARE_WORKSPACES.includes(displayedWorkspace);
-  const agentWorkspace = chat.state.activeChatSession?.workspace || chat.state.agentWorkspace;
+  const agentWorkspace =
+    chat.state.activeChatSession?.workspace ||
+    (chat.state.activeChatSession?.teammate ? "" : chat.state.agentWorkspace);
   const agentWorkspaceBranch =
-    chat.state.activeChatSession?.workspace_branch || chat.state.agentWorkspaceBranch;
+    chat.state.activeChatSession?.workspace_branch ||
+    (chat.state.activeChatSession?.teammate ? "" : chat.state.agentWorkspaceBranch);
   const agentUsage = latestAgentUsage(chat.state.activeChatSession);
   const agentUsageLabel = formatAgentUsagePill(agentUsage);
 

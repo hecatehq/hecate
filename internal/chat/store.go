@@ -17,6 +17,7 @@ type Session struct {
 	ID              string
 	Title           string
 	ProjectID       string
+	Teammate        *TeammateSnapshot
 	AgentID         string
 	DriverKind      string
 	NativeSessionID string
@@ -63,6 +64,55 @@ type Session struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	Messages       []Message
+}
+
+// TeammateSnapshot freezes a personal chat's identity independently of later
+// directory edits. It conveys no project membership or execution permissions.
+type TeammateSnapshot struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (session Session) validateTeammate() error {
+	if session.Teammate == nil {
+		return nil
+	}
+	if strings.TrimSpace(session.Teammate.ID) == "" || strings.TrimSpace(session.Teammate.Name) == "" {
+		return fmt.Errorf("invalid chat teammate snapshot")
+	}
+	if session.ProjectID != "" || session.WorkspaceMode != WorkspaceModePersistent ||
+		session.AgentID != DefaultAgentID || session.NativeSessionID != "" ||
+		(session.DriverKind != "" && session.DriverKind != DefaultAgentID) {
+		return fmt.Errorf("personal teammate chats require a persistent Hecate session without a project")
+	}
+	return nil
+}
+
+func cloneTeammateSnapshot(snapshot *TeammateSnapshot) *TeammateSnapshot {
+	if snapshot == nil {
+		return nil
+	}
+	clone := *snapshot
+	return &clone
+}
+
+// Keep both full-session mutation paths tied to the original row and binding.
+// Callbacks may mutate the snapshot in place or retain its pointer after return.
+func (session *Session) applyUpdate(update func(*Session)) error {
+	next := *session
+	next.Teammate = cloneTeammateSnapshot(session.Teammate)
+	update(&next)
+	if next.ID != session.ID {
+		return fmt.Errorf("chat session id cannot change")
+	}
+	if (session.Teammate == nil) != (next.Teammate == nil) || session.Teammate != nil && *session.Teammate != *next.Teammate {
+		return fmt.Errorf("chat teammate cannot change")
+	}
+	teammate := session.Teammate
+	*session = next
+	session.Teammate = teammate
+	session.UpdatedAt = time.Now().UTC()
+	return session.validateTeammate()
 }
 
 // AgentPresetSnapshot is the Hecate Chat-safe subset of an Agent Preset.
@@ -526,6 +576,12 @@ func (s *MemoryStore) Create(_ context.Context, session Session) (Session, error
 	if session.AgentID == "" {
 		session.AgentID = DefaultAgentID
 	}
+	if err := session.validateTeammate(); err != nil {
+		return Session{}, err
+	}
+	if prev, ok := s.sessions[session.ID]; ok && (prev.Teammate != nil || session.Teammate != nil) {
+		return Session{}, fmt.Errorf("cannot overwrite a chat with a teammate binding")
+	}
 	// Keep the in-memory backend's ownership boundary equivalent to the SQL
 	// backends. In particular, the frozen preset snapshot must not remain
 	// reachable through the caller's input after Create returns.
@@ -626,8 +682,10 @@ func (s *MemoryStore) UpdateSession(_ context.Context, id string, update func(*S
 	if !ok {
 		return Session{}, fmt.Errorf("agent chat session %q not found", id)
 	}
-	update(&session)
-	session.UpdatedAt = time.Now().UTC()
+	session = cloneSession(session)
+	if err := session.applyUpdate(update); err != nil {
+		return Session{}, err
+	}
 	s.storeSessionLocked(id, session)
 	return cloneSession(session), nil
 }
@@ -710,8 +768,12 @@ func (s *MemoryStore) LinkTaskRun(_ context.Context, sessionID, userMessageID, a
 	if assistantIndex < 0 {
 		return Session{}, fmt.Errorf("agent chat message %q not found", assistantMessageID)
 	}
-	update(&session, &session.Messages[userIndex], &session.Messages[assistantIndex])
-	session.UpdatedAt = time.Now().UTC()
+	session = cloneSession(session)
+	if err := session.applyUpdate(func(item *Session) {
+		update(item, &item.Messages[userIndex], &item.Messages[assistantIndex])
+	}); err != nil {
+		return Session{}, err
+	}
 	s.storeSessionLocked(sessionID, session)
 	return cloneSession(session), nil
 }
@@ -808,6 +870,7 @@ func (s *MemoryStore) removeWorkspaceOwnerIDLocked(id string) {
 }
 
 func cloneSession(session Session) Session {
+	session.Teammate = cloneTeammateSnapshot(session.Teammate)
 	session.WorkspaceSkills = append([]types.WorkspaceSkillSnapshot(nil), session.WorkspaceSkills...)
 	session.AgentPreset = cloneAgentPresetSnapshot(session.AgentPreset)
 	session.ConfigOptions = cloneConfigOptions(session.ConfigOptions)

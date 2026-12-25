@@ -1840,6 +1840,44 @@ func TestService_ApplyRevalidatesStaleTargets(t *testing.T) {
 	}
 }
 
+func TestService_ApplyMoveChatSessionRejectsPersonalTeammate(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	fixture := newMemoryAssistantFixture(t)
+	project := createTestProject(t, ctx, fixture.projects)
+	createTestChatSession(t, ctx, fixture.chats, "ordinary")
+	personal, err := fixture.chats.Create(ctx, chat.Session{
+		ID: "personal", WorkspaceMode: chat.WorkspaceModePersistent,
+		Teammate: &chat.TeammateSnapshot{ID: "iris", Name: "Iris"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	move := func(id string) Action {
+		return Action{
+			Kind:   ActionMoveChatSession,
+			Target: map[string]string{"chat_session_id": id},
+			Patch:  rawPatch(t, map[string]string{"project_id": project.ID}),
+		}
+	}
+	result, err := fixture.service.Apply(ctx, Proposal{
+		ID: "pa_move_personal", RequiresConfirmation: true,
+		Actions: []Action{move("ordinary"), move(personal.ID)},
+	}, true)
+	if !errors.Is(err, ErrConflict) || result.Status != ApplyStatusBlockedBeforeApply || result.CommittedActionCount != 0 {
+		t.Fatalf("preflight = %+v, %v; want conflict before either move", result, err)
+	}
+	if _, err := fixture.service.applyMoveChatSession(ctx, move(personal.ID), nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("apply without preflight = %v, want conflict", err)
+	}
+	for _, id := range []string{"ordinary", personal.ID} {
+		session, ok, err := fixture.chats.Get(ctx, id)
+		if err != nil || !ok || session.ProjectID != "" {
+			t.Fatalf("chat %q after blocked move: project=%q ok=%v err=%v", id, session.ProjectID, ok, err)
+		}
+	}
+}
+
 func TestService_ApplyMoveChatSessionUpdatesOnlyTarget(t *testing.T) {
 	t.Parallel()
 	for _, builder := range assistantFixtureBuilders() {

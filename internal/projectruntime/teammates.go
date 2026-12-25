@@ -55,6 +55,7 @@ type RosterRunRef struct {
 }
 
 type TeammateStore interface {
+	GetTeammate(ctx context.Context, id string) (Teammate, bool, error)
 	ListTeammates(ctx context.Context) ([]Teammate, error)
 	CreateTeammate(ctx context.Context, teammate Teammate) (Teammate, error)
 	UpdateTeammate(ctx context.Context, teammate Teammate) (Teammate, error)
@@ -144,6 +145,13 @@ func sortTeammates(items []Teammate) {
 
 func sortRoster(members []RosterMember) {
 	slices.SortFunc(members, func(a, b RosterMember) int { return cmp.Compare(a.TeammateID, b.TeammateID) })
+}
+
+func (s *MemoryStore) GetTeammate(_ context.Context, id string) (Teammate, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.teammates[id]
+	return t, ok, nil
 }
 
 func (s *MemoryStore) ListTeammates(_ context.Context) ([]Teammate, error) {

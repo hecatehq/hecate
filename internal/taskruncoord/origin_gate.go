@@ -71,8 +71,9 @@ func (origin Origin) complete() bool {
 // Validator lets the API composition layer reject a run whose durable owner
 // was already deleted, including after a process restart lost in-memory
 // tombstones. It runs after admission is counted, so a concurrent Close waits
-// until validation and the guarded mutation finish.
-type Validator func(context.Context, Origin) error
+// until validation and the guarded mutation finish. The run ID is empty
+// for new attempts, and identifies the existing run for ongoing work.
+type Validator func(context.Context, Origin, string) error
 
 // The run ID is empty when admitting a new attempt. A departure can allow
 // specific existing runs to finish without admitting retries or resumes.
@@ -156,7 +157,7 @@ func (gate *Gate) CloseMembership(ctx context.Context, revision string) (*Closur
 // BeginTask preserves the origin key shared by all tasks on a work item.
 // The optional membership belongs to just this task, never to the whole key.
 func (gate *Gate) BeginTask(ctx context.Context, task types.Task, runID string) (*Lease, error) {
-	lease, err := gate.Begin(ctx, Origin{Kind: task.OriginKind, ID: task.OriginID})
+	lease, err := gate.begin(ctx, Origin{Kind: task.OriginKind, ID: task.OriginID}, runID)
 	if err != nil || task.Teammate == (types.TaskTeammate{}) {
 		return lease, err
 	}
@@ -212,6 +213,10 @@ func (lease *Lease) Release() {
 // Begin admits one run mutation unless cleanup already owns the origin. A task
 // with no origin remains independent; a partial origin fails closed.
 func (gate *Gate) Begin(ctx context.Context, origin Origin) (*Lease, error) {
+	return gate.begin(ctx, origin, "")
+}
+
+func (gate *Gate) begin(ctx context.Context, origin Origin, runID string) (*Lease, error) {
 	origin = origin.normalize()
 	lease := &Lease{gate: gate, origin: origin}
 	if gate == nil || origin.unowned() {
@@ -232,7 +237,7 @@ func (gate *Gate) Begin(ctx context.Context, origin Origin) (*Lease, error) {
 	gate.mu.Unlock()
 
 	if validator != nil {
-		if err := validator(ctx, origin); err != nil {
+		if err := validator(ctx, origin, runID); err != nil {
 			lease.Release()
 			if errors.Is(err, ErrOriginNotFound) {
 				return nil, &originUnavailableError{cause: err}

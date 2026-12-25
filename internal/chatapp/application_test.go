@@ -1287,7 +1287,7 @@ func TestApplication_AdmitMessageDefaultsAndTrims(t *testing.T) {
 
 	app := New(Options{})
 	toolsEnabled := false
-	result, err := app.AdmitMessage(AdmitMessageCommand{
+	result, err := app.AdmitMessage(t.Context(), AdmitMessageCommand{
 		Session:      chat.Session{ID: "chat_hecate", AgentID: chat.DefaultAgentID},
 		Content:      "  hello  ",
 		ToolsEnabled: &toolsEnabled,
@@ -1304,7 +1304,7 @@ func TestApplication_AdmitMessageAllowsImageOnlyDirectTurns(t *testing.T) {
 	t.Parallel()
 
 	toolsOff := false
-	result, err := New(Options{}).AdmitMessage(AdmitMessageCommand{
+	result, err := New(Options{}).AdmitMessage(t.Context(), AdmitMessageCommand{
 		Session:         chat.Session{AgentID: chat.DefaultAgentID},
 		ToolsEnabled:    &toolsOff,
 		AttachmentCount: 1,
@@ -1323,14 +1323,14 @@ func TestApplication_AdmitMessageAllowsHecateToolsOnAndExternalAgentAttachments(
 	toolsOn := true
 	toolsOff := false
 	cmd := AdmitMessageCommand{Session: chat.Session{AgentID: chat.DefaultAgentID}, ToolsEnabled: &toolsOn, AttachmentCount: 1}
-	hecate, err := New(Options{}).AdmitMessage(cmd)
+	hecate, err := New(Options{}).AdmitMessage(t.Context(), cmd)
 	if err != nil {
 		t.Fatalf("AdmitMessage(Hecate tools-on attachment) error = %v", err)
 	}
 	if !hecate.ToolsEnabled || hecate.ExecutionMode != chat.ExecutionModeHecateTask {
 		t.Fatalf("Hecate admission = %+v, want tools-on Hecate task", hecate)
 	}
-	external, err := New(Options{}).AdmitMessage(AdmitMessageCommand{
+	external, err := New(Options{}).AdmitMessage(t.Context(), AdmitMessageCommand{
 		Session:         chat.Session{AgentID: "codex"},
 		ExecutionMode:   chat.ExecutionModeExternalAgent,
 		ToolsEnabled:    &toolsOff,
@@ -1343,7 +1343,7 @@ func TestApplication_AdmitMessageAllowsHecateToolsOnAndExternalAgentAttachments(
 		t.Fatalf("external admission = %+v", external)
 	}
 	tooMany := AdmitMessageCommand{Session: chat.Session{AgentID: chat.DefaultAgentID}, ToolsEnabled: &toolsOff, AttachmentCount: MaxMessageAttachments + 1}
-	if _, err := New(Options{}).AdmitMessage(tooMany); !errors.Is(err, ErrTooManyAttachments) {
+	if _, err := New(Options{}).AdmitMessage(t.Context(), tooMany); !errors.Is(err, ErrTooManyAttachments) {
 		t.Fatalf("AdmitMessage(too many) error = %v, want ErrTooManyAttachments", err)
 	}
 }
@@ -1351,7 +1351,7 @@ func TestApplication_AdmitMessageAllowsHecateToolsOnAndExternalAgentAttachments(
 func TestApplication_AdmitMessageExplicitExecutionModeWins(t *testing.T) {
 	t.Parallel()
 
-	result, err := New(Options{}).AdmitMessage(AdmitMessageCommand{
+	result, err := New(Options{}).AdmitMessage(t.Context(), AdmitMessageCommand{
 		Session:       chat.Session{ID: "chat_hecate", AgentID: chat.DefaultAgentID},
 		Content:       "hello",
 		ExecutionMode: chat.ExecutionModeHecateTask,
@@ -1363,7 +1363,7 @@ func TestApplication_AdmitMessageExplicitExecutionModeWins(t *testing.T) {
 		t.Fatalf("execution mode = %q, want hecate_task", result.ExecutionMode)
 	}
 
-	result, err = New(Options{}).AdmitMessage(AdmitMessageCommand{
+	result, err = New(Options{}).AdmitMessage(t.Context(), AdmitMessageCommand{
 		Session:       chat.Session{ID: "chat_ext", AgentID: "codex"},
 		Content:       "hello",
 		ExecutionMode: chat.ExecutionModeExternalAgent,
@@ -1379,7 +1379,7 @@ func TestApplication_AdmitMessageExplicitExecutionModeWins(t *testing.T) {
 func TestApplication_AdmitMessageExternalDefault(t *testing.T) {
 	t.Parallel()
 
-	result, err := New(Options{}).AdmitMessage(AdmitMessageCommand{
+	result, err := New(Options{}).AdmitMessage(t.Context(), AdmitMessageCommand{
 		Session: chat.Session{ID: "chat_ext", AgentID: "codex"},
 		Content: "hello",
 	})
@@ -1460,27 +1460,27 @@ func TestApplication_AdmitMessageValidationAndRuntimeMismatch(t *testing.T) {
 	t.Parallel()
 
 	app := New(Options{})
-	if _, err := app.AdmitMessage(AdmitMessageCommand{
+	if _, err := app.AdmitMessage(t.Context(), AdmitMessageCommand{
 		Session: chat.Session{ID: "chat_hecate", AgentID: chat.DefaultAgentID},
 		Content: " ",
 	}); !errors.Is(err, ErrContentRequired) || !IsValidationError(err) {
 		t.Fatalf("AdmitMessage(blank content) error = %v, want content validation", err)
 	}
-	if _, err := app.AdmitMessage(AdmitMessageCommand{
+	if _, err := app.AdmitMessage(t.Context(), AdmitMessageCommand{
 		Session:       chat.Session{ID: "chat_hecate", AgentID: chat.DefaultAgentID},
 		Content:       "hello",
 		ExecutionMode: "unknown",
 	}); !errors.Is(err, ErrExecutionModeInvalid) || !IsValidationError(err) {
 		t.Fatalf("AdmitMessage(invalid mode) error = %v, want mode validation", err)
 	}
-	if _, err := app.AdmitMessage(AdmitMessageCommand{
+	if _, err := app.AdmitMessage(t.Context(), AdmitMessageCommand{
 		Session:       chat.Session{ID: "chat_ext", AgentID: "codex"},
 		Content:       "hello",
 		ExecutionMode: chat.ExecutionModeHecateTask,
 	}); !errors.Is(err, ErrExternalCannotRunHecate) {
 		t.Fatalf("AdmitMessage(external/hecate) error = %v, want ErrExternalCannotRunHecate", err)
 	}
-	if _, err := app.AdmitMessage(AdmitMessageCommand{
+	if _, err := app.AdmitMessage(t.Context(), AdmitMessageCommand{
 		Session:       chat.Session{ID: "chat_hecate", AgentID: chat.DefaultAgentID},
 		Content:       "hello",
 		ExecutionMode: chat.ExecutionModeExternalAgent,
@@ -1533,7 +1533,7 @@ func TestApplication_AdmitMessageLimits(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := app.AdmitMessage(tc.cmd)
+			_, err := app.AdmitMessage(t.Context(), tc.cmd)
 			var limitErr MessageLimitError
 			if !errors.As(err, &limitErr) || limitErr.Code != tc.code {
 				t.Fatalf("AdmitMessage() error = %v (%+v), want limit code %s", err, limitErr, tc.code)

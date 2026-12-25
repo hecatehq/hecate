@@ -160,6 +160,7 @@ type AgentRunner interface {
 }
 
 type Application struct {
+	teammateLookup           TeammateLookup
 	store                    SessionStore
 	messages                 MessageStore
 	taskStore                TaskStore
@@ -172,6 +173,7 @@ type Application struct {
 }
 
 type Options struct {
+	TeammateLookup           TeammateLookup
 	Store                    SessionStore
 	Messages                 MessageStore
 	TaskStore                TaskStore
@@ -183,6 +185,7 @@ type Options struct {
 }
 
 type CreateSessionCommand struct {
+	TeammateID      *string
 	Session         chat.Session
 	PrepareExternal bool
 	WorkspaceSkills []types.WorkspaceSkillSelection
@@ -263,6 +266,7 @@ type MessageLimits struct {
 }
 
 type AdmitMessageCommand struct {
+	Workspace       string
 	Session         chat.Session
 	Content         string
 	ExecutionMode   string
@@ -373,6 +377,7 @@ func New(opts Options) *Application {
 	}
 	messageRequestRenewEvery := messageRequestLeaseTTL / 3
 	return &Application{
+		teammateLookup:           opts.TeammateLookup,
 		store:                    opts.Store,
 		messages:                 messages,
 		taskStore:                opts.TaskStore,
@@ -530,6 +535,14 @@ func (app *Application) CompactSessionWithSummary(ctx context.Context, cmd Compa
 func (app *Application) CreateSession(ctx context.Context, cmd CreateSessionCommand) (*CreateSessionResult, error) {
 	if app == nil || app.store == nil {
 		return nil, ErrStoreNotConfigured
+	}
+	if cmd.Session.Teammate != nil {
+		return nil, Validation(errors.New("teammate snapshots must be resolved from teammate_id"))
+	}
+	if cmd.TeammateID != nil {
+		if err := app.bindTeammate(ctx, &cmd); err != nil {
+			return nil, err
+		}
 	}
 	if len(cmd.WorkspaceSkills) > 0 && (cmd.PrepareExternal || isExternalSession(cmd.Session)) {
 		return nil, Validation(fmt.Errorf("workspace skills are only supported by native Hecate Chat"))
@@ -943,6 +956,9 @@ func (app *Application) SetHecateSettings(ctx context.Context, cmd SetHecateSett
 		if err != nil {
 			return nil, err
 		}
+		if cmd.Session.Teammate != nil && workspaceMode != chat.WorkspaceModePersistent {
+			return nil, Conflict(ErrTeammateWorkspace)
+		}
 		if cmd.Session.TaskID != "" && workspaceMode != chat.EffectiveWorkspaceMode(cmd.Session.WorkspaceMode) {
 			return nil, Conflict(ErrWorkspaceModeLocked)
 		}
@@ -979,7 +995,7 @@ func (app *Application) SetHecateSettings(ctx context.Context, cmd SetHecateSett
 	return &SetHecateSettingsResult{Session: session}, nil
 }
 
-func (app *Application) AdmitMessage(cmd AdmitMessageCommand) (*AdmitMessageResult, error) {
+func (app *Application) AdmitMessage(ctx context.Context, cmd AdmitMessageCommand) (*AdmitMessageResult, error) {
 	content := strings.TrimSpace(cmd.Content)
 	if content == "" && cmd.AttachmentCount == 0 {
 		return nil, Validation(ErrContentRequired)
@@ -1030,6 +1046,11 @@ func (app *Application) AdmitMessage(cmd AdmitMessageCommand) (*AdmitMessageResu
 		return nil, Validation(ErrExecutionModeInvalid)
 	}
 
+	if cmd.Session.Teammate != nil {
+		if err := app.admitTeammateTurn(ctx, cmd); err != nil {
+			return nil, err
+		}
+	}
 	toolsEnabled := true
 	if cmd.ToolsEnabled != nil {
 		toolsEnabled = *cmd.ToolsEnabled
@@ -1051,7 +1072,9 @@ func ResolveMessageDispatch(session chat.Session, admission AdmitMessageResult, 
 	case chat.ExecutionModeExternalAgent:
 		route = MessageDispatchExternalAgent
 	case chat.ExecutionModeHecateTask:
-		if toolsEnabled && !isExternalSession(session) && hecateToolsUnavailable {
+		// Teammate admission rejects tools-off requests. Capabilities are
+		// checked on the task path, never by a silent downgrade.
+		if session.Teammate == nil && toolsEnabled && !isExternalSession(session) && hecateToolsUnavailable {
 			toolsEnabled = false
 		}
 		if !toolsEnabled {

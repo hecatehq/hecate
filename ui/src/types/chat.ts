@@ -8,6 +8,8 @@ import type {
 
 export type ChatWorkspaceMode = "persistent" | "ephemeral" | "in_place";
 
+export type ChatTeammateRecord = { id: string; name: string };
+
 // AgentPresetSnapshotRecord is frozen with a Hecate Chat session at creation.
 // It is not a live reference to an editable Project or External Agent profile.
 export type ChatAgentPresetSnapshotRecord = {
@@ -50,6 +52,7 @@ export type PersistedContentBlock = {
 };
 
 export type ChatSessionSummaryRecord = {
+  teammate?: ChatTeammateRecord;
   workspace_skills?: import("./workspace-skill").WorkspaceSkillInfo[];
   id: string;
   title: string;
@@ -265,6 +268,7 @@ export type ChatAvailableCommandRecord = {
 };
 
 export type ChatSessionRecord = {
+  teammate?: ChatTeammateRecord;
   workspace_skills?: import("./workspace-skill").WorkspaceSkillInfo[];
   id: string;
   title: string;

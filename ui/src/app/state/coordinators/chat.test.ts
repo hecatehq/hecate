@@ -10,6 +10,27 @@ import {
 import type { ChatSessionSummaryRecord } from "../../../types/chat";
 
 describe("findReusableEmptyDraftSession", () => {
+  it("never reuses a teammate thread as an ordinary draft", () => {
+    const request = { agentID: "hecate", projectID: "", provider: "", model: "", title: "Budget" };
+    expect(
+      findReusableEmptyDraftSession(
+        [
+          {
+            id: "personal",
+            teammate: { id: "personal", name: "Hecate" },
+            title: request.title,
+            agent_id: "hecate",
+            workspace: "",
+            workspace_mode: "persistent",
+            status: "idle",
+            message_count: 0,
+          },
+        ],
+        request,
+      ),
+    ).toBeNull();
+  });
+
   it("matches empty idle Hecate project draft sessions", () => {
     const sessions: ChatSessionSummaryRecord[] = [
       {

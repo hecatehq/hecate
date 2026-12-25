@@ -89,6 +89,12 @@ func testRosterLifecycle(t *testing.T, s Store) {
 	if err != nil || renamed.Name != "Ivy" || renamed.Description != "" || !renamed.CreatedAt.Equal(first.CreatedAt) || renamed.UpdatedAt.Before(first.UpdatedAt) {
 		t.Fatalf("UpdateTeammate = %+v, %v", renamed, err)
 	}
+	if _, ok, err := s.GetTeammate(ctx, "missing"); err != nil || ok {
+		t.Fatalf("GetTeammate(missing): found=%v err=%v", ok, err)
+	}
+	if got, ok, err := s.GetTeammate(ctx, first.ID); err != nil || !ok || got != renamed {
+		t.Fatalf("GetTeammate = %+v, %v, %v; want %+v", got, ok, err, renamed)
+	}
 	all, err := s.ListTeammates(ctx)
 	if err != nil || !slices.Equal(all, []Teammate{second, renamed}) {
 		t.Fatalf("ListTeammates = %+v, %v", all, err)

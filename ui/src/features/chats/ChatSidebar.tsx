@@ -31,10 +31,12 @@ import { formatProjectDeleteSummary } from "../projects/projectDisplay";
 import { NewChatAgentButton, chatAgentOption, chatAgentOptionStatus } from "./ChatAgentControls";
 import type { ChatAgentOptionID } from "./ChatAgentControls";
 import { ChatBrowserPolicySummary } from "./ChatBrowserPolicySummary";
+import { ChatTeammatePicker } from "./ChatTeammatePicker";
 import { WorkspaceSkillPicker } from "../shared/WorkspaceSkillPicker";
 import type { WorkspaceSkillSelection } from "../../types/workspace-skill";
 
 export type SidebarSession = {
+  teammate?: ChatSessionRecord["teammate"];
   id: string;
   title?: string;
   project_id?: string;
@@ -64,6 +66,7 @@ type Props = {
     projectID: string,
     agentPresetID?: string,
     workspaceSkills?: WorkspaceSkillSelection[],
+    teammateID?: string,
   ) => void;
   onChooseWorkspace: () => void;
   onClose?: () => void;
@@ -122,6 +125,7 @@ export function ChatSidebar({
 
   const serverSessions: SidebarSession[] = (chatSessions ?? []).map((s) => ({
     id: s.id,
+    teammate: s.teammate,
     title: s.title,
     project_id: s.project_id ?? "",
     message_count: s.message_count,
@@ -165,7 +169,15 @@ export function ChatSidebar({
   const sessions = [...cleanupRecoverySessions, ...serverSessions];
   const projectSessions = filterSidebarSessionsByProject(sessions, projects.activeProjectID);
   const filteredSessions = filterSidebarSessions(projectSessions, sidebarQuery);
-  const groupedSessions = groupSidebarSessions(filteredSessions);
+  const groupedSessions = groupSidebarSessions(
+    filteredSessions.filter((session) => !session.teammate),
+  );
+  if (!projects.activeProjectID) {
+    groupedSessions.unshift({
+      label: "Teammates",
+      sessions: filteredSessions.filter((session) => session.teammate),
+    });
+  }
   const activeSessionID = activeChatSessionID;
   const activeProject =
     projects.activeProjectID === ""
@@ -228,6 +240,12 @@ export function ChatSidebar({
   const chatSessionCreateInFlight = chat.actions.isChatSessionCreateInFlight();
   const attachmentTurnInFlight = chat.actions.hasChatAttachmentTurn();
   const ownershipMutationInFlight = chat.state.chatOwnershipMutationInFlight;
+  const createDisabled =
+    chatCreating ||
+    chatSessionCreateInFlight ||
+    attachmentTurnInFlight ||
+    ownershipMutationInFlight ||
+    workspaceMutationPending;
   const recoverableDraftForCurrentScope =
     recoverableComposerDraft &&
     composerDraftScopesMatch(
@@ -369,13 +387,7 @@ export function ChatSidebar({
                   ? `Choose folder for ${chatAgentOption(newChatAgentID, agentAdapters).label}`
                   : undefined
               }
-              createDisabled={
-                chatCreating ||
-                chatSessionCreateInFlight ||
-                attachmentTurnInFlight ||
-                ownershipMutationInFlight ||
-                workspaceMutationPending
-              }
+              createDisabled={createDisabled}
               createTitle={
                 workspaceMutationPending
                   ? "Wait for the workspace discard to finish"
@@ -539,21 +551,29 @@ export function ChatSidebar({
           </div>
         </EntityIndexHeader>
         <EntityIndexList style={{ padding: "2px 0 6px" }}>
-          {projectSessions.length === 0 && (
-            <EntityIndexState style={{ padding: "16px 12px" }}>
-              {sessions.length === 0
-                ? "No chats yet"
-                : projects.activeProjectID
-                  ? "No chats in this project yet"
-                  : "No unprojected chats yet"}
-            </EntityIndexState>
-          )}
-          {projectSessions.length > 0 && filteredSessions.length === 0 && (
-            <EntityIndexState style={{ padding: "16px 12px" }}>No matching chats</EntityIndexState>
-          )}
           {groupedSessions.map((group) => (
             <div key={group.label}>
-              <EntityIndexGroupLabel>{group.label}</EntityIndexGroupLabel>
+              {group.label === "Teammates" ? (
+                <ChatTeammatePicker
+                  disabled={createDisabled}
+                  onCreate={(teammateID) => {
+                    if (reportWorkspaceMutationBlock() || chat.actions.isChatCreationActive())
+                      return;
+                    if (chat.state.pendingChatAttachments.length > 0) {
+                      settingsActions.setNoticeMessage(
+                        "error",
+                        "Remove attached files before starting a new chat.",
+                      );
+                      return;
+                    }
+                    setSidebarQuery("");
+                    void onSelectSession("");
+                    onCreateChat("hecate", "", undefined, undefined, teammateID);
+                  }}
+                />
+              ) : (
+                <EntityIndexGroupLabel>{group.label}</EntityIndexGroupLabel>
+              )}
               {group.sessions.map((s) => {
                 const renaming = renamingId === s.id;
                 const title = s.title || "Untitled";
@@ -713,7 +733,19 @@ export function ChatSidebar({
                               style={{ flexShrink: 0 }}
                             />
                           )}
-                          <span>
+                          {s.teammate && (
+                            <span
+                              title={s.agent_label}
+                              style={{
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {s.agent_label}
+                            </span>
+                          )}
+                          <span style={{ flexShrink: 0 }}>
                             {isAgentChat && sidebarSessionIsDraft(s)
                               ? "draft"
                               : `${s.message_count} msg`}
@@ -743,6 +775,18 @@ export function ChatSidebar({
               })}
             </div>
           ))}
+          {projectSessions.length === 0 && (
+            <EntityIndexState style={{ padding: "16px 12px" }}>
+              {sessions.length === 0
+                ? "No chats yet"
+                : projects.activeProjectID
+                  ? "No chats in this project yet"
+                  : "No unprojected chats yet"}
+            </EntityIndexState>
+          )}
+          {projectSessions.length > 0 && filteredSessions.length === 0 && (
+            <EntityIndexState style={{ padding: "16px 12px" }}>No matching chats</EntityIndexState>
+          )}
         </EntityIndexList>
       </EntityIndexPanel>
       {pendingDeleteChat && (
@@ -844,6 +888,8 @@ export function sidebarSessionAgentLabel(
   session: ChatSessionRecord,
   adapters: AgentAdapterRecord[],
 ): string | undefined {
+  if (session.teammate)
+    return session.teammate.id === "personal" ? "Personal teammate" : session.teammate.name;
   if (session.agent_id && session.agent_id !== "hecate") {
     return chatAgentOption(session.agent_id || "", adapters).label;
   }

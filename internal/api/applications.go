@@ -92,19 +92,26 @@ func (h *Handler) validateTaskTeammate(ctx context.Context, task types.Task, run
 	return err
 }
 
-func (h *Handler) validateTaskRunOrigin(ctx context.Context, origin taskruncoord.Origin) error {
+func (h *Handler) validateTaskRunOrigin(ctx context.Context, origin taskruncoord.Origin, runID string) error {
 	if origin.Kind != "chat" {
 		return nil
 	}
 	if h == nil || h.agentChat == nil {
 		return chatapp.ErrStoreNotConfigured
 	}
-	_, found, err := h.agentChat.Get(ctx, origin.ID)
+	session, found, err := h.agentChat.Get(ctx, origin.ID)
 	if err != nil {
 		return err
 	}
 	if !found {
 		return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, chatapp.ErrSessionNotFound)
+	}
+	if runID == "" && session.Teammate != nil {
+		err := h.chatApplication().CheckSessionTeammate(ctx, session)
+		if errors.Is(err, chatapp.ErrTeammateRemoved) {
+			return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, err)
+		}
+		return err
 	}
 	return nil
 }
@@ -114,7 +121,14 @@ func (h *Handler) chatApplication() *chatapp.Application {
 		return chatapp.New(chatapp.Options{})
 	}
 	return chatapp.New(chatapp.Options{
-		Store:               h.agentChat,
+		Store: h.agentChat,
+		TeammateLookup: func(ctx context.Context, id string) (string, bool, error) {
+			if h.projectRuntime == nil {
+				return "", false, chatapp.ErrStoreNotConfigured
+			}
+			t, found, err := h.projectRuntime.GetTeammate(ctx, id)
+			return t.Name, found, err
+		},
 		Messages:            h.agentChat,
 		Attachments:         h.chatAttachments,
 		TaskStore:           h.taskStore,

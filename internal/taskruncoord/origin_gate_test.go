@@ -10,6 +10,26 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
+func TestOriginGate_RevalidateNewAttemptsWithoutInterruptingExistingRun(t *testing.T) {
+	t.Parallel()
+	gate := NewOriginGate()
+	task := types.Task{OriginKind: "chat", OriginID: "personal-thread"}
+	gate.SetValidator("chat", func(_ context.Context, origin Origin, runID string) error {
+		if origin.ID != task.OriginID || runID != "admitted" {
+			return ErrOriginNotFound
+		}
+		return nil
+	})
+	if _, err := gate.BeginTask(t.Context(), task, ""); !errors.Is(err, ErrOriginUnavailable) {
+		t.Fatalf("new attempt: %v", err)
+	}
+	lease, err := gate.BeginTask(t.Context(), task, "admitted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease.Release()
+}
+
 func TestOriginGate_RosterRemovalFencesOnlyNewAttemptsForOneMembership(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -144,7 +164,7 @@ func TestOriginGate_ValidatorAllowsCommittedStateReclamation(t *testing.T) {
 
 	gate := NewOriginGate()
 	validationErr := fmt.Errorf("%w: owner missing", ErrOriginNotFound)
-	gate.SetValidator(" chat ", func(context.Context, Origin) error { return validationErr })
+	gate.SetValidator(" chat ", func(context.Context, Origin, string) error { return validationErr })
 	origin := Origin{Kind: "chat", ID: "session_deleted"}
 	closure, err := gate.Close(t.Context(), origin)
 	if err != nil {
@@ -178,7 +198,7 @@ func TestOriginGate_ValidatorFailureReleasesAdmission(t *testing.T) {
 
 	gate := NewOriginGate()
 	validationErr := errors.New("owner store unavailable")
-	gate.SetValidator("chat", func(context.Context, Origin) error { return validationErr })
+	gate.SetValidator("chat", func(context.Context, Origin, string) error { return validationErr })
 	origin := Origin{Kind: "chat", ID: "session_missing"}
 	if _, err := gate.Begin(t.Context(), origin); !errors.Is(err, ErrOriginValidationFailed) || errors.Is(err, ErrOriginUnavailable) || !errors.Is(err, validationErr) || err.Error() != ErrOriginValidationFailed.Error() {
 		t.Fatalf("Begin() error = %v, want sanitized ErrOriginValidationFailed with validation cause", err)

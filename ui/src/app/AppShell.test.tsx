@@ -1348,6 +1348,31 @@ describe("ConsoleShell navigation", () => {
     expect(screen.getByText("git:feature/agents")).toBeInTheDocument();
   });
 
+  it("does not display another chat's folder while a teammate has no workspace yet", () => {
+    const state = createRuntimeConsoleFixture({
+      chatTarget: "agent",
+      agentWorkspace: "/Users/alice/dev/configured",
+      agentWorkspaceBranch: "configured",
+      activeChatSession: {
+        id: "chat_1",
+        title: "Personal",
+        agent_id: "hecate",
+        teammate: { id: "personal", name: "Hecate" },
+        workspace: "",
+        status: "idle",
+        messages: [],
+      },
+    });
+    render(
+      withRuntimeConsole(<ConsoleShell activeWorkspace="chats" onSelectWorkspace={() => {}} />, {
+        state,
+        actions: createRuntimeConsoleActions(),
+      }),
+    );
+    expect(screen.queryByText("/Users/alice/dev/configured")).toBeNull();
+    expect(screen.queryByText("git:configured")).toBeNull();
+  });
+
   it("prefers the active agent chat workspace over the configured workspace", () => {
     const state = createRuntimeConsoleFixture({
       chatTarget: "external_agent",

@@ -332,6 +332,7 @@ export function ChatView({
   const [workspaceRefreshSignal, setWorkspaceRefreshSignal] = useState(0);
   const [rightPanelWidth, setRightPanelWidth] = useState(() => readStoredRightPanelWidth());
   const [draftChatStarted, setDraftChatStarted] = useState(false);
+  const [startingTeammate, setStartingTeammate] = useState(false);
   const [rtkOnboardingDismissed, setRTKOnboardingDismissed] = useState(false);
   const [addProviderOpen, setAddProviderOpen] = useState(false);
   const [workspacePathValue, setWorkspacePathValue] = useState("");
@@ -379,7 +380,8 @@ export function ChatView({
   const isHecateAgentChat = isHecateChat && state.chatTarget === "agent" && hecateChatToolsEnabled;
   const isExternalAgentChat =
     activeSessionIsExternal || (!activeSessionIsHecate && state.chatTarget === "external_agent");
-  const instructionsAvailable = isHecateChat;
+  const isTeammate = Boolean(state.activeChatSession?.teammate);
+  const instructionsAvailable = isHecateChat && !isTeammate;
   const activeSessionID = state.activeChatSessionID;
   const selectedChatCancelling =
     chat.state.chatCancelling && chat.state.chatCancellingSessionID === activeSessionID;
@@ -648,7 +650,8 @@ export function ChatView({
         configuredProviders,
       });
   const hecateTaskToolsAvailable = isHecateAgentChat && !hecateAgentToolsDisabledForModel;
-  const activeWorkspacePath = state.activeChatSession?.workspace || state.agentWorkspace;
+  const activeWorkspacePath =
+    state.activeChatSession?.workspace || (isTeammate ? "" : state.agentWorkspace);
   // Keep marks when closing the inspector, but never carry them into another chat.
   const workspaceReviewMarks = useRef<WorkspaceReviewMarks>(new Map());
   useLayoutEffect(() => {
@@ -682,7 +685,7 @@ export function ChatView({
     isHecateAgentChat && hecateAgentModelLocked
       ? Boolean(hecateChatModelValue)
       : Boolean(state.model) && !modelRouteUnavailable && !selectedModelIssue;
-  const showHeaderWorkspaceButton = isExternalAgentChat || hecateTaskToolsAvailable;
+  const workspaceRequired = isExternalAgentChat || (hecateTaskToolsAvailable && !isTeammate);
   const activeHeaderSubline = buildActiveChatHeaderSubline({
     isAgentChat,
     isExternalAgentChat,
@@ -705,7 +708,9 @@ export function ChatView({
     state.message.trim() === "";
   const chatSetupRepair = resolveChatSetupRepairState({
     target: chatSetupRepairTarget,
-    workspaceRequired: isExternalAgentChat || hecateTaskToolsAvailable,
+    workspaceRequired,
+    teammateToolsUnavailable:
+      isTeammate && !hecateAgentModelLocked && hecateAgentToolsDisabledForModel,
     hasConfiguredProviders,
     modelRouteUnavailable,
     selectedModelIssue,
@@ -750,7 +755,9 @@ export function ChatView({
   const messageControlsVisible =
     externalMessageControlsVisible ||
     ((selectedChatReady || draftHecateReadyForComposer) && hecateHasMessageControls);
-  const composerShellVisible = selectedChatReady || messageControlsVisible;
+  // Until the server confirms the teammate, there is no safe owner for a draft.
+  const confirmingTeammate = startingTeammate && state.chatCreating && !activeSessionID;
+  const composerShellVisible = selectedChatReady || (messageControlsVisible && !confirmingTeammate);
   const composerRepair =
     composerVisible && !emptyStateAlreadyShowsRepair(chatSetupRepair, visibleMessages.length)
       ? composerVisibleRepair(chatSetupRepair)
@@ -875,7 +882,8 @@ export function ChatView({
     : chatImageInputDisabledReason(selectedImageInputCapability, hecateChatModelValue);
   const messageSendBlocked =
     !agentBusy &&
-    ((isHecateChat && !hecateChatModelReady) ||
+    ((isHecateChat &&
+      (!hecateChatModelReady || chatSetupRepair?.kind === "teammate_tools_unavailable")) ||
       (isExternalAgentChat && externalAgentModelRequired));
 
   function handleHecateModelChange(model: string) {
@@ -901,8 +909,7 @@ export function ChatView({
     (!agentBusy && isExternalAgentChat && externalAgentLaunchBlocked) ||
     (!agentBusy &&
       isHecateAgentChat &&
-      (!hecateChatModelReady ||
-        (!hecateAgentToolsDisabledForModel && !state.agentWorkspace.trim())));
+      (!hecateChatModelReady || (workspaceRequired && !state.agentWorkspace.trim())));
   const projectProposalAvailable =
     selectedChatReady &&
     isHecateChat &&
@@ -1448,14 +1455,26 @@ export function ChatView({
             textareaRef.current?.focus();
             return true;
           }}
-          onCreateChat={(agentID, projectID, agentPresetID, workspaceSkills) => {
+          onCreateChat={(agentID, projectID, agentPresetID, workspaceSkills, teammateID) => {
             if (blockForWorkspaceDiscard()) return;
             createdChatNavigationPendingRef.current = true;
             setApprovalModal(null);
             setChatSettingsOpen(false);
-            setDraftChatStarted(true);
+            setDraftChatStarted(!teammateID);
             focusComposerWhenReady();
-            void actions.createChatSession({ agentID, projectID, agentPresetID, workspaceSkills });
+            if (teammateID) {
+              setStartingTeammate(true);
+              void actions
+                .createChatSession({ teammateID })
+                .finally(() => setStartingTeammate(false));
+              return;
+            }
+            void actions.createChatSession({
+              agentID,
+              projectID,
+              agentPresetID,
+              workspaceSkills,
+            });
           }}
           onChooseWorkspace={() => void chooseWorkspace()}
           closeButtonRef={sidebarCloseButtonRef}
@@ -1491,7 +1510,7 @@ export function ChatView({
             onOpenProject={
               activeSessionProjectID && onNavigate ? () => openLinkedProject() : undefined
             }
-            showWorkspaceButton={showHeaderWorkspaceButton}
+            showWorkspaceButton={workspaceRequired}
             workspacePath={activeWorkspacePath}
             workspaceDialogOpen={workspaceDialogOpen}
             navigationDisabled={workspaceDiscardPending}
@@ -1582,7 +1601,7 @@ export function ChatView({
                 />
               )}
 
-            {selectedChatLoading ? (
+            {selectedChatLoading || confirmingTeammate ? (
               <div
                 aria-busy="true"
                 aria-label="Loading selected chat"
@@ -1603,7 +1622,7 @@ export function ChatView({
                     marginBottom: 5,
                   }}
                 >
-                  Loading chat…
+                  {confirmingTeammate ? "Starting teammate conversation…" : "Loading chat…"}
                 </div>
                 <div style={{ fontSize: 12, color: "var(--t3)", lineHeight: 1.5 }}>
                   Getting the latest messages and controls.
@@ -1628,6 +1647,7 @@ export function ChatView({
                 openExternalAgentSetup={openAgentSetup}
                 emptyState={
                   <ChatEmptyState
+                    isTeammate={isTeammate}
                     isAgentChat={isAgentChat}
                     isHecateChat={isHecateChat}
                     isExternalAgentChat={isExternalAgentChat}
@@ -1685,7 +1705,7 @@ export function ChatView({
               />
             )}
 
-            {chatCreationPending && (
+            {chatCreationPending && !confirmingTeammate && (
               <div
                 aria-atomic="true"
                 aria-label="Starting chat"
@@ -1882,6 +1902,7 @@ export function ChatView({
             >
               {chatSettingsPanelOpen ? (
                 <ChatSettingsPanel
+                  isTeammate={isTeammate}
                   showHecateControls={isHecateChat}
                   toolsEnabled={isHecateChat && hecateChatToolsEnabled}
                   toolsDisabledForModel={hecateAgentToolsDisabledForModel}
@@ -1902,7 +1923,7 @@ export function ChatView({
                   agentName={selectedAgent?.name || activeHeaderFallback}
                   model={state.model}
                   provider={selectedProviderName}
-                  workspace={state.activeChatSession?.workspace || state.agentWorkspace}
+                  workspace={activeWorkspacePath}
                   status={state.activeChatSession?.status || ""}
                   messageCount={state.activeChatSession?.messages?.length ?? 0}
                   contextSummary={state.activeChatSession?.context_summary}
@@ -2077,6 +2098,9 @@ function buildActiveChatHeaderSubline({
       : `${chatAgentOption(newChatAgentID, adapters).label} · New chat`;
     return [base, activeSession?.workspace || ""].filter(Boolean).join(" · ");
   }
+  if (activeSession?.teammate) {
+    return `Personal teammate · ${activeSession.teammate.name} · ${hecateTaskToolsAvailable ? "Tools on" : "Tools required"}`;
+  }
   const mode = isHecateAgentChat
     ? hecateTaskToolsAvailable
       ? "Tools on"
@@ -2088,6 +2112,7 @@ function buildActiveChatHeaderSubline({
 function composerVisibleRepair(repair: ChatSetupRepairState | null): ChatSetupRepairState | null {
   if (!repair) return null;
   switch (repair.kind) {
+    case "teammate_tools_unavailable":
     case "workspace_required":
     case "external_agent_unavailable":
     case "external_agent_setup":

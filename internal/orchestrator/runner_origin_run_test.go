@@ -25,7 +25,7 @@ func TestResumeTaskWithBudget_RejectedOriginLeavesTaskAndRunsUnchanged(t *testin
 			name: "confirmed missing owner",
 			gate: func(_ *testing.T, _ taskruncoord.Origin) (*taskruncoord.Gate, func()) {
 				gate := taskruncoord.NewOriginGate()
-				gate.SetValidator("chat", func(context.Context, taskruncoord.Origin) error {
+				gate.SetValidator("chat", func(context.Context, taskruncoord.Origin, string) error {
 					return taskruncoord.ErrOriginNotFound
 				})
 				return gate, func() {}

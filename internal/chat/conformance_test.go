@@ -42,6 +42,10 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreAgentPresetSnapshotRoundTrip(t, factory(t))
 	})
+	t.Run(name+"/PersonalTeammate", func(t *testing.T) {
+		t.Parallel()
+		runStorePersonalTeammate(t, factory(t))
+	})
 	t.Run(name+"/AvailableCommandsRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		runStoreAvailableCommandsRoundTrip(t, factory(t))
