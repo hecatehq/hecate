@@ -503,7 +503,12 @@ export function RootEffects() {
     return () => window.clearTimeout(timeout);
   }, [notice, dismissNoticeIfMatching]);
 
-  const retainedTeammateModel = retainsTeammateRoute(activeChatSession, providerFilter, model);
+  const retainedTeammateModel = retainsTeammateRoute(
+    activeChatSession,
+    providerFilter,
+    model,
+    settingsConfig?.providers,
+  );
   // Provider auto-default cascade.
   useEffect(() => {
     if (!settingsConfig) return;

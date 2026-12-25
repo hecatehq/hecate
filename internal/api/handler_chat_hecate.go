@@ -356,7 +356,9 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 
 	initialWriteCtx, initialWriteCancel := newAgentChatPersistenceContext(r.Context())
 	taskSystemPrompt := h.hecateChatTaskSystemPrompt(initialWriteCtx, session, req.SystemPrompt, forceNewTask)
-	contextPacket := h.hecateTaskContextPacket(initialWriteCtx, session, messageSnapshot.Provider, messageSnapshot.Model, taskSystemPrompt, forceNewTask)
+	contextPacket := h.hecateTaskContextPacket(initialWriteCtx, session, messageSnapshot.Provider, messageSnapshot.Model, taskSystemPrompt, hecateTaskContextOptions{
+		forceNewTask: forceNewTask, projectProfile: projectTurn.Preset != nil,
+	})
 	contextPacket.ID = newChatID("ctx")
 	contextPacket = chatcontext.Normalize(contextPacket, chatcontext.MergeRefs(
 		chatcontext.ChatMessageRefs(session.ID, turnID, assistantID, session.ProjectID),

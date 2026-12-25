@@ -233,6 +233,7 @@ snapshot so an operator can inspect the posture that shaped the transcript.
 In a [project teammate conversation](#project-teammate-conversations), the
 recipient's profile applies to the turn's Task, not to the whole session.
 The first recipient can supply provider and model defaults at creation.
+When overriding a teammate's provider, choose a model for that provider too.
 Hecate rejects a teammate profile combined with a separate session preset,
 even when both refer to the same Work policy.
 
@@ -399,9 +400,9 @@ guidance from ordinary transcript/runtime metadata and see the metadata-only
 root / skill-body boundary.
 When a Hecate Chat uses a preset, its context packet also identifies the frozen
 Agent Preset and its execution/tool/write/network/approval posture. The packet records
-that provenance without copying the preset instructions into the packet body;
-the durable session snapshot remains the operator-facing source for those
-instructions.
+that provenance without copying the preset instructions into the packet body.
+For a session policy, inspect the saved session snapshot. For a project
+teammate's profile, inspect the backing Task for that turn.
 
 Long Hecate-owned model chats compact older transcript context before a direct
 model turn once the compactable transcript reaches the automatic threshold.

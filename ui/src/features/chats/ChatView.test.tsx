@@ -991,6 +991,31 @@ describe("ChatView input", () => {
     },
   );
 
+  it("shows a fixed project chat policy and disables incompatible teammate profiles", async () => {
+    const { state, initial, next } = projectTeammateFixture();
+    state.activeChatSession.agent_preset = { ...reviewProfile, name: "Fixed review" };
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: [
+        { id: initial.id, name: initial.name, created_at: "", updated_at: "" },
+        directoryContact(next, "reviewed"),
+      ],
+    });
+    const user = userEvent.setup();
+    render(withRuntimeConsole(<ChatView />, setup(state)));
+    await user.click(await screen.findByRole("button", { name: "Project recipient: @Avery" }));
+    expect(await screen.findByRole("option", { name: /Jordan.*Start a new chat/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Chat settings" }));
+    const settings = within(screen.getByRole("complementary", { name: "Chat settings panel" }));
+    expect(settings.getByText("Fixed review")).toBeVisible();
+    expect(settings.getByText(/read-only · network denied/)).toBeVisible();
+  });
+
   it("requires a fresh choice after a profile edit and keeps the model and draft on handoff", async () => {
     const { state, initial, next } = projectTeammateFixture();
     const saved = {

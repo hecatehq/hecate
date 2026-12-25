@@ -38,6 +38,14 @@ func requireChatReviewTask(t *testing.T, c apiTestClient, session ChatSessionIte
 	if session.Status != "completed" || session.TaskID == "" {
 		t.Fatalf("expected a completed task-backed turn: %+v", session)
 	}
+	last := session.Messages[len(session.Messages)-1]
+	scope := "frozen for the chat session"
+	if last.Teammate != nil && last.Teammate.AgentPresetID != "" {
+		scope = "frozen on the backing Task"
+	}
+	if last.ContextPacket == nil || !strings.Contains(projectJourneyJSON(t, last.ContextPacket.Items), scope) {
+		t.Fatalf("missing policy scope %q in context: %+v", scope, last.ContextPacket)
+	}
 	task := mustRequestJSON[TaskResponse](c, "GET", "/hecate/v1/tasks/"+session.TaskID, "").Data
 	if task.AgentPresetID != "thread_review" || task.ExecutionProfile != "review" ||
 		task.RequestedProvider != "openai" || task.RequestedModel != "gpt-4o-mini" ||
@@ -97,8 +105,10 @@ func TestChatTeammate_ExplicitRouteOverridesExecutionHints(t *testing.T) {
 	member := currentChatPolicyTeammate(t, c)
 	create := map[string]string{
 		"teammate_id": member.ID, "expected_execution_revision": member.ExecutionRevision,
-		"provider": "openai", "model": "gpt-4o-mini",
+		"provider": "openai",
 	}
+	c.mustRequestStatus(400, "POST", teammateChatsPath, projectJourneyJSON(t, create))
+	create["model"] = "gpt-4o-mini"
 	session := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath, projectJourneyJSON(t, create)).Data
 	if session.Provider != "openai" || session.Model != "gpt-4o-mini" || session.AgentPreset == nil ||
 		session.AgentPreset.ProviderHint != "different" || session.AgentPreset.ModelHint != "other-model" {
@@ -267,4 +277,8 @@ func TestChatProjectTeammate_ExecutionCannotOverrideSessionPolicy(t *testing.T) 
 	if len(stored.Messages) != 0 || stored.TaskID != "" || provider.CallCount() != 0 {
 		t.Fatalf("mixed policy turn reached execution: %+v", stored)
 	}
+	sent := mustRequestJSON[ChatSessionResponse](c, "POST", path+"/messages", projectJourneyJSON(t, map[string]string{
+		"content": "review", "teammate_id": author.TeammateID, "expected_membership_revision": author.MembershipRevision,
+	})).Data
+	requireChatReviewTask(t, c, sent)
 }

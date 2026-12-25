@@ -104,6 +104,9 @@ func (app *Application) bindTeammate(ctx context.Context, cmd *CreateSessionComm
 			session.Provider = preset.ProviderHint
 		}
 		if session.Model == "" {
+			if preset.ModelHint != "" && preset.ProviderHint != "" && session.Provider != preset.ProviderHint {
+				return Validation(errors.New("select a model for the chosen provider; the teammate's model hint belongs to a different provider"))
+			}
 			session.Model = preset.ModelHint
 		}
 	}
