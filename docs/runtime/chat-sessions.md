@@ -1135,6 +1135,16 @@ group. Transcript activity may mention that workspace changes exist, but it
 should not duplicate raw patches or render a second diff viewer when the richer
 workspace review is available.
 
+Use the checkboxes in **Review** to track which text and diff previews you’ve
+read. The count and **Next unreviewed** follow the current search, skip
+metadata-only entries, and count staged and working-tree previews separately.
+The next preview opens with keyboard focus, wrapping to the first unchecked
+match. Marks stay in memory while the chat and workspace remain selected,
+including when you close and reopen the panel. Reloading or leaving Chats
+clears them. On refresh, a changed preview loses its mark and shows **Changed
+since review**. Removed or unavailable previews lose their marks too. These
+checks do not approve changes, affect Git, or authorize discard.
+
 Tracked entries carry bounded inline unified diffs. Untracked regular UTF-8
 files carry bounded inline text; binary, oversized, symlink, special-file,
 nested-repository, conflict, and unavailable previews remain visible as typed

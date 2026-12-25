@@ -141,6 +141,113 @@ function filePatch(path: string, line: string) {
 }
 
 describe("ChatWorkspaceChangesPanel", () => {
+  function setupProgress(files: ChatWorkspaceReviewFileRecord[]) {
+    const user = userEvent.setup();
+    const snapshot = layeredWorkspace("/workspace/a", files, {
+      discard: { available: false, reason: "staged_changes" },
+    });
+    const props = {
+      sessionID: "chat_a",
+      workspace: snapshot.workspace!,
+      onGetWorkspaceDiff: vi.fn(async () => snapshot),
+      onGetWorkspaceFiles: vi.fn(async () => null),
+      onGetWorkspaceFileDiff: vi.fn(async () => null),
+      onRevertWorkspaceFiles: vi.fn(async () => null),
+    };
+    const view = render(<ChatWorkspaceChangesPanel {...props} />);
+    return { user, props, view };
+  }
+
+  it("reviews each layer independently and navigates only matching previews", async () => {
+    const { user, props } = setupProgress([
+      reviewFile("index", "staged", "README.md", { kind: "text_diff", content: readmePatch }),
+      reviewFile("working", "working_tree", "README.md", {
+        kind: "text_diff",
+        content: readmePatch,
+      }),
+      reviewFile("note", "untracked", "notes.txt", { kind: "text", content: "note" }),
+      reviewFile("binary", "untracked", "model.bin", { kind: "binary" }),
+    ]);
+    expect(await screen.findByText("0 of 3 previews reviewed")).toBeVisible();
+    const staged = screen.getByRole("checkbox", { name: "Mark staged README.md as reviewed" });
+    const working = screen.getByRole("checkbox", {
+      name: "Mark working tree README.md as reviewed",
+    });
+    expect(screen.queryByRole("checkbox", { name: /model.bin/ })).toBeNull();
+    await user.click(staged);
+    expect(staged).toBeChecked();
+    expect(working).not.toBeChecked();
+    const search = screen.getByLabelText("Search workspace changes");
+    await user.type(search, "readme");
+    expect(screen.getByText("1 of 2 matching previews reviewed")).toBeVisible();
+    const next = screen.getByRole("button", { name: "Next unreviewed" });
+    await user.click(next);
+    expect(screen.getByRole("button", { name: /^Collapse diff README/ })).toHaveFocus();
+    await user.click(working);
+    expect(next).toBeDisabled();
+    await user.clear(search);
+    expect(screen.getByText("2 of 3 previews reviewed")).toBeVisible();
+    await user.click(next);
+    expect(screen.getByRole("button", { name: /^Collapse preview notes/ })).toHaveFocus();
+    await user.click(staged);
+    expect(staged).not.toBeChecked();
+    await user.click(next);
+    expect(screen.getByRole("button", { name: /^Collapse diff README/ })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /Discard README/ })).toBeNull();
+    expect(props.onRevertWorkspaceFiles).not.toHaveBeenCalled();
+    expect(props.onGetWorkspaceFileDiff).not.toHaveBeenCalled();
+  });
+
+  it("keeps unchanged previews, invalidates edits and omissions, and clears marks on chat switch", async () => {
+    const note = reviewFile("note", "untracked", "notes.txt", { kind: "text", content: "one" });
+    const other = reviewFile("other", "untracked", "other.txt", { kind: "text", content: "two" });
+    const { user, props, view } = setupProgress([note, other]);
+    const noteCheck = await screen.findByRole("checkbox", { name: /notes.txt/ });
+    const otherCheck = screen.getByRole("checkbox", { name: /other.txt/ });
+    await user.click(noteCheck);
+    await user.click(otherCheck);
+    await user.click(screen.getByRole("tab", { name: "Files" }));
+    await user.click(screen.getByRole("tab", { name: "Review" }));
+    expect(screen.getByText("2 of 2 previews reviewed")).toBeVisible();
+    async function refresh(entry: ChatWorkspaceReviewFileRecord) {
+      props.onGetWorkspaceDiff.mockResolvedValueOnce(
+        layeredWorkspace(props.workspace, [entry, other]),
+      );
+      await user.click(screen.getByRole("button", { name: "Refresh" }));
+    }
+    await refresh({ ...note, preview: { kind: "text", content: "new" } });
+    expect(screen.getByText(/Changed since review/)).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: /other.txt/ })).toBeChecked();
+    await refresh(note);
+    const updated = screen.getByRole("checkbox", { name: /notes.txt/ });
+    expect(updated).not.toBeChecked();
+    await user.click(updated);
+    expect(screen.queryByText(/Changed since review/)).toBeNull();
+    await refresh({ ...note, preview: { kind: "too_large", reason: "total_limit" } });
+    expect(screen.getByText("1 of 1 preview reviewed")).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: /notes.txt/ })).toBeNull();
+    await refresh(note);
+    expect(screen.getByText("1 of 2 previews reviewed")).toBeVisible();
+    view.rerender(<ChatWorkspaceChangesPanel {...props} sessionID="chat_b" />);
+    expect(await screen.findByText("0 of 2 previews reviewed")).toBeVisible();
+  });
+
+  it("jumps past metadata-only entries without mounting every preceding row", async () => {
+    const { user } = setupProgress([
+      ...Array.from({ length: 205 }, (_, i) => reviewFile(`id-${i}`, "untracked", `${i}.bin`)),
+      reviewFile("one", "untracked", "first.txt", { kind: "text", content: "first" }),
+      reviewFile("two", "untracked", "last.txt", { kind: "text", content: "last" }),
+    ]);
+    const next = await screen.findByText("Next unreviewed");
+    expect(screen.queryByText("first.txt")).toBeNull();
+    await user.click(next);
+    expect(screen.getByLabelText(/^Collapse preview first/)).toHaveFocus();
+    await user.click(next);
+    expect(screen.getAllByTestId("workspace-review-entry")).toHaveLength(150);
+    expect(screen.getByLabelText(/^Collapse preview last/)).toHaveFocus();
+    expect(screen.getByTestId("workspace-review-text-preview")).toHaveTextContent("last");
+  });
+
   it("refreshes review and loaded file tree when refresh signal changes", async () => {
     const getWorkspaceDiff = vi
       .fn()

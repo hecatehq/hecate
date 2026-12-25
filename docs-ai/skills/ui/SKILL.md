@@ -442,6 +442,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   number of mounted review rows across all three layers and progressively reveal
   more on request; the server's per-layer response limits are not a safe DOM
   rendering budget.
+- Review checkmarks are local progress, never approval or discard authority.
+  Keep only entry ids and preview fingerprints in active-chat memory. On each
+  accepted snapshot, invalidate changed, missing, or unavailable previews;
+  never carry marks across chats or workspaces. Count only matching text and
+  diff previews and preserve the mounted-row limit when jumping to a file.
 - Render `text_diff` through the shared diff viewer and `text` as escaped
   preformatted content. Give `binary`, `too_large`, `symlink`, `special`,
   `nested_repository`, `conflict`, and `unavailable` explicit human-readable
