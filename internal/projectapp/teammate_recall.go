@@ -203,7 +203,7 @@ func (r RecallReview) Preview() ([]RecallLesson, string) {
 
 func recallError(err error) error {
 	switch {
-	case errors.Is(err, projectruntime.ErrNotFound), errors.Is(err, projectruntime.ErrInvalid),
+	case errors.Is(err, types.ErrTeammateRecallStale), errors.Is(err, projectruntime.ErrNotFound), errors.Is(err, projectruntime.ErrInvalid),
 		errors.Is(err, projectruntime.ErrRosterChanged), errors.Is(err, ErrProjectNotFound):
 		return types.ErrTeammateRecallStale
 	case errors.Is(err, context.Canceled):

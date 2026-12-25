@@ -172,6 +172,9 @@ Open **Work history** beside a current member to inspect their recent
 native conversation tasks and assignments for this membership. Changing
 responsibility or leaving and rejoining starts a separate sample. A rename
 doesn't. [How to read the results](../runtime/chat-sessions.md#teammate-work-history).
+Expand a trend to compare similar first attempts. To check a lesson separately,
+use [Benchmark lessons](../runtime/chat-sessions.md#benchmark-lessons). This
+doesn't start an assignment or publish anything to the project.
 
 **Private memory** beside that member is for [operator-written lessons](../runtime/chat-sessions.md#private-teammate-memory)
 specific to this membership. In a project conversation, choose the member

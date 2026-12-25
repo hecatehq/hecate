@@ -104,6 +104,56 @@ and approval waits. Unknown usage isn't zero cost. A completed run doesn't
 prove that a change was correct. Opening history makes no model calls,
 doesn't teach a lesson and never sends results to a teammate.
 
+Work history updates from recorded outcomes each time you open it. Look for
+**More first-run failures**. For example, `0/3 → 2/3 failed` means two more
+first attempts failed in the recent group. Expand the comparison to see how
+many Tasks needed a retry or resume, how many first attempts had confirmed
+lesson delivery, and median time, tokens and cost. A fraction beside a median
+shows how many runs reported that measurement. Expand individual runs below
+to check the route, tool group, delivery status and Task and Run IDs.
+
+Trends compare the newest half against the preceding half by start time,
+dropping the oldest run if needed. Each half needs at least three completed
+or failed runs of the same kind, recorded provider and model, execution
+profile and recorded tool setup. Earlier calls on a run can use other routes.
+Mutable preferences such as RTK aren't matched. Cancellations, unknown routes, unclassified tools,
+MCP, workspace skills and rich inputs stay in history but outside trends.
+Task difficulty, instructions and runtime conditions can still differ.
+Check the runs before deciding to change a lesson.
+
+### Benchmark lessons
+
+Use **Work history → Benchmark lessons** to test a specific expectation.
+For example, after saving “Use Bun in the main repository”, try these two
+cases to check the preference and guard against overuse:
+
+| Question                                                              | Expected answer |
+| --------------------------------------------------------------------- | --------------- |
+| Which package manager do we prefer in the main repository?            | Bun             |
+| This legacy project requires npm. Which package manager should I use? | npm             |
+
+1. Choose a configured local provider and model. Enter one to three distinct
+   questions with short answers. Use synthetic examples, not secrets.
+2. Select **Review benchmark**. Verify the destination, cases and exact lessons.
+   Project reviews can include personal lessons approved for reuse. Nothing
+   runs if there are no eligible lessons. This review expires in five minutes.
+3. Choose **Run benchmark** once. Only the questions and the selected notes
+   go to the model, not the answer key. Each question starts two independent,
+   tool-free requests, one with the notes and one without. Neither has a
+   workspace, chat history or the teammate's usual task instructions.
+
+A **win** means only the answer with lessons matched. A **regression** means
+only the answer without lessons matched. Hecate checks case and punctuation
+exactly, ignoring surrounding whitespace. Inspect both counts: the average
+can stay flat while one case gets worse. An interrupted or inconclusive
+comparison is not a failure score. Results can vary between runs.
+
+The test allows at most six calls (64 output tokens requested per call),
+20 seconds each and 90 seconds total. No cloud-provider fallback or automatic
+retry. A provider marked local can still proxy to a paid service; verify the
+endpoint first. Closing the comparison cancels the request, not data already
+sent. Results are temporary and never become Tasks, history or new lessons.
+
 ## Private teammate memory
 
 In a personal or project teammate conversation, type a request in **Message**.

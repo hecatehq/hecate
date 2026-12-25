@@ -3,8 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { ProjectWorkRoleRecord } from "../../types/project";
 import type { RosterRemovalMode, RosterRemovalReview, TeammateRecord } from "../../types/teammate";
-import { TeammateMemory } from "../shared/TeammateMemory";
-import { TeammateWorkHistory } from "../shared/TeammateWorkHistory";
+import { TeammateExperience } from "../shared/TeammateWorkHistory";
 import { InlineError, Modal } from "../shared/ui";
 import { TeammateProfileField, TeammateProfileLabel } from "./TeammateProfileField";
 import { workStatusLabel } from "./projectDisplay";
@@ -304,8 +303,7 @@ export function ProjectRosterModal({
                     <div style={projectWorkSubtleTextStyle}>{item.description}</div>
                   )}
                   <TeammateProfileLabel teammate={item} />
-                  <TeammateWorkHistory label={label} target={target} disabled={!!removing} />
-                  <TeammateMemory
+                  <TeammateExperience
                     onConfirming={setConfirmingMemory}
                     label={label}
                     target={target}

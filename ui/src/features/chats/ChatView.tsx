@@ -1856,7 +1856,7 @@ export function ChatView({
             {composerShellVisible && (
               <ChatComposer
                 teammateLabel={activeTeammate && labelTeammate(activeTeammate)}
-                onMemorySaved={() => setNotebookGeneration((generation) => generation + 1)}
+                onMemoryConfirming={() => setNotebookGeneration((generation) => generation + 1)}
                 linkedProjectName={linkedProjectName}
                 isAgentChat={isAgentChat}
                 isHecateChat={isHecateChat}

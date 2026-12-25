@@ -162,7 +162,7 @@ type MessageCommandSuggestion = {
 export type ChatComposerProps = {
   teammateLabel?: string;
   linkedProjectName?: string;
-  onMemorySaved?: () => void;
+  onMemoryConfirming?: () => void;
   // Active chat shape (derived in ChatView and threaded through here).
   isAgentChat: boolean;
   isHecateChat: boolean;
@@ -1924,13 +1924,15 @@ export function ChatComposer(props: ChatComposerProps) {
           target={target}
           label={memoryLabel}
           projectName={props.linkedProjectName}
+          onConfirming={(pending) => {
+            if (pending) props.onMemoryConfirming?.();
+          }}
           conversation={{
             request: memory.reviewing,
             returnFocusRef: textareaRef,
             onClose: memory.close,
             onSaved: () => {
               memory.close();
-              props.onMemorySaved?.();
               settingsActions.setNoticeMessage("success", "Private memory updated.");
             },
           }}

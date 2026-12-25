@@ -316,7 +316,10 @@ for each turn. Project responsibilities and assignments are separate.
 
 Open **Work history** in personal Chat settings or beside a project roster
 member to see how recent native tasks went on the first attempt. Retries
-and resumes are counted separately. [What counts as an outcome](docs/runtime/chat-sessions.md#teammate-work-history).
+and resumes are counted separately. Hecate flags rising first-run failures
+among [comparable runs](docs/runtime/chat-sessions.md#teammate-work-history).
+Use [Benchmark lessons](docs/runtime/chat-sessions.md#benchmark-lessons) to
+try the same questions with and without reviewed lessons on a local provider.
 
 Use **Private memory** alongside it to save, correct, pause or forget a
 lesson. In a teammate conversation, try `Remember that we use Bun.` When

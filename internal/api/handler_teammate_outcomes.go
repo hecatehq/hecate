@@ -24,6 +24,8 @@ type teammateOutcomeItem struct {
 	CostMicrosUSD    *int64    `json:"cost_micros_usd"`
 	TotalTokens      *int64    `json:"total_tokens"`
 	Reattempts       int       `json:"reattempts"`
+	LessonDelivery   string    `json:"lesson_delivery"`
+	ToolGroup        *int      `json:"tool_group"`
 }
 
 type teammateOutcomesResponse struct {
@@ -39,6 +41,13 @@ func renderTeammateOutcome(v taskstate.TeammateOutcome) teammateOutcomeItem {
 	item := teammateOutcomeItem{
 		TaskID: v.TaskID, RunID: v.RunID, Kind: "conversation", Status: v.Status,
 		StartedAt: v.StartedAt, ExecutionProfile: v.ExecutionProfile, Reattempts: v.Reattempts,
+		LessonDelivery: "none",
+	}
+	if v.HasRecall {
+		item.LessonDelivery = lessonDeliveryStatus(v.Delivery, true)
+	}
+	if v.ToolGroup > 0 {
+		item.ToolGroup = &v.ToolGroup
 	}
 	if v.OriginKind == "project_work_item" {
 		item.Kind = "assignment"

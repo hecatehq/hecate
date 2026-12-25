@@ -28,6 +28,7 @@ import (
 	"github.com/hecatehq/hecate/internal/orchestrator"
 	"github.com/hecatehq/hecate/internal/pluginregistry"
 	"github.com/hecatehq/hecate/internal/profiler"
+	"github.com/hecatehq/hecate/internal/projectapp"
 	"github.com/hecatehq/hecate/internal/projectassistant"
 	"github.com/hecatehq/hecate/internal/projectassistantapp"
 	"github.com/hecatehq/hecate/internal/projectruntime"
@@ -96,6 +97,7 @@ type Handler struct {
 	agentProfiles                     agentprofiles.Store
 	modelToolProbeStore               modelprobe.Store
 	modelToolProbeCoordinator         *modelprobe.Coordinator
+	teammateBenchmarks                projectapp.Benchmarks
 	browserRuntime                    *browserapp.Service
 	githubConnection                  githubInspector
 	agentChatRunner                   agentadapters.Runner

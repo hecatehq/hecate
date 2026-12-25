@@ -144,6 +144,9 @@ import type {
   ProjectRosterMemberResponse,
   ProjectRosterResponse,
   RosterRemovalPayload,
+  TeammateBenchmarkInput,
+  TeammateBenchmarkPreview,
+  TeammateBenchmarkResponse,
   TeammateMemoryChange,
   TeammateMemoryResponse,
   TeammateOutcomeTarget,
@@ -159,6 +162,7 @@ type RequestOptions = {
   body?: unknown;
   signal?: AbortSignal;
   cache?: RequestCache;
+  redirect?: RequestRedirect;
 };
 
 type ErrorPayload = {
@@ -808,7 +812,14 @@ export function getTeammates(signal?: AbortSignal): Promise<TeammatesResponse> {
 
 function teammateURL(
   target: TeammateOutcomeTarget,
-  path: "outcomes" | "memory" | "memory/preview" | "memory/confirm" | "memory/recall",
+  path:
+    | "outcomes"
+    | "memory"
+    | "memory/preview"
+    | "memory/confirm"
+    | "memory/recall"
+    | "benchmark/preview"
+    | "benchmark/run",
 ) {
   const query = new URLSearchParams({ scope: target.scope });
   if (target.scope === "project") {
@@ -842,6 +853,34 @@ export function previewTeammateRecall(
     body: route,
     signal,
     cache: "no-store",
+  });
+}
+
+export function previewTeammateBenchmark(
+  target: TeammateOutcomeTarget,
+  body: TeammateBenchmarkInput,
+  signal: AbortSignal,
+): Promise<TeammateBenchmarkPreview> {
+  return fetchJSON(teammateURL(target, "benchmark/preview"), {
+    method: "POST",
+    body,
+    signal,
+    cache: "no-store",
+    redirect: "error",
+  });
+}
+
+export function runTeammateBenchmark(
+  target: TeammateOutcomeTarget,
+  body: TeammateBenchmarkInput & { review_token: string },
+  signal: AbortSignal,
+): Promise<TeammateBenchmarkResponse> {
+  return fetchJSON(teammateURL(target, "benchmark/run"), {
+    method: "POST",
+    body,
+    signal,
+    cache: "no-store",
+    redirect: "error",
   });
 }
 
@@ -2209,6 +2248,7 @@ export function buildRequestOptions(options: RequestOptions, url = ""): RequestI
     method: options.method ?? "GET",
     headers,
     ...(options.cache ? { cache: options.cache } : {}),
+    ...(options.redirect ? { redirect: options.redirect } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     body:
       options.body === undefined

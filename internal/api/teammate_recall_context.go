@@ -29,17 +29,22 @@ func appendLessonReceipts(packet *chat.ContextPacket, grant *types.TeammateRecal
 	}
 }
 
-func updateLessonDelivery(packet *chat.ContextPacket, run types.TaskRun) {
-	d := run.TeammateDelivery
-	status := "selected"
+func lessonDeliveryStatus(d types.TeammateDelivery, terminal bool) string {
 	switch {
 	case d.Attempts > d.Sent:
-		status = "uncertain"
+		return "uncertain"
 	case d.Sent > 0:
-		status = "sent"
-	case d.Withheld > 0 || types.IsTerminalTaskRunStatus(run.Status):
-		status = "withheld"
+		return "sent"
+	case d.Withheld > 0 || terminal:
+		return "withheld"
+	default:
+		return "selected"
 	}
+}
+
+func updateLessonDelivery(packet *chat.ContextPacket, run types.TaskRun) {
+	d := run.TeammateDelivery
+	status := lessonDeliveryStatus(d, types.IsTerminalTaskRunStatus(run.Status))
 	for i := range packet.Items {
 		item := &packet.Items[i]
 		if item.Kind != "teammate_lesson" || !item.Included || item.Metadata == nil {

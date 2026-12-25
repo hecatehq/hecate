@@ -2,6 +2,7 @@ package taskstate
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
@@ -28,6 +29,37 @@ type TeammateOutcome struct {
 	StartedAt, FinishedAt             time.Time
 	TotalCostMicrosUSD, TotalTokens   int64
 	Reattempts, ModelCallCount        int
+	HasRecall                         bool
+	Delivery                          types.TeammateDelivery
+	ToolGroup                         int // response-local; zero means not comparable
+}
+
+// Compare only frozen tool settings. Keep the keys private to this read: a
+// stable identifier would let clients correlate policy changes across scopes.
+type outcomeToolSetup struct {
+	Preset, Approval                        string
+	ReadOnly, Network                       bool
+	Tools, Browser, Interactions, TextEntry *bool
+	Origins                                 []string
+}
+
+type outcomeToolGroups map[string]int
+
+func (groups outcomeToolGroups) group(setup outcomeToolSetup) int {
+	// Origins form a set. Nil grants, unlike absent origins, are distinct
+	// from an explicit false snapshot. Never reorder the stored Task.
+	setup.Origins = append([]string(nil), setup.Origins...)
+	slices.Sort(setup.Origins)
+	setup.Origins = slices.Compact(setup.Origins)
+	encoded, err := json.Marshal(setup)
+	if err != nil {
+		return 0
+	}
+	key := string(encoded)
+	if groups[key] == 0 {
+		groups[key] = len(groups) + 1
+	}
+	return groups[key]
 }
 
 func (scope TeammateOutcomeScope) valid() bool {
@@ -102,8 +134,24 @@ func (s *MemoryStore) ListTeammateOutcomes(ctx context.Context, scope TeammateOu
 	// Count only explicit retries for the bounded sample. A new chat message
 	// can increment the run number on the very same Task.
 	byTask := make(map[string]*TeammateOutcome, len(items))
+	groups := make(outcomeToolGroups)
 	for i := range items {
-		byTask[items[i].TaskID] = &items[i]
+		item := &items[i]
+		byTask[item.TaskID] = item
+		task, first := s.tasks[item.TaskID], s.runs[item.RunID]
+		item.HasRecall = task.TeammateRecall != nil
+		item.Delivery = first.TeammateDelivery
+		// Never read or compare MCP credentials, skill bodies or private
+		// attachments. These can change the available tools or instructions.
+		if len(task.MCPServers) == 0 && len(task.WorkspaceSkills) == 0 && first.InputRef == "" {
+			item.ToolGroup = groups.group(outcomeToolSetup{
+				Preset: task.AgentPresetID, Approval: task.AgentPresetApprovalPolicy,
+				ReadOnly: task.SandboxReadOnly, Network: task.SandboxNetwork,
+				Tools: task.AgentPresetToolsEnabled, Browser: task.AgentPresetBrowserAllowed,
+				Interactions: task.AgentPresetBrowserInteractionsAllowed, TextEntry: task.AgentPresetBrowserTextEntryAllowed,
+				Origins: task.AgentPresetBrowserAllowedOrigins,
+			})
+		}
 	}
 	for _, run := range s.runs {
 		if err := ctx.Err(); err != nil {
@@ -169,6 +217,17 @@ func (s *SQLiteStore) ListTeammateOutcomes(ctx context.Context, scope TeammateOu
 		       r.payload%[1]s ->> 'StartedAt', r.payload%[1]s ->> 'FinishedAt',
 		       r.payload%[1]s ->> 'TotalCostMicrosUSD', COALESCE(r.payload%[1]s ->> 'TeammateTokens', '0'),
 		       r.payload%[1]s ->> 'ModelCallCount',
+		       t.payload%[1]s ->> 'TeammateRecall' IS NOT NULL,
+		       COALESCE(r.payload%[1]s -> 'TeammateDelivery' ->> 'Attempts', '0'),
+		       COALESCE(r.payload%[1]s -> 'TeammateDelivery' ->> 'Sent', '0'),
+		       COALESCE(r.payload%[1]s -> 'TeammateDelivery' ->> 'Withheld', '0'),
+		       t.payload%[1]s -> 'MCPServers' -> 0 IS NULL AND t.payload%[1]s -> 'WorkspaceSkills' -> 0 IS NULL
+		           AND r.payload%[1]s ->> 'InputRef' = '',
+		       t.payload%[1]s ->> 'AgentPresetID', COALESCE(t.payload%[1]s ->> 'AgentPresetApprovalPolicy', ''),
+		       t.payload%[1]s ->> 'SandboxReadOnly', t.payload%[1]s ->> 'SandboxNetwork',
+		       t.payload%[1]s ->> 'AgentPresetToolsEnabled', t.payload%[1]s ->> 'AgentPresetBrowserAllowed',
+		       t.payload%[1]s ->> 'AgentPresetBrowserInteractionsAllowed', t.payload%[1]s ->> 'AgentPresetBrowserTextEntryAllowed',
+		       COALESCE(t.payload%[1]s ->> 'AgentPresetBrowserAllowedOrigins', '[]'),
 		       (SELECT COUNT(*) FROM %[2]s a
 		        WHERE a.task_id = r.task_id AND a.number > 1
 		          AND a.payload%[1]s ->> 'TeammateAttempt' = 'reattempt'
@@ -189,13 +248,22 @@ func (s *SQLiteStore) ListTeammateOutcomes(ctx context.Context, scope TeammateOu
 	}
 	defer rows.Close()
 	var items []TeammateOutcome
+	groups := make(outcomeToolGroups)
 	for rows.Next() {
 		var item TeammateOutcome
-		var started, finished string
+		var started, finished, origins string
+		var comparableTools bool
+		var setup outcomeToolSetup
 		if err := rows.Scan(&item.TaskID, &item.RunID, &item.OriginKind, &item.Status,
 			&item.Provider, &item.Model, &item.ExecutionProfile, &started, &finished,
-			&item.TotalCostMicrosUSD, &item.TotalTokens, &item.ModelCallCount, &item.Reattempts); err != nil {
+			&item.TotalCostMicrosUSD, &item.TotalTokens, &item.ModelCallCount,
+			&item.HasRecall, &item.Delivery.Attempts, &item.Delivery.Sent, &item.Delivery.Withheld,
+			&comparableTools, &setup.Preset, &setup.Approval, &setup.ReadOnly, &setup.Network,
+			&setup.Tools, &setup.Browser, &setup.Interactions, &setup.TextEntry, &origins, &item.Reattempts); err != nil {
 			return nil, err
+		}
+		if comparableTools && json.Unmarshal([]byte(origins), &setup.Origins) == nil {
+			item.ToolGroup = groups.group(setup)
 		}
 		item.StartedAt, item.FinishedAt = parseSQLiteTime(started), parseSQLiteTime(finished)
 		items = append(items, item)

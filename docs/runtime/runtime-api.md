@@ -3641,20 +3641,22 @@ ID. The endpoints below use the `/hecate/v1` prefix and the usual
 `{ "object": "...", "data": ... }` response envelope. They are remote-safe
 after trusted runtime identity is established.
 
-| Method and path                                | Response object                 | Effect                                                                  |
-| ---------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
-| `GET /teammates`                               | `teammates`                     | List all identities on this runtime, including unused ones.             |
-| `GET /teammates/{teammate_id}/outcomes`        | `teammate_outcomes`             | Read a scoped sample of first attempts.                                 |
-| `GET /teammates/{teammate_id}/memory`          | `teammate_memory`               | Read private lessons and current revision.                              |
-| `POST /teammates/{teammate_id}/memory/preview` | `teammate_memory`               | Preview a private lesson change without writing.                        |
-| `POST /teammates/{teammate_id}/memory/recall`  | `teammate_recall`               | Review eligible lesson versions for a specific provider and model.      |
-| `POST /teammates/{teammate_id}/memory/confirm` | `teammate_memory`               | Apply that exact reviewed change once.                                  |
-| `POST /teammates`                              | `teammate`                      | Create an identity without adding it to a project.                      |
-| `PUT /teammates/{teammate_id}`                 | `teammate`                      | Replace name and description; optionally change the Chat profile.       |
-| `DELETE /teammates/{teammate_id}`              | `teammate.deleted`              | Delete an unused identity; return `409` while it belongs to any roster. |
-| `GET /projects/{id}/roster`                    | `project_roster`                | List this project's memberships.                                        |
-| `PUT /projects/{id}/roster/{teammate_id}`      | `project_roster_member`         | Add a teammate or replace their project responsibility.                 |
-| `DELETE /projects/{id}/roster/{teammate_id}`   | `project_roster_member.deleted` | Remove only this membership.                                            |
+| Method and path                                   | Response object                 | Effect                                                                  |
+| ------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
+| `GET /teammates`                                  | `teammates`                     | List all identities on this runtime, including unused ones.             |
+| `GET /teammates/{teammate_id}/outcomes`           | `teammate_outcomes`             | Read a scoped sample of first attempts.                                 |
+| `POST /teammates/{teammate_id}/benchmark/preview` | `teammate_benchmark_preview`    | Review cases and private selection without inference.                   |
+| `POST /teammates/{teammate_id}/benchmark/run`     | `teammate_benchmark`            | Run an explicitly reviewed paired comparison.                           |
+| `GET /teammates/{teammate_id}/memory`             | `teammate_memory`               | Read private lessons and current revision.                              |
+| `POST /teammates/{teammate_id}/memory/preview`    | `teammate_memory`               | Preview a private lesson change without writing.                        |
+| `POST /teammates/{teammate_id}/memory/recall`     | `teammate_recall`               | Review eligible lesson versions for a specific provider and model.      |
+| `POST /teammates/{teammate_id}/memory/confirm`    | `teammate_memory`               | Apply that exact reviewed change once.                                  |
+| `POST /teammates`                                 | `teammate`                      | Create an identity without adding it to a project.                      |
+| `PUT /teammates/{teammate_id}`                    | `teammate`                      | Replace name and description; optionally change the Chat profile.       |
+| `DELETE /teammates/{teammate_id}`                 | `teammate.deleted`              | Delete an unused identity; return `409` while it belongs to any roster. |
+| `GET /projects/{id}/roster`                       | `project_roster`                | List this project's memberships.                                        |
+| `PUT /projects/{id}/roster/{teammate_id}`         | `project_roster_member`         | Add a teammate or replace their project responsibility.                 |
+| `DELETE /projects/{id}/roster/{teammate_id}`      | `project_roster_member.deleted` | Remove only this membership.                                            |
 
 To create a teammate, send `POST /hecate/v1/teammates` with a required
 single-line `name` (1–80 characters, no control or bidirectional formatting
@@ -3704,6 +3706,8 @@ by first-run start time, newest first. Example entry:
   "started_at": "2026-07-14T09:00:00Z",
   "elapsed_ms": 3400,
   "execution_profile": "review",
+  "tool_group": 1,
+  "lesson_delivery": "sent",
   "provider": "openai",
   "model": "gpt-4o-mini",
   "total_tokens": 710,
@@ -3716,8 +3720,42 @@ Only newly attributed native `conversation` and `assignment` Tasks with
 a terminal first run (`completed`, `failed` or `cancelled`) qualify.
 `reattempts` counts subsequent attempts on the Task, including retries
 and resumes but not new user prompts. Other fields describe the first
-run only. Unmeasured duration, route, token total or unattributed cost
-is `null`. The response is private and not cacheable.
+run only. Provider and model describe the recorded route, not every call
+on a multi-call run. Unmeasured duration, route, token total or unattributed
+cost is `null`. The response is private and not cacheable.
+
+`tool_group` is a response-local ordinal for matching the stored preset,
+tool and approval policies, browser grants and origins, read-only and network
+settings. It's `null` for MCP, skill or rich-input runs. Never join
+ordinals across responses. `lesson_delivery` is `none` (no selection),
+`sent`, `withheld` or `uncertain` (at least one outstanding attempt).
+Delivery doesn't establish use or correctness.
+
+Both [benchmark](chat-sessions.md#benchmark-lessons) endpoints use the
+same explicit scope query and private, no-store responses. Example preview:
+
+```json
+{
+  "provider": "lab",
+  "model": "small",
+  "cases": [{ "question": "Which package manager does the main repo use?", "expected": "Bun" }]
+}
+```
+
+Send 1–3 distinct, trimmed questions (1,024 UTF-8 bytes each) and trimmed
+answers (256 bytes each). The request limit is 16 KiB. Choose an exact
+configured `local` provider name and model. Remote runtimes still require
+local providers to be explicitly enabled. Preview returns the recall preview
+fields with a separate five-minute, runtime-local `review_token` if lessons
+were selected. Send the identical body plus that token to `benchmark/run`
+once. Preview again after a restart, change, error or ambiguous response.
+
+Run echoes the scope, provider and model. Each entry in `data.results` follows
+input order with `without` and `with` values: `pass`, `fail`, `inconclusive` or
+`not_run`. An early stop sets `data.stop_reason` to `changed`, `unavailable`
+or `limit`. No answer text is returned. Invalid requests return `400`, stale
+reviews `409`, unavailable routes `422`, and busy or full review capacity
+`429`. Only one comparison can run per runtime at a time.
 
 [Private lessons](chat-sessions.md#private-teammate-memory) use the same
 explicit scope query, membership checks and private, no-store responses.

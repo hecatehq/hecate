@@ -1,12 +1,7 @@
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { ApiError, getTeammateOutcomes } from "../../lib/api";
-import {
-  formatAbsoluteTime,
-  formatDurationMs,
-  formatInteger,
-  formatMicrosUSD,
-} from "../../lib/format";
+import { formatAbsoluteTime, formatDurationMs, formatInteger } from "../../lib/format";
 import type {
   TeammateOutcomeRecord,
   TeammateOutcomeTarget,
@@ -14,6 +9,9 @@ import type {
 } from "../../types/teammate";
 import { CopyableID } from "./CopyableID";
 import { Icon, Icons } from "./Icons";
+import { TeammateBenchmark } from "./TeammateBenchmark";
+import { TeammateMemory } from "./TeammateMemory";
+import { TeammateTrends, outcomeCost } from "./TeammateTrends";
 
 type Props = {
   label: string;
@@ -21,15 +19,56 @@ type Props = {
   disabled?: boolean;
 };
 type Sample = TeammateOutcomesResponse["data"];
+type HistoryProps = Props & { notebookGeneration?: number; notebookPending?: boolean };
 
-export function TeammateWorkHistory(props: Props) {
+export function TeammateExperience({
+  notebookGeneration = 0,
+  projectName,
+  onConfirming,
+  ...props
+}: Props & {
+  notebookGeneration?: number;
+  projectName?: string;
+  onConfirming?: (pending: boolean) => void;
+}) {
+  const [changes, setChanges] = useState(0);
+  const [pending, setPending] = useState(false);
+  return (
+    <>
+      <TeammateWorkHistory
+        {...props}
+        notebookGeneration={notebookGeneration + changes}
+        notebookPending={pending}
+      />
+      <TeammateMemory
+        key={notebookGeneration}
+        {...props}
+        projectName={projectName}
+        onConfirming={(active) => {
+          // A lost response doesn't mean that a private lesson is still current.
+          if (active) setChanges((count) => count + 1);
+          setPending(active);
+          onConfirming?.(active);
+        }}
+      />
+    </>
+  );
+}
+
+export function TeammateWorkHistory(props: HistoryProps) {
   // A new membership must start collapsed, even for the same teammate and project.
   const { teammate_id, scope, project_id, membership_revision } = props.target;
   const key = JSON.stringify([teammate_id, scope, project_id, membership_revision, props.disabled]);
   return <HistoryDisclosure key={key} {...props} />;
 }
 
-function HistoryDisclosure({ label, target, disabled }: Props) {
+function HistoryDisclosure({
+  label,
+  target,
+  disabled,
+  notebookGeneration,
+  notebookPending,
+}: HistoryProps) {
   const id = useId();
   const [history, setHistory] = useState<Sample | "loading" | "error" | "unavailable">();
   const request = useRef<AbortController | null>(null);
@@ -99,7 +138,18 @@ function HistoryDisclosure({ label, target, disabled }: Props) {
                 : "Close and reopen work history to try again."}
             </div>
           ) : (
-            <OutcomeSample sample={history} />
+            <>
+              <OutcomeSample sample={history} />
+              <TeammateBenchmark
+                target={target}
+                label={label}
+                notebookGeneration={notebookGeneration}
+                notebookPending={notebookPending}
+              />
+              {history.outcomes.map((outcome) => (
+                <Outcome key={outcome.run_id} run={outcome} />
+              ))}
+            </>
           )}
         </section>
       )}
@@ -133,21 +183,14 @@ function OutcomeSample({ sample }: { sample: Sample }) {
         </div>
         <div>Retries and resumes: {reattempts} (excludes new messages)</div>
       </div>
-      {outcomes.map((outcome) => (
-        <Outcome key={outcome.run_id} run={outcome} />
-      ))}
+      <TeammateTrends outcomes={outcomes} />
     </>
   );
 }
 
 function Outcome({ run }: { run: TeammateOutcomeRecord }) {
   const { elapsed_ms, cost_micros_usd, total_tokens } = run;
-  const cost =
-    cost_micros_usd == null
-      ? "Unknown"
-      : cost_micros_usd > 0 && cost_micros_usd < 1000
-        ? "<$0.001"
-        : formatMicrosUSD(cost_micros_usd);
+  const cost = cost_micros_usd == null ? "Unknown" : outcomeCost(cost_micros_usd);
   return (
     <details style={{ borderTop: "1px solid var(--border)" }}>
       <summary style={{ cursor: "pointer", padding: "6px 0" }}>
@@ -167,6 +210,19 @@ function Outcome({ run }: { run: TeammateOutcomeRecord }) {
         <Field label="Provider">{run.provider?.trim() || "Unknown"}</Field>
         <Field label="Model">{run.model?.trim() || "Unknown"}</Field>
         <Field label="Execution profile">{run.execution_profile?.trim() || "Unknown"}</Field>
+        <Field label="Tool setup">
+          {run.tool_group ? "Group " + run.tool_group : "Not compared"}
+        </Field>
+        <Field label="Private lessons">
+          {
+            {
+              none: "Not selected",
+              withheld: "Withheld",
+              sent: "Sent",
+              uncertain: "Delivery uncertain",
+            }[run.lesson_delivery]
+          }
+        </Field>
         <Field label="Duration">
           {elapsed_ms == null ? "Unknown" : formatDurationMs(elapsed_ms)}
         </Field>

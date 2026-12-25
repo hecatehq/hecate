@@ -118,6 +118,8 @@ func registerHecateProjectRoutes(mux *http.ServeMux, handler *Handler) {
 	mux.HandleFunc("DELETE /hecate/v1/projects/{id}/roster/{teammate_id}", mutateProject(handler.HandleRemoveRosterMember))
 	mux.HandleFunc("GET /hecate/v1/teammates", handler.HandleTeammates)
 	mux.HandleFunc("GET /hecate/v1/teammates/{teammate_id}/outcomes", handler.HandleTeammateOutcomes)
+	mux.HandleFunc("POST /hecate/v1/teammates/{teammate_id}/benchmark/preview", handler.HandlePreviewTeammateBenchmark)
+	mux.HandleFunc("POST /hecate/v1/teammates/{teammate_id}/benchmark/run", handler.HandleRunTeammateBenchmark)
 	mux.HandleFunc("GET /hecate/v1/teammates/{teammate_id}/memory", handler.HandleTeammateMemory)
 	mux.HandleFunc("POST /hecate/v1/teammates/{teammate_id}/memory/preview", handler.HandlePreviewTeammateMemory)
 	mux.HandleFunc("POST /hecate/v1/teammates/{teammate_id}/memory/confirm", handler.HandleConfirmTeammateMemory)

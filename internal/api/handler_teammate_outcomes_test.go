@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/hecatehq/hecate/internal/taskstate"
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 func TestTeammateOutcomes_PersonalFirstRunOnly(t *testing.T) {
@@ -48,6 +49,7 @@ func TestTeammateOutcomes_PersonalFirstRunOnly(t *testing.T) {
 	item := result.Data.Outcomes[0]
 	if item.Kind != "conversation" || item.Status != "completed" || item.TaskID != first.TaskID ||
 		item.RunID != first.LatestRunID || item.Reattempts != 0 || item.ElapsedMS == nil ||
+		item.LessonDelivery != "none" || item.ToolGroup == nil || *item.ToolGroup != 1 ||
 		item.Model == nil || *item.Model != "gpt-4o-mini" || item.TotalTokens == nil || *item.TotalTokens != 37 {
 		t.Fatalf("unexpected first run: %+v", item)
 	}
@@ -57,6 +59,47 @@ func TestTeammateOutcomes_PersonalFirstRunOnly(t *testing.T) {
 	}
 	c.mustRequestStatus(200, "DELETE", teammatePath+"/"+member.ID, "")
 	c.mustRequestStatus(404, "GET", history, "")
+}
+
+func TestTeammateOutcomes_PrivateDeliverySummary(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	member, session := createNamedTeammateChat(t, c)
+	base := teammatePath + "/" + member.ID
+	const query = "?scope=personal"
+	book := saveRecallLesson(t, c, base+"/memory", query, map[string]any{
+		"action": "add", "expected_revision": "", "text": recallLesson,
+	})
+	token := reviewRecallLesson(t, c, base+"/memory", query)
+	c.mustRequestStatus(200, "POST", teammateChatsPath+"/"+session.ID+"/messages", projectJourneyJSON(t, map[string]string{
+		"content": "review release", "teammate_recall_token": token,
+	}))
+	rec := c.mustRequestStatus(200, "GET", base+"/outcomes"+query, "")
+	for _, private := range []string{token, recallLesson, book.Lessons[0].ID, "digest", "instance", `"attempts"`, "origins", "preset_id"} {
+		if strings.Contains(rec.Body.String(), private) {
+			t.Fatal("private recall or policy metadata in outcomes")
+		}
+	}
+	items := decodeRecorder[teammateEnvelope[teammateOutcomesResponse]](t, rec).Data.Outcomes
+	if len(items) != 1 || items[0].LessonDelivery != "sent" || provider.CallCount() != 1 {
+		t.Fatal("expected a single observed delivery and no inference on read")
+	}
+}
+
+func TestTeammateOutcomes_TerminalReceipts(t *testing.T) {
+	for _, tc := range []struct {
+		delivery types.TeammateDelivery
+		want     string
+	}{
+		{types.TeammateDelivery{}, "withheld"},
+		{types.TeammateDelivery{Withheld: 1}, "withheld"},
+		{types.TeammateDelivery{Attempts: 1, Sent: 1, Withheld: 1}, "sent"},
+		{types.TeammateDelivery{Attempts: 2, Sent: 1}, "uncertain"},
+	} {
+		item := renderTeammateOutcome(taskstate.TeammateOutcome{HasRecall: true, Delivery: tc.delivery, Status: "cancelled"})
+		if item.LessonDelivery != tc.want || item.ToolGroup != nil {
+			t.Fatalf("receipt %+v: want %s and no group, got %+v", tc.delivery, tc.want, item)
+		}
+	}
 }
 
 func TestTeammateOutcomes_CurrentProjectOnly(t *testing.T) {

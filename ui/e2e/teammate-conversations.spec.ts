@@ -122,7 +122,25 @@ test("inspect private teammate work history without sending a message", async ({
               cost_micros_usd: null,
               total_tokens: null,
               reattempts: 1,
+              lesson_delivery: "uncertain",
+              tool_group: 1,
             },
+            ...Array.from({ length: 5 }, (_, i) => ({
+              task_id: "task_" + i,
+              run_id: "run_" + i,
+              kind: "conversation",
+              status: "completed",
+              started_at: new Date(Date.UTC(2026, 1, 25 - i)).toISOString(),
+              provider: "openai",
+              model: "review-model",
+              execution_profile: "review",
+              tool_group: 1,
+              elapsed_ms: 420,
+              cost_micros_usd: 1500,
+              total_tokens: 90,
+              reattempts: 0,
+              lesson_delivery: "sent",
+            })),
           ],
         },
       },
@@ -140,8 +158,13 @@ test("inspect private teammate work history without sending a message", async ({
   const history = page.getByRole("region", { name: "Work history for Athena" });
   await expect(history).toContainText("1 failed");
   await expect(history).toContainText("Retries and resumes: 1");
+  await history.locator("summary").filter({ hasText: "More first-run failures" }).press("Enter");
+  await expect(history.getByRole("row", { name: "Lessons sent 3 2" })).toBeVisible();
   await history.getByText(/Conversation · failed/).click();
-  await expect(history.getByText(/review-model/)).toBeVisible();
+  await expect(
+    history.locator("details[open]").getByText("review-model", { exact: true }),
+  ).toBeVisible();
+  await expect(history.getByText("Delivery uncertain")).toBeVisible();
   expect(reads).toEqual(["?scope=personal"]);
   expect(gateway.chatMessagePayloads).toHaveLength(0);
 });

@@ -434,7 +434,7 @@ func (p *AnthropicProvider) chatUpstream(ctx context.Context, req types.ChatRequ
 	}
 
 	var wireResp anthropicMessagesResponse
-	if err := json.NewDecoder(resp.Body).Decode(&wireResp); err != nil {
+	if err := decodeChatReply(ctx, resp.Body, &wireResp); err != nil {
 		return nil, fmt.Errorf("decode upstream response: %w", err)
 	}
 	model := wireResp.Model

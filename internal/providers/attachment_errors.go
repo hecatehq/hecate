@@ -1,8 +1,10 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 
@@ -57,7 +59,8 @@ func PrivateInputError(err error) error {
 // A 307/308 can replay the request body to a different destination.
 // Never mutate the shared client, including during concurrent public calls.
 func doChatRequest(client *http.Client, req *http.Request) (*http.Response, error) {
-	if !providerdispatch.HasTeammateRecall(req.Context()) {
+	benchmark := providerdispatch.IsTeammateBenchmark(req.Context())
+	if !providerdispatch.HasTeammateRecall(req.Context()) && !benchmark {
 		return client.Do(req)
 	}
 	pinned := *client
@@ -65,13 +68,30 @@ func doChatRequest(client *http.Client, req *http.Request) (*http.Response, erro
 	// on REFUSED_STREAM. Only the gateway may authorize another attempt.
 	req.GetBody = nil
 	pinned.CheckRedirect = func(*http.Request, []*http.Request) error {
-		return errors.New("private lesson requests cannot follow redirects")
+		return errors.New("private requests cannot follow redirects")
+	}
+	if benchmark {
+		if err := providerdispatch.CheckTeammateBenchmark(req.Context()); err != nil {
+			providerdispatch.WithdrawTeammateAttempt(req.Context())
+			return nil, err
+		}
 	}
 	resp, err := pinned.Do(req)
 	// With a non-rewindable body, 307 and 308 can be returned directly.
 	if err == nil && resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		resp.Body.Close()
-		return nil, errors.New("private lesson requests cannot follow redirects")
+		return nil, errors.New("private requests cannot follow redirects")
+	}
+	if err == nil && benchmark {
+		// The requested token cap isn't a transport limit. Reject oversize
+		// envelopes before either adapter can decode or grade a prefix.
+		const limit = 64 << 10
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+		resp.Body.Close()
+		if readErr != nil || len(body) > limit {
+			return nil, errors.New("invalid benchmark response")
+		}
+		resp.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	return resp, err
 }

@@ -84,6 +84,10 @@ func (h *Handler) HandleTeammateRecall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lessons, token := review.Preview()
+	writeTeammateResponse(w, http.StatusOK, "teammate_recall", renderRecallPreview(scope, route, lessons, token))
+}
+
+func renderRecallPreview(scope projectapp.ExperienceScope, route projectapp.RecallRoute, lessons []projectapp.RecallLesson, token string) teammateRecallResponse {
 	data := teammateRecallResponse{
 		TeammateID: scope.TeammateID, Scope: "personal", ProjectID: scope.ProjectID, MembershipRevision: scope.MembershipRevision,
 		Provider: route.Provider, Model: route.Model, ReviewToken: token, Lessons: make([]teammateRecallLessonResponse, 0, len(lessons)),
@@ -96,7 +100,7 @@ func (h *Handler) HandleTeammateRecall(w http.ResponseWriter, r *http.Request) {
 			ID: l.ID, Scope: l.Scope, Version: l.Version, Selected: l.Selected, Reason: l.Reason, Text: l.Text,
 		})
 	}
-	writeTeammateResponse(w, http.StatusOK, "teammate_recall", data)
+	return data
 }
 
 // Chat and assignment admission already hold their membership read lease.
