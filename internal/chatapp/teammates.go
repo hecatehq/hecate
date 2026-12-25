@@ -11,7 +11,7 @@ import (
 
 // PersonalTeammateID names the built-in personal contact. It is not a
 // project membership and requires no synthetic project or directory row.
-const PersonalTeammateID = "personal"
+const PersonalTeammateID = types.PersonalTeammateID
 
 var (
 	ErrTeammateNotFound  = errors.New("teammate not found")

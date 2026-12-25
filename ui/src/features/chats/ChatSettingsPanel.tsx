@@ -10,6 +10,7 @@ import type {
   ChatWorkspaceMode,
 } from "../../types/chat";
 import type { BrowserEvidenceRuntimeReadiness } from "../../types/provider";
+import { TeammateWorkHistory } from "../shared/TeammateWorkHistory";
 import { Icon, Icons } from "../shared/ui";
 import { ExternalAgentSettingsControls } from "./ChatAgentControls";
 import { ChatBrowserPolicySummary } from "./ChatBrowserPolicySummary";
@@ -18,7 +19,7 @@ import { ChatInstructionsPanel } from "./ChatInstructionsPanel";
 
 export function ChatSettingsPanel({
   showHecateControls,
-  isTeammate,
+  teammate,
   isProjectTeammate,
   toolsEnabled,
   toolsDisabledForModel,
@@ -57,7 +58,7 @@ export function ChatSettingsPanel({
   onCopyCommand,
 }: {
   showHecateControls: boolean;
-  isTeammate?: boolean;
+  teammate?: { id: string; label: string; sessionID: string };
   isProjectTeammate?: boolean;
   toolsEnabled: boolean;
   toolsDisabledForModel: boolean;
@@ -139,7 +140,7 @@ export function ChatSettingsPanel({
         {showHecateControls && (
           <>
             <ChatSettingsSection title="Mode">
-              {isTeammate ? (
+              {teammate ? (
                 <p className="field-hint">
                   Tools are always on. Hecate creates a managed workspace for this conversation on
                   the first turn.
@@ -164,6 +165,16 @@ export function ChatSettingsPanel({
                 </div>
               )}
             </ChatSettingsSection>
+            {teammate && !isProjectTeammate && (
+              <ChatSettingsSection title="Teammate">
+                <ChatSettingsField label="Name" value={teammate.label} />
+                <TeammateWorkHistory
+                  key={teammate.sessionID}
+                  label={teammate.label}
+                  target={{ scope: "personal", teammate_id: teammate.id }}
+                />
+              </ChatSettingsSection>
+            )}
             <ChatSettingsSection title="Work policy">
               {isProjectTeammate && !agentPreset ? (
                 <p className="field-hint">
@@ -284,7 +295,7 @@ export function ChatSettingsPanel({
             )}
             <ChatSettingsField
               label="Workspace"
-              value={workspace || (isTeammate ? "Managed on first turn" : "not selected")}
+              value={workspace || (teammate ? "Managed on first turn" : "not selected")}
               mono
               title={workspace}
             />

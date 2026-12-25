@@ -122,6 +122,9 @@ func mergeTrustedTerminalRunMetadata(winner types.TaskRun, supplemental *Termina
 	if supplemental.TotalCostMicrosUSD > merged.TotalCostMicrosUSD {
 		merged.TotalCostMicrosUSD = supplemental.TotalCostMicrosUSD
 	}
+	if supplemental.TeammateTokens > merged.TeammateTokens {
+		merged.TeammateTokens = supplemental.TeammateTokens
+	}
 	return mergeStoredRichInputRoute(merged, winner)
 }
 

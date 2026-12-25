@@ -57,12 +57,18 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	if err != nil {
 		err = restoreCompletedConversation(err)
 		failed, ferr := e.failedFromError(spec, runState.Steps(), runState.Artifacts(), runState.NextStepIndex(), startedAt, modelCallErrorMessage(spec, modelCall, len(tools) > 0, err))
+		if failed != nil {
+			failed.modelUsageIncomplete = true
+		}
 		return agentLoopModelCall{}, runState.attachAccounting(failed), ferr
 	}
 	if resp == nil || len(resp.Choices) == 0 {
 		emptyErr := restoreCompletedConversation(fmt.Errorf("LLM returned empty response on model call %d", modelCall))
 		failed, ferr := e.failedFromError(spec, runState.Steps(), runState.Artifacts(), runState.NextStepIndex(), startedAt,
 			emptyErr.Error())
+		if failed != nil {
+			failed.modelUsageIncomplete = true
+		}
 		return agentLoopModelCall{}, runState.attachAccounting(failed), ferr
 	}
 
@@ -96,6 +102,9 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 
 	modelCallCost := runState.AccumulateCost(resp)
 	thinkingStep := buildThinkingStep(spec, runState.NextStepIndex(), modelCall, startedAt, thinkingMessage, resp, runState.CostSpent())
+	if spec.Run.TeammateAttempt == types.TeammateAttemptFirst && resp.Usage.TotalTokens > 0 {
+		thinkingStep.TeammateTokens = int64(resp.Usage.TotalTokens)
+	}
 	if toolCallValidationErr != nil {
 		delete(thinkingStep.OutputSummary, "tool_calls")
 		thinkingStep.OutputSummary["tool_call_count"] = len(assistantMsg.ToolCalls)

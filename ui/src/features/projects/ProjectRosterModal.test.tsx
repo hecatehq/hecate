@@ -16,6 +16,7 @@ import {
   deleteProjectRosterMember,
   deleteTeammate,
   getProjectRoster,
+  getTeammateOutcomes,
   getTeammates,
   putProjectRosterMember,
   updateTeammate,
@@ -32,6 +33,7 @@ vi.mock("../../lib/api", async (importOriginal) => ({
   deleteProjectRosterMember: vi.fn(),
   putProjectRosterMember: vi.fn(),
   getProjectRoster: vi.fn(),
+  getTeammateOutcomes: vi.fn(),
   getTeammates: vi.fn(),
 }));
 
@@ -118,6 +120,34 @@ describe("Project roster", () => {
     vi.resetAllMocks();
     vi.mocked(getTeammates).mockResolvedValue({ object: "teammates", data: [athena] });
     vi.mocked(getProjectRoster).mockResolvedValue({ object: "project_roster", data: [] });
+  });
+
+  it("loads work history for the selected membership only and retires it on project switch", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getProjectRoster).mockResolvedValueOnce({ object: "project_roster", data: [member] });
+    const late = deferred<Awaited<ReturnType<typeof getTeammateOutcomes>>>();
+    vi.mocked(getTeammateOutcomes).mockReturnValue(late.promise);
+    const view = render(<Harness />);
+    const toggle = await screen.findByRole("button", { name: "Work history for Athena" });
+    expect(getTeammateOutcomes).not.toHaveBeenCalled();
+    await user.click(toggle);
+    const target = {
+      scope: "project",
+      project_id: "first",
+      teammate_id: "a",
+      membership_revision: "m1",
+    } as const;
+    expect(getTeammateOutcomes).toHaveBeenCalledExactlyOnceWith(target, expect.any(AbortSignal));
+    const signal = vi.mocked(getTeammateOutcomes).mock.calls[0][1];
+    view.rerender(<Harness projectID="second" />);
+    expect(signal?.aborted).toBe(true);
+    await act(async () =>
+      late.resolve({
+        object: "teammate_outcomes",
+        data: { ...target, sample_limit: 20, outcomes: [] },
+      }),
+    );
+    expect(screen.queryByRole("region", { name: /Work history/ })).toBeNull();
   });
 
   it("removes the selected idle teammate immediately, even when names match", async () => {
@@ -423,6 +453,7 @@ describe("Project roster", () => {
         render(<Harness />);
       });
       expect(screen.getByText("Finishing current work before removal")).toBeVisible();
+      expect(button("Work history for Athena")).toBeDisabled();
       expect(screen.queryByRole("button", { name: /Change responsibility/ })).toBeNull();
       await act(() => vi.advanceTimersByTimeAsync(3000));
       expect(screen.getByText(/No teammates yet/)).toBeVisible();

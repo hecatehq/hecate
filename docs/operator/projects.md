@@ -168,6 +168,11 @@ and to that teammate's turns in **every** project. Existing personal chats
 keep their original policy. A project responsibility grants no permissions,
 and the Chat profile doesn't change assignments or External Agents.
 
+Open **Work history** beside a current member to inspect their recent
+native conversation tasks and assignments for this membership. Changing
+responsibility or leaving and rejoining starts a separate sample. A rename
+doesn't. [How to read the results](../runtime/chat-sessions.md#teammate-work-history).
+
 To work together in one thread, select the project in **Chats**, then
 **Project teammates → New**. Choose the first responder. Switch with the
 **@** picker to [hand over the next turn](../runtime/chat-sessions.md#project-teammate-conversations).

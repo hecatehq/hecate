@@ -43,6 +43,31 @@ export type AssignmentTeammateRecord = {
   membership_revision: string;
 };
 
+export type TeammateOutcomeTarget = { teammate_id: string } & (
+  | { scope: "personal"; project_id?: never; membership_revision?: never }
+  | { scope: "project"; project_id: string; membership_revision: string }
+);
+
+export type TeammateOutcomeRecord = {
+  task_id: string;
+  run_id: string;
+  kind: "conversation" | "assignment";
+  status: "completed" | "failed" | "cancelled";
+  started_at: string;
+  elapsed_ms: number | null;
+  provider: string | null;
+  model: string | null;
+  execution_profile: string;
+  cost_micros_usd: number | null;
+  total_tokens: number | null;
+  reattempts: number;
+};
+
+export type TeammateOutcomesResponse = {
+  object: "teammate_outcomes";
+  data: TeammateOutcomeTarget & { sample_limit: number; outcomes: TeammateOutcomeRecord[] };
+};
+
 export type TeammatesResponse = { object: string; data: TeammateRecord[] };
 export type TeammateResponse = { object: string; data: TeammateRecord };
 export type ProjectRosterResponse = { object: string; data: ProjectRosterMemberRecord[] };

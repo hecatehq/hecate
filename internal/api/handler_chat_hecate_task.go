@@ -126,6 +126,9 @@ func (o hecateAgentTaskOrchestrator) startNewTask(ctx context.Context, cmd hecat
 		CreatedAt:          now,
 		UpdatedAt:          now,
 	}
+	if cmd.Session.AgentID == chat.DefaultAgentID && cmd.Session.ProjectID == "" && cmd.Session.Teammate != nil {
+		task.PersonalTeammateID = cmd.Session.Teammate.ID
+	}
 	if preset := cmd.Session.AgentPreset; !preset.Empty() {
 		toolsEnabled := preset.ToolsEnabled
 		task.AgentPresetID = preset.ID

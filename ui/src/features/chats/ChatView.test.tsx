@@ -21,6 +21,7 @@ import {
   getDictationOptions,
   getProjectRoster,
   getTaskRunArtifact,
+  getTeammateOutcomes,
   getTeammates,
 } from "../../lib/api";
 import { readProjectAssistantChatHandoff } from "../../lib/project-assistant-chat-handoff";
@@ -64,6 +65,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
     streamChatSession: vi.fn(async () => undefined),
     getChatSession: vi.fn(),
     getProjectRoster: vi.fn(),
+    getTeammateOutcomes: vi.fn(),
     getTeammates: vi.fn(),
     discoverLocalProviders: vi.fn(async () => ({ object: "local_provider_discovery", data: [] })),
     draftChatProjectAssistant: vi.fn(async () => ({
@@ -142,6 +144,7 @@ afterEach(() => {
   vi.mocked(createChatMessage).mockReset();
   vi.mocked(getChatSession).mockReset();
   vi.mocked(getProjectRoster).mockReset();
+  vi.mocked(getTeammateOutcomes).mockReset();
   vi.mocked(getTeammates).mockReset();
   vi.mocked(discoverLocalProviders).mockResolvedValue({
     object: "local_provider_discovery",
@@ -1013,6 +1016,7 @@ describe("ChatView input", () => {
     await user.click(screen.getByRole("button", { name: "Chat settings" }));
     const settings = within(screen.getByRole("complementary", { name: "Chat settings panel" }));
     expect(settings.getByText("Fixed review")).toBeVisible();
+    expect(settings.queryByRole("button", { name: /Work history/ })).toBeNull();
     expect(settings.getByText(/read-only · network denied/)).toBeVisible();
   });
 
@@ -1484,13 +1488,24 @@ describe("ChatView input", () => {
     expect(screen.queryByRole("button", { name: /workspace|folder/i })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Chat settings" }));
     expect(screen.getByText(/Tools are always on/)).toBeVisible();
+    const target = { teammate_id: "personal", scope: "personal" } as const;
+    vi.mocked(getTeammateOutcomes).mockResolvedValue({
+      object: "teammate_outcomes",
+      data: { ...target, sample_limit: 20, outcomes: [] },
+    });
+    expect(getTeammateOutcomes).not.toHaveBeenCalled();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Work history for Personal teammate" }),
+    );
+    expect(getTeammateOutcomes).toHaveBeenCalledExactlyOnceWith(target, expect.any(AbortSignal));
+    expect(await screen.findByText(/Personal chats · No finished first runs/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Tools / })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Workspace mode" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: /system prompt/i })).toBeNull();
     expect(screen.queryByText("/project/root")).toBeNull();
   });
 
-  it("distinguishes a same-name teammate in the active header using saved contacts", () => {
+  it("distinguishes a same-name teammate in the active header and settings using saved contacts", async () => {
     const { state, actions } = setup({
       chatSessions: [
         {
@@ -1515,6 +1530,8 @@ describe("ChatView input", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     expect(screen.getByText("Personal teammate · Sam · 22222222 · Tools required")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Chat settings" }));
+    expect(screen.getByRole("button", { name: "Work history for Sam · 22222222" })).toBeEnabled();
   });
 
   it("requires a tool-capable model for a named teammate and keeps the model picker editable", () => {

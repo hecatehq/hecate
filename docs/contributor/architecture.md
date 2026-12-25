@@ -146,6 +146,8 @@ flowchart LR
     Gate -->|check session and teammate| App
     Gate -->|admitted| Run["Supervised run"]
     Run --> Workspace["Persistent conversation workspace"]
+    Run -->|attempt metadata| History["Task state"]
+    History -->|first attempts only| Outcomes["Scoped work history"]
 ```
 
 The identity is an attribution snapshot, not an instruction or grant.
@@ -191,6 +193,16 @@ coordination records nor transfer role instructions or permissions.
 The first recipient can supply routing defaults at creation. Each turn
 resolves its own recipient's policy, never changing the shared model or
 storing recipient grants as the session's Work policy.
+
+### Teammate outcome baseline
+
+The runner marks native teammate attempts at admission. Task state owns
+the first result and its usage. The operator reads a bounded projection,
+not a second ledger or a scan of conversation text. `projectapp` resolves
+the personal identity or current membership; `taskstate` filters by that
+exact scope before limiting the sample. Follow-up prompts don't turn a
+completed Task into a retry. This read path cannot write memory, trigger
+inference or change a Cairnline record.
 
 ## Chat attachment flow
 

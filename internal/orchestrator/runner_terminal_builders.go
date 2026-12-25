@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"math"
 	"strings"
 	"time"
 
@@ -77,6 +78,9 @@ func executionResultTerminalTransition(input executionResultTerminalTransitionIn
 	if input.Execution.ModelCallCount > run.ModelCallCount {
 		run.ModelCallCount = input.Execution.ModelCallCount
 	}
+	if run.TeammateAttempt == types.TeammateAttemptFirst && types.IsTerminalTaskRunStatus(run.Status) && !input.Execution.modelUsageIncomplete {
+		run.TeammateTokens = teammateRunTokens(input.PersistedSteps, run.ModelCallCount)
+	}
 	run.ArtifactCount = len(input.PersistedArtifacts)
 	run.FinishedAt = input.FinishedAt
 	run.LastError = input.Execution.LastError
@@ -110,6 +114,7 @@ func executionResultTerminalTransition(input executionResultTerminalTransitionIn
 			ModelCallCount:                 run.ModelCallCount,
 			ArtifactCount:                  run.ArtifactCount,
 			TotalCostMicrosUSD:             run.TotalCostMicrosUSD,
+			TeammateTokens:                 run.TeammateTokens,
 		},
 		UpdateRun: func(target *types.TaskRun) {
 			target.Provider = run.Provider
@@ -122,6 +127,7 @@ func executionResultTerminalTransition(input executionResultTerminalTransitionIn
 			target.ModelCallCount = run.ModelCallCount
 			target.ArtifactCount = run.ArtifactCount
 			target.TotalCostMicrosUSD = run.TotalCostMicrosUSD
+			target.TeammateTokens = run.TeammateTokens
 			target.OtelStatusCode = run.OtelStatusCode
 			target.OtelStatusMessage = run.OtelStatusMessage
 		},
@@ -129,4 +135,27 @@ func executionResultTerminalTransition(input executionResultTerminalTransitionIn
 			target.RootTraceID = input.Trace.TraceID
 		},
 	}
+}
+
+// Use the full durable set, not just this executor invocation's calls.
+// Only an unambiguous total is evidence: never report a partial sum after
+// a missing call, duplicate index, unknown provider usage or overflow.
+func teammateRunTokens(steps []types.TaskStep, modelCalls int) int64 {
+	var total int64
+	seen := make(map[int]bool)
+	for _, step := range steps {
+		if step.Kind != "model" || step.ToolName != "builtin.agent_loop_llm" || step.Status != "completed" {
+			continue
+		}
+		index := intField(step.Input["model_call_index"])
+		if index < 1 || index > modelCalls || seen[index] || step.TeammateTokens <= 0 || step.TeammateTokens > math.MaxInt64-total {
+			return 0
+		}
+		seen[index] = true
+		total += step.TeammateTokens
+	}
+	if len(seen) != modelCalls {
+		return 0
+	}
+	return total
 }

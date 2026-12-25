@@ -48,6 +48,10 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreListActiveTeammateRuns(t, factory(t))
 	})
+	t.Run(name+"/ListTeammateOutcomes", func(t *testing.T) {
+		t.Parallel()
+		runStoreListTeammateOutcomes(t, factory(t))
+	})
 	t.Run(name+"/ApprovalRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		runStoreApprovalRoundTrip(t, factory(t))
@@ -2398,6 +2402,7 @@ func runStoreApplyRunTerminalTransitionSameStatusReplay(t *testing.T, store Stor
 	replayRun.ModelCallCount = 3
 	replayRun.ArtifactCount = 3
 	replayRun.TotalCostMicrosUSD = 250
+	replayRun.TeammateTokens = 135
 	replayTask := task
 	replayTask.Title = "stale title"
 	replayTask.Status = "cancelled"
@@ -2415,6 +2420,7 @@ func runStoreApplyRunTerminalTransitionSameStatusReplay(t *testing.T, store Stor
 			ModelCallCount:     replayRun.ModelCallCount,
 			ArtifactCount:      replayRun.ArtifactCount,
 			TotalCostMicrosUSD: replayRun.TotalCostMicrosUSD,
+			TeammateTokens:     replayRun.TeammateTokens,
 		},
 		CancelActiveSteps:             true,
 		ActiveStepResult:              "error",
@@ -2455,7 +2461,7 @@ func runStoreApplyRunTerminalTransitionSameStatusReplay(t *testing.T, store Stor
 	storedRun, found, err := store.GetRun(ctx, task.ID, run.ID)
 	if err != nil || !found || storedRun.LastError != winnerReason ||
 		storedRun.Provider != replayRun.Provider || storedRun.StepCount != 4 ||
-		storedRun.ModelCallCount != 3 || storedRun.ArtifactCount != 5 || storedRun.TotalCostMicrosUSD != 250 {
+		storedRun.ModelCallCount != 3 || storedRun.ArtifactCount != 5 || storedRun.TotalCostMicrosUSD != 250 || storedRun.TeammateTokens != 135 {
 		t.Fatalf("stored replay run = %+v found=%t err=%v, want winner plus supplemental metadata", storedRun, found, err)
 	}
 	if len(replay.CancelledApprovals) != 1 || replay.CancelledApprovals[0].ID != lateApproval.ID {
@@ -2486,6 +2492,7 @@ func runStoreApplyRunTerminalTransitionSameStatusReplay(t *testing.T, store Stor
 	staleCancelRun.ModelCallCount = 99
 	staleCancelRun.ArtifactCount = 99
 	staleCancelRun.TotalCostMicrosUSD = 999
+	staleCancelRun.TeammateTokens = 999
 	staleCancel, err := store.ApplyRunTerminalTransition(ctx, TerminalRunTransition{
 		Task: replayTask, Run: staleCancelRun, FinishedAt: replayFinishedAt.Add(time.Second),
 		TerminalEvent: &RunEventSpec{
@@ -2498,7 +2505,7 @@ func runStoreApplyRunTerminalTransitionSameStatusReplay(t *testing.T, store Stor
 	}
 	if staleCancel.Run.Provider != replayRun.Provider || staleCancel.Run.ProviderKind != replayRun.ProviderKind ||
 		staleCancel.Run.Model != replayRun.Model || staleCancel.Run.StepCount != 4 ||
-		staleCancel.Run.ModelCallCount != 3 || staleCancel.Run.ArtifactCount != 5 || staleCancel.Run.TotalCostMicrosUSD != 250 {
+		staleCancel.Run.ModelCallCount != 3 || staleCancel.Run.ArtifactCount != 5 || staleCancel.Run.TotalCostMicrosUSD != 250 || staleCancel.Run.TeammateTokens != 135 {
 		t.Fatalf("stale cancellation replay replaced trusted execution metadata: %+v", staleCancel.Run)
 	}
 

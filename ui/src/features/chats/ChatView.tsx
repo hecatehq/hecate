@@ -1932,8 +1932,14 @@ export function ChatView({
             >
               {chatSettingsPanelOpen ? (
                 <ChatSettingsPanel
-                  isTeammate={isTeammate}
-                  isProjectTeammate={isProjectTeammate}
+                  teammate={
+                    activeTeammate && {
+                      id: activeTeammate.id,
+                      label: labelTeammate(activeTeammate),
+                      sessionID: activeSessionID,
+                    }
+                  }
+                  isProjectTeammate={isProjectTeammate || !!activeTeammate?.project_id}
                   showHecateControls={isHecateChat}
                   toolsEnabled={isHecateChat && hecateChatToolsEnabled}
                   toolsDisabledForModel={hecateAgentToolsDisabledForModel}
