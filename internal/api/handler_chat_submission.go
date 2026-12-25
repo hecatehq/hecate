@@ -36,7 +36,7 @@ func validSelectionKeys(body json.RawMessage) bool {
 		if d.Decode(&value) != nil {
 			return false
 		}
-		for _, field := range []string{"teammate_id", "expected_membership_revision", "expected_execution_revision", "project_id", "agent_preset_id", "teammate_recall_token", "start_fresh"} {
+		for _, field := range []string{"teammate_id", "expected_membership_revision", "expected_execution_revision", "project_id", "agent_preset_id", "teammate_recall_token", "start_fresh", "expected_recall_task_id"} {
 			if !strings.EqualFold(name, field) {
 				continue
 			}

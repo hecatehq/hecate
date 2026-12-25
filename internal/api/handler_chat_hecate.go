@@ -291,7 +291,6 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		runCtx = context.WithValue(runCtx, projectChatTurnKey{}, session.ID)
 		runCtx = context.WithValue(runCtx, rosterAdmissionReleaseKey{}, releaseRoster)
 	}
-	forceNewTask := projectTurn.NewSegment || shouldStartNewHecateAgentSegment(session, session.Provider, session.Model) || len(mcpServers) > 0
 	fresh := req.TeammateRecallToken != nil || (req.StartFresh != nil && *req.StartFresh)
 	if fresh && session.ProjectID == "" {
 		if _, err := h.projectChatRestart(r.Context(), session); err != nil {
@@ -299,7 +298,12 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			return
 		}
 	}
-	forceNewTask = forceNewTask || fresh
+	// A continuing grant compares the resolved connection and generation,
+	// not raw provider aliases from the most recent transcript row.
+	forceNewTask := projectTurn.NewSegment || fresh || len(mcpServers) > 0
+	if req.ExpectedRecallTaskID == nil {
+		forceNewTask = forceNewTask || shouldStartNewHecateAgentSegment(session, session.Provider, session.Model)
+	}
 	recall, taskSystemPrompt, err := h.teammateTurnContext(r.Context(), session, projectTurn, req, forceNewTask)
 	if err != nil {
 		writeRecallAdmissionError(w, err)

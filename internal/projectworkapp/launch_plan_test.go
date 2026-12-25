@@ -32,6 +32,13 @@ func TestPrivateLessonBudgetRespectsAssignmentPolicyAndExistingContext(t *testin
 	if bytes, items := plan.PrivateLessonBudget(6144, 4); bytes != 100 || items != 1 {
 		t.Fatalf("remaining budget = %d bytes, %d items", bytes, items)
 	}
+	builder := promptContextBuilder{Remaining: assignmentPromptContextMaxBytes}
+	entry := memory.Entry{Title: "Context", Body: strings.Repeat("x", 2048)}
+	builder.AppendMemory([]memory.Entry{entry, entry, entry})
+	plan.PromptContext = builder.Result()
+	if remaining, _ := plan.PrivateLessonBudget(6144, 4); remaining != 0 {
+		t.Fatal("private advice expanded the memory budget")
+	}
 }
 
 func TestApplication_ResolveTaskAssignmentLaunchPlanAppliesProfileHintsAndPromptContext(t *testing.T) {

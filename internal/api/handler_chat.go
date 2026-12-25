@@ -1160,7 +1160,7 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 	if !decodeChatSubmission(w, r, &req) {
 		return
 	}
-	if (req.TeammateRecallToken != nil || req.StartFresh != nil) && (session.Teammate == nil || !isHecateChatSession(session)) {
+	if (req.TeammateRecallToken != nil || req.StartFresh != nil || req.ExpectedRecallTaskID != nil) && (session.Teammate == nil || !isHecateChatSession(session)) {
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "private lessons and fresh starts require a native teammate conversation")
 		return
 	}

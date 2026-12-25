@@ -32,7 +32,10 @@ func (p *recallProvider) Chat(_ context.Context, req types.ChatRequest) (*types.
 	if len(p.requests) == 1 {
 		return nil, &providers.UpstreamError{StatusCode: 503, Type: recallSecret, Message: recallSecret}
 	}
-	return &types.ChatResponse{Model: recallSecret, Choices: []types.ChatChoice{{Message: types.Message{Content: "ok"}}}}, nil
+	return &types.ChatResponse{ID: recallSecret, Model: recallSecret, Choices: []types.ChatChoice{
+		{Message: types.Message{Content: "ok"}, FinishReason: recallSecret},
+		{FinishReason: "tool_calls"},
+	}}, nil
 }
 
 func (p *recallProvider) ChatStream(_ context.Context, req types.ChatRequest, w io.Writer) error {
@@ -40,7 +43,7 @@ func (p *recallProvider) ChatStream(_ context.Context, req types.ChatRequest, w 
 	if len(p.requests) == 1 {
 		return errors.New(recallSecret)
 	}
-	_, err := io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n")
+	_, err := io.WriteString(w, `data: {"id":"`+recallSecret+`","model":"`+recallSecret+`","choices":[{"delta":{"content":"ok"},"finish_reason":"`+recallSecret+`"}]}`+"\n\n")
 	return err
 }
 
@@ -88,7 +91,8 @@ func TestGateway_TeammateRecallOnlyAtBoundDispatch(t *testing.T) {
 				if resp, err := service.HandleChatStreamCapture(ctx, req, nil); err == nil || strings.Contains(err.Error(), recallSecret) || resp == nil {
 					t.Fatalf("stream should report safe attempted failure: %v, %v", resp, err)
 				}
-				if resp, err := service.HandleChatStreamCapture(ctx, req, nil); err != nil || resp.Choices[0].Message.Content != "ok" {
+				if resp, err := service.HandleChatStreamCapture(ctx, req, nil); err != nil || resp.Choices[0].Message.Content != "ok" ||
+					resp.ID != "" || resp.Model != grant.Model || resp.Choices[0].FinishReason != "" {
 					t.Fatalf("second stream: %v, %v", resp, err)
 				}
 			} else {
@@ -99,6 +103,11 @@ func TestGateway_TeammateRecallOnlyAtBoundDispatch(t *testing.T) {
 					t.Fatalf("result=%+v err=%v", result, err)
 				}
 				switch mode {
+				case "sync":
+					resp := result.Response
+					if resp.ID != "" || resp.Model != grant.Model || resp.Choices[0].FinishReason != "" || resp.Choices[1].FinishReason != "tool_calls" {
+						t.Fatalf("unsafe or lost response metadata: %+v", resp)
+					}
 				case "revoked on retry":
 					wantCalls = 1
 				case "policy denied", "model rewrite":
@@ -121,6 +130,63 @@ func TestGateway_TeammateRecallOnlyAtBoundDispatch(t *testing.T) {
 					t.Fatal("incorrect private dispatch message placement")
 				}
 			}
+			// A later public request to the same provider should retain the
+			// upstream's opaque response ID and provider-specific finish reason.
+			public := types.ChatRequest{RequestID: "req-public", Model: grant.Model, Messages: []types.Message{{Role: "user", Content: "q"}}}
+			switch mode {
+			case "sync":
+				result, err := service.HandleChat(t.Context(), public)
+				if err != nil || result.Response.ID != recallSecret || result.Response.Choices[0].FinishReason != recallSecret {
+					t.Fatal("ordinary response metadata changed")
+				}
+			case "stream":
+				resp, err := service.HandleChatStreamCapture(t.Context(), public, nil)
+				if err != nil || resp.ID != recallSecret || resp.Choices[0].FinishReason != recallSecret {
+					t.Fatal("ordinary stream metadata changed")
+				}
+			}
 		})
+	}
+}
+
+func TestGateway_TeammateRecallRechecksProofAfterReceipt(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		p := &recallProvider{sequenceProvider: sequenceProvider{name: "bound", kind: providers.KindLocal}}
+		registry := providers.NewRegistry(p)
+		instance, _ := registry.GetInstance("bound")
+		grant := types.TeammateRecall{Provider: "bound", Model: "model-a", Instance: instance.Identity, Bytes: len(recallSecret)}
+		store := governor.NewMemoryUsageStore()
+		service := NewService(Dependencies{
+			Logger:    slog.New(slog.NewJSONHandler(io.Discard, nil)),
+			Router:    staticFallbackRouter{route: types.RouteDecision{Provider: "bound", Model: "model-a", ProviderInstance: grant.Instance}},
+			Governor:  governor.NewStaticGovernor(config.GovernorConfig{MaxPromptTokens: 100}, store, store),
+			Providers: registry, Tracer: profiler.NewInMemoryTracer(nil), Metrics: telemetry.NewMetrics(),
+		})
+		now := time.Now().UTC()
+		service.now = func() time.Time { return now }
+		service.executor.(*ResilientExecutor).now = service.now
+		req := types.ChatRequest{
+			RequestID: "private-expiry", Model: grant.Model, Scope: types.RequestScope{ProviderHint: grant.Provider},
+			Messages: []types.Message{{Role: "user", Content: "question"}},
+			Requirements: types.ChatRequestRequirements{
+				ToolCalling: true, ToolCallingVerified: true, ToolCallingVerifiedModel: grant.Model, ToolCallingVerifiedUntil: now.Add(time.Second),
+			},
+		}
+		if err := providerdispatch.ReserveTeammateRecall(&req, grant); err != nil {
+			t.Fatal(err)
+		}
+		ctx := providerdispatch.WithTeammateRecall(t.Context(), grant, func(context.Context) (string, error) {
+			now = now.Add(time.Minute)
+			return recallSecret, nil
+		})
+		var err error
+		if stream {
+			_, err = service.HandleChatStreamCapture(ctx, req, nil)
+		} else {
+			_, err = service.HandleChat(ctx, req)
+		}
+		if err == nil || !strings.Contains(err.Error(), "expired before dispatch") || len(p.requests) != 0 {
+			t.Fatalf("stream=%v err=%v requests=%d", stream, err, len(p.requests))
+		}
 	}
 }

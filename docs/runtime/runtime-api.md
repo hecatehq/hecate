@@ -3769,8 +3769,10 @@ membership and profile checks.
 
 The caller approves at most four whole lessons, up to 4,096 bytes including
 framing. Existing guidance can reduce both budgets at launch. New lessons
-are never substituted. A new review starts a new Chat task; continuing that
-task retains only its selection. A stale selection returns HTTP 409 with
+are never substituted. A new review starts a new Chat task. On a direct
+follow-up to a task using lessons, send `expected_recall_task_id` with
+the current task ID. Do not send it on queued messages. Missing or stale
+confirmation cannot continue a reviewed selection. A stale selection returns HTTP 409 with
 `error.type: "teammate.recall_stale"` at admission. Offer `start_fresh: true`
 on the next teammate message without a token to keep the files and omit
 earlier context. Do not retry a stale task directly.

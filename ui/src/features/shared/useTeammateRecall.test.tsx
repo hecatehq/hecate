@@ -70,7 +70,7 @@ describe("private lesson review", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
-  it("does not restore prior consent when returning to the same route", async () => {
+  it("drops consent on route changes but keeps the fresh choice until the Task changes", async () => {
     vi.mocked(previewTeammateRecall).mockResolvedValueOnce(reviewed);
     const view = render(<Controls active />);
     const user = userEvent.setup();
@@ -82,8 +82,10 @@ describe("private lesson review", () => {
     view.rerender(<Controls provider="other" active />);
     view.rerender(<Controls active />);
     expect(screen.queryByText("Opted in")).toBeNull();
-    expect(screen.queryByText("Fresh turn")).toBeNull();
+    expect(screen.getByText("Fresh turn")).toBeVisible();
     expect(screen.queryByText("Operator note")).toBeNull();
+    view.rerender(<Controls owner="next-task" active />);
+    expect(screen.queryByText("Fresh turn")).toBeNull();
   });
 
   it("rejects an unexpected destination before displaying the wording", async () => {

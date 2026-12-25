@@ -39,7 +39,7 @@ func runStoreTeammateDelivery(t *testing.T, store Store) {
 			TaskID: task.ID, RunID: run.ID, Digest: grant, Action: action,
 		})
 	}
-	if write(TeammateSent, "grant") == nil || write(TeammateAttempted, "wrong") == nil {
+	if write(TeammateSent, "grant") == nil || write(TeammateWithdrawn, "grant") == nil || write(TeammateAttempted, "wrong") == nil {
 		t.Fatal("accepted out-of-order or mismatched receipt")
 	}
 	var wg sync.WaitGroup
@@ -51,12 +51,12 @@ func runStoreTeammateDelivery(t *testing.T, store Store) {
 		})
 	}
 	wg.Wait()
-	for _, action := range []TeammateDeliveryAction{TeammateSent, TeammateWithheld} {
+	for _, action := range []TeammateDeliveryAction{TeammateSent, TeammateWithheld, TeammateWithdrawn} {
 		if err := write(action, "grant"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want := types.TeammateDelivery{Attempts: 4, Sent: 1, Withheld: 1}
+	want := types.TeammateDelivery{Attempts: 3, Sent: 1, Withheld: 2}
 	// Both reconciliation and cancellation can arrive with snapshots built
 	// before the dispatches. Neither may erase or forge trusted counters.
 	run.TeammateDelivery.Sent = 999

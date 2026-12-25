@@ -891,10 +891,12 @@ export function ChatComposer(props: ChatComposerProps) {
         ...(recall.token ? { teammate_recall_token: recall.token } : {}),
         ...(recall.fresh ? { start_fresh: true } : {}),
       });
+    } else if (activeRecall && teammate && activeChatSession?.task_id) {
+      void chatActions.submitChat(e, { expected_recall_task_id: activeChatSession.task_id });
     } else {
       void chatActions.submitChat(e);
     }
-    recall.reset();
+    recall.submitted();
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
@@ -1204,11 +1206,13 @@ export function ChatComposer(props: ChatComposerProps) {
                               (queued) => queued.delivery_state === "reconcile_required",
                             )
                           ? "check delivery status before retrying"
-                          : activeQueuedChatMessages.some(
-                                (queued) => queued.delivery_state === "retryable",
-                              )
-                            ? "review the failed item before retrying"
-                            : "will send when current work finishes"}
+                          : activeRecall
+                            ? "queue paused while private lessons are active — start fresh to resume"
+                            : activeQueuedChatMessages.some(
+                                  (queued) => queued.delivery_state === "retryable",
+                                )
+                              ? "review the failed item before retrying"
+                              : "will send when current work finishes"}
                 </span>
               </div>
               {activeQueuedChatMessages.map((queued, index) => (
@@ -1286,6 +1290,7 @@ export function ChatComposer(props: ChatComposerProps) {
                         type="button"
                         className="btn btn-ghost btn-sm"
                         aria-label={`Retry queued message ${index + 1}`}
+                        disabled={activeRecall}
                         onClick={() => chat.actions.retryQueuedChatMessage(queued.id)}
                         style={{
                           padding: "2px 6px",

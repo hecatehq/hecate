@@ -518,6 +518,13 @@ func (app *Application) CompactSessionWithSummary(ctx context.Context, cmd Compa
 	if cmd.HecateOnly && isExternalSession(session) {
 		return nil, ErrHecateSessionOnly
 	}
+	// Summarization is a separate model call without the original task's
+	// destination fence. Never feed it a transcript with private segments.
+	for _, message := range session.Messages {
+		if message.HistoryBoundary {
+			return nil, Validation(errors.New("cannot compact a conversation across a private lesson or fresh-start boundary"))
+		}
+	}
 	result := chat.CompactTranscriptSummary(session, chat.CompactTranscriptOptions{
 		Now:            cmd.Now,
 		RetainMessages: cmd.RetainMessages,

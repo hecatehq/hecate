@@ -18,7 +18,6 @@ type State = {
   key: string;
   preview?: Review | "loading" | "error";
   useLessons?: boolean;
-  fresh?: boolean;
 };
 
 function isExplicitRoute(value?: string): value is string {
@@ -36,6 +35,12 @@ export function useTeammateRecall({
   chat,
 }: Props) {
   const id = useId();
+  // A recovered draft must not silently resume the old Task. Keep this local
+  // choice across failed submissions, route changes and transient errors.
+  const freshKey = JSON.stringify([owner, target?.teammate_id]);
+  const [freshFor, setFreshFor] = useState<string>();
+  const fresh = freshFor === freshKey;
+  useLayoutEffect(() => setFreshFor(undefined), [freshKey]);
   const key = JSON.stringify([owner, target, provider, resolvedProvider, model, chat?.stale]);
   const [state, setState] = useState<State>();
   const request = useRef<AbortController | null>(null);
@@ -45,34 +50,33 @@ export function useTeammateRecall({
   }, [key]);
   const current = state?.key === key ? state : undefined;
   const preview = current?.preview;
-  const fresh = current?.fresh;
   const token =
     current?.useLessons && typeof preview === "object" ? preview.review_token : undefined;
   const explicit = isExplicitRoute(provider) && isExplicitRoute(model);
-  const reset = () => {
+  const submitted = () => {
     request.current?.abort();
     setState(undefined);
+    if (token && chat?.active) setFreshFor(freshKey);
   };
   async function togglePreview() {
     if (preview) {
       request.current?.abort();
-      setState({ key, fresh });
+      setState(undefined);
       return;
     }
     if (!target || !explicit || disabled) return;
     const controller = new AbortController();
     request.current = controller;
-    setState({ key, fresh, preview: "loading" });
+    setState({ key, preview: "loading" });
     try {
       const result = await previewTeammateRecall(target, { provider, model }, controller.signal);
       if (controller.signal.aborted) return;
       setState({
         key,
-        fresh,
         preview: verifiedRecall(result, target, resolvedProvider || provider, model),
       });
     } catch {
-      if (!controller.signal.aborted) setState({ key, fresh, preview: "error" });
+      if (!controller.signal.aborted) setState({ key, preview: "error" });
     }
   }
   const mustStartFresh = Boolean(chat?.stale && !fresh);
@@ -92,14 +96,15 @@ export function useTeammateRecall({
           <span>Private lessons active for this Task.</span>
         )}
         {mustStartFresh && <span>Private lessons changed. Start fresh to send your draft.</span>}
-        {(chat?.active || chat?.stale) && (
+        {(chat?.active || chat?.stale || fresh) && (
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             disabled={disabled}
             onClick={() => {
               request.current?.abort();
-              setState({ key, fresh: !fresh });
+              setState(undefined);
+              setFreshFor(fresh ? undefined : freshKey);
             }}
           >
             {fresh ? "Cancel fresh start" : "Start fresh"}
@@ -139,14 +144,14 @@ export function useTeammateRecall({
               chat={Boolean(chat)}
               disabled={disabled}
               checked={Boolean(token)}
-              onChange={(useLessons) => setState({ key, fresh, preview, useLessons })}
+              onChange={(useLessons) => setState({ key, preview, useLessons })}
             />
           )}
         </div>
       )}
     </div>
   );
-  return { controls, reset, token, fresh, mustStartFresh };
+  return { controls, submitted, token, fresh, mustStartFresh };
 }
 
 function LessonReview({

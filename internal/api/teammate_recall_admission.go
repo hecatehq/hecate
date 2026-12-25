@@ -14,7 +14,7 @@ import (
 )
 
 func writeRecallConflict(w http.ResponseWriter) {
-	const message = "Private lessons or their destination changed. Start fresh without previous context, or review the lessons again."
+	const message = "The reviewed lessons are no longer valid for this task, destination or context limit. Start fresh or review again."
 	WriteErrorDetails(w, http.StatusConflict, "teammate.recall_stale", message, ErrorDetails{
 		UserMessage: message, OperatorAction: "Start fresh in the conversation or launch a new assignment.",
 	})
@@ -31,6 +31,9 @@ func writeRecallAdmissionError(w http.ResponseWriter, err error) {
 // Review is explicit. Never select new lessons on a continuation or copy a
 // grant onto a replacement task. Resolve the same prompt we budget against.
 func (h *Handler) teammateTurnContext(ctx context.Context, session chat.Session, turn chatapp.ProjectTurn, req CreateChatMessageRequest, newTask bool) (*types.TeammateRecall, string, error) {
+	if expected := req.ExpectedRecallTaskID; expected != nil && (*expected == "" || *expected != session.TaskID || (newTask && !turn.NewSegment)) {
+		return nil, "", types.ErrTeammateRecallStale
+	}
 	if req.TeammateRecallToken != nil {
 		member := session.Teammate
 		if session.ProjectID != "" {
@@ -53,8 +56,17 @@ func (h *Handler) teammateTurnContext(ctx context.Context, session chat.Session,
 		if !found {
 			return nil, "", types.ErrTeammateRecallStale
 		}
+		// Previously queued messages and stale tabs must not silently acquire
+		// permission to use a task's private selection.
+		if (task.TeammateRecall != nil) != (req.ExpectedRecallTaskID != nil) {
+			return nil, "", types.ErrTeammateRecallStale
+		}
 		if task.TeammateRecall != nil {
-			if _, err := h.resolveTeammateRecall(ctx, task); err != nil {
+			route, err := h.recallRoute(ctx, session.Provider, session.Model)
+			if err != nil {
+				return nil, "", err
+			}
+			if _, err := h.projectRoster().ResolveRecall(ctx, task, route); err != nil {
 				return nil, "", err
 			}
 		}

@@ -38,6 +38,7 @@ import {
   waitForExternalAgentObserverRetry,
 } from "./externalAgentObserver";
 import { ApiError, streamChatSession } from "../../lib/api";
+import { taskUsesLessons } from "../../lib/teammate-recall";
 import type { ConfiguredStateResponse } from "../../types/provider";
 import { configuredProviderForKey, configuredProviderMatches } from "../../lib/provider-utils";
 
@@ -630,7 +631,9 @@ export function RootEffects() {
   }, [model, models, providerFilter, retainedTeammateModel, setModel]);
 
   // Queued-message drain — sends the next queued message once the
-  // active chat is idle.
+  // active chat is idle. Queued work has no consent to inherit private
+  // lessons. Leave delivery checks for existing requests available.
+  const activeRecall = taskUsesLessons(activeChatSession);
   useEffect(() => {
     if (queuedChatMessages.length === 0) {
       queuedMessageAttemptSignatureRef.current = "";
@@ -662,7 +665,7 @@ export function RootEffects() {
       setQueuedChatMessages((current) => current.filter((item) => item.id !== next.id));
       return;
     }
-    if (next.delivery_state) {
+    if (next.delivery_state || activeRecall) {
       queuedMessageAttemptSignatureRef.current = "";
       return;
     }
@@ -718,6 +721,7 @@ export function RootEffects() {
     activeChatSession?.latest_run_id,
     activeChatSession?.status,
     activeChatSession?.updated_at,
+    activeRecall,
     activeChatSessionID,
     chatCancelling,
     chatOwnershipMutationInFlight,

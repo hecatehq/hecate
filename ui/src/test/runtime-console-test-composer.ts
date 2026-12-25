@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef } from "react";
 
 import { type ChatTarget } from "../app/state/_shared";
 import { buildLocalProviderIssue } from "../lib/provider-issues";
+import { taskUsesLessons } from "../lib/teammate-recall";
 import type { LocalProviderIssue } from "../lib/provider-issues";
 import { filterModelsByKind, filterModelsByProvider } from "../lib/runtime-utils";
 import {
@@ -488,6 +489,7 @@ export function useRuntimeConsole() {
     setModel("");
   }, [model, models, providerFilter, retainedTeammateModel]);
 
+  const activeRecall = taskUsesLessons(activeChatSession);
   useEffect(() => {
     if (queuedChatMessages.length === 0) {
       queuedMessageAttemptSignatureRef.current = "";
@@ -522,7 +524,7 @@ export function useRuntimeConsole() {
       setQueuedChatMessages((current) => current.filter((item) => item.id !== next.id));
       return;
     }
-    if (next.delivery_state) {
+    if (next.delivery_state || activeRecall) {
       queuedMessageAttemptSignatureRef.current = "";
       return;
     }
@@ -575,6 +577,7 @@ export function useRuntimeConsole() {
     activeChatSession?.latest_run_id,
     activeChatSession?.status,
     activeChatSession?.updated_at,
+    activeRecall,
     activeChatSessionID,
     chatCancelling,
     chatOwnershipMutationInFlight,

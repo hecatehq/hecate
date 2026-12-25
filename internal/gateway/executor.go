@@ -262,7 +262,7 @@ func (e *ResilientExecutor) Execute(ctx context.Context, trace *profiler.Trace, 
 				recordRichInputRouteFenceBlocked(trace, dispatchRoute, index, lastErr)
 				return lastAttempt, lastErr
 			}
-			wireReq, dispatchErr := providerdispatch.PrepareTeammateRecall(ctx, dispatchRoute, attemptReq)
+			wireReq, dispatchErr := prepareTeammateDispatch(ctx, dispatchRoute, attemptReq, e.now)
 			if dispatchErr != nil {
 				recordProviderCallBlocked(trace, dispatchRoute, index, dispatchErr)
 				return lastAttempt, dispatchErr
@@ -288,11 +288,11 @@ func (e *ResilientExecutor) Execute(ctx context.Context, trace *profiler.Trace, 
 			resp, err := dispatchProvider.Chat(ctx, wireReq)
 			latency := time.Since(start)
 			if providerdispatch.HasTeammateRecall(ctx) {
-				// Neither a custom provider's error nor its echoed model field
-				// may enter ordinary health, telemetry, retry or history paths.
+				// Keep provider-controlled errors and metadata out of ordinary
+				// health, telemetry, retry and history paths.
 				err = providers.PrivateInputError(err)
 				if err == nil && resp != nil {
-					resp.Model = dispatchRoute.Model
+					resp = privateResponse(resp, dispatchRoute.Model)
 				}
 			}
 			if err == nil {

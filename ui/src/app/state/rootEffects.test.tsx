@@ -223,6 +223,94 @@ function ChatStopFenceHarness() {
 describe("RootEffects", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it("pauses older queued work on a private lesson Task without granting consent to the queue", () => {
+    const session: ChatSessionRecord = {
+      id: "chat_review",
+      title: "Review",
+      agent_id: "hecate",
+      workspace: "",
+      status: "idle",
+      teammate: { id: "sam", name: "Sam" },
+      task_id: "reviewed",
+      messages: [
+        {
+          id: "a1",
+          task_id: "reviewed",
+          role: "assistant",
+          content: "",
+          context_packet: {
+            items: [
+              {
+                kind: "teammate_lesson",
+                title: "Lesson",
+                origin: "teammate",
+                trust_level: "private",
+                included: true,
+                metadata: { status: "withheld" },
+              },
+            ],
+          },
+        },
+        { id: "a2", role: "assistant", content: "", task_id: "reviewed", status: "failed" },
+      ],
+    };
+    const state = createRuntimeConsoleFixture({
+      activeChatSessionID: session.id,
+      activeChatSession: session,
+      queuedChatMessages: [
+        {
+          id: "before-review",
+          session_id: session.id,
+          content: "Run tests",
+          execution_mode: "hecate_task",
+          tools_enabled: true,
+          provider_filter: "openai",
+          model: "small",
+          workspace: "",
+          system_prompt: "",
+          agent_id: "hecate",
+          created_at: "2026-07-14T10:00:00Z",
+        },
+      ],
+    });
+    const submitAgentChat = vi.fn();
+    function ChangeTask() {
+      const { actions } = useChat();
+      return (
+        <button
+          type="button"
+          onClick={() => actions.setActiveChatSession({ ...session, task_id: "fresh" })}
+        >
+          Start fresh
+        </button>
+      );
+    }
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider
+          value={{
+            dashboard: { loadDashboard: async () => undefined },
+            projectsSlice: { loadProjects: async () => ({ status: "applied" }) },
+            chat: { submitAgentChat },
+          }}
+        >
+          <RootEffects />
+          <ChangeTask />
+        </CoordinatorOverridesProvider>,
+        { state, actions: createRuntimeConsoleActions() },
+      ),
+    );
+    expect(submitAgentChat).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Start fresh" }));
+    expect(submitAgentChat).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "before-review", delivery_state: "submitting" }),
+    );
+    const [queued] = submitAgentChat.mock.calls[0];
+    expect(queued).not.toHaveProperty("expected_recall_task_id");
+    expect(queued).not.toHaveProperty("start_fresh");
+    expect(queued).not.toHaveProperty("teammate_recall_token");
+  });
+
   it("keeps a retired teammate model when reopening a chat canonicalizes a unique provider alias", async () => {
     function Route() {
       const {

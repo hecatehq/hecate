@@ -61,10 +61,19 @@ func doChatRequest(client *http.Client, req *http.Request) (*http.Response, erro
 		return client.Do(req)
 	}
 	pinned := *client
+	// In particular HTTP/2 can retry a buffered POST beneath the gateway
+	// on REFUSED_STREAM. Only the gateway may authorize another attempt.
+	req.GetBody = nil
 	pinned.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return errors.New("private lesson requests cannot follow redirects")
 	}
-	return pinned.Do(req)
+	resp, err := pinned.Do(req)
+	// With a non-rewindable body, 307 and 308 can be returned directly.
+	if err == nil && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		resp.Body.Close()
+		return nil, errors.New("private lesson requests cannot follow redirects")
+	}
+	return resp, err
 }
 
 type attachmentNetworkError struct {

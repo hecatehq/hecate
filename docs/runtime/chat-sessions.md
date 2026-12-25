@@ -160,6 +160,8 @@ draft. Start fresh without the lessons or review them again. A fresh task
 keeps the files and leaves earlier tasks available for inspection, but
 doesn't resend previous messages, summaries or attachments. A project
 handoff also stops history at the last private exchange.
+Manual transcript compaction is unavailable across these boundaries.
+Queued messages cannot opt into a task's private selection.
 
 ## Other Chat sessions
 

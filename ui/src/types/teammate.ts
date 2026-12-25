@@ -51,6 +51,7 @@ export type AssignmentTeammateSelection = AssignmentTeammateRecord & {
 export type ChatRecallSelection = {
   teammate_recall_token?: string;
   start_fresh?: boolean;
+  expected_recall_task_id?: string;
 };
 
 export type TeammateOutcomeTarget = { teammate_id: string } & (
