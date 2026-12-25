@@ -150,6 +150,12 @@ test("Project roster reviews active tasks before deferring removal or stopping n
             removal_mode: member.removal_mode,
             active_runs: [
               { task_id: "t1", run_id: "a", title: "Check routes", status: "running" },
+              ...Array.from({ length: 50 }, (_, index) => ({
+                task_id: `task_${index}`,
+                run_id: `run_${index}`,
+                title: `Check route ${index}`,
+                status: "queued",
+              })),
               { task_id: "t2", run_id: "b", title: "Review links", status: "queued" },
             ],
           },
@@ -169,9 +175,24 @@ test("Project roster reviews active tasks before deferring removal or stopping n
   await roster.getByRole("button", { name: "Remove Athena from project" }).click();
   await expect(roster.getByRole("button", { name: "Cancel" })).toBeFocused();
   await expect(roster).toContainText("Remove Athena from Navigation operations?");
-  await expect(roster).toContainText("Check routes · running");
-  await expect(roster).toContainText("Review links · queued");
+  const review = roster.getByRole("region", { name: "Affected work" });
+  const lastRun = review.getByText("Review links · queued");
+  await expect(review.getByText("Check routes · running")).toBeInViewport();
+  await expect(lastRun).not.toBeInViewport();
   expect(await roster.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
+  await page.keyboard.press("Shift+Tab");
+  await expect(review).toBeFocused();
+  await expect(review).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => review.evaluate((body) => body.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press("PageDown");
+  await expect
+    .poll(() => review.evaluate((body) => body.scrollTop / body.clientHeight))
+    .toBeGreaterThan(0.5);
+  await page.keyboard.press("End");
+  await expect(lastRun).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(roster.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(roster).toContainText("Finishing current work before removal");

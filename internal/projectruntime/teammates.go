@@ -43,8 +43,15 @@ const (
 // RosterRemoval freezes the runs owned by a departing membership. Escalating
 // from finish to stop cannot change which runs the operator reviewed.
 type RosterRemoval struct {
-	Mode   string   `json:"mode"`
-	RunIDs []string `json:"run_ids"`
+	Mode string         `json:"mode"`
+	Runs []RosterRunRef `json:"runs"`
+}
+
+// Retain the task even after the run leaves the active set: stop retries
+// must be able to repeat cancellation cleanup for that exact pair.
+type RosterRunRef struct {
+	TaskID string `json:"task_id"`
+	RunID  string `json:"run_id"`
 }
 
 type TeammateStore interface {
@@ -95,31 +102,34 @@ func (r *RosterRemoval) clone() *RosterRemoval {
 	if r == nil {
 		return nil
 	}
-	return &RosterRemoval{Mode: r.Mode, RunIDs: slices.Clone(r.RunIDs)}
+	return &RosterRemoval{Mode: r.Mode, Runs: slices.Clone(r.Runs)}
 }
 
 func (r *RosterRemoval) equal(other *RosterRemoval) bool {
 	if r == nil || other == nil {
 		return r == other
 	}
-	return r.Mode == other.Mode && slices.Equal(r.RunIDs, other.RunIDs)
+	return r.Mode == other.Mode && slices.Equal(r.Runs, other.Runs)
 }
 
 func validateRosterRemoval(prev, next *RosterRemoval) error {
 	if next == nil {
 		return nil
 	}
-	if next.Mode != RosterRemovalFinish && next.Mode != RosterRemovalStop || len(next.RunIDs) == 0 {
+	if next.Mode != RosterRemovalFinish && next.Mode != RosterRemovalStop || len(next.Runs) == 0 {
 		return ErrInvalid
 	}
-	seen := make(map[string]bool, len(next.RunIDs))
-	for _, id := range next.RunIDs {
-		if id == "" || strings.TrimSpace(id) != id || !utf8.ValidString(id) || seen[id] {
+	validID := func(id string) bool {
+		return id != "" && strings.TrimSpace(id) == id && utf8.ValidString(id)
+	}
+	seen := make(map[string]bool, len(next.Runs))
+	for _, ref := range next.Runs {
+		if !validID(ref.TaskID) || !validID(ref.RunID) || seen[ref.RunID] {
 			return ErrInvalid
 		}
-		seen[id] = true
+		seen[ref.RunID] = true
 	}
-	if prev != nil && (prev.Mode != RosterRemovalFinish || next.Mode != RosterRemovalStop || !slices.Equal(prev.RunIDs, next.RunIDs)) {
+	if prev != nil && (prev.Mode != RosterRemovalFinish || next.Mode != RosterRemovalStop || !slices.Equal(prev.Runs, next.Runs)) {
 		return ErrRosterChanged
 	}
 	return nil

@@ -27,9 +27,20 @@ func (h *Handler) rosterDepartures() projectapp.RosterDepartures {
 func (h *Handler) finishRosterRemoval(ctx context.Context, task types.Task) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if err := h.rosterDepartures().Reconcile(ctx, task.ProjectID, task.Teammate.MembershipRevision); err != nil {
+	if err := h.reconcileRosterDepartures(ctx, task.ProjectID, task.Teammate.MembershipRevision); err != nil {
 		h.logger.Warn("teammate removal cleanup deferred until roster refresh")
 	}
+}
+
+// Cleanup is a mutation even when triggered by a roster read. Defer it
+// rather than racing a project deletion or its rollback.
+func (h *Handler) reconcileRosterDepartures(ctx context.Context, projectID, revision string) error {
+	mutationCtx, release, admitted, err := h.projectMutationGate.tryBegin(ctx, projectID)
+	if err != nil || !admitted {
+		return err
+	}
+	defer release()
+	return h.rosterDepartures().Reconcile(mutationCtx, projectID, revision)
 }
 
 func decodeRosterRemoval(w http.ResponseWriter, r *http.Request) (projectapp.RemovalRequest, bool) {

@@ -130,6 +130,7 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
   return (
     <Modal
       title="Project roster"
+      bodyRegionLabel={review ? "Affected work" : undefined}
       dismissible={!pending}
       focusToken={!pending && review ? review : `${mode}:${roster.loading}:${pending}`}
       initialFocusRef={initialFocus[mode]}

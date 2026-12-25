@@ -18,17 +18,19 @@ var (
 
 // CheckTaskTeammate is used at run admission, including retry and queue
 // recovery. A rename is harmless; a new membership is not the old one.
-func (app *Application) CheckTaskTeammate(ctx context.Context, projectID string, t types.TaskTeammate, runID string) error {
+func (app *Application) CheckTaskTeammate(ctx context.Context, task types.Task, runID string) error {
 	if app.runtimeStore == nil {
 		return ErrStoreNotConfigured
 	}
-	members, err := app.runtimeStore.ListRoster(ctx, projectID)
+	t := task.Teammate
+	members, err := app.runtimeStore.ListRoster(ctx, task.ProjectID)
 	if err != nil {
 		return err
 	}
 	for _, m := range members {
 		if m.TeammateID == t.TeammateID && m.RoleID == t.RoleID && m.MembershipRevision == t.MembershipRevision && t.MembershipRevision != "" {
-			if m.Removal != nil && (m.Removal.Mode != projectruntime.RosterRemovalFinish || !slices.Contains(m.Removal.RunIDs, runID)) {
+			ref := projectruntime.RosterRunRef{TaskID: task.ID, RunID: runID}
+			if m.Removal != nil && (m.Removal.Mode != projectruntime.RosterRemovalFinish || !slices.Contains(m.Removal.Runs, ref)) {
 				return ErrTeammateChanged
 			}
 			return nil

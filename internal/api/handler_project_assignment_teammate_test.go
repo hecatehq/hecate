@@ -152,17 +152,17 @@ func TestProjectWorkAPI_AssignmentTeammateRevokedAtFirstAdmission(t *testing.T) 
 	seedProjectWorkAssignmentStartTest(t, h, projectWorkAssignmentStartSeed{Workspace: t.TempDir(), Driver: projectwork.AssignmentDriverHecateTask})
 	c := newAPITestClient(t, server)
 	member := addAssignmentTeammate(t, c, teammateTestProject, "role_backend", "Athena")
-	h.taskRunOriginGate().SetTeammateValidator(func(ctx context.Context, projectID string, teammate types.TaskTeammate, runID string) error {
-		lock := h.projectMutationGate.rosterLock(projectID)
+	h.taskRunOriginGate().SetTeammateValidator(func(ctx context.Context, task types.Task, runID string) error {
+		lock := h.projectMutationGate.rosterLock(task.ProjectID)
 		if lock.TryLock() {
 			lock.Unlock()
 			t.Fatal("local roster writer could interrupt initial admission")
 		}
 		// A second runtime may still update shared storage independently.
-		if err := h.projectRuntime.DeleteRosterMember(ctx, projectID, teammate.TeammateID); err != nil {
+		if err := h.projectRuntime.DeleteRosterMember(ctx, task.ProjectID, task.Teammate.TeammateID); err != nil {
 			t.Fatal(err)
 		}
-		err := h.validateTaskTeammate(ctx, projectID, teammate, runID)
+		err := h.validateTaskTeammate(ctx, task, runID)
 		if !lock.TryLock() {
 			t.Fatal("membership check did not release the roster")
 		}

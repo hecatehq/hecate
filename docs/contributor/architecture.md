@@ -767,12 +767,14 @@ the project, work item and assignment. The origin gate checks the durable
 membership again on subsequent admissions, including claimed queue jobs.
 
 `projectapp.RosterDepartures` fences new attempts for one membership through
-`taskruncoord` and reads only task/run IDs, titles and status from task state.
-The review token covers that snapshot. A conditional roster write records
-the decision and run IDs before any cancellation. A terminal hook and roster
-refresh can settle a deferred removal without deleting a later membership.
-Cancellation runs outside the project lock. Only the operator can retry a
-failed stop; the pending decision survives restart on durable backends.
+`taskruncoord`. The review uses only task/run IDs, titles and status. A
+conditional roster write records the decision and reviewed task/run pairs
+before any cancellation. A terminal hook and roster refresh can settle a
+deferred removal under the project mutation gate without deleting a later
+membership. Cancellation runs outside the roster lock. Only the operator can
+retry a failed stop; the pending decision survives restart on durable backends.
+Retries recheck ownership and drain even cancelled workers through the runner
+to settle late approvals.
 
 ```mermaid
 flowchart LR

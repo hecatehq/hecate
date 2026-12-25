@@ -39,6 +39,7 @@ type RosterDepartures struct {
 	Tasks interface {
 		ListActiveTeammateRuns(context.Context, string, types.TaskTeammate) ([]taskstate.ActiveTeammateRun, error)
 		GetTask(context.Context, string) (types.Task, bool, error)
+		GetRun(context.Context, string, string) (types.TaskRun, bool, error)
 	}
 	Runner interface {
 		CancelRun(context.Context, types.Task, string, string) (types.TaskRun, error)
@@ -61,7 +62,7 @@ func (d RosterDepartures) active(ctx context.Context, m projectruntime.RosterMem
 		return runs, err
 	}
 	return slices.DeleteFunc(runs, func(run taskstate.ActiveTeammateRun) bool {
-		return !slices.Contains(m.Removal.RunIDs, run.RunID)
+		return !slices.Contains(m.Removal.Runs, projectruntime.RosterRunRef{TaskID: run.TaskID, RunID: run.RunID})
 	}), nil
 }
 
@@ -119,10 +120,10 @@ func (d RosterDepartures) prepare(ctx context.Context, lock sync.Locker, req Rem
 		if m.Removal.Mode == req.Mode {
 			return result, nil
 		}
-		next.RunIDs = m.Removal.RunIDs
+		next.Runs = m.Removal.Runs
 	} else {
 		for _, run := range result.Active {
-			next.RunIDs = append(next.RunIDs, run.RunID)
+			next.Runs = append(next.Runs, projectruntime.RosterRunRef{TaskID: run.TaskID, RunID: run.RunID})
 		}
 	}
 	if err := d.Store.CompareAndSetRosterRemoval(ctx, m, next); err != nil {
@@ -145,19 +146,14 @@ func (d RosterDepartures) Remove(ctx context.Context, lock sync.Locker, req Remo
 	// departure closes admission even if this request is interrupted.
 	m := result.Member
 	if m.Removal.Mode == projectruntime.RosterRemovalStop {
-		for _, run := range result.Active {
-			task, found, err := d.Tasks.GetTask(ctx, run.TaskID)
-			if err != nil || !found || !ownsRosterTask(m, task) {
-				return result, ErrRosterStopFailed
-			}
-			if _, err := d.Runner.CancelRun(ctx, task, run.RunID, "teammate removed from project"); err != nil {
-				return result, ErrRosterStopFailed
+		failed := false
+		for _, ref := range m.Removal.Runs {
+			if err := d.stopReviewedRun(ctx, m, ref); err != nil {
+				failed = true
 			}
 		}
-		for _, id := range m.Removal.RunIDs {
-			if err := d.Runner.WaitRunExit(ctx, id); err != nil {
-				return result, ErrRosterStopFailed
-			}
+		if failed {
+			return result, ErrRosterStopFailed
 		}
 		result.Deleted = true
 		return result, d.Store.CompareAndSetRosterRemoval(ctx, m, nil)
@@ -178,6 +174,29 @@ func (d RosterDepartures) Remove(ctx context.Context, lock sync.Locker, req Remo
 	}
 	result.Deleted = true
 	return result, nil
+}
+
+func (d RosterDepartures) stopReviewedRun(ctx context.Context, m projectruntime.RosterMember, ref projectruntime.RosterRunRef) error {
+	// Look up the globally unique run first so a different owner is never
+	// mistaken for an already-deleted task.
+	run, found, err := d.Tasks.GetRun(ctx, "", ref.RunID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return d.Runner.WaitRunExit(ctx, ref.RunID)
+	}
+	if run.TaskID != ref.TaskID || run.ProjectID != "" && run.ProjectID != m.ProjectID {
+		return ErrRosterStopFailed
+	}
+	task, found, err := d.Tasks.GetTask(ctx, ref.TaskID)
+	if err != nil || !found || !ownsRosterTask(m, task) {
+		return ErrRosterStopFailed
+	}
+	// CancelRun also drains an already-cancelled worker and clears any late
+	// approvals, steps and artifacts left by an interrupted first request.
+	_, err = d.Runner.CancelRun(ctx, task, ref.RunID, "teammate removed from project")
+	return err
 }
 
 func (d RosterDepartures) completeIfIdle(ctx context.Context, m projectruntime.RosterMember) error {
