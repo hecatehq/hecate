@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useApprovals } from "./approvals";
 import { useChat, type ChatCancellationOwner, type ChatStopFence } from "./chat";
 import { RootEffects } from "./rootEffects";
+import { CoordinatorOverridesProvider } from "./coordinators/overrides";
 import {
   createRuntimeConsoleActions,
   createRuntimeConsoleFixture,
@@ -221,6 +222,92 @@ function ChatStopFenceHarness() {
 
 describe("RootEffects", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps a retired teammate model when reopening a chat canonicalizes a unique provider alias", async () => {
+    function Route() {
+      const {
+        state: { providerFilter, model },
+        actions,
+      } = useChat();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              actions.setActiveChatSessionID("saved");
+              actions.setActiveChatSession({
+                id: "saved",
+                title: "Review",
+                agent_id: "hecate",
+                status: "idle",
+                workspace: "",
+                teammate: {
+                  id: "sam",
+                  name: "Sam",
+                  agent_preset_id: "review",
+                  execution_revision: "a",
+                },
+                provider: "openai",
+                model: "retired",
+              });
+              actions.setProviderFilter("openai");
+              actions.setModel("retired");
+            }}
+          >
+            Reopen
+          </button>
+          <output aria-label="Chat route">
+            {providerFilter}:{model}
+          </output>
+        </>
+      );
+    }
+    const state = createRuntimeConsoleFixture({
+      providerFilter: "openai-work",
+      model: "current",
+      settingsConfig: {
+        backend: "memory",
+        events: [],
+        policy_rules: [],
+        providers: [
+          {
+            id: "openai-work",
+            name: "Work",
+            preset_id: "openai",
+            kind: "cloud",
+            protocol: "openai",
+            base_url: "",
+            credential_configured: true,
+            default_model: "current",
+          },
+        ],
+      },
+    });
+    const actions = {
+      ...createRuntimeConsoleActions(),
+      loadDashboard: vi.fn(async () => undefined),
+      loadProjects: vi.fn(async () => ({ status: "applied" as const })),
+    };
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider
+          value={{
+            dashboard: { loadDashboard: actions.loadDashboard },
+            projectsSlice: { loadProjects: actions.loadProjects },
+          }}
+        >
+          <RootEffects />
+          <Route />
+        </CoordinatorOverridesProvider>,
+        { state, actions },
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Chat route")).toHaveTextContent("openai-work:"),
+    );
+    expect(screen.getByLabelText("Chat route")).toHaveTextContent("openai-work:retired");
+  });
 
   it("does not infer cancellation ownership from the loading projection", async () => {
     const actions = {

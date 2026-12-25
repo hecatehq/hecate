@@ -5581,7 +5581,9 @@ For **both personal and project** session creation, check the selected
 copy its `execution_revision` into `expected_execution_revision`. Omit that
 field for a teammate without a profile, including `personal`. Do not send
 the profile preview or its ID. Hecate resolves the preset and fills only
-omitted `provider` and `model` choices at creation. The frozen `teammate`
+omitted `provider` and `model` choices at creation. If overriding the profile's
+provider, supply a model too: Hecate rejects using a model hint saved for
+a different provider (`400`). The frozen `teammate`
 object also records `agent_preset_id`, `agent_preset_name` and
 `execution_revision` when a profile was selected. A blank, whitespace-padded,
 duplicate or null `expected_execution_revision` returns `400`.

@@ -129,7 +129,7 @@ func TestChatBrowserContextReportsOnlyFrozenExplicitPosture(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			packet := chat.ContextPacket{}
-			appendHecateChatPresetContext(&packet, chat.Session{AgentPreset: test.snapshot})
+			appendHecateChatPresetContext(&packet, chat.Session{AgentPreset: test.snapshot}, false)
 			if len(packet.Items) != 1 {
 				t.Fatalf("items = %+v", packet.Items)
 			}

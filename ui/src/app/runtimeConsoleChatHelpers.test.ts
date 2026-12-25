@@ -15,6 +15,7 @@ import {
   isModelValidForProvider,
   providerHasChatRouteEvidence,
   renderChatSessionSummary,
+  retainsTeammateRoute,
   withConfiguredDefaultModels,
 } from "./runtimeConsoleChatHelpers";
 
@@ -149,6 +150,40 @@ describe("buildSyntheticChatResult", () => {
     expect(out.model).toBe("gpt-4o");
     expect(out.id).toBe("stream");
     expect(out.choices[0].message.content).toBe("hello");
+  });
+});
+
+describe("retainsTeammateRoute", () => {
+  const session: ChatSessionRecord = {
+    id: "saved",
+    title: "Review",
+    workspace: "",
+    status: "idle",
+    teammate: { id: "sam", name: "Sam", execution_revision: "a" },
+    provider: "openai",
+    model: "retired",
+  };
+  const work = {
+    id: "openai-work",
+    name: "Work",
+    preset_id: "openai",
+    kind: "cloud",
+    protocol: "openai",
+    base_url: "",
+    credential_configured: true,
+  };
+  it("does not equate ambiguous or unknown aliases with another provider", () => {
+    expect(
+      retainsTeammateRoute(session, work.id, "retired", [work, { ...work, id: "openai-home" }]),
+    ).toBe(false);
+    expect(retainsTeammateRoute(session, "other", "retired", [])).toBe(false);
+  });
+  it("keeps Auto distinct even if a configured provider is named auto", () => {
+    const auto = { ...session, provider: "" };
+    const configured = [{ ...work, name: "auto" }];
+    expect(retainsTeammateRoute(auto, "auto", "retired", configured)).toBe(true);
+    expect(retainsTeammateRoute(auto, work.id, "retired", configured)).toBe(false);
+    expect(retainsTeammateRoute(session, "auto", "retired", configured)).toBe(false);
   });
 });
 

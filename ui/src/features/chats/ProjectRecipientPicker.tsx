@@ -10,7 +10,14 @@ export function useProjectRecipient() {
   const roster = useChatTeammates(projectID);
   if (!projectID || !session) return null;
   const address = resolveProjectChatRecipient(session, projectChatRecipient);
-  const member = roster.choices.find(
+  const choices = session.agent_preset
+    ? roster.choices.map((choice) => {
+        if (!choice.preset) return choice;
+        const detail = "This chat has a fixed Work policy. Start a new chat to use this profile.";
+        return { ...choice, disabled: true, detail, title: detail };
+      })
+    : roster.choices;
+  const member = choices.find(
     (choice) =>
       choice.value === address?.teammateID &&
       choice.revision === address.expectedMembershipRevision,
@@ -21,7 +28,7 @@ export function useProjectRecipient() {
     member.expectedExecutionRevision === address?.expectedExecutionRevision
       ? member
       : undefined;
-  return { ...roster, address, member, selected, sessionID: session.id };
+  return { ...roster, choices, address, member, selected, sessionID: session.id };
 }
 
 export function ProjectRecipientPicker({

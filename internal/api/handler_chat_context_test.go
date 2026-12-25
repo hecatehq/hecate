@@ -46,7 +46,7 @@ func TestChatContextPacketsUseVisibleTranscriptCount(t *testing.T) {
 		},
 		{
 			name:   "hecate task",
-			packet: (&Handler{}).hecateTaskContextPacket(context.Background(), session, "ollama", "llama3.1:8b", "system", false),
+			packet: (&Handler{}).hecateTaskContextPacket(context.Background(), session, "ollama", "llama3.1:8b", "system", hecateTaskContextOptions{}),
 		},
 		{
 			name:   "external agent",
@@ -85,7 +85,7 @@ func TestChatContextPacketsIncludeEnabledProjectSources(t *testing.T) {
 		},
 		{
 			name:   "hecate task",
-			packet: handler.hecateTaskContextPacket(ctx, session, "ollama", "llama3.1:8b", "", false),
+			packet: handler.hecateTaskContextPacket(ctx, session, "ollama", "llama3.1:8b", "", hecateTaskContextOptions{}),
 		},
 		{
 			name:   "external agent",
@@ -189,7 +189,7 @@ func TestChatContextPacketsIncludeEnabledProjectMemory(t *testing.T) {
 		},
 		{
 			name:           "hecate task",
-			packet:         handler.hecateTaskContextPacket(ctx, session, "ollama", "llama3.1:8b", "", false),
+			packet:         handler.hecateTaskContextPacket(ctx, session, "ollama", "llama3.1:8b", "", hecateTaskContextOptions{}),
 			memoryIncluded: true,
 		},
 		{
@@ -375,7 +375,7 @@ func TestChatContextPacketsIncludeProjectSkillAndWorkMetadata(t *testing.T) {
 		},
 		{
 			name:   "hecate task",
-			packet: handler.hecateTaskContextPacket(ctx, session, "ollama", "llama3.1:8b", "", false),
+			packet: handler.hecateTaskContextPacket(ctx, session, "ollama", "llama3.1:8b", "", hecateTaskContextOptions{}),
 		},
 	}
 
@@ -494,7 +494,7 @@ func TestChatContextPacketsItemizeVisibleRuntimeMetadata(t *testing.T) {
 		Workspace: "/tmp/hecate",
 		Messages:  []chat.Message{{ID: "u1", Role: "user", Content: "first"}},
 	}
-	packet := (&Handler{}).hecateTaskContextPacket(context.Background(), session, "ollama", "llama3.1:8b", "system", true)
+	packet := (&Handler{}).hecateTaskContextPacket(context.Background(), session, "ollama", "llama3.1:8b", "system", hecateTaskContextOptions{forceNewTask: true})
 
 	assertContextItem(t, packet, "system_prompt", contextTrustSystemInstruction, "task.system_prompt")
 	assertContextItem(t, packet, "workspace", contextTrustWorkspaceGuidance, "/tmp/hecate")
@@ -919,7 +919,7 @@ func TestChatContextPacketSourceOrdering(t *testing.T) {
 		},
 		{
 			name: "hecate task",
-			got:  sourceKinds(handler.hecateTaskContextPacket(ctx, session, "ollama", "llama3.1:8b", "system", false)),
+			got:  sourceKinds(handler.hecateTaskContextPacket(ctx, session, "ollama", "llama3.1:8b", "system", hecateTaskContextOptions{})),
 			want: []string{"project", "prompt_context", "system_prompt", "workspace", "workspace_doc", "project_notes", "transcript", "task_runtime"},
 		},
 		{

@@ -121,12 +121,16 @@ export function retainsTeammateRoute(
   session: ChatSessionRecord | null,
   provider: string,
   model: string,
+  configuredProviders: ConfiguredStateResponse["data"]["providers"] = [],
 ) {
-  return Boolean(
-    session?.teammate?.execution_revision &&
-    model &&
-    model === session.model &&
-    provider === (session.provider || "auto"),
+  if (!session?.teammate?.execution_revision || !model || model !== session.model) return false;
+  const saved = session.provider || "auto";
+  if (provider === saved) return true;
+  if (provider === "auto" || saved === "auto") return false;
+  // Normalizing a unique family/name to an instance ID isn't a route change.
+  const instance = configuredProviderForKey(saved, configuredProviders);
+  return (
+    instance !== undefined && instance === configuredProviderForKey(provider, configuredProviders)
   );
 }
 

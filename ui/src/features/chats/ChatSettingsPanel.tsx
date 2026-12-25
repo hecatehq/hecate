@@ -165,7 +165,7 @@ export function ChatSettingsPanel({
               )}
             </ChatSettingsSection>
             <ChatSettingsSection title="Work policy">
-              {isProjectTeammate ? (
+              {isProjectTeammate && !agentPreset ? (
                 <p className="field-hint">
                   Each message uses the selected teammate’s Chat profile. Review permissions in the
                   @ picker. Switching teammates keeps this chat’s provider and model.

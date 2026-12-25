@@ -332,7 +332,7 @@ func (h *Handler) directModelContextPacket(ctx context.Context, session chat.Ses
 			InclusionReason: "Configured for this direct model turn",
 		})
 	}
-	appendHecateChatPresetContext(&packet, session)
+	appendHecateChatPresetContext(&packet, session, false)
 	if projectPromptIncluded {
 		appendProjectMemory(&packet, h.projectMemoryEntries(ctx, session), promptPlan.IncludedMemoryIDs)
 	} else {
@@ -359,7 +359,7 @@ func (h *Handler) directModelContextPacket(ctx context.Context, session chat.Ses
 	return packet
 }
 
-func appendHecateChatPresetContext(packet *chat.ContextPacket, session chat.Session) {
+func appendHecateChatPresetContext(packet *chat.ContextPacket, session chat.Session, projectProfile bool) {
 	if packet == nil || session.AgentPreset.Empty() {
 		return
 	}
@@ -386,24 +386,35 @@ func appendHecateChatPresetContext(packet *chat.ContextPacket, session chat.Sess
 		origins, _ := json.Marshal(preset.BrowserAllowedOrigins)
 		metadata["browser_allowed_origins"] = string(origins)
 	}
+	detail := "Frozen when this Hecate Chat was created"
+	body := "This Hecate-owned preset is frozen for the chat session. Later preset edits or deletion do not change this chat or its backing Tasks."
+	if projectProfile {
+		detail = "Selected for this project teammate turn"
+		body = "This teammate's Chat profile is frozen on the backing Task. Each new message checks the selected teammate's current profile."
+	}
 	appendContextPacketSourceWithSection(packet, contextSectionProfile, chat.ContextSource{
 		Kind:   "agent_preset",
 		Label:  label,
-		Detail: "Frozen when this Hecate Chat was created",
+		Detail: detail,
 		Trust:  "operator",
 	}, chat.ContextItem{
 		Kind:            "agent_preset",
 		TrustLevel:      contextTrustSystemInstruction,
 		Origin:          "agent_preset:" + strings.TrimSpace(preset.ID),
 		Title:           "Agent preset: " + label,
-		Body:            "This Hecate-owned preset is frozen for the chat session. Later preset edits or deletion do not change this chat or its backing Tasks.",
+		Body:            body,
 		Included:        true,
 		InclusionReason: "Hecate Chat runtime preset snapshot",
 		Metadata:        metadata,
 	})
 }
 
-func (h *Handler) hecateTaskContextPacket(ctx context.Context, session chat.Session, provider, model, systemPrompt string, forceNewTask bool) chat.ContextPacket {
+type hecateTaskContextOptions struct {
+	forceNewTask   bool
+	projectProfile bool
+}
+
+func (h *Handler) hecateTaskContextPacket(ctx context.Context, session chat.Session, provider, model, systemPrompt string, opts hecateTaskContextOptions) chat.ContextPacket {
 	packet := baseChatContextPacket(chat.ExecutionModeHecateTask, provider, model, session.Workspace)
 	appendWorkspaceSkillContext(&packet, session.WorkspaceSkills)
 	packet.SystemPromptIncluded = strings.TrimSpace(systemPrompt) != ""
@@ -438,7 +449,7 @@ func (h *Handler) hecateTaskContextPacket(ctx context.Context, session chat.Sess
 			InclusionReason: "Stored on the backing task for this task segment",
 		})
 	}
-	appendHecateChatPresetContext(&packet, session)
+	appendHecateChatPresetContext(&packet, session, opts.projectProfile)
 	if projectPromptIncluded {
 		appendProjectMemory(&packet, h.projectMemoryEntries(ctx, session), promptPlan.IncludedMemoryIDs)
 	} else {
@@ -462,7 +473,7 @@ func (h *Handler) hecateTaskContextPacket(ctx context.Context, session chat.Sess
 	}
 	appendProjectContextSources(&packet, h.projectContextSources(ctx, session))
 	taskDetail := "Continuing the existing task-backed agent loop"
-	if forceNewTask || strings.TrimSpace(session.TaskID) == "" {
+	if opts.forceNewTask || strings.TrimSpace(session.TaskID) == "" {
 		taskDetail = "Starting a new task-backed agent loop"
 	}
 	appendTranscriptContext(&packet, session.ContextSummary)
