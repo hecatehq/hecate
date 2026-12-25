@@ -16,10 +16,15 @@ import (
 func (s *SQLiteStore) migrateTeammateMemory(ctx context.Context) error {
 	db := s.client.DB()
 	for _, name := range []string{"teammates", "project_roster"} {
-		for _, column := range []struct{ name, definition string }{
+		type field struct{ name, definition string }
+		fields := []field{
 			{"memory_revision", "TEXT NOT NULL DEFAULT ''"},
 			{"memory_lessons", "TEXT NOT NULL DEFAULT 'null'"},
-		} {
+		}
+		if name == "project_roster" {
+			fields = append(fields, field{"memory_packages", "TEXT NOT NULL DEFAULT 'null'"})
+		}
+		for _, column := range fields {
 			exists, err := storage.ColumnExists(ctx, s.client, s.client.TableName(name), column.name)
 			if err != nil {
 				return err
@@ -72,9 +77,14 @@ func (s *SQLiteStore) GetTeammateMemory(ctx context.Context, owner RosterMember)
 		return TeammateMemory{}, err
 	}
 	var notebook TeammateMemory
-	var lessons string
-	query := "SELECT memory_revision, memory_lessons FROM " + row.table + row.where
-	err = s.client.DB().QueryRowContext(ctx, query, row.args...).Scan(&notebook.Revision, &lessons)
+	var lessons, packages string
+	query := "SELECT memory_revision, memory_lessons"
+	dest := []any{&notebook.Revision, &lessons}
+	if owner.ProjectID != "" {
+		query += ", memory_packages"
+		dest = append(dest, &packages)
+	}
+	err = s.client.DB().QueryRowContext(ctx, query+" FROM "+row.table+row.where, row.args...).Scan(dest...)
 	if errors.Is(err, sql.ErrNoRows) {
 		if row.table == s.personalMemoryTable {
 			// A built-in contact exists even before its first confirmed note.
@@ -85,14 +95,15 @@ func (s *SQLiteStore) GetTeammateMemory(ctx context.Context, owner RosterMember)
 	if err != nil {
 		return TeammateMemory{}, err
 	}
-	if err := json.Unmarshal([]byte(lessons), &notebook.Lessons); err != nil {
+	if json.Unmarshal([]byte(lessons), &notebook.Lessons) != nil ||
+		(owner.ProjectID != "" && json.Unmarshal([]byte(packages), &notebook.Packages) != nil) {
 		return TeammateMemory{}, errors.New("invalid stored teammate memory")
 	}
 	return notebook, nil
 }
 
 func (s *SQLiteStore) CompareAndSetTeammateMemory(ctx context.Context, owner RosterMember, expected string, next TeammateMemory) error {
-	if !validMemoryRevision(expected, next.Revision) {
+	if !validMemoryRevision(expected, next.Revision) || (owner.ProjectID == "" && len(next.Packages) != 0) {
 		return ErrInvalid
 	}
 	row, err := s.memoryRow(owner)
@@ -105,8 +116,18 @@ func (s *SQLiteStore) CompareAndSetTeammateMemory(ctx context.Context, owner Ros
 	}
 	// The same UPDATE tests ownership, departure and revision. A subsequent
 	// lookup only classifies conflicts; it never authorizes a retry.
-	query := "UPDATE " + row.table + " SET memory_revision = ?, memory_lessons = ?" + row.where + " AND memory_revision = ?"
-	args := append([]any{next.Revision, string(lessons)}, row.args...)
+	query := "UPDATE " + row.table + " SET memory_revision = ?, memory_lessons = ?"
+	args := []any{next.Revision, string(lessons)}
+	if owner.ProjectID != "" {
+		packages, err := json.Marshal(next.Packages)
+		if err != nil {
+			return err
+		}
+		query += ", memory_packages = ?"
+		args = append(args, string(packages))
+	}
+	query += row.where + " AND memory_revision = ?"
+	args = append(args, row.args...)
 	args = append(args, expected)
 	if row.table == s.personalMemoryTable && expected == "" {
 		query = "INSERT INTO " + row.table + " (id, memory_revision, memory_lessons) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING"

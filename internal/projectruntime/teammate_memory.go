@@ -17,6 +17,21 @@ var ErrMemoryChanged = errors.New("teammate memory changed")
 type TeammateMemory struct {
 	Revision string
 	Lessons  []TeammateLesson
+	Packages []PackageEvidence
+}
+
+// PackageEvidence is bounded by the fixed set of eligible package directories.
+// Task references are private deduplication keys, never part of a suggestion.
+type PackageEvidence struct {
+	Directory, MembershipRevision, Manager string
+	ObservedAt                             time.Time
+	// LastReadAt orders concurrent reads separately from the capped evidence
+	// lifetime. ResetAt prevents a late Task from crossing a contradiction.
+	LastReadAt, ResetAt time.Time
+	Source              string
+	Tasks               [3]string
+	SuggestionID        string
+	Muted               bool
 }
 
 type TeammateLesson struct {
@@ -26,12 +41,16 @@ type TeammateLesson struct {
 	// A pause revokes existing disclosure reviews even after resume. Empty
 	// is the initial generation, including for previously saved lessons.
 	RecallGeneration string `json:",omitempty"`
+	EvidenceStale    bool   `json:",omitempty"`
 }
 
 type TeammateLessonVersion struct {
 	Text, Source, MembershipRevision string
 	Reusable                         bool
 	CreatedAt, ExpiresAt             time.Time
+	// Only a confirmed suggestion is tied to observed project evidence.
+	PackageDirectory string `json:",omitempty"`
+	PackageManager   string `json:",omitempty"`
 }
 
 type TeammateMemoryStore interface {
@@ -42,6 +61,7 @@ type TeammateMemoryStore interface {
 }
 
 func (m TeammateMemory) clone() TeammateMemory {
+	m.Packages = slices.Clone(m.Packages)
 	m.Lessons = slices.Clone(m.Lessons)
 	for i := range m.Lessons {
 		m.Lessons[i].Versions = slices.Clone(m.Lessons[i].Versions)
@@ -96,7 +116,7 @@ func (s *MemoryStore) GetTeammateMemory(_ context.Context, owner RosterMember) (
 }
 
 func (s *MemoryStore) CompareAndSetTeammateMemory(_ context.Context, owner RosterMember, expected string, next TeammateMemory) error {
-	if !validMemoryRevision(expected, next.Revision) {
+	if !validMemoryRevision(expected, next.Revision) || (owner.ProjectID == "" && len(next.Packages) != 0) {
 		return ErrInvalid
 	}
 	s.mu.Lock()

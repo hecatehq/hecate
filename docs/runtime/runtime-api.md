@@ -3783,8 +3783,19 @@ Use the revision in the confirmed response for the next preview.
 - `add` and `correct` take `text`, optional future RFC 3339 `expires_at` and,
   only for personal scope, optional `reusable` (default false). A correction
   replaces the current wording, expiry and approval with a fresh version.
-- Every action except `add` requires `lesson_id`. `pause`, `resume` and
-  `forget` take no replacement content. Forget removes every version.
+- `correct`, `pause`, `resume` and `forget` require `lesson_id`. The latter
+  three take no replacement content. Forget removes every version.
+- Project scope may include `data.suggestions[]` with `id`, `text`,
+  `directory` (`.` means root), `manager`, `task_count`, `observed_at`
+  and `expires_at`. An observation can change the notebook revision even
+  if there is no suggestion yet. [Eligibility and aging](chat-sessions.md#learning-from-project-work).
+- Project-only `accept` takes `suggestion_id`, `expected_revision` and the
+  reviewed `text` (possibly edited). `dismiss` takes the same fields minus
+  `text`. Neither takes `lesson_id`, `expires_at` or `reusable`. Preview and
+  confirm as above. Both remove the suggestion; acceptance appends a lesson
+  with `learned: true`, `package_directory` and the fixed evidence expiry on
+  its first version. Later contrary evidence can set `needs_review` and
+  invalidate recall tokens. A manual correction drops the dependency.
 - Invalid changes return `400`. Mismatched confirmation, stale revisions
   and elapsed expiry during review return `409`. Reload and review again.
   Never blindly retry a confirmation.

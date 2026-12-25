@@ -38,6 +38,27 @@ const lesson: TeammateLesson = { id: "l", status: "saved", versions: [version] }
 const button = (name: string) => screen.getByRole("button", { name });
 const name = "Private memory for Athena";
 
+const suggestion = {
+  id: "proposal",
+  text: "Use Bun for the UI.",
+  directory: "ui",
+  manager: "bun",
+  task_count: 2,
+  observed_at: "2099-07-01T10:00:00Z",
+  expires_at: "2099-07-31T10:00:00Z",
+};
+const learned = {
+  ...version,
+  learned: true,
+  package_directory: suggestion.directory,
+  text: suggestion.text,
+  expires_at: suggestion.expires_at,
+};
+const offered: TeammateMemoryResponse = {
+  object: "teammate_memory",
+  data: { ...project, revision: "r1", suggestions: [suggestion], lessons: [] },
+};
+
 function book(
   target: TeammateOutcomeTarget,
   lessons: TeammateLesson[] = [],
@@ -69,6 +90,179 @@ describe("Teammate private memory", () => {
   beforeEach(() => {
     vi.resetAllMocks();
   });
+
+  it("reviews an edited project suggestion before accepting it", async () => {
+    const text = "Use Bun in this project's UI only.";
+    const proposed = { ...lesson, versions: [{ ...learned, text }] };
+    vi.mocked(getTeammateMemory).mockResolvedValue(offered);
+    vi.mocked(previewTeammateMemory).mockResolvedValue(book(project, [proposed], "digest"));
+    vi.mocked(confirmTeammateMemory).mockResolvedValue(book(project, [proposed]));
+    const { user } = setup(project);
+    await user.click(button(name));
+    const group = screen.getByRole("group", { name: "Package manager for ui" });
+    expect(group).toHaveTextContent("2 tasks found bun in ui/package.json and a matching lockfile");
+    expect(group).toHaveTextContent(suggestion.text);
+    await user.click(button("Edit"));
+    const input = screen.getByRole("textbox", { name: "Lesson text" });
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue(suggestion.text);
+    expect(screen.queryByLabelText("Expires (local time)")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.change(input, { target: { value: text } });
+    expect(previewTeammateMemory).not.toHaveBeenCalled();
+    await user.click(button("Preview change"));
+    const change = {
+      expected_revision: "r1",
+      action: "accept",
+      suggestion_id: suggestion.id,
+      text,
+    };
+    expect(previewTeammateMemory).toHaveBeenCalledExactlyOnceWith(
+      project,
+      change,
+      expect.any(AbortSignal),
+    );
+    expect(confirmTeammateMemory).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Review memory change" })).toHaveFocus();
+    expect(screen.getByText(text)).toBeVisible();
+    expect(screen.getByText(/From project work · ui\/ · Expires .*2099/)).toBeVisible();
+    await user.click(button("Confirm acceptance"));
+    expect(confirmTeammateMemory).toHaveBeenCalledExactlyOnceWith(
+      project,
+      { ...change, preview_digest: "digest" },
+      expect.any(AbortSignal),
+    );
+    expect(button(name)).toHaveFocus();
+    expect(button("Correct lesson 1")).toBeVisible();
+    expect(screen.queryByText("Suggested from project work")).toBeNull();
+  });
+
+  it("can dismiss a suggestion in a full notebook without saving or echoing its contents", async () => {
+    const lessons = Array.from({ length: 20 }, (_, i) => ({ ...lesson, id: String(i) }));
+    vi.mocked(getTeammateMemory).mockResolvedValue({
+      ...offered,
+      data: { ...offered.data, lessons },
+    });
+    vi.mocked(previewTeammateMemory).mockResolvedValue(book(project, lessons, "d"));
+    vi.mocked(confirmTeammateMemory).mockResolvedValue(book(project, lessons));
+    const { user } = setup(project);
+    await user.click(button(name));
+    expect(button("Accept")).toBeDisabled();
+    expect(button("Edit")).toBeDisabled();
+    await user.click(button("Dismiss"));
+    expect(screen.getByText(suggestion.text)).toBeVisible();
+    expect(confirmTeammateMemory).not.toHaveBeenCalled();
+    await user.click(button("Confirm dismissal"));
+    expect(confirmTeammateMemory).toHaveBeenCalledExactlyOnceWith(
+      project,
+      {
+        action: "dismiss",
+        suggestion_id: suggestion.id,
+        expected_revision: "r1",
+        preview_digest: "d",
+      },
+      expect.any(AbortSignal),
+    );
+    expect(screen.queryByText(suggestion.text)).toBeNull();
+  });
+
+  it("rejects mismatched evidence or stale revisions without retrying", async () => {
+    vi.mocked(getTeammateMemory).mockResolvedValue(offered);
+    vi.mocked(previewTeammateMemory)
+      .mockResolvedValueOnce(
+        book(project, [{ ...lesson, versions: [{ ...learned, text: "unrelated" }] }], "d"),
+      )
+      .mockResolvedValueOnce(book(project, [{ ...lesson, versions: [learned] }], "fresh"));
+    vi.mocked(confirmTeammateMemory).mockRejectedValue(new ApiError("raw runtime details", 409));
+    const { user } = setup(project);
+    await user.click(button(name));
+    await user.click(button("Accept"));
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Confirm acceptance" })).toBeNull();
+    await user.click(button(name));
+    await user.click(button(name));
+    await user.click(button("Accept"));
+    await user.click(button("Confirm acceptance"));
+    expect(screen.getByRole("alert")).toHaveTextContent(/review again/);
+    expect(screen.queryByText(suggestion.text)).toBeNull();
+    expect(confirmTeammateMemory).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [personal, suggestion],
+    [project, { ...suggestion, expires_at: "invalid" }],
+    [project, { ...suggestion, task_count: 1 }],
+  ] as const)("fails closed on unverified suggestions %#", async (target, item) => {
+    vi.mocked(getTeammateMemory).mockResolvedValue({
+      object: "teammate_memory",
+      data: { ...target, revision: "r1", suggestions: [item], lessons: [] },
+    });
+    const { user } = setup(target);
+    await user.click(button(name));
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.queryByText(suggestion.text)).toBeNull();
+    expect(previewTeammateMemory).not.toHaveBeenCalled();
+  });
+
+  it("retires an open suggestion review when its evidence expires", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(suggestion.observed_at));
+      vi.mocked(getTeammateMemory).mockResolvedValue(offered);
+      vi.mocked(previewTeammateMemory).mockResolvedValue(
+        book(project, [{ ...lesson, versions: [learned] }], "d"),
+      );
+      setup(project);
+      await act(async () => {
+        fireEvent.click(button(name));
+      });
+      await act(async () => {
+        fireEvent.click(button("Accept"));
+      });
+      expect(button("Confirm acceptance")).toBeEnabled();
+      act(() => {
+        vi.advanceTimersByTime(30 * 24 * 60 * 60 * 1000);
+      });
+      expect(button("Confirm acceptance")).toBeDisabled();
+      expect(screen.getByRole("alert")).toHaveTextContent("Suggestion expired");
+      expect(confirmTeammateMemory).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not offer project suggestions during a conversational correction", async () => {
+    vi.mocked(getTeammateMemory).mockResolvedValue({
+      ...offered,
+      data: { ...offered.data, lessons: [lesson] },
+    });
+    setup(project, {
+      request: { action: "correct", text: "New text" },
+      onClose: vi.fn(),
+      onSaved: vi.fn(),
+    });
+    expect(await screen.findByRole("button", { name: "Correct lesson 1" })).toBeVisible();
+    expect(screen.queryByText(suggestion.text)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  });
+
+  it.each(["Correct", "Forget"])(
+    "explains suppression when choosing %s for a suspended suggestion",
+    async (action) => {
+      const current: TeammateLesson = { ...lesson, versions: [learned], status: "needs_review" };
+      vi.mocked(getTeammateMemory).mockResolvedValue(book(project, [current]));
+      vi.mocked(previewTeammateMemory).mockResolvedValue(
+        book(project, action === "Correct" ? [lesson] : [], "d"),
+      );
+      const { user } = setup(project);
+      await user.click(button(name));
+      expect(screen.getByText(/evidence or responsibility changed/)).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Pause|Resume/ })).toBeNull();
+      await user.click(button(action + " lesson 1"));
+      if (action === "Correct") await user.click(button("Preview change"));
+      expect(screen.getByText(/suggestions for this directory will stop/)).toBeVisible();
+    },
+  );
 
   it("previews a personal lesson with explicit reuse and confirms the same change", async () => {
     const expires = "2099-07-10T09:00";

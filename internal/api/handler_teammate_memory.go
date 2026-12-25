@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -8,15 +9,43 @@ import (
 
 	"github.com/go-json-experiment/json"
 	"github.com/hecatehq/hecate/internal/projectapp"
+	"github.com/hecatehq/hecate/internal/projectlearning"
 	"github.com/hecatehq/hecate/internal/projectruntime"
+	"github.com/hecatehq/hecate/pkg/types"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
 )
 
+// Never make a running Task wait on roster removal or project deletion.
+// The store checks the frozen membership again in the same write as the CAS.
+func (h *Handler) observeTeammatePackage(ctx context.Context, task types.Task, o projectlearning.Observation) {
+	ctx, span := otel.Tracer("hecate/api").Start(ctx, "teammates.memory.observe")
+	defer span.End()
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	ctx, release, ok, err := h.projectMutationGate.tryBegin(ctx, task.ProjectID)
+	if !ok || err != nil {
+		return
+	}
+	defer release()
+	lock := h.projectMutationGate.rosterLock(task.ProjectID)
+	if !lock.TryRLock() {
+		return
+	}
+	defer lock.RUnlock()
+	if err := h.projectRoster().ObservePackage(ctx, task, o); err != nil {
+		span.SetStatus(codes.Error, "observation unavailable")
+	}
+}
+
 type lessonVersionResponse struct {
-	Text      string     `json:"text"`
-	Source    string     `json:"source"`
-	CreatedAt time.Time  `json:"created_at"`
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-	Reusable  bool       `json:"reusable"`
+	PackageDirectory string     `json:"package_directory,omitempty"`
+	Learned          bool       `json:"learned,omitempty"`
+	Text             string     `json:"text"`
+	Source           string     `json:"source"`
+	CreatedAt        time.Time  `json:"created_at"`
+	ExpiresAt        *time.Time `json:"expires_at,omitempty"`
+	Reusable         bool       `json:"reusable"`
 }
 
 type lessonResponse struct {
@@ -25,15 +54,26 @@ type lessonResponse struct {
 	Versions []lessonVersionResponse `json:"versions"`
 }
 
+type packageSuggestionResponse struct {
+	ID         string    `json:"id"`
+	Text       string    `json:"text"`
+	Directory  string    `json:"directory"`
+	Manager    string    `json:"manager"`
+	TaskCount  int       `json:"task_count"`
+	ObservedAt time.Time `json:"observed_at"`
+	ExpiresAt  time.Time `json:"expires_at"`
+}
+
 type teammateMemoryResponse struct {
-	TeammateID         string           `json:"teammate_id"`
-	Scope              string           `json:"scope"`
-	ProjectID          string           `json:"project_id,omitempty"`
-	MembershipRevision string           `json:"membership_revision,omitempty"`
-	Revision           string           `json:"revision"`
-	Lessons            []lessonResponse `json:"lessons"`
-	PreviewDigest      string           `json:"preview_digest,omitempty"`
-	PriorStatus        string           `json:"prior_status,omitempty"`
+	Suggestions        []packageSuggestionResponse `json:"suggestions,omitempty"`
+	TeammateID         string                      `json:"teammate_id"`
+	Scope              string                      `json:"scope"`
+	ProjectID          string                      `json:"project_id,omitempty"`
+	MembershipRevision string                      `json:"membership_revision,omitempty"`
+	Revision           string                      `json:"revision"`
+	Lessons            []lessonResponse            `json:"lessons"`
+	PreviewDigest      string                      `json:"preview_digest,omitempty"`
+	PriorStatus        string                      `json:"prior_status,omitempty"`
 }
 
 func renderTeammateMemory(scope projectapp.ExperienceScope, view projectapp.MemoryView) teammateMemoryResponse {
@@ -42,11 +82,19 @@ func renderTeammateMemory(scope projectapp.ExperienceScope, view projectapp.Memo
 		PriorStatus: view.PriorStatus, Lessons: make([]lessonResponse, 0, len(view.Book.Lessons))}
 	if scope.ProjectID != "" {
 		data.Scope = "project"
+		for _, s := range view.Suggestions(scope) {
+			data.Suggestions = append(data.Suggestions, packageSuggestionResponse{
+				ID: s.ID, Text: s.Text, Directory: s.Directory, Manager: s.Manager,
+				TaskCount: s.TaskCount, ObservedAt: s.ObservedAt, ExpiresAt: s.ExpiresAt,
+			})
+		}
 	}
 	for _, l := range view.Book.Lessons {
 		item := lessonResponse{ID: l.ID, Status: projectapp.LessonStatus(l, scope, view.AsOf)}
 		for _, v := range l.Versions {
 			version := lessonVersionResponse{Text: v.Text, Source: v.Source, CreatedAt: v.CreatedAt, Reusable: v.Reusable}
+			version.Learned = v.PackageDirectory != ""
+			version.PackageDirectory = v.PackageDirectory
 			if !v.ExpiresAt.IsZero() {
 				version.ExpiresAt = &v.ExpiresAt
 			}
@@ -61,7 +109,8 @@ func decodeMemoryChange(w http.ResponseWriter, r *http.Request, confirm, project
 	var req struct {
 		Action           string     `json:"action"`
 		ExpectedRevision *string    `json:"expected_revision"`
-		LessonID         string     `json:"lesson_id"`
+		LessonID         *string    `json:"lesson_id"`
+		SuggestionID     *string    `json:"suggestion_id"`
 		Text             *string    `json:"text"`
 		ExpiresAt        *time.Time `json:"expires_at"`
 		Reusable         *bool      `json:"reusable"`
@@ -74,9 +123,18 @@ func decodeMemoryChange(w http.ResponseWriter, r *http.Request, confirm, project
 		(project && req.Reusable != nil) || (req.ExpiresAt != nil && req.ExpiresAt.IsZero()) {
 		return c, "", false
 	}
-	c.Action, c.ExpectedRevision, c.LessonID = req.Action, *req.ExpectedRevision, req.LessonID
-	if c.Action != "add" && c.Action != "correct" && (req.Text != nil || req.Reusable != nil || req.ExpiresAt != nil) {
+	c.Action, c.ExpectedRevision = req.Action, *req.ExpectedRevision
+	if c.Action == "accept" || c.Action == "dismiss" {
+		if !project || req.LessonID != nil || req.SuggestionID == nil || *req.SuggestionID == "" ||
+			req.ExpiresAt != nil || (c.Action == "accept") != (req.Text != nil) {
+			return c, "", false
+		}
+		c.SuggestionID = *req.SuggestionID
+	} else if req.SuggestionID != nil || (c.Action != "add" && c.Action != "correct" && (req.Text != nil || req.Reusable != nil || req.ExpiresAt != nil)) {
 		return c, "", false
+	}
+	if req.LessonID != nil {
+		c.LessonID = *req.LessonID
 	}
 	if req.Text != nil {
 		c.Text = *req.Text

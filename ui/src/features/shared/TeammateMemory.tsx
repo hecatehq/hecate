@@ -15,9 +15,11 @@ import type {
   TeammateMemoryChange,
   TeammateMemoryResponse,
   TeammateOutcomeTarget,
+  TeammateSuggestion,
 } from "../../types/teammate";
 import { Icon, Icons } from "./Icons";
 import { Modal } from "./Overlays";
+import { SuggestionEvidence, SuggestionRow, useSuggestionExpired } from "./TeammateSuggestions";
 
 type Props = {
   target: TeammateOutcomeTarget;
@@ -33,8 +35,10 @@ type Props = {
   };
 };
 type Notebook = TeammateMemoryResponse["data"];
+type Editor = { lesson?: TeammateLesson; suggestion?: TeammateSuggestion };
 type Review = {
   body: TeammateMemoryChange & { preview_digest: string };
+  suggestion?: TeammateSuggestion;
   before?: TeammateLesson;
   after?: TeammateLesson;
 };
@@ -55,6 +59,20 @@ function readBook(response: TeammateMemoryResponse, target: TeammateOutcomeTarge
     data.project_id !== target.project_id ||
     data.membership_revision !== target.membership_revision ||
     typeof data.revision !== "string" ||
+    (data.suggestions !== undefined &&
+      (target.scope !== "project" ||
+        !Array.isArray(data.suggestions) ||
+        new Set(data.suggestions.map((item) => item.id)).size !== data.suggestions.length ||
+        data.suggestions.some(
+          (item) =>
+            !item.id?.trim() ||
+            !item.text?.trim() ||
+            !item.directory?.trim() ||
+            !item.manager?.trim() ||
+            !Number.isInteger(item.task_count) ||
+            item.task_count < 2 ||
+            !(Date.parse(item.expires_at) > Date.parse(item.observed_at)),
+        ))) ||
     !Array.isArray(data.lessons) ||
     data.lessons.some(
       (lesson) =>
@@ -63,6 +81,11 @@ function readBook(response: TeammateMemoryResponse, target: TeammateOutcomeTarge
           (v) =>
             v.source !== "operator" ||
             typeof v.text !== "string" ||
+            (v.learned &&
+              (target.scope !== "project" ||
+                !v.package_directory?.trim() ||
+                !v.expires_at ||
+                !Number.isFinite(Date.parse(v.expires_at)))) ||
             (target.scope === "project" && v.reusable),
         ),
     )
@@ -73,6 +96,28 @@ function readBook(response: TeammateMemoryResponse, target: TeammateOutcomeTarge
 
 function reviewChange(book: Notebook, next: Notebook, change: TeammateMemoryChange): Review {
   const digest = next.preview_digest;
+  if ("suggestion_id" in change) {
+    const suggestion = book.suggestions?.find((item) => item.id === change.suggestion_id);
+    const after = change.action === "accept" ? next.lessons.at(-1) : undefined;
+    const version = after?.versions[0];
+    if (
+      !digest?.trim() ||
+      !suggestion ||
+      next.revision !== change.expected_revision ||
+      next.suggestions?.some((item) => item.id === change.suggestion_id) ||
+      (change.action === "dismiss"
+        ? next.lessons.length !== book.lessons.length
+        : next.lessons.length !== book.lessons.length + 1 ||
+          after?.status !== "saved" ||
+          after.versions.length !== 1 ||
+          !version?.learned ||
+          version.package_directory !== suggestion.directory ||
+          version.text !== change.text.trim() ||
+          version.expires_at !== suggestion.expires_at)
+    )
+      throw new Error("Unverified suggestion preview");
+    return { suggestion, after, body: { ...change, preview_digest: digest } };
+  }
   const before =
     change.action === "add" ? undefined : book.lessons.find((item) => item.id === change.lesson_id);
   const after =
@@ -120,7 +165,7 @@ function MemoryDisclosure({
 }: Props) {
   const id = useId();
   const [book, setBook] = useState<Notebook>();
-  const [editor, setEditor] = useState<"add" | TeammateLesson>();
+  const [editor, setEditor] = useState<Editor>();
   const [review, setReview] = useState<Review>();
   const [pending, setPending] = useState<"load" | "preview" | "confirm">();
   const [error, setError] = useState("");
@@ -203,7 +248,7 @@ function MemoryDisclosure({
           reset();
           conversation?.onSaved();
         } else if (conversation?.request.action === "add" && data.lessons.length < 20) {
-          setEditor("add");
+          setEditor({});
         }
       }
     } catch (cause) {
@@ -294,7 +339,7 @@ function MemoryDisclosure({
           ) : editor ? (
             <LessonEditor
               book={book}
-              lesson={editor === "add" ? undefined : editor}
+              {...editor}
               initialText={conversation?.request.text}
               pending={!!pending}
               onCancel={conversation?.onClose ?? reset}
@@ -358,7 +403,10 @@ function Version({ value, saved = false }: { value: TeammateLessonVersion; saved
     <div>
       <div style={{ whiteSpace: "pre-wrap", color: "var(--t0)" }}>{value.text}</div>
       <div style={{ color: "var(--t2)" }}>
-        Operator{saved && ` · ${formatAbsoluteTime(value.created_at)}`} ·{" "}
+        {value.learned
+          ? `From project work · ${value.package_directory === "." ? "Project root" : value.package_directory + "/"}`
+          : "Operator"}
+        {saved && ` · ${formatAbsoluteTime(value.created_at)}`} ·{" "}
         {value.expires_at ? `Expires ${formatAbsoluteTime(value.expires_at)}` : "No expiry"}
         {value.reusable
           ? " · Approved for reuse across projects by this teammate"
@@ -382,7 +430,7 @@ function LessonList({
   onPreview,
 }: ChangeProps & {
   request?: TeammateMemoryRequest;
-  onEdit: (lesson: TeammateLesson | "add") => void;
+  onEdit: (lesson: Editor) => void;
 }) {
   const [filter, setFilter] = useState(request?.action === "forget" ? request.text : "");
   const query = filter.trim().toLowerCase();
@@ -394,6 +442,22 @@ function LessonList({
     return <div>20 lesson limit reached. Forget a lesson to add another.</div>;
   return (
     <>
+      {!request && book.suggestions && book.suggestions.length > 0 && (
+        <>
+          <strong>Suggested from project work</strong>
+          {book.suggestions.map((item) => (
+            <SuggestionRow
+              key={item.id}
+              item={item}
+              revision={book.revision}
+              pending={pending}
+              full={book.lessons.length >= 20}
+              onEdit={(suggestion) => onEdit({ suggestion })}
+              onPreview={onPreview}
+            />
+          ))}
+        </>
+      )}
       {!book.lessons.length && <div role="status">No saved lessons yet.</div>}
       {request ? (
         book.lessons.length > 0 && (
@@ -423,7 +487,7 @@ function LessonList({
           className="btn btn-sm"
           style={{ justifySelf: "start" }}
           disabled={pending}
-          onClick={() => onEdit("add")}
+          onClick={() => onEdit({})}
         >
           Add lesson
         </button>
@@ -440,6 +504,9 @@ function LessonList({
               Lesson {i + 1} · {statusLabel[status]}
             </strong>
             <Version value={versions[versions.length - 1]} saved />
+            {status === "needs_review" && versions.at(-1)?.learned && (
+              <div>The evidence or responsibility changed. This lesson is no longer used.</div>
+            )}
             {(status === "expired" || status === "needs_review") && (
               <div>Correct this lesson to use it again.</div>
             )}
@@ -461,7 +528,7 @@ function LessonList({
                   className="btn btn-sm btn-ghost"
                   aria-label={`Correct lesson ${i + 1}`}
                   disabled={pending || versions.length >= 10}
-                  onClick={() => onEdit(lesson)}
+                  onClick={() => onEdit({ lesson })}
                 >
                   Correct
                 </button>
@@ -506,17 +573,19 @@ function localExpiry(value?: string) {
 function LessonEditor({
   book,
   lesson,
+  suggestion,
   initialText,
   pending,
   onCancel,
   onPreview,
-}: ChangeProps & {
-  lesson?: TeammateLesson;
-  initialText?: string;
-  onCancel: () => void;
-}) {
+}: ChangeProps &
+  Editor & {
+    initialText?: string;
+    onCancel: () => void;
+  }) {
   const current = lesson?.versions.at(-1);
-  const [text, setText] = useState(initialText || current?.text || "");
+  const [text, setText] = useState(initialText || current?.text || suggestion?.text || "");
+  const expired = useSuggestionExpired(suggestion);
   const [expires, setExpires] = useState(localExpiry(current?.expires_at));
   const [reusable, setReusable] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -526,7 +595,16 @@ function LessonEditor({
   const validText = bytes <= 1024 && !!text.trim();
   const validExpiry = !expires || new Date(expires).getTime() > Date.now();
   function preview() {
-    if (!validText || !validExpiry) return;
+    if (!validText || !validExpiry || expired) return;
+    if (suggestion) {
+      onPreview({
+        action: "accept",
+        suggestion_id: suggestion.id,
+        expected_revision: book.revision,
+        text,
+      });
+      return;
+    }
     onPreview({
       ...(lesson
         ? { action: "correct" as const, lesson_id: lesson.id }
@@ -539,7 +617,11 @@ function LessonEditor({
   }
   return (
     <>
-      <strong>{lesson ? "Correct lesson" : "Add lesson"}</strong>
+      <strong>{suggestion ? "Edit suggestion" : lesson ? "Correct lesson" : "Add lesson"}</strong>
+      {suggestion && <SuggestionEvidence item={suggestion} />}
+      {current?.learned && (
+        <div>Correcting this creates a manual lesson independent of future evidence.</div>
+      )}
       {current && initialText && <div>Current: {current.text}</div>}
       <label>
         Lesson text
@@ -557,18 +639,26 @@ function LessonEditor({
         />
       </label>
       <div id={byteHint}>{bytes} / 1024 bytes · Required</div>
-      <label>
-        Expires (local time)
-        <input
-          type="datetime-local"
-          step="1"
-          className="input"
-          style={{ width: "100%", minWidth: 0 }}
-          disabled={pending}
-          value={expires}
-          onChange={(event) => setExpires(event.target.value)}
-        />
-      </label>
+      {suggestion ? (
+        expired ? (
+          <div role="alert">Suggestion expired. Reopen private memory to refresh.</div>
+        ) : (
+          <div>Expires with the evidence on {formatAbsoluteTime(suggestion.expires_at)}.</div>
+        )
+      ) : (
+        <label>
+          Expires (local time)
+          <input
+            type="datetime-local"
+            step="1"
+            className="input"
+            style={{ width: "100%", minWidth: 0 }}
+            disabled={pending}
+            value={expires}
+            onChange={(event) => setExpires(event.target.value)}
+          />
+        </label>
+      )}
       {!validExpiry && <div role="alert">Choose a future expiry or clear it.</div>}
       {book.scope === "personal" && (
         <div>
@@ -593,7 +683,7 @@ function LessonEditor({
         <button
           type="button"
           className="btn btn-sm btn-primary"
-          disabled={pending || !validText || !validExpiry}
+          disabled={pending || !validText || !validExpiry || expired}
           onClick={preview}
         >
           Preview change
@@ -604,11 +694,23 @@ function LessonEditor({
 }
 
 const effects = {
+  accept: "Save this private project lesson. Conflicting evidence can suspend it.",
+  dismiss: "Dismiss without saving. Hecate won’t suggest this again from the same evidence.",
   add: "Save this new lesson.",
   correct: "Save a new version and mark it saved. Earlier versions stay in history.",
   pause: "Pause this lesson without removing any version.",
   resume: "Return this lesson to saved status.",
   forget: "Permanently delete this lesson and all its versions. This cannot be undone.",
+};
+
+const confirmationLabels = {
+  accept: "Confirm acceptance",
+  dismiss: "Confirm dismissal",
+  add: "Confirm add",
+  correct: "Confirm correction",
+  pause: "Confirm pause",
+  resume: "Confirm resume",
+  forget: "Confirm forget",
 };
 
 function ReviewChange({
@@ -627,13 +729,21 @@ function ReviewChange({
   const {
     before,
     after,
+    suggestion,
     body: { action },
   } = review;
+  const expired = useSuggestionExpired(suggestion);
   return (
     <>
       <h4 ref={heading} tabIndex={-1} style={{ margin: 0 }}>
         Review memory change
       </h4>
+      {suggestion && (
+        <div>
+          {suggestion.text !== after?.versions[0].text && <strong>{suggestion.text}</strong>}
+          <SuggestionEvidence item={suggestion} />
+        </div>
+      )}
       {before && (
         <div>
           <strong>
@@ -650,6 +760,16 @@ function ReviewChange({
         </div>
       )}
       <div>{effects[action]}</div>
+      {before?.versions.at(-1)?.learned && (action === "correct" || action === "forget") && (
+        <div>
+          {action === "correct" && "The new version is independent of future evidence. "}
+          For lessons from this membership, package manager suggestions for this directory will
+          stop.
+        </div>
+      )}
+      {expired && !pending && (
+        <div role="alert">Suggestion expired. Reopen private memory to refresh.</div>
+      )}
       <div style={actions}>
         <button type="button" className="btn btn-sm" disabled={pending} onClick={onCancel}>
           Cancel
@@ -657,10 +777,10 @@ function ReviewChange({
         <button
           type="button"
           className={action === "forget" ? "btn btn-sm btn-danger" : "btn btn-sm btn-primary"}
-          disabled={pending}
+          disabled={pending || expired}
           onClick={onConfirm}
         >
-          Confirm {action === "correct" ? "correction" : action}
+          {confirmationLabels[action]}
         </button>
       </div>
     </>
