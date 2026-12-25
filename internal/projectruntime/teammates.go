@@ -3,6 +3,7 @@ package projectruntime
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"slices"
 	"strings"
@@ -22,10 +23,11 @@ type Teammate struct {
 }
 
 type RosterMember struct {
-	TeammateID string
-	ProjectID  string
-	RoleID     string
-	UpdatedAt  time.Time
+	TeammateID         string
+	ProjectID          string
+	RoleID             string
+	MembershipRevision string
+	UpdatedAt          time.Time
 }
 
 type TeammateStore interface {
@@ -61,6 +63,8 @@ func normalizeMember(m RosterMember) (RosterMember, error) {
 	if m.ProjectID == "" || m.TeammateID == "" {
 		return RosterMember{}, ErrInvalid
 	}
+	// A remove and re-add can reuse both the role and the same timestamp.
+	m.MembershipRevision = rand.Text()
 	m.UpdatedAt = time.Now().UTC()
 	return m, nil
 }
@@ -157,7 +161,11 @@ func (s *MemoryStore) UpsertRosterMember(_ context.Context, m RosterMember) (Ros
 	if _, ok := s.teammates[m.TeammateID]; !ok {
 		return RosterMember{}, ErrNotFound
 	}
-	s.roster[rosterKey{m.ProjectID, m.TeammateID}] = m
+	key := rosterKey{m.ProjectID, m.TeammateID}
+	if prev, ok := s.roster[key]; ok && prev.RoleID == m.RoleID {
+		m.MembershipRevision = prev.MembershipRevision
+	}
+	s.roster[key] = m
 	return m, nil
 }
 

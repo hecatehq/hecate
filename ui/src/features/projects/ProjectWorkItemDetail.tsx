@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 import {
   getProjectAssignmentContext,
@@ -20,6 +20,7 @@ import type {
   ProjectWorkItemRecord,
   ProjectWorkRoleRecord,
 } from "../../types/project";
+import type { AssignmentTeammateRecord } from "../../types/teammate";
 import { ContextInspectorModalTrigger, ContextInspectorPanel } from "../shared/ContextInspector";
 import { MarkdownContent } from "../shared/MarkdownContent";
 import { Badge, Icon, Icons, InlineError, Modal } from "../shared/ui";
@@ -42,6 +43,7 @@ import {
   reviewVerdictFromValue,
   reviewVerdictLabel,
 } from "./projectWorkForms";
+import { projectWorkFieldLabelStyle, projectWorkFieldStyle } from "./projectWorkModalStyles";
 import { firstNonEmpty, isLinkableProjectLocator, shortID } from "./projectUtils";
 import { ProjectAssignmentExecutionStory } from "./ProjectAssignmentExecutionStory";
 import {
@@ -146,7 +148,10 @@ export type ProjectWorkItemDetailProps = {
   onOpenWorkItem: (workItemID: string) => void;
   onRefresh: () => void | boolean | Promise<void | boolean>;
   onFocusTargetHandled?: () => void;
-  onStartAssignment: (assignment: ProjectAssignmentRecord) => void;
+  onStartAssignment: (
+    assignment: ProjectAssignmentRecord,
+    teammate?: AssignmentTeammateRecord,
+  ) => void;
   onSetHandoffStatus: (handoff: ProjectHandoffRecord, status: string) => void;
   project: ProjectRecord | null;
   operation?: ProjectOperationsBriefItem | null;
@@ -580,7 +585,13 @@ export function ProjectWorkItemDetail({
                   );
                   return (
                     <AssignmentRow
-                      key={assignment.id}
+                      key={JSON.stringify([
+                        assignment.project_id,
+                        assignment.work_item_id,
+                        assignment.id,
+                        assignment.role_id,
+                        assignment.driver_kind,
+                      ])}
                       elementID={workItemAssignmentElementID(assignment.id)}
                       assignment={assignment}
                       chatModel={
@@ -620,7 +631,7 @@ export function ProjectWorkItemDetail({
                       onOpenTask={onOpenTask}
                       onComplete={() => onSetAssignmentStatus(assignment, "completed")}
                       onResume={() => onSetAssignmentStatus(assignment, "running")}
-                      onStart={() => onStartAssignment(assignment)}
+                      onStart={(teammate) => onStartAssignment(assignment, teammate)}
                       autoOpenPreflight={preparingAssignmentID === assignment.id}
                       onAutoOpenPreflightHandled={onPreparedAssignmentPreflightOpened}
                       onCreateHandoff={() => onAddHandoffFromAssignment(assignment, activityItem)}
@@ -1454,7 +1465,7 @@ function AssignmentRow({
   onOpenChat?: () => void;
   onOpenTask?: (taskID: string, runID?: string) => void;
   onResume: () => void;
-  onStart: () => void;
+  onStart: (teammate?: AssignmentTeammateRecord) => void;
   project: ProjectRecord | null;
   primaryEmphasis?: boolean;
   promoteCompletionAction: boolean;
@@ -1464,6 +1475,7 @@ function AssignmentRow({
   starting: boolean;
 }) {
   const [preflightOpen, setPreflightOpen] = useState(false);
+  const preflightGeneration = useRef(0);
   const [preflightState, setPreflightState] = useState<AssignmentPreflightState>({
     status: "idle",
   });
@@ -1496,13 +1508,16 @@ function AssignmentRow({
       onStart();
       return;
     }
+    const generation = ++preflightGeneration.current;
     setPreflightOpen(true);
     setPreflightState({ status: "loading" });
     try {
       const [readiness, packet] = await Promise.all([loadReadiness(), loadPreflight()]);
+      if (generation !== preflightGeneration.current) return;
       setReadinessPreview({ status: "ready", readiness });
       setPreflightState({ status: "ready", packet, readiness });
     } catch (error) {
+      if (generation !== preflightGeneration.current) return;
       setPreflightState({
         status: "error",
         detail: projectErrorMessage(error, "Failed to load assignment launch checks."),
@@ -1555,7 +1570,7 @@ function AssignmentRow({
         onOpenTask={onOpenTask}
         onReviewLaunch={() => void openPreflight()}
         onResumeWork={onResume}
-        onStartWork={onStart}
+        onStartWork={() => onStart()}
         project={project}
         primaryEmphasis={primaryEmphasis}
         promoteCompletionAction={promoteCompletionAction}
@@ -1571,15 +1586,15 @@ function AssignmentRow({
         role={role}
         starting={starting}
       />
-      {preflightOpen && (
+      {preflightOpen && startable && !readOnly && (
         <AssignmentLaunchPreflightModal
-          assignmentID={assignment.id}
+          assignment={assignment}
           confirmLabel={external ? "Prepare chat" : "Start assignment"}
           loadingLabel={external ? "Preparing…" : "Starting…"}
           onClose={() => setPreflightOpen(false)}
-          onConfirm={() => {
+          onConfirm={(teammate) => {
             setPreflightOpen(false);
-            onStart();
+            onStart(teammate);
           }}
           onReload={() => void openPreflight()}
           pending={starting}
@@ -1672,7 +1687,7 @@ function AssignmentLaunchReadinessPreview({
 }
 
 function AssignmentLaunchPreflightModal({
-  assignmentID,
+  assignment,
   confirmLabel,
   loadingLabel,
   onClose,
@@ -1682,20 +1697,40 @@ function AssignmentLaunchPreflightModal({
   repairActions,
   state,
 }: {
-  assignmentID: string;
+  assignment: ProjectAssignmentRecord;
   confirmLabel: string;
   loadingLabel: string;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (teammate?: AssignmentTeammateRecord) => void;
   onReload: () => void;
   pending: boolean;
   repairActions?: AssignmentLaunchRepairActions;
   state: AssignmentPreflightState;
 }) {
+  const pickerID = useId();
+  const [selected, setSelected] = useState<AssignmentTeammateRecord>();
   const ready = state.status === "ready";
+  const teammates =
+    ready &&
+    assignment.driver_kind === "hecate_task" &&
+    state.readiness.driver_kind === "hecate_task"
+      ? (state.readiness.eligible_teammates ?? []).filter(
+          (item) =>
+            item.role_id === assignment.role_id && item.teammate_id && item.membership_revision,
+        )
+      : [];
+  const nameCounts = new Map<string, number>();
+  for (const { name } of teammates) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+  const teammate = teammates.find(
+    (item) =>
+      item.teammate_id === selected?.teammate_id &&
+      item.membership_revision === selected.membership_revision &&
+      item.name === selected.name,
+  );
+  const stale = ready && !!selected && !teammate;
   const readinessNotice = ready ? assignmentLaunchReadinessNotice(state.readiness) : null;
   const readinessWarnings = ready ? (state.readiness.warnings ?? []) : [];
-  const canConfirm = ready && !readinessNotice;
+  const canConfirm = ready && !readinessNotice && !stale;
   const runRepairAction = useCallback(
     (action?: () => void) => {
       onClose();
@@ -1705,7 +1740,7 @@ function AssignmentLaunchPreflightModal({
   );
   return (
     <Modal
-      title={`Assignment ${assignmentID} launch details`}
+      title={`Assignment ${assignment.id} launch details`}
       width={860}
       onClose={onClose}
       footer={
@@ -1719,7 +1754,7 @@ function AssignmentLaunchPreflightModal({
           <button
             className="btn btn-primary"
             type="button"
-            onClick={onConfirm}
+            onClick={() => onConfirm(teammate)}
             disabled={!canConfirm || pending}
             title={
               readinessNotice
@@ -1754,6 +1789,40 @@ function AssignmentLaunchPreflightModal({
             )}
             {!readinessNotice && readinessWarnings.length > 0 && (
               <AssignmentLaunchWarnings warnings={readinessWarnings} />
+            )}
+            {(teammates.length > 0 || stale) && (
+              <div style={{ ...projectWorkFieldStyle, minWidth: 0 }}>
+                <label htmlFor={pickerID} style={projectWorkFieldLabelStyle}>
+                  Teammate (optional)
+                </label>
+                <select
+                  id={pickerID}
+                  className="input"
+                  style={{ minWidth: 0, width: "100%" }}
+                  disabled={pending}
+                  value={stale ? "stale" : (teammate?.teammate_id ?? "")}
+                  onChange={(event) => {
+                    setSelected(teammates.find((item) => item.teammate_id === event.target.value));
+                  }}
+                >
+                  {stale && (
+                    <option value="stale" disabled>
+                      Choose again
+                    </option>
+                  )}
+                  <option value="">No teammate</option>
+                  {teammates.map((item) => (
+                    <option key={item.teammate_id} value={item.teammate_id}>
+                      {nameCounts.get(item.name) !== 1
+                        ? `${item.name} · ${item.teammate_id}`
+                        : item.name}
+                    </option>
+                  ))}
+                </select>
+                {stale && (
+                  <InlineError message="The selected teammate changed. Choose again before starting." />
+                )}
+              </div>
             )}
             <AssignmentLaunchPosture readiness={state.readiness} />
             <ContextInspectorPanel

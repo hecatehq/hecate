@@ -3673,11 +3673,13 @@ teammate pair has one membership; several members can share a role.
 
 Teammate records contain `id`, `name`, optional `description`, `created_at`,
 and `updated_at`. Roster records contain `project_id`, `teammate_id`, optional
-`role_id`, and `updated_at`. Both list endpoints return arrays in `data`;
+`role_id`, opaque `membership_revision`, and `updated_at`. Both list endpoints return arrays in `data`;
 both delete responses contain `{ "id": "<teammate_id>", "deleted": true }`
 in `data`.
 
-Roster links are display metadata. If a referenced role is unavailable,
+The revision changes when the role changes or the member leaves and rejoins.
+Renaming the teammate or saving the same role preserves the revision.
+If a referenced role is unavailable,
 do not infer another role from its name or position. Membership does not
 grant access, select a driver or Work policy, supply model context, or
 create an assignment. If another Cairnline client deletes a project outside
@@ -4681,6 +4683,12 @@ support; active execution; workspace/root resolution; Agent Preset and skill
 resolution; native provider/model readiness; and External Agent adapter/options
 resolution, passive app availability, and exact executable identity approval.
 
+For native assignments, `data.eligible_teammates` lists roster members
+matching the assignment's project and role. Each item contains
+`teammate_id`, `name`, `role_id`, and `membership_revision`. The list is
+omitted when empty or when launch planning cannot proceed. The selection
+belongs to launch review, not the model's preflight context packet.
+
 In strict embedded mode, the endpoint reads the launch packet directly from the
 embedded Cairnline database and does not require a matching Hecate-native
 project, work item, assignment, or role row.
@@ -4835,12 +4843,30 @@ without causing launch side effects.
 
 Starts a project assignment through its stored driver. The request body is
 optional. When present, `driver_kind` must match the stored assignment driver.
+Send one object of at most 16 KiB. Unknown, duplicate or null fields are invalid.
+For a named native launch, copy the ID and revision from the same
+`eligible_teammates` entry in launch readiness:
 
 ```json
 {
-  "driver_kind": "hecate_task"
+  "driver_kind": "hecate_task",
+  "teammate_id": "teammate_example",
+  "expected_membership_revision": "example_revision"
 }
 ```
+
+Omit both selection fields to launch without a teammate. Incomplete or blank
+selections and selections on other drivers return `400`. A stale revision or
+an ineligible member returns `409` before claiming the assignment. Refresh
+launch readiness and ask the operator to choose again.
+
+The Task and its linked assignment expose the optional `teammate` snapshot
+with the same four fields as the readiness entry. The name is captured at
+start; the Task retains it across retries. The roster must still match at
+run admission, including retry, resume, queue recovery, steering and approval.
+Revocation does not interrupt an already running execution or prevent
+cancellation or rejection. No teammate data enters portable coordination
+or the model prompt.
 
 For `driver_kind="hecate_task"`, starting verifies that the project, work item,
 assignment, and role exist, then

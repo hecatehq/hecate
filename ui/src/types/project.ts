@@ -1,5 +1,6 @@
 import type { ModelReadinessRecord } from "./model";
 import type { BrowserEvidenceRuntimeReadiness } from "./provider";
+import type { AssignmentTeammateRecord } from "./teammate";
 
 export type ProjectRootRecord = {
   id: string;
@@ -632,6 +633,7 @@ export type ProjectWorkItemReviewFollowUpRecord = {
 };
 
 export type ProjectAssignmentLaunchReadinessRecord = {
+  eligible_teammates?: AssignmentTeammateRecord[];
   project_id: string;
   work_item_id: string;
   assignment_id: string;
@@ -732,6 +734,7 @@ export type ProjectAssignmentExecutionRefRecord = {
 };
 
 export type ProjectAssignmentRecord = {
+  teammate?: AssignmentTeammateRecord;
   id: string;
   project_id: string;
   work_item_id: string;

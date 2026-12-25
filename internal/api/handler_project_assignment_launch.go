@@ -1,16 +1,18 @@
 package api
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/go-json-experiment/json"
 	"github.com/hecatehq/cairnline"
 	"github.com/hecatehq/hecate/internal/agentadapters"
 	"github.com/hecatehq/hecate/internal/agentcontrols"
@@ -67,6 +69,8 @@ type ProjectAssignmentLaunchReadinessResponse struct {
 	ExternalAgent    string                                             `json:"external_agent,omitempty"`
 	SessionTitle     string                                             `json:"session_title,omitempty"`
 	ModelReadiness   *ModelReadinessResponseItem                        `json:"model_readiness,omitempty"`
+
+	EligibleTeammates []TaskTeammateResponse `json:"eligible_teammates,omitempty"`
 }
 
 type ProjectAssignmentLaunchProfilePostureResponseItem struct {
@@ -93,6 +97,7 @@ type ProjectAssignmentLaunchProfilePostureResponseItem struct {
 }
 
 func (h *Handler) HandleProjectWorkAssignmentLaunchReadiness(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	ctx := r.Context()
 	projectID := r.PathValue("id")
 	workItemID := r.PathValue("work_item_id")
@@ -507,6 +512,13 @@ func cairnlineLaunchRole(ctx context.Context, service *cairnline.Service, snapsh
 }
 
 func (h *Handler) populateTaskAssignmentLaunchReadiness(ctx context.Context, project projects.Project, workItem projectwork.WorkItem, assignment projectwork.Assignment, role projectwork.AgentRoleProfile, readiness *ProjectAssignmentLaunchReadinessResponse) error {
+	eligible, err := h.projectWorkApplication().EligibleTeammates(ctx, assignment)
+	if err != nil {
+		return errors.New("could not load eligible teammates")
+	}
+	for _, teammate := range eligible {
+		readiness.EligibleTeammates = append(readiness.EligibleTeammates, *renderTaskTeammate(teammate))
+	}
 	plan, err := h.projectWorkApplication().ResolveTaskAssignmentLaunchPlan(ctx, project, workItem, assignment, role)
 	if err != nil {
 		readiness.Blockers = append(readiness.Blockers, projectAssignmentLaunchPlanBlocker(err))
@@ -818,6 +830,13 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, fmt.Sprintf("assignment driver_kind is %q, not %q", assignment.DriverKind, driver))
 		return
 	}
+	named := req.TeammateID != nil || req.ExpectedMembershipRevision != nil
+	if named {
+		if req.TeammateID == nil || req.ExpectedMembershipRevision == nil || assignment.DriverKind != projectwork.AssignmentDriverHecateTask {
+			WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, projectworkapp.ErrTeammateSelection.Error())
+			return
+		}
+	}
 	if projectWorkAssignmentIsTerminal(assignment.Status) {
 		projected, projectErr := h.renderProjectedProjectWorkAssignment(ctx, assignment)
 		if projectErr != nil {
@@ -905,6 +924,28 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 		contextPacket.ID = newChatID("ctx")
 	}
 
+	// Protect the reviewed roster entry through the durable task snapshot.
+	// The runner rechecks membership independently before each admission.
+	releaseRoster := func() {}
+	if named {
+		lock := h.projectMutationGate.rosterLock(projectID)
+		lock.RLock()
+		releaseRoster = sync.OnceFunc(lock.RUnlock)
+		defer releaseRoster()
+		plan.Teammate, err = h.projectWorkApplication().ResolveAssignmentTeammate(ctx, assignment, projectworkapp.TeammateSelection{
+			ID: *req.TeammateID, ExpectedMembershipRevision: *req.ExpectedMembershipRevision,
+		})
+		if err != nil {
+			releaseRoster()
+			if !writeAppError(w, err, []appErrorMapping{
+				sentinelAppErrorMapping(http.StatusBadRequest, errCodeInvalidRequest, projectworkapp.ErrTeammateSelection),
+				sentinelAppErrorMapping(http.StatusConflict, errCodeConflict, projectworkapp.ErrTeammateChanged),
+			}) {
+				WriteError(w, http.StatusInternalServerError, errCodeGatewayError, "could not validate the assignment teammate")
+			}
+			return
+		}
+	}
 	if strictEmbeddedRuntime {
 		result, err := h.startStrictEmbeddedCairnlineTaskAssignment(
 			ctx,
@@ -915,7 +956,9 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 			plan,
 			contextPacket,
 			inputs.CairnlineCoordination,
+			releaseRoster,
 		)
+		releaseRoster()
 		h.writeProjectTaskAssignmentStartResult(w, ctx, assignment, result, err, false)
 		return
 	}
@@ -959,6 +1002,7 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 			return projectworkapp.NewAssignmentTask(taskID, project, workItem, assignment, role, plan, time.Now().UTC()), nil
 		},
 		OnTaskCreated: func(task types.Task) {
+			releaseRoster()
 			contextPacket.Refs.TaskID = task.ID
 		},
 		InitializeRun: func(task types.Task, run *types.TaskRun) {
@@ -969,6 +1013,7 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 			)))
 		},
 	})
+	releaseRoster()
 	if err != nil && cairnlineStartClaimed {
 		if result == nil || result.Task.ID == "" {
 			h.releaseProjectAssignmentStartInCairnlineAuthority(ctx, assignment, startClaimedBy)
@@ -1050,6 +1095,7 @@ func (h *Handler) startStrictEmbeddedCairnlineTaskAssignment(
 	plan projectworkapp.TaskAssignmentLaunchPlan,
 	contextPacket chat.ContextPacket,
 	expectedCoordination *cairnline.AssignmentCoordination,
+	releaseRoster func(),
 ) (*projectworkapp.StartTaskAssignmentResult, error) {
 	claimed, err := h.claimStrictEmbeddedCairnlineAssignment(ctx, assignment, expectedCoordination)
 	if err != nil {
@@ -1059,6 +1105,7 @@ func (h *Handler) startStrictEmbeddedCairnlineTaskAssignment(
 	taskID := newOpaqueTaskResourceID("task")
 	task := projectworkapp.NewAssignmentTask(taskID, project, workItem, assignment, role, plan, time.Now().UTC())
 	task, err = h.taskStore.CreateTask(ctx, task)
+	releaseRoster()
 	if err != nil {
 		return &projectworkapp.StartTaskAssignmentResult{Assignment: assignment}, errors.Join(err, h.releaseStrictEmbeddedCairnlineAssignmentClaim(context.Background(), assignment))
 	}
@@ -1619,13 +1666,33 @@ func decodeOptionalProjectWorkAssignmentStartRequest(w http.ResponseWriter, r *h
 	if r.Body == nil || r.Body == http.NoBody {
 		return req, true
 	}
-	decoder := json.NewDecoder(r.Body)
-	if err := decoder.Decode(&req); err != nil {
-		if errors.Is(err, io.EOF) {
-			return req, true
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	if err == nil && len(bytes.TrimSpace(body)) == 0 {
+		return req, true
+	}
+	// A typo, duplicate key or explicit null must never silently turn a
+	// named selection into an unnamed launch.
+	var fields map[string]*string
+	if err != nil || json.Unmarshal(body, &fields) != nil || fields == nil {
+		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "expected one assignment start object")
+		return req, false
+	}
+	for key, value := range fields {
+		if value == nil {
+			WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "assignment start fields must be strings")
+			return req, false
 		}
-		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "request body must be valid JSON")
-		return startProjectWorkAssignmentRequest{}, false
+		switch key {
+		case "driver_kind":
+			req.DriverKind = *value
+		case "teammate_id":
+			req.TeammateID = value
+		case "expected_membership_revision":
+			req.ExpectedMembershipRevision = value
+		default:
+			WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "unknown assignment start field")
+			return req, false
+		}
 	}
 	return req, true
 }

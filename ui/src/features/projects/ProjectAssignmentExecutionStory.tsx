@@ -6,6 +6,7 @@ import type {
   ProjectRecord,
   ProjectWorkRoleRecord,
 } from "../../types/project";
+import { AssignmentTeammate } from "../shared/AssignmentTeammate";
 import { Badge, CopyableID, Icon, Icons, InlineError } from "../shared/ui";
 import { projectAssignmentDestinationLabel } from "./projectAssignmentDestinations";
 import {
@@ -226,6 +227,7 @@ export function ProjectAssignmentExecutionStory({
               }
             />
             <span className="badge badge-muted">{destination}</span>
+            {assignment.teammate && <AssignmentTeammate teammate={assignment.teammate} />}
           </div>
           <h3 style={storyTitleStyle}>{role?.name ?? assignment.role_id}</h3>
           <p aria-busy={starting} aria-live="polite" role="status" style={storySummaryStyle}>

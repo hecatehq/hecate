@@ -643,7 +643,8 @@ func (app *Application) StartTaskAssignment(ctx context.Context, cmd StartTaskAs
 	claimRejected := false
 	assignment, err := app.store.UpdateAssignment(ctx, cmd.ProjectID, cmd.Assignment.ID, func(item *projectwork.Assignment) {
 		ref := projectwork.NormalizeAssignmentExecutionRef(item.ExecutionRef)
-		if ref.TaskID != "" || ref.RunID != "" || AssignmentIsTerminal(item.Status) || item.DriverKind != projectwork.AssignmentDriverHecateTask {
+		if ref.TaskID != "" || ref.RunID != "" || AssignmentIsTerminal(item.Status) || item.DriverKind != projectwork.AssignmentDriverHecateTask ||
+			item.RoleID != cmd.Assignment.RoleID || item.WorkItemID != cmd.Assignment.WorkItemID {
 			claimRejected = true
 			return
 		}
@@ -660,11 +661,11 @@ func (app *Application) StartTaskAssignment(ctx context.Context, cmd StartTaskAs
 	if err != nil {
 		return nil, err
 	}
-	if assignment, err = app.persistAssignmentRuntime(ctx, assignment); err != nil {
-		return nil, err
-	}
 	if claimRejected {
 		return &StartTaskAssignmentResult{Assignment: assignment}, ErrAssignmentStartConflict
+	}
+	if assignment, err = app.persistAssignmentRuntime(ctx, assignment); err != nil {
+		return nil, err
 	}
 
 	task, err := cmd.BuildTask(taskID)

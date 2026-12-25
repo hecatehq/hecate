@@ -52,6 +52,7 @@ func (h *Handler) renderProjectedProjectWorkAssignment(ctx context.Context, item
 		return ProjectWorkAssignmentResponse{}, err
 	}
 	if projection != nil {
+		response.Teammate = renderTaskTeammate(projection.Teammate)
 		response.Execution = renderProjectWorkAssignmentExecution(projection.Execution)
 		if projection.Status != "" {
 			response.Status = projection.Status

@@ -43,6 +43,7 @@ type AssignmentExecutionSummary struct {
 type AssignmentExecutionRef = projectwork.AssignmentExecutionRef
 
 type AssignmentExecutionProjection struct {
+	Teammate    types.TaskTeammate
 	Execution   AssignmentExecutionSummary
 	Status      string
 	StartedAt   time.Time
@@ -78,6 +79,12 @@ func ProjectAssignmentExecution(ctx context.Context, store AssignmentProjectionS
 		return projection, nil
 	}
 	task := foundTask
+	// A portable execution reference alone cannot attribute a local task
+	// to a different project, work item or assignment.
+	if assignment.DriverKind == projectwork.AssignmentDriverHecateTask && task.Teammate.RoleID == assignment.RoleID &&
+		task.ProjectID == assignment.ProjectID && task.WorkItemID == assignment.WorkItemID && task.AssignmentID == assignment.ID {
+		projection.Teammate = task.Teammate
+	}
 	projection.Execution.TaskStatus = task.Status
 	if runID == "" {
 		runID = strings.TrimSpace(task.LatestRunID)

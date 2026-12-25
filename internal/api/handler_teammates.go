@@ -11,6 +11,7 @@ import (
 
 	"github.com/hecatehq/hecate/internal/projectapp"
 	"github.com/hecatehq/hecate/internal/projectruntime"
+	"github.com/hecatehq/hecate/pkg/types"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -30,10 +31,11 @@ type teammateResponse struct {
 }
 
 type rosterMemberResponse struct {
-	ProjectID  string    `json:"project_id"`
-	TeammateID string    `json:"teammate_id"`
-	RoleID     string    `json:"role_id,omitempty"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	MembershipRevision string    `json:"membership_revision"`
+	ProjectID          string    `json:"project_id"`
+	TeammateID         string    `json:"teammate_id"`
+	RoleID             string    `json:"role_id,omitempty"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 type teammateDeletion struct {
@@ -47,7 +49,21 @@ type teammateEnvelope[T any] struct {
 }
 
 func renderRosterMember(m projectruntime.RosterMember) rosterMemberResponse {
-	return rosterMemberResponse{ProjectID: m.ProjectID, TeammateID: m.TeammateID, RoleID: m.RoleID, UpdatedAt: m.UpdatedAt}
+	return rosterMemberResponse{ProjectID: m.ProjectID, TeammateID: m.TeammateID, RoleID: m.RoleID, UpdatedAt: m.UpdatedAt, MembershipRevision: m.MembershipRevision}
+}
+
+type TaskTeammateResponse struct {
+	TeammateID         string `json:"teammate_id"`
+	Name               string `json:"name"`
+	RoleID             string `json:"role_id"`
+	MembershipRevision string `json:"membership_revision"`
+}
+
+func renderTaskTeammate(t types.TaskTeammate) *TaskTeammateResponse {
+	if t.TeammateID == "" {
+		return nil
+	}
+	return &TaskTeammateResponse{TeammateID: t.TeammateID, Name: t.Name, RoleID: t.RoleID, MembershipRevision: t.MembershipRevision}
 }
 
 func writeTeammateResponse[T any](w http.ResponseWriter, status int, object string, data T) {
@@ -189,11 +205,12 @@ func (h *Handler) HandleSetRosterMember(w http.ResponseWriter, r *http.Request) 
 	if req == nil {
 		return
 	}
-	h.rosterRoleMu.RLock()
+	lock := h.projectMutationGate.rosterLock(r.PathValue("id"))
+	lock.Lock()
 	member, err := h.projectRoster().Set(ctx, projectruntime.RosterMember{
 		ProjectID: r.PathValue("id"), TeammateID: r.PathValue("teammate_id"), RoleID: req.RoleID,
 	})
-	h.rosterRoleMu.RUnlock()
+	lock.Unlock()
 	if err != nil {
 		writeTeammateError(w, err)
 		return
@@ -207,7 +224,11 @@ func (h *Handler) HandleRemoveRosterMember(w http.ResponseWriter, r *http.Reques
 	id := r.PathValue("teammate_id")
 	// Only the exact local link is needed. A project removed through another
 	// Cairnline client must not permanently pin an otherwise unused identity.
-	if err := h.projectRuntime.DeleteRosterMember(ctx, r.PathValue("id"), id); err != nil {
+	lock := h.projectMutationGate.rosterLock(r.PathValue("id"))
+	lock.Lock()
+	err := h.projectRuntime.DeleteRosterMember(ctx, r.PathValue("id"), id)
+	lock.Unlock()
+	if err != nil {
 		writeTeammateError(w, err)
 		return
 	}

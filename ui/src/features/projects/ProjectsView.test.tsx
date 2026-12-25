@@ -2230,6 +2230,7 @@ describe("ProjectsView index", () => {
     const member = {
       project_id: project.id,
       teammate_id: teammate.id,
+      membership_revision: "m1",
       role_id: role.id,
       updated_at: now,
     };
@@ -6177,6 +6178,7 @@ describe("ProjectsView cockpit", () => {
       workItem.id,
       externalAssignment.id,
       "external_agent",
+      undefined,
     );
     expect(startProjectAssignment).toHaveBeenCalledTimes(1);
     await act(async () => {
@@ -6288,6 +6290,7 @@ describe("ProjectsView cockpit", () => {
       workItem.id,
       manualQueued.id,
       "manual",
+      undefined,
     );
     await waitFor(() =>
       expect(within(detail).getByRole("button", { name: "Mark complete" })).toBeTruthy(),
@@ -8527,6 +8530,7 @@ describe("ProjectsView cockpit", () => {
       workItem.id,
       notStartedAssignment.id,
       "hecate_task",
+      undefined,
     );
   });
 
@@ -10366,6 +10370,7 @@ describe("ProjectsView cockpit", () => {
       workItem.id,
       queuedAssignment.id,
       "hecate_task",
+      undefined,
     );
   });
 
@@ -11507,6 +11512,7 @@ describe("ProjectsView cockpit", () => {
       workItem.id,
       targetAssignment.id,
       "hecate_task",
+      undefined,
     );
     expect(updateProjectHandoffStatus).not.toHaveBeenCalled();
   });
@@ -12682,10 +12688,55 @@ describe("ProjectsView cockpit", () => {
       workItem.id,
       queuedAssignment.id,
       "hecate_task",
+      undefined,
     );
     await waitFor(() => {
       expect(getProjectWorkItem).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("keeps a stale teammate conflict visible after refreshing the assignment", async () => {
+    resetProjectWorkMocks();
+    window.localStorage.setItem("hecate.project", project.id);
+    const teammate = {
+      teammate_id: "tm_1",
+      name: "Athena",
+      role_id: hecateAssignment.role_id,
+      membership_revision: "m7",
+    };
+    vi.mocked(getProjectAssignments).mockResolvedValue({
+      object: "project_assignments",
+      data: [{ ...hecateAssignment, execution: undefined, execution_ref: undefined }],
+    });
+    vi.mocked(getProjectAssignmentLaunchReadiness).mockResolvedValueOnce({
+      object: "project_assignment_launch_readiness",
+      data: assignmentLaunchReadiness({ eligible_teammates: [teammate] }),
+    });
+    const message = "Roster changed. Reopen launch review.";
+    vi.mocked(startProjectAssignment).mockRejectedValueOnce(new ApiError(message, 409, "conflict"));
+    render(
+      withRuntimeConsole(<WorkProjects />, {
+        state: createRuntimeConsoleFixture({ projects: [project], activeProjectID: project.id }),
+        actions: createRuntimeConsoleActions(),
+      }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Review & start" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.selectOptions(
+      await dialog.findByRole("combobox", { name: "Teammate (optional)" }),
+      teammate.teammate_id,
+    );
+    await userEvent.click(dialog.getByRole("button", { name: "Start assignment" }));
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(startProjectAssignment).toHaveBeenCalledWith(
+      project.id,
+      workItem.id,
+      hecateAssignment.id,
+      "hecate_task",
+      teammate,
+    );
+    expect(startProjectAssignment).toHaveBeenCalledTimes(1);
+    expect(getProjectWorkItem).toHaveBeenCalledTimes(2);
   });
 
   it("blocks native assignment confirmation when launch readiness is blocked", async () => {

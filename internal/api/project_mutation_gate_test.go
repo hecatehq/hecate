@@ -14,6 +14,27 @@ import (
 	"github.com/hecatehq/hecate/internal/projectapp"
 )
 
+func TestProjectMutationGate_RosterChangesAreProjectScoped(t *testing.T) {
+	t.Parallel()
+	var gate projectMutationGate
+	_, release, err := gate.beginMany(t.Context(), []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	a := gate.rosterLock("a")
+	a.RLock()
+	defer a.RUnlock()
+	if gate.rosterLock("a").TryLock() {
+		t.Fatal("roster could change during a named launch")
+	}
+	b := gate.rosterLock("b")
+	if !b.TryLock() {
+		t.Fatal("a named launch blocked an unrelated project")
+	}
+	b.Unlock()
+}
+
 func TestProjectMutationGate_ReentrantLeaseRejectsSecondProjectKey(t *testing.T) {
 	t.Parallel()
 	var gate projectMutationGate

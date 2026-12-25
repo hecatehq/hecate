@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"sync"
+
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 type originUnavailableError struct {
@@ -72,6 +74,8 @@ func (origin Origin) complete() bool {
 // until validation and the guarded mutation finish.
 type Validator func(context.Context, Origin) error
 
+type TeammateValidator func(context.Context, string, types.TaskTeammate) error
+
 type originState struct {
 	active     int
 	closures   int
@@ -82,9 +86,10 @@ type originState struct {
 // Gate serializes origin-owned run creation against destructive cleanup. It is
 // process-scoped and safe for concurrent use.
 type Gate struct {
-	mu         sync.Mutex
-	states     map[Origin]*originState
-	validators map[string]Validator
+	mu               sync.Mutex
+	states           map[Origin]*originState
+	validators       map[string]Validator
+	validateTeammate TeammateValidator
 }
 
 func NewOriginGate() *Gate {
@@ -113,6 +118,39 @@ func (gate *Gate) SetValidator(kind string, validator Validator) {
 		}
 	}
 	gate.mu.Unlock()
+}
+
+func (gate *Gate) SetTeammateValidator(validate TeammateValidator) {
+	gate.mu.Lock()
+	defer gate.mu.Unlock()
+	gate.validateTeammate = validate
+}
+
+// BeginTask preserves the origin key shared by all tasks on a work item.
+// The optional membership belongs to just this task, never to the whole key.
+func (gate *Gate) BeginTask(ctx context.Context, task types.Task) (*Lease, error) {
+	lease, err := gate.Begin(ctx, Origin{Kind: task.OriginKind, ID: task.OriginID})
+	if err != nil || task.Teammate == (types.TaskTeammate{}) {
+		return lease, err
+	}
+	var validate TeammateValidator
+	if gate != nil {
+		gate.mu.Lock()
+		validate = gate.validateTeammate
+		gate.mu.Unlock()
+	}
+	if validate == nil {
+		lease.Release()
+		return nil, ErrOriginValidationFailed
+	}
+	if err := validate(ctx, task.ProjectID, task.Teammate); err != nil {
+		lease.Release()
+		if errors.Is(err, ErrOriginNotFound) {
+			return nil, &originUnavailableError{cause: err}
+		}
+		return nil, &originValidationError{cause: err}
+	}
+	return lease, nil
 }
 
 // Lease holds one admitted origin mutation. Call Release after the runner has

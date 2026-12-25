@@ -67,6 +67,29 @@ func TestProjectAssignmentExecution_ProjectsRunAndCanonicalRef(t *testing.T) {
 	}
 }
 
+func TestProjectAssignmentExecution_TeammateRequiresExactTaskOwnership(t *testing.T) {
+	t.Parallel()
+	store := taskstate.NewMemoryStore()
+	task := types.Task{ID: "task", ProjectID: "project", WorkItemID: "work", AssignmentID: "assignment",
+		Teammate: types.TaskTeammate{TeammateID: "athena", Name: "Athena", RoleID: "reviewer"}}
+	if _, err := store.CreateTask(t.Context(), task); err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []projectwork.Assignment{
+		{ID: "assignment", ProjectID: "other", WorkItemID: "work", RoleID: "reviewer", DriverKind: projectwork.AssignmentDriverHecateTask},
+		{ID: "assignment", ProjectID: "project", WorkItemID: "other", RoleID: "reviewer", DriverKind: projectwork.AssignmentDriverHecateTask},
+		{ID: "other", ProjectID: "project", WorkItemID: "work", RoleID: "reviewer", DriverKind: projectwork.AssignmentDriverHecateTask},
+		{ID: "assignment", ProjectID: "project", WorkItemID: "work", RoleID: "other", DriverKind: projectwork.AssignmentDriverHecateTask},
+		{ID: "assignment", ProjectID: "project", WorkItemID: "work", RoleID: "reviewer", DriverKind: projectwork.AssignmentDriverExternalAgent},
+	} {
+		owner.ExecutionRef = projectwork.AssignmentExecutionRef{Kind: AssignmentExecutionKindTaskRun, TaskID: task.ID}
+		got, err := ProjectAssignmentExecution(t.Context(), store, owner)
+		if err != nil || got == nil || got.Teammate != (types.TaskTeammate{}) {
+			t.Fatalf("cross-linked assignment leaked attribution: %+v, err=%v", got, err)
+		}
+	}
+}
+
 func TestProjectAssignmentExecution_MissingTaskMarksExecutionMissing(t *testing.T) {
 	t.Parallel()
 

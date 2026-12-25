@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/hecatehq/hecate/internal/chatapp"
@@ -16,6 +17,7 @@ import (
 	"github.com/hecatehq/hecate/internal/taskruncoord"
 	"github.com/hecatehq/hecate/internal/taskschedule"
 	"github.com/hecatehq/hecate/internal/taskstate"
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 func (h *Handler) dictationApplication() *dictationapp.Application {
@@ -66,11 +68,20 @@ func (h *Handler) taskRunOriginGate() *taskruncoord.Gate {
 	if h.taskOriginRunGate == nil {
 		h.taskOriginRunGate = taskruncoord.NewOriginGate()
 		h.taskOriginRunGate.SetValidator("chat", h.validateTaskRunOrigin)
+		h.taskOriginRunGate.SetTeammateValidator(h.validateTaskTeammate)
 		if h.taskRunner != nil {
 			h.taskRunner.SetOriginRunGate(h.taskOriginRunGate)
 		}
 	}
 	return h.taskOriginRunGate
+}
+
+func (h *Handler) validateTaskTeammate(ctx context.Context, projectID string, teammate types.TaskTeammate) error {
+	err := h.projectWorkApplication().CheckTaskTeammate(ctx, projectID, teammate)
+	if errors.Is(err, projectworkapp.ErrTeammateChanged) {
+		return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, err)
+	}
+	return err
 }
 
 func (h *Handler) validateTaskRunOrigin(ctx context.Context, origin taskruncoord.Origin) error {

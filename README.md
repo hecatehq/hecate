@@ -516,6 +516,8 @@ flowchart LR
     Project --> Work["Work items · assignments · handoffs"]
     Project -.-> Roster["Project roster<br/>optional responsibility"]
     Teammates["Hecate teammates"] --> Roster
+    Roster -.->|Select at launch| Owner["Native task attribution"]
+    Work --> Owner
 
     Roots --> Session["Chat · task · external-agent session"]
     Sources --> Packet["Context packet snapshot"]
@@ -533,8 +535,9 @@ flowchart LR
 Important boundaries:
 
 - [Teammates](docs/operator/projects.md#teammates-and-project-rosters) can
-  have different responsibilities in different projects. Roster names help
-  you assign work; they do not grant access or enter model context.
+  have different responsibilities in different projects. Choose a teammate
+  when launching a native assignment to see who owns the task across retries.
+  The choice grants no access and stays out of model context.
 - Context packets snapshot what Hecate assembled for a call. They are audit
   evidence, not durable memory by themselves.
 - Project memory is explicit operator-approved context. Hecate does not write

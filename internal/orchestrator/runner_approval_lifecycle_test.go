@@ -489,6 +489,36 @@ func TestRunnerResolveTaskApproval_RejectsClosedTaskOrigin(t *testing.T) {
 	}
 }
 
+func TestRunnerResolveTaskApproval_RevokedTeammateCanOnlyBeRejected(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := taskstate.NewMemoryStore()
+	task, _, _, approval := seedAwaitingApprovalRun(t, ctx, store, "revoked_teammate")
+	task.OriginKind, task.OriginID = "project_work_item", "work"
+	task.ProjectID = "review"
+	task.Teammate = types.TaskTeammate{TeammateID: "athena", MembershipRevision: "old"}
+	if _, err := store.UpdateTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	runner, _ := newApprovalLifecycleRunner(store)
+	gate := taskruncoord.NewOriginGate()
+	gate.SetTeammateValidator(func(context.Context, string, types.TaskTeammate) error {
+		return taskruncoord.ErrOriginNotFound
+	})
+	runner.SetOriginRunGate(gate)
+	req := ResolveApprovalRequest{
+		Task: task, ApprovalID: approval.ID, Decision: "approve", IDGenerator: deterministicApprovalID,
+	}
+	if _, err := runner.ResolveTaskApproval(ctx, req); !errors.Is(err, taskruncoord.ErrOriginUnavailable) {
+		t.Fatalf("approve after removal: %v", err)
+	}
+	req.Decision = "reject"
+	result, err := runner.ResolveTaskApproval(ctx, req)
+	if err != nil || result.Run.Status != "cancelled" || result.Task.Teammate != task.Teammate {
+		t.Fatalf("reject after removal: result=%+v err=%v", result, err)
+	}
+}
+
 func TestRunnerResolveTaskApproval_ApprovesAndRequeuesSameRun(t *testing.T) {
 	for _, tc := range approvalLifecycleStores(t) {
 		t.Run(tc.name, func(t *testing.T) {

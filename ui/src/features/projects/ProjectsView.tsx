@@ -139,6 +139,7 @@ import type {
   UpdateProjectPayload,
   UpdateProjectSkillPayload,
 } from "../../types/project";
+import type { AssignmentTeammateRecord } from "../../types/teammate";
 import type { AgentPresetRecord } from "../../types/agent-preset";
 import { ConfirmModal, Icon, Icons, InlineError, type ProviderOption } from "../shared/ui";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
@@ -3274,9 +3275,16 @@ export function ProjectsView({
 
   async function handleStartAssignment(
     assignment: ProjectAssignmentRecord,
-    workItemID = selectedWorkItemID,
+    teammate?: AssignmentTeammateRecord,
   ): Promise<boolean> {
-    if (!selectedProjectID || !workItemID) return false;
+    const workItemID = selectedWorkItemID;
+    if (
+      !selectedProjectID ||
+      !workItemID ||
+      assignment.project_id !== selectedProjectID ||
+      assignment.work_item_id !== workItemID
+    )
+      return false;
     const projectID = selectedProjectID;
     const isCurrent = () =>
       selectedProjectIDRef.current === projectID && selectedWorkItemIDRef.current === workItemID;
@@ -3297,6 +3305,7 @@ export function ProjectsView({
           workItemID,
           assignment.id,
           assignment.driver_kind || "hecate_task",
+          teammate,
         );
         if (isCurrent()) {
           setAssignments((current) => upsertAssignment(current, res.data));
@@ -3306,15 +3315,15 @@ export function ProjectsView({
         }
         return true;
       } catch (error) {
+        if (isCurrent() && error instanceof ApiError && error.status === 409) {
+          await loadWorkForProject(projectID, workItemID);
+          if (isCurrent()) await loadWorkItemDetail(projectID, workItemID);
+        }
         if (isCurrent()) {
           setAssignmentErrors((current) => ({
             ...current,
             [assignment.id]: errorMessage(error, "Failed to start assignment."),
           }));
-          if (error instanceof ApiError && error.status === 409) {
-            await loadWorkForProject(projectID, workItemID);
-            if (isCurrent()) await loadWorkItemDetail(projectID, workItemID);
-          }
         }
         return false;
       } finally {

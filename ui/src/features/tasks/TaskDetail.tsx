@@ -26,6 +26,7 @@ import {
 } from "../../lib/agent-terminal-tools";
 import { providerDisplayName } from "../../lib/provider-utils";
 import { ContextInspectorModalTrigger } from "../shared/ContextInspector";
+import { AssignmentTeammate } from "../shared/AssignmentTeammate";
 import { EntityDetailHeader, EntityDetailPane } from "../shared/EntityWorkspace";
 import { Badge, BrandAvatar, CopyableID, Dot, Icon, Icons, Modal } from "../shared/ui";
 import { DiffViewer } from "../shared/DiffViewer";
@@ -810,6 +811,7 @@ export function TaskDetail({
         >
           {task.title || task.prompt || "Untitled"}
         </h1>
+        {task.teammate && <AssignmentTeammate teammate={task.teammate} />}
         {sourceChat ? (
           <a
             className="btn btn-ghost btn-sm"

@@ -196,6 +196,7 @@ type EventsResponse struct {
 }
 
 type TaskItem struct {
+	Teammate        *TaskTeammateResponse      `json:"teammate,omitempty"`
 	WorkspaceSkills []types.WorkspaceSkillInfo `json:"workspace_skills,omitempty"`
 
 	ID                                    string   `json:"id"`

@@ -887,6 +887,29 @@ describe("api client", () => {
     );
   });
 
+  it("only sends the selected teammate ID and the reviewed membership revision", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ object: "project_assignment", data: { id: "asgn_1" } }),
+    );
+    await startProjectAssignment("proj_1", "work_1", "asgn_1", "hecate_task", {
+      teammate_id: "tm_1",
+      name: "Athena",
+      role_id: "review",
+      membership_revision: "m7",
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/hecate/v1/projects/proj_1/work-items/work_1/assignments/asgn_1/start",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          driver_kind: "hecate_task",
+          teammate_id: "tm_1",
+          expected_membership_revision: "m7",
+        }),
+      }),
+    );
+  });
+
   it("fetches project assignment context snapshots", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ object: "context_packet", data: { id: "ctx_1", version: "chat.context.v1" } }),
