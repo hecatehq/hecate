@@ -49,6 +49,7 @@ import {
 } from "../../lib/project-workspace";
 import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
 import { isMobileTauriRuntime } from "../../lib/tauri";
+import { chatTeammateLabeler, personalTeammateLabel } from "../../lib/teammate-labels";
 import type { AgentAdapterRecord } from "../../types/agent-adapter";
 import type {
   ChatConfigOptionRecord,
@@ -624,9 +625,14 @@ export function ChatView({
       ? selectedConfiguredProvider.preset_id ||
         configuredProviderRouteKey(selectedConfiguredProvider)
       : selectedRuntimeProvider?.name || state.providerFilter;
+  const activeTeammate = state.activeChatSession?.teammate;
+  const labelTeammate = useMemo(
+    () => chatTeammateLabeler(state.chatSessions, activeTeammate),
+    [state.chatSessions, activeTeammate],
+  );
   const activeHeaderFallback = isAgentChat
     ? state.activeChatSession
-      ? sidebarSessionAgentLabel(state.activeChatSession, state.agentAdapters)
+      ? sidebarSessionAgentLabel(state.activeChatSession, state.agentAdapters, labelTeammate)
       : chatAgentOption(newChatAgentID, state.agentAdapters).label
     : selectedProviderName;
   const latestChatUsage = isAgentChat ? findLatestAgentUsage(state.activeChatSession) : null;
@@ -687,6 +693,7 @@ export function ChatView({
       : Boolean(state.model) && !modelRouteUnavailable && !selectedModelIssue;
   const workspaceRequired = isExternalAgentChat || (hecateTaskToolsAvailable && !isTeammate);
   const activeHeaderSubline = buildActiveChatHeaderSubline({
+    teammateLabel: activeTeammate?.id === "personal" ? activeTeammate.name : activeHeaderFallback,
     isAgentChat,
     isExternalAgentChat,
     isHecateAgentChat,
@@ -2073,6 +2080,7 @@ export function ChatView({
 }
 
 function buildActiveChatHeaderSubline({
+  teammateLabel,
   isAgentChat,
   isExternalAgentChat,
   isHecateAgentChat,
@@ -2082,6 +2090,7 @@ function buildActiveChatHeaderSubline({
   newChatAgentID,
   adapters,
 }: {
+  teammateLabel?: string;
   isAgentChat: boolean;
   isExternalAgentChat: boolean;
   isHecateAgentChat: boolean;
@@ -2099,7 +2108,7 @@ function buildActiveChatHeaderSubline({
     return [base, activeSession?.workspace || ""].filter(Boolean).join(" · ");
   }
   if (activeSession?.teammate) {
-    return `Personal teammate · ${activeSession.teammate.name} · ${hecateTaskToolsAvailable ? "Tools on" : "Tools required"}`;
+    return `${personalTeammateLabel} · ${teammateLabel} · ${hecateTaskToolsAvailable ? "Tools on" : "Tools required"}`;
   }
   const mode = isHecateAgentChat
     ? hecateTaskToolsAvailable

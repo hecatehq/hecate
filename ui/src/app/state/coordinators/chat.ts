@@ -3370,10 +3370,11 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       model: requestedSelectionModel,
       workspace: createWorkspace,
     });
-    const draftWasProvided = Boolean(
-      sourceSession?.teammate ||
-      (options && Object.prototype.hasOwnProperty.call(options, "draft")),
-    );
+    // Selection restores a session's draft before its detail GET settles.
+    // Until the owner is known, keep that text with the original session.
+    const transferAmbientDraft =
+      (!sourceSessionID || (sourceSession !== null && !sourceSession.teammate)) &&
+      !(options && Object.prototype.hasOwnProperty.call(options, "draft"));
     const matchingRecovery =
       !teammateID &&
       recoverableComposerDraft &&
@@ -3390,7 +3391,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       recoverableComposerDraft?.id === activeRecoverableComposerDraftID &&
       !matchingRecovery;
     const ambientDraft = detachedDraftBelongsElsewhere ? "" : sourceComposerSnapshot.content;
-    const requestedDraft = draftWasProvided
+    const requestedDraft = !transferAmbientDraft
       ? (options?.draft ?? "")
       : boundRecovery
         ? ambientDraft
@@ -3483,7 +3484,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           setComposerDraftsBySessionID((current) => {
             const next = new Map(current);
             next.set(created.data.id, createdDraft);
-            if (!draftWasProvided && createWon && sourceSessionID !== created.data.id) {
+            if (transferAmbientDraft && createWon && sourceSessionID !== created.data.id) {
               next.delete(sourceSessionID);
             }
             return next;
@@ -3618,7 +3619,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         setComposerDraftsBySessionID((current) => {
           const next = new Map(current);
           next.set(created.data.id, createdDraft);
-          if (!draftWasProvided && createWon && sourceSessionID !== created.data.id) {
+          if (transferAmbientDraft && createWon && sourceSessionID !== created.data.id) {
             next.delete(sourceSessionID);
           }
           return next;

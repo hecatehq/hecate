@@ -795,25 +795,64 @@ describe("ChatView input", () => {
     expect(screen.queryByText("/project/root")).toBeNull();
   });
 
-  it("requires a tool-capable model for a named teammate and keeps the model picker editable", () => {
+  it("distinguishes a same-name teammate in the active header using saved contacts", () => {
     const { state, actions } = setup({
-      message: "Research",
-      agentWorkspace: "",
+      chatSessions: [
+        {
+          id: "other",
+          title: "Other",
+          agent_id: "hecate",
+          teammate: { id: "tm_11111111", name: "Sam" },
+          status: "idle",
+          message_count: 0,
+          workspace: "",
+        },
+      ],
       activeChatSession: {
         id: "named",
         title: "Research",
         agent_id: "hecate",
-        teammate: { id: "tm_1", name: "Sam" },
+        teammate: { id: "tm_22222222", name: "Sam" },
         status: "idle",
         workspace: "",
         workspace_mode: "persistent",
       },
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
+    expect(screen.getByText("Personal teammate · Sam · 22222222 · Tools required")).toBeVisible();
+  });
+
+  it("requires a tool-capable model for a named teammate and keeps the model picker editable", () => {
+    const submitChat = vi.fn(async () => undefined);
+    const { state, actions } = setup(
+      {
+        message: "Research",
+        pendingChatAttachments: [
+          { id: "draft-1", file: new File(["plan"], "notes.txt", { type: "text/plain" }) },
+        ],
+        agentWorkspace: "",
+        activeChatSession: {
+          id: "named",
+          title: "Research",
+          agent_id: "hecate",
+          teammate: { id: "tm_1", name: "Sam" },
+          status: "idle",
+          workspace: "",
+          workspace_mode: "persistent",
+        },
+      },
+      { submitChat },
+    );
+    render(withRuntimeConsole(<ChatView />, { state, actions }));
     expect(screen.getByText("Personal teammate · Sam · Tools required")).toBeVisible();
     expect(screen.getByText("Choose a tool-capable model")).toBeVisible();
     expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^Model picker:/ })).toBeEnabled();
+    const composer = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(submitChat).not.toHaveBeenCalled();
+    expect(composer).toHaveValue("Research");
+    expect(screen.getByRole("button", { name: "Remove notes.txt" })).toBeVisible();
   });
 
   it("toggles Hecate Chat between direct model chat and tool-backed agent mode", async () => {
@@ -5061,6 +5100,19 @@ describe("ChatView input", () => {
         chatTarget: "external_agent",
         agentAdapterID: "claude_code",
         message: "/plan keep this in Claude",
+        agentWorkspace: "/tmp/hecate",
+        agentAdapters: [
+          {
+            id: "claude_code",
+            name: "Claude Code",
+            kind: "acp",
+            command: "claude-code-acp-adapter",
+            available: true,
+            status: "available",
+            cost_mode: "external",
+          },
+        ],
+        activeChatSessionID: "chat_commands",
         activeChatSession: {
           id: "chat_commands",
           title: "Agent commands",

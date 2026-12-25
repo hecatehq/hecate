@@ -116,6 +116,62 @@ describe("ChatSidebar new-chat creation", () => {
     expect(getTeammates).toHaveBeenCalledTimes(1);
   });
 
+  it("distinguishes the built-in contact and same-name contacts in the picker and saved threads", async () => {
+    const onCreateChat = vi.fn();
+    const reserved = { id: "tm_11111111", name: "Personal teammate" };
+    const first = { id: "tm_22222222", name: "Sam" };
+    const second = { id: "tm_33333333", name: "Sam" };
+    const renamed = { ...first, name: "Samuel" };
+    const personal = { id: "personal", name: "Hecate" };
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: [{ ...reserved, created_at: "", updated_at: "" }],
+    });
+    const state = createRuntimeConsoleFixture({
+      chatSessions: [personal, reserved, first, second, renamed, renamed].map(
+        (teammate, index) => ({
+          id: `thread_${index}`,
+          title: `Topic ${index}`,
+          agent_id: "hecate",
+          teammate,
+          status: "idle",
+          message_count: 0,
+          workspace: "",
+        }),
+      ),
+    });
+    render(
+      withRuntimeConsole(
+        <ChatSidebar
+          isAgentChat
+          onSelectSession={async () => true}
+          onCreateChat={onCreateChat}
+          onChooseWorkspace={() => undefined}
+          onOpenAgentSetup={() => undefined}
+        />,
+        { state, actions: createRuntimeConsoleActions() },
+      ),
+    );
+    for (const [index, label] of [
+      "Personal teammate",
+      "Personal teammate · 11111111",
+      "Sam · 22222222",
+      "Sam · 33333333",
+      "Samuel",
+      "Samuel",
+    ].entries()) {
+      expect(screen.getByRole("link", { name: `Chat Topic ${index}, ${label}` })).toHaveTextContent(
+        label,
+      );
+    }
+    expect(getTeammates).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "New teammate conversation" }));
+    const named = await screen.findByRole("button", { name: "Personal teammate · 11111111" });
+    expect(screen.getByRole("button", { name: "Personal teammate" })).toBeVisible();
+    fireEvent.click(named);
+    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, reserved.id);
+  });
+
   it("keeps the built-in teammate available when directory loading fails", async () => {
     const onCreateChat = vi.fn();
     vi.mocked(getTeammates).mockRejectedValue(new Error("offline"));

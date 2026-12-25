@@ -785,7 +785,6 @@ export function ChatComposer(props: ChatComposerProps) {
       e.preventDefault();
       return;
     }
-    attachmentSelectionGenerationRef.current += 1;
     const hecateCommand = parseHecateMessageCommand(message);
     if (
       chat.state.pendingChatAttachments.length === 0 &&
@@ -794,12 +793,20 @@ export function ChatComposer(props: ChatComposerProps) {
       hecateCommandDefinition(hecateCommand.name)
     ) {
       e.preventDefault();
+      attachmentSelectionGenerationRef.current += 1;
       void handleHecateMessageCommand(hecateCommand);
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
       }
       return;
     }
+    // Keyboard submission uses requestSubmit() without a submitter, so the
+    // disabled Send button alone cannot protect the message and attachments.
+    if (sendDisabled) {
+      e.preventDefault();
+      return;
+    }
+    attachmentSelectionGenerationRef.current += 1;
     void chatActions.submitChat(e);
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
