@@ -75,6 +75,7 @@ import {
   type VisibleChatMessage,
 } from "./ChatTranscript";
 import { ChatWorkspaceChangesPanel } from "./ChatWorkspaceChangesPanel";
+import type { WorkspaceReviewMarks } from "./workspaceReviewProgress";
 import { externalAgentRequiresModelSelection, mergeAgentConfigOptions } from "./agentConfigOptions";
 import { chatAgentOption } from "./ChatAgentControls";
 import { toChatSegmentViewModel } from "./chatTurnViewModels";
@@ -648,6 +649,11 @@ export function ChatView({
       });
   const hecateTaskToolsAvailable = isHecateAgentChat && !hecateAgentToolsDisabledForModel;
   const activeWorkspacePath = state.activeChatSession?.workspace || state.agentWorkspace;
+  // Keep marks when closing the inspector, but never carry them into another chat.
+  const workspaceReviewMarks = useRef<WorkspaceReviewMarks>(new Map());
+  useLayoutEffect(() => {
+    workspaceReviewMarks.current = new Map();
+  }, [activeSessionID, activeWorkspacePath]);
   const activeSessionProjectID = state.activeChatSession?.project_id?.trim() ?? "";
   const activeSessionProject = projectByID(projects.state.projects, activeSessionProjectID);
   const linkedProjectName = activeSessionProject?.name?.trim() || activeSessionProjectID;
@@ -1925,6 +1931,7 @@ export function ChatView({
                   sessionID={activeSessionID}
                   workspace={activeWorkspacePath}
                   refreshSignal={workspaceRefreshSignal}
+                  reviewMarks={workspaceReviewMarks}
                   revertDisabled={
                     selectedChatCancelling || workspaceRevertBusy || workspaceDiscardPending
                   }

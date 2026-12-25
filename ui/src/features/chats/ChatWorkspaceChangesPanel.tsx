@@ -26,6 +26,11 @@ import { Icon, Icons } from "../shared/Icons";
 import { formatDiffStatSummary } from "../transcript/transcriptActivityHelpers";
 
 import type { VisibleChatMessage } from "./ChatTranscript";
+import {
+  hasReviewablePreview,
+  useWorkspaceReviewProgress,
+  type WorkspaceReviewMarks,
+} from "./workspaceReviewProgress";
 
 const EMPTY_CHANGED_FILES: ChatChangedFileRecord[] = [];
 const EMPTY_WORKSPACE_FILES: ChatWorkspaceFileRecord[] = [];
@@ -173,6 +178,7 @@ export function compactWorkspaceChangeLabel(diffStat?: string): string {
 export function ChatWorkspaceChangesPanel({
   sessionID,
   workspace,
+  reviewMarks,
   refreshSignal = 0,
   revertDisabled = false,
   onGetWorkspaceDiff,
@@ -183,6 +189,7 @@ export function ChatWorkspaceChangesPanel({
 }: {
   sessionID: string;
   workspace: string;
+  reviewMarks?: RefObject<WorkspaceReviewMarks>;
   refreshSignal?: number;
   revertDisabled?: boolean;
   onGetWorkspaceDiff: (sessionID: string) => Promise<ChatWorkspaceDiffRecord | null>;
@@ -200,6 +207,7 @@ export function ChatWorkspaceChangesPanel({
 }) {
   const [activeView, setActiveView] = useState<"review" | "files">("review");
   const [snapshot, setSnapshot] = useState<ChatWorkspaceDiffRecord | null>(null);
+  const progress = useWorkspaceReviewProgress(reviewMarks);
   const [workspaceFiles, setWorkspaceFiles] = useState<ChatWorkspaceFilesRecord | null>(null);
   const [fileDiffs, setFileDiffs] = useState<Record<string, ChatChangedFileDiffRecord>>({});
   const [expandedDiffPaths, setExpandedDiffPaths] = useState<string[]>([]);
@@ -432,6 +440,7 @@ export function ChatWorkspaceChangesPanel({
 
   function commitSnapshot(owner: WorkspacePanelOwner, next: ChatWorkspaceDiffRecord | null) {
     if (!isCurrentOwner(owner)) return false;
+    progress.reconcile(next && isLayeredWorkspaceReview(next) ? next : null);
     snapshotOwnerRef.current = owner;
     snapshotValueRef.current = next;
     setSnapshot(next);
@@ -895,6 +904,7 @@ export function ChatWorkspaceChangesPanel({
       revertIntentRef.current = null;
       clearCopiedTimer();
       setSnapshot(null);
+      if (!reviewMarks) progress.reconcile(null);
       setWorkspaceFiles(null);
       setFileDiffs({});
       setExpandedDiffPaths([]);
@@ -1129,7 +1139,13 @@ export function ChatWorkspaceChangesPanel({
             aria-labelledby={reviewTabID}
             id={reviewPanelID}
             role="tabpanel"
-            style={{ display: "flex", flex: "1 1 0", minHeight: 0, minWidth: 0 }}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              flex: "1 1 0",
+              minHeight: 0,
+              minWidth: 0,
+            }}
           >
             {layeredSnapshot ? (
               <LayeredWorkspaceReviewView
@@ -1142,6 +1158,18 @@ export function ChatWorkspaceChangesPanel({
                 revertingKey={renderedOwner ? revertingPath : ""}
                 revertDisabled={workspaceRevertDisabled}
                 snapshot={layeredSnapshot}
+                reviewed={progress.reviewed}
+                onToggleReviewed={(file) => {
+                  if (
+                    currentOwnerForProps() !== renderedOwner ||
+                    snapshotValueRef.current !== layeredSnapshot ||
+                    reviewReadRef.current ||
+                    revertOperationRef.current
+                  )
+                    return;
+                  progress.toggle(file, layeredSnapshot.workspace);
+                }}
+                onJumpToEntry={(id) => setExpandedDiffPaths([id])}
                 onCancelRevert={cancelRevert}
                 onChangeQuery={setReviewQuery}
                 onConfirmRevert={() => void confirmRevert()}
@@ -1287,6 +1315,14 @@ function WorkspacePanelTab({
   );
 }
 
+type ReviewControls = {
+  disabled: boolean;
+  reviewed: WorkspaceReviewMarks;
+  onToggleReviewed: (file: ChatWorkspaceReviewFileRecord) => void;
+  targetID?: string;
+  targetRef: RefObject<HTMLButtonElement | null>;
+};
+
 function LayeredWorkspaceReviewView({
   confirmRevertKey,
   copiedKey,
@@ -1297,6 +1333,9 @@ function LayeredWorkspaceReviewView({
   revertingKey,
   revertDisabled,
   snapshot,
+  reviewed,
+  onToggleReviewed,
+  onJumpToEntry,
   onCancelRevert,
   onChangeQuery,
   onConfirmRevert,
@@ -1314,6 +1353,9 @@ function LayeredWorkspaceReviewView({
   revertingKey: string;
   revertDisabled: boolean;
   snapshot: ChatWorkspaceLayeredDiffRecord;
+  reviewed: WorkspaceReviewMarks;
+  onToggleReviewed: (file: ChatWorkspaceReviewFileRecord) => void;
+  onJumpToEntry: (id: string) => void;
   onCancelRevert: () => void;
   onChangeQuery: (query: string) => void;
   onConfirmRevert: () => void;
@@ -1325,15 +1367,18 @@ function LayeredWorkspaceReviewView({
   const discardAllButtonRef = useRef<HTMLButtonElement | null>(null);
   const layers = orderedWorkspaceReviewLayers(snapshot);
   const filteredLayers = filterWorkspaceReviewLayers(layers, query);
-  const [renderWindow, setRenderWindow] = useState({
+  const [renderWindow, setRenderWindow] = useState<{
+    snapshot: ChatWorkspaceLayeredDiffRecord;
+    query: string;
+    limit: number;
+    jump?: { id: string };
+  }>({
     snapshot,
     query,
     limit: WORKSPACE_REVIEW_INITIAL_RENDER_LIMIT,
   });
-  const renderLimit =
-    renderWindow.snapshot === snapshot && renderWindow.query === query
-      ? renderWindow.limit
-      : WORKSPACE_REVIEW_INITIAL_RENDER_LIMIT;
+  const currentWindow = renderWindow.snapshot === snapshot && renderWindow.query === query;
+  const renderLimit = currentWindow ? renderWindow.limit : WORKSPACE_REVIEW_INITIAL_RENDER_LIMIT;
   useEffect(() => {
     setRenderWindow((current) =>
       current.snapshot === snapshot && current.query === query
@@ -1341,7 +1386,40 @@ function LayeredWorkspaceReviewView({
         : { snapshot, query, limit: WORKSPACE_REVIEW_INITIAL_RENDER_LIMIT },
     );
   }, [query, snapshot]);
-  const boundedLayers = boundWorkspaceReviewLayers(filteredLayers, renderLimit);
+  const targetRef = useRef<HTMLButtonElement | null>(null);
+  const jump = currentWindow ? renderWindow.jump : undefined;
+  const targetID = jump?.id;
+  useLayoutEffect(() => {
+    if (!targetID || !targetRef.current) return;
+    targetRef.current.focus({ preventScroll: true });
+    targetRef.current.scrollIntoView?.({ block: "start" });
+  }, [jump, targetID]);
+  const controls: ReviewControls = {
+    disabled: loading || Boolean(revertingKey),
+    reviewed,
+    onToggleReviewed,
+    targetID,
+    targetRef,
+  };
+  const previews = filteredLayers.flatMap((layer) => layer.files.filter(hasReviewablePreview));
+  const reviewedCount = previews.filter((file) => reviewed.get(file.id)).length;
+  const boundedLayers = boundWorkspaceReviewLayers(filteredLayers, renderLimit, targetID);
+  function jumpToNext() {
+    // The automatic first expansion can itself be beyond the mounted rows.
+    // Don't skip that unread preview on the first jump.
+    const lastOpen = expandedEntryIDs.at(-1);
+    const active = boundedLayers.some(({ visibleFiles }) =>
+      visibleFiles.some((file) => file.id === lastOpen),
+    )
+      ? previews.findIndex((file) => file.id === lastOpen)
+      : -1;
+    const next =
+      previews.find((file, i) => i > active && !reviewed.get(file.id)) ??
+      previews.find((file) => !reviewed.get(file.id));
+    if (!next) return;
+    setRenderWindow({ snapshot, query, limit: renderLimit, jump: { id: next.id } });
+    onJumpToEntry(next.id);
+  }
   const filteredEntryCount = filteredLayers.reduce((count, layer) => count + layer.files.length, 0);
   const renderedEntryCount = boundedLayers.reduce(
     (count, layer) => count + layer.visibleFiles.length,
@@ -1488,6 +1566,33 @@ function LayeredWorkspaceReviewView({
           value={query}
           onChange={onChangeQuery}
         />
+        {previews.length > 0 && (
+          <div
+            style={{
+              alignItems: "center",
+              borderBottom: "1px solid var(--border)",
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 4,
+              justifyContent: "space-between",
+              padding: "4px 10px",
+            }}
+          >
+            <span role="status" style={{ color: "var(--t1)", fontSize: 11 }}>
+              {reviewedCount} of {previews.length} {query.trim() ? "matching " : ""}
+              {previews.length === 1 ? "preview" : "previews"} reviewed
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={controls.disabled || reviewedCount === previews.length}
+              onClick={jumpToNext}
+            >
+              Next unreviewed
+              <Icon d={Icons.chevD} size={11} />
+            </button>
+          </div>
+        )}
         <div
           aria-label="Workspace change layers"
           style={{
@@ -1501,6 +1606,7 @@ function LayeredWorkspaceReviewView({
           {boundedLayers.map(({ layer, visibleFiles }) => (
             <WorkspaceReviewLayer
               key={layer.kind}
+              controls={controls}
               confirmRevertKey={confirmRevertKey}
               copiedKey={copiedKey}
               copyingEntryID={copyingEntryID}
@@ -1536,6 +1642,7 @@ function LayeredWorkspaceReviewView({
                     snapshot,
                     query,
                     limit: renderLimit + WORKSPACE_REVIEW_RENDER_INCREMENT,
+                    jump,
                   })
                 }
                 type="button"
@@ -1551,6 +1658,7 @@ function LayeredWorkspaceReviewView({
 }
 
 function WorkspaceReviewLayer({
+  controls,
   confirmRevertKey,
   copiedKey,
   copyingEntryID,
@@ -1568,6 +1676,7 @@ function WorkspaceReviewLayer({
   onRequestRevert,
   onToggleEntry,
 }: {
+  controls: ReviewControls;
   confirmRevertKey: string;
   copiedKey: string;
   copyingEntryID: string;
@@ -1651,6 +1760,7 @@ function WorkspaceReviewLayer({
           {visibleFiles.map((file) => (
             <li data-testid="workspace-review-entry" key={file.id}>
               <WorkspaceReviewEntry
+                controls={controls}
                 confirmRevertKey={confirmRevertKey}
                 copied={copiedKey === `review-entry:${file.id}`}
                 copying={copyingEntryID === file.id}
@@ -1676,6 +1786,7 @@ function WorkspaceReviewLayer({
 }
 
 function WorkspaceReviewEntry({
+  controls,
   confirmRevertKey,
   copied,
   copying,
@@ -1692,6 +1803,7 @@ function WorkspaceReviewEntry({
   onRequestRevert,
   onToggle,
 }: {
+  controls: ReviewControls;
   confirmRevertKey: string;
   copied: boolean;
   copying: boolean;
@@ -1714,6 +1826,9 @@ function WorkspaceReviewEntry({
   const hasCopyablePreview = Boolean(file.preview.content);
   const copyKind = file.preview.kind === "text" ? "contents" : "diff";
   const canDiscard = layerKind === "working_tree" && discardAvailable;
+  const reviewable = hasReviewablePreview(file);
+  const mark = controls.reviewed.get(file.id);
+  const reviewLabel = `Mark ${workspaceReviewLayerLabel(layerKind).toLowerCase()} ${displayPath} as reviewed`;
   const toggleLabel = `${expanded ? "Collapse" : "Expand"} ${workspaceReviewPreviewLabel(
     file.preview,
   )} ${displayPath}; ${fileStatusLabel(file.status || "modified")}; ${file.additions} addition${
@@ -1733,14 +1848,36 @@ function WorkspaceReviewEntry({
           alignItems: "center",
           display: "grid",
           gap: 6,
-          gridTemplateColumns: "minmax(0, 1fr) auto",
+          gridTemplateColumns: reviewable ? "auto minmax(0, 1fr) auto" : "minmax(0, 1fr) auto",
           minWidth: 0,
         }}
       >
+        {reviewable && (
+          <label
+            title={mark ? "Mark as unreviewed" : "Mark as reviewed"}
+            style={{
+              display: "grid",
+              placeItems: "center",
+              minWidth: 28,
+              minHeight: 44,
+              cursor: "pointer",
+            }}
+          >
+            <input
+              type="checkbox"
+              aria-label={reviewLabel}
+              checked={Boolean(mark)}
+              disabled={controls.disabled}
+              onChange={() => controls.onToggleReviewed(file)}
+              style={{ accentColor: "var(--teal)", cursor: "inherit", margin: 0 }}
+            />
+          </label>
+        )}
         <button
+          ref={controls.targetID === file.id ? controls.targetRef : undefined}
           aria-controls={expanded ? previewRegionID : undefined}
           aria-expanded={expanded}
-          aria-label={toggleLabel}
+          aria-label={mark === null ? `${toggleLabel}; Changed since review` : toggleLabel}
           className="workspace-review-entry-toggle"
           onClick={onToggle}
           style={{
@@ -1788,6 +1925,9 @@ function WorkspaceReviewEntry({
               }}
             >
               {formatWorkspaceReviewEntryMeta(file)}
+              {mark === null && (
+                <span style={{ color: "var(--amber)" }}> · Changed since review</span>
+              )}
             </span>
           </span>
           <WorkspaceReviewLineDelta file={file} />
@@ -1993,6 +2133,7 @@ function filterWorkspaceReviewLayers(
 function boundWorkspaceReviewLayers(
   layers: CanonicalWorkspaceReviewLayer[],
   rawLimit: number,
+  targetID?: string,
 ): { layer: CanonicalWorkspaceReviewLayer; visibleFiles: ChatWorkspaceReviewFileRecord[] }[] {
   let remaining = Math.max(0, Math.floor(rawLimit));
   let nonemptyLayers = layers.filter((layer) => layer.files.length > 0).length;
@@ -2003,6 +2144,12 @@ function boundWorkspaceReviewLayers(
     }
     const fairShare = Math.ceil(remaining / Math.max(1, nonemptyLayers));
     const visibleFiles = layer.files.slice(0, fairShare);
+    // Reserve one slot for a jump beyond the mounted window instead of
+    // materializing all preceding rows just to focus a late preview.
+    if (targetID && layer.files.length > fairShare) {
+      const target = layer.files.findIndex((file) => file.id === targetID);
+      if (target >= fairShare) visibleFiles[fairShare - 1] = layer.files[target];
+    }
     remaining -= visibleFiles.length;
     nonemptyLayers -= 1;
     return { layer, visibleFiles };

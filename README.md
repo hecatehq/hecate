@@ -431,6 +431,10 @@ discard only for an exact, complete unstaged tracked snapshot, so the control
 closes when staged or hidden index state, conflicts, truncation, or concurrent
 workspace changes make that authority ambiguous.
 
+Check off each preview as you read it. **Next unreviewed** follows your search
+and opens the next unchecked preview. If a reviewed diff changes, Hecate clears
+its checkmark on refresh and labels it **Changed since review**.
+
 ![Chats workspace with the Workspace changes panel open, file tree filtering, and a rich per-file diff](docs/screenshots/chat-workspace-diff.png)
 
 ### Supervise External Agents

@@ -4342,6 +4342,9 @@ test("workspace changes review inspects and discards a current file", async ({ p
   await expect(workspaceChangesButton).toBeVisible();
   await workspaceChangesButton.click();
   const workspaceChangesPanel = page.getByLabel("Workspace changes panel");
+  await expect(
+    workspaceChangesPanel.getByRole("region", { name: "Workspace review" }),
+  ).toBeInViewport();
   await expect(workspaceChangesPanel.getByText("2 review entries")).toBeVisible();
   await expect(page.getByRole("region", { name: "Staged changes" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Working tree changes" })).toBeVisible();
@@ -4351,6 +4354,20 @@ test("workspace changes review inspects and discards a current file", async ({ p
   const runtimeDiffPreview = workspaceChangesPanel.getByTestId("workspace-review-diff-preview");
   await expect(runtimeDiffPreview).toBeVisible();
   await expect(runtimeDiffPreview.getByTestId("diff-viewer")).toBeAttached();
+  const runtimeReviewed = workspaceChangesPanel.getByRole("checkbox", {
+    name: "Mark working tree docs/runtime-api.md as reviewed",
+  });
+  await runtimeReviewed.focus();
+  await page.keyboard.press("Space");
+  await expect(workspaceChangesPanel.getByText("1 of 2 previews reviewed")).toBeVisible();
+  await workspaceChangesButton.click();
+  await expect(workspaceChangesPanel).not.toBeVisible();
+  await workspaceChangesButton.click();
+  await expect(runtimeReviewed).toBeChecked();
+  await workspaceChangesPanel.getByRole("button", { name: "Next unreviewed" }).click();
+  const openedReadme = page.getByRole("button", { name: /^Collapse diff README\.md;/ });
+  await expect(openedReadme).toBeFocused();
+  await page.keyboard.press("Enter");
   const readmeToggle = page.getByRole("button", { name: /^Expand diff README\.md;/ });
   await readmeToggle.focus();
   await page.keyboard.press("Enter");
@@ -4368,11 +4385,15 @@ test("workspace changes review inspects and discards a current file", async ({ p
   await expect.poll(() => discardedPaths).toEqual(["README.md"]);
   await expect.poll(() => discardedRevision).toBe("sha256:reviewed-workspace");
   await expect(workspaceChangesPanel.getByText("1 review entry")).toBeVisible();
+  await expect(workspaceChangesPanel.getByText("1 of 1 preview reviewed")).toBeVisible();
   await expect(page.getByRole("button", { name: "Discard README.md" })).toHaveCount(0);
   await expect.poll(() => rawPathDiffRequests).toBe(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(workspaceChangesPanel).toBeFocused();
+  await expect(
+    workspaceChangesPanel.getByRole("region", { name: "Workspace review" }),
+  ).toBeInViewport();
   await expect(page.locator(".chat-main-content")).toHaveCSS("display", "none");
   const reviewTab = page.getByRole("tab", { name: "Review" });
   const filesTab = page.getByRole("tab", { name: "Files" });
