@@ -983,11 +983,23 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     });
   }
 
+  function canRestoreAddressedDraft(sessionID: string) {
+    return (
+      currentActiveChatSessionID() === sessionID &&
+      !hasPendingChatAttachments() &&
+      !hasChatAttachmentTurn()
+    );
+  }
+
   function restoreSavedComposerDraft(sessionID: string): boolean {
     const saved = savedComposerDraftsBySessionID.get(sessionID);
     const restored = saved?.[0];
     if (!restored) return false;
-    if (typeof restored !== "string" && activeChatSessionID !== sessionID) return false;
+    if (
+      typeof restored !== "string" &&
+      (activeChatSessionID !== sessionID || !canRestoreAddressedDraft(sessionID))
+    )
+      return false;
     const currentDraft = activeChatSessionID === sessionID ? getMessageSnapshot().content : "";
     const recipient = resolveProjectChatRecipient(
       activeChatSession,
@@ -2202,16 +2214,21 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     }
     claimSubmittedComposer();
     let submittedRecipient: ProjectChatRecipient | null = null;
+    const composerChangedSinceSubmit = () =>
+      newerDraftBeforeClaim || getMessageSnapshot().revision > composerClaimRevision;
     let textDraftRecovered = false;
     const recoverRejectedTextDraft = () => {
       if (queued || attachmentDrafts.length > 0 || textDraftRecovered) return;
       textDraftRecovered = true;
       const targetSessionID = uploadSessionID || submitSessionID;
-      const latestDraft = getMessageSnapshot();
-      const hasNewerDraft = newerDraftBeforeClaim || latestDraft.revision > composerClaimRevision;
       const turnStillCurrent = isCurrentChatTurn(turnGeneration);
       const selectionStillCurrent = isCurrentActiveChatTransition(submitTransitionGeneration);
-      if (turnStillCurrent && selectionStillCurrent && !hasNewerDraft) {
+      if (
+        turnStillCurrent &&
+        selectionStillCurrent &&
+        !composerChangedSinceSubmit() &&
+        (!submittedRecipient || canRestoreAddressedDraft(targetSessionID))
+      ) {
         if (submittedRecipient) chat.actions.setProjectChatRecipient(submittedRecipient);
         setMessage((current) => (current.trim() ? current : composerContentSnapshot));
         if (targetSessionID) rememberChatComposerDraft(targetSessionID, composerContentSnapshot);
@@ -2309,6 +2326,8 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         sessionID,
         addressedDraft(composerContentSnapshot, submittedRecipient),
       );
+      // Navigation may have parked an identical follow-up for a different recipient.
+      if (composerChangedSinceSubmit()) return;
       setComposerDraftsBySessionID((current) => {
         if (current.get(sessionID) !== composerContentSnapshot) return current;
         const next = new Map(current);
@@ -3887,7 +3906,8 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       if (
         savedTargetDraft &&
         (typeof savedTargetDraft === "string" ||
-          getMessageSnapshot().revision === selectionTransferSnapshot.revision)
+          (canRestoreAddressedDraft(id) &&
+            getMessageSnapshot().revision === selectionTransferSnapshot.revision))
       ) {
         consumeSavedComposerDraft(id, savedTargetDraft);
         rememberChatComposerDraft(id, savedDraftText(savedTargetDraft));

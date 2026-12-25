@@ -15,7 +15,7 @@ export function useProjectRecipient() {
       choice.value === address?.teammateID &&
       choice.revision === address.expectedMembershipRevision,
   );
-  return { ...roster, selected, sessionID: session.id };
+  return { ...roster, address, selected, sessionID: session.id };
 }
 
 export function ProjectRecipientPicker({

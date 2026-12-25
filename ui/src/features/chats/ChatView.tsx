@@ -816,9 +816,18 @@ export function ChatView({
   const chatCreationPending = state.chatCreating;
   const implicitSessionAllocation = state.chatCreating && unknownTurnOwnsDetachedComposer;
   const detachedCreationPending = state.chatCreating && !activeSessionID;
-  const savedComposerDraftCount = activeSessionID
-    ? (state.savedComposerDraftsBySessionID.get(activeSessionID)?.length ?? 0)
-    : 0;
+  const savedComposerDrafts = activeSessionID
+    ? state.savedComposerDraftsBySessionID.get(activeSessionID)
+    : undefined;
+  const savedComposerDraftCount = savedComposerDrafts?.length ?? 0;
+  const restoreBlockedReason =
+    typeof savedComposerDrafts?.[0] !== "object"
+      ? ""
+      : attachmentTurnInFlight
+        ? "Wait for the attachment response before restoring this message."
+        : pendingAttachments.length > 0
+          ? "Remove attached files before restoring this message."
+          : "";
   const queueingMessage =
     !attachmentTurnInFlight &&
     (agentBusy || anotherChatTurnActive) &&
@@ -1805,16 +1814,22 @@ export function ChatView({
                   {savedComposerDraftCount === 1
                     ? "An unsent message is saved for this chat."
                     : `${savedComposerDraftCount} unsent messages are saved for this chat.`}
-                  {state.message.trim() ? " Restoring it keeps your current draft saved." : ""}
+                  {restoreBlockedReason
+                    ? ` ${restoreBlockedReason}`
+                    : state.message.trim()
+                      ? " Restoring it keeps your current draft saved."
+                      : ""}
                 </span>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={restoreSavedDraft}
+                  disabled={Boolean(restoreBlockedReason)}
                   title={
-                    state.message.trim()
+                    restoreBlockedReason ||
+                    (state.message.trim()
                       ? "Restore the saved message and keep the current draft saved"
-                      : "Restore the saved message"
+                      : "Restore the saved message")
                   }
                 >
                   Restore saved message

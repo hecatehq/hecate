@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ChatView } from "./ChatView";
 import { useChat } from "../../app/state/chat";
+import { useChatActions } from "../../app/state/coordinators/chat";
 import { CoordinatorOverridesProvider } from "../../app/state/coordinators/overrides";
 import { useSettings } from "../../app/state/settings";
 import {
@@ -1041,11 +1042,125 @@ describe("ChatView input", () => {
     const restore = await screen.findByRole("button", { name: "Restore saved message" });
     expect(message).toHaveValue("Next question");
     expect(screen.getByRole("button", first)).toBeVisible();
+    const slowFile = deferredTextFile("slow.txt");
+    fireEvent.change(screen.getByLabelText("Choose files"), {
+      target: { files: [slowFile.file] },
+    });
+    expect(slowFile.prefixRead).toHaveBeenCalledOnce();
     await user.click(restore);
+    await act(async () => slowFile.release());
+    await waitFor(() => expect(slowFile.bodyRead).toHaveBeenCalledOnce());
+    expect(screen.queryByText("slow.txt")).not.toBeInTheDocument();
     expect(message).toHaveValue("Ask @Jordan");
     expect(screen.getByRole("button", second)).toBeVisible();
     await user.click(restore);
     expect(message).toHaveValue("Next question");
+    expect(screen.getByRole("button", first)).toBeVisible();
+  });
+
+  it.each([
+    ["Add test image draft", "Remove attached files before restoring this message."],
+    ["Begin test image turn", "Wait for the attachment response before restoring this message."],
+  ])(
+    "blocks an addressed restore when files belong to another draft: %s",
+    async (control, reason) => {
+      const { state, next } = projectTeammateFixture();
+      const recipient = {
+        sessionID: "s1",
+        teammateID: next.id,
+        expectedMembershipRevision: next.membership_revision,
+      };
+      const fixture = setup({
+        ...state,
+        message: "For Avery",
+        savedComposerDraftsBySessionID: new Map([["s1", [{ content: "For Jordan", recipient }]]]),
+      });
+      const user = userEvent.setup();
+      function RestoreDirectly() {
+        const { restoreSavedComposerDraft } = useChatActions({
+          chatTarget: "agent",
+          setNoticeMessage: vi.fn(),
+        });
+        return (
+          <button type="button" onClick={() => restoreSavedComposerDraft("s1")}>
+            Try direct restore
+          </button>
+        );
+      }
+      render(
+        withRuntimeConsole(
+          <CoordinatorOverridesProvider value={null}>
+            <ChatAttachmentOwnershipTestControls />
+            <RestoreDirectly />
+            <ChatView />
+          </CoordinatorOverridesProvider>,
+          fixture,
+        ),
+      );
+      const first = { name: "Project recipient: @Avery" };
+      expect(await screen.findByRole("button", first)).toBeVisible();
+      await user.click(screen.getByRole("button", { name: control }));
+      await user.click(screen.getByRole("button", { name: "Try direct restore" }));
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("For Avery");
+      expect(screen.getByRole("button", first)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Restore saved message" })).toBeDisabled();
+      expect(screen.getByText(reason, { exact: false })).toBeVisible();
+    },
+  );
+
+  it("keeps a parked draft for another recipient when a send with the same text succeeds late", async () => {
+    const { state, next } = projectTeammateFixture();
+    const source = state.activeChatSession;
+    const other = { ...source, id: "s2", title: "Another chat" };
+    const committed = {
+      ...source,
+      messages: [
+        { id: "sent", role: "user", content: "Review", teammate: next },
+        { id: "reply", role: "assistant", content: "Reviewed", teammate: next },
+      ],
+    };
+    vi.mocked(getChatSession)
+      .mockResolvedValueOnce({ object: "chat_session", data: other })
+      .mockResolvedValueOnce({ object: "chat_session", data: committed });
+    let finish!: () => void;
+    vi.mocked(createChatMessage).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ object: "chat_session", data: committed });
+      }),
+    );
+    const fixture = setup({
+      ...state,
+      message: "Review",
+      chatSessions: [source, other].map((session) => ({ ...session, message_count: 0 })),
+    });
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        fixture,
+      ),
+    );
+    const user = userEvent.setup();
+    const first = { name: "Project recipient: @Avery" };
+    await user.click(await screen.findByRole("button", first));
+    await user.click(await screen.findByRole("option", { name: "Jordan" }));
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() =>
+      expect(createChatMessage).toHaveBeenCalledWith(
+        "s1",
+        expect.objectContaining({ teammate_id: next.id, content: "Review" }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Project recipient: @Jordan" }));
+    await user.click(await screen.findByRole("option", { name: "Avery" }));
+    await user.type(screen.getByRole("textbox", { name: "Message" }), "Review");
+    await user.click(screen.getByRole("link", { name: "Chat Another chat, Avery" }));
+    expect(await screen.findByRole("button", first)).toBeVisible();
+    await act(async () => finish());
+    await user.click(screen.getByRole("link", { name: "Chat Project chat, Avery" }));
+    expect(await screen.findByText("Reviewed")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Review");
     expect(screen.getByRole("button", first)).toBeVisible();
   });
 

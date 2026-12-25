@@ -748,6 +748,13 @@ func (h *Handler) HandleCancelChatSession(w http.ResponseWriter, r *http.Request
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return
 	}
+	if session.Teammate != nil && session.ProjectID != "" {
+		// The watcher can finish while CancelRun is draining its executor.
+		// Keep a successor out until the session-scoped cancellation and
+		// status update below can no longer target the next recipient.
+		closure := h.agentChatLive.closeSessionLifecycle(session.ID)
+		defer closure.release()
+	}
 	if run, found, err := h.cancelHecateChatTaskRun(r.Context(), session); err != nil {
 		WriteError(w, http.StatusConflict, errCodeConflict, err.Error())
 		return
