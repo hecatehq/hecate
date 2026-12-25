@@ -52,6 +52,11 @@ type ResolveApprovalResult struct {
 }
 
 func (r *Runner) ResumeTaskAfterApproval(ctx context.Context, task types.Task, approval types.TaskApproval, idgen func(prefix string) string) (*StartTaskResult, error) {
+	lease, err := r.beginOriginRunMutation(ctx, task, approval.RunID)
+	if err != nil {
+		return nil, err
+	}
+	defer lease.Release()
 	started, _, err := r.resumeTaskAfterApproval(ctx, task, approval, idgen)
 	return started, err
 }
@@ -155,20 +160,6 @@ func (r *Runner) ResolveTaskApproval(ctx context.Context, req ResolveApprovalReq
 	if req.IDGenerator == nil {
 		return nil, fmt.Errorf("resource id generator is required")
 	}
-	// Rejection only stops work. Keep the durable origin fence but allow
-	// the operator to reject even after a roster membership is revoked.
-	admission := req.Task
-	if decision == "rejected" {
-		admission.Teammate = types.TaskTeammate{}
-	}
-	originLease, err := r.beginOriginRunMutation(ctx, admission)
-	if err != nil {
-		return nil, err
-	}
-	if originLease != nil {
-		defer originLease.Release()
-	}
-
 	approval, found, err := r.store.GetApproval(ctx, req.Task.ID, approvalID)
 	if err != nil {
 		return nil, err
@@ -176,6 +167,20 @@ func (r *Runner) ResolveTaskApproval(ctx context.Context, req ResolveApprovalReq
 	if !found {
 		return nil, ErrApprovalNotFound
 	}
+	// Rejection only stops work. Keep the durable origin fence but allow
+	// the operator to reject even after a roster membership is revoked.
+	admission := req.Task
+	if decision == "rejected" {
+		admission.Teammate = types.TaskTeammate{}
+	}
+	originLease, err := r.beginOriginRunMutation(ctx, admission, approval.RunID)
+	if err != nil {
+		return nil, err
+	}
+	if originLease != nil {
+		defer originLease.Release()
+	}
+
 	if approval.Status != "pending" {
 		return nil, approvalConflictError{message: fmt.Sprintf("task approval is not pending (status %s)", approval.Status)}
 	}

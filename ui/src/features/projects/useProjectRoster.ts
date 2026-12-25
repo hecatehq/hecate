@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 
 import {
   ApiError,
@@ -12,6 +12,8 @@ import {
 } from "../../lib/api";
 import type {
   ProjectRosterMemberRecord,
+  RosterRemovalPayload,
+  RosterRemovalReview,
   TeammatePayload,
   TeammateRecord,
 } from "../../types/teammate";
@@ -21,7 +23,8 @@ export type RosterChange =
   | { kind: "create"; payload: TeammatePayload; roleID: string }
   | { kind: "edit"; id: string; payload: TeammatePayload }
   | { kind: "assign"; id: string; roleID: string }
-  | { kind: "remove" | "delete"; id: string };
+  | { kind: "remove"; id: string; payload: RosterRemovalPayload }
+  | { kind: "delete"; id: string };
 
 type Snapshot = {
   projectID: string;
@@ -30,7 +33,50 @@ type Snapshot = {
   members: ProjectRosterMemberRecord[];
 };
 
-type Result = { error?: string; createdID?: string };
+type Result = { error?: string; createdID?: string; review?: RosterRemovalReview };
+
+function removalReview(cause: unknown): RosterRemovalReview | undefined {
+  if (!(cause instanceof ApiError) || cause.status !== 409 || cause.code !== "roster.busy") return;
+  const { active_runs, review_token, removal_mode } = cause.fields;
+  if (
+    typeof review_token !== "string" ||
+    !review_token.trim() ||
+    (removal_mode !== undefined && removal_mode !== "finish" && removal_mode !== "stop") ||
+    !Array.isArray(active_runs) ||
+    !active_runs.length ||
+    !active_runs.every(
+      (run) =>
+        run &&
+        typeof run.task_id === "string" &&
+        run.task_id &&
+        typeof run.run_id === "string" &&
+        run.run_id &&
+        typeof run.title === "string" &&
+        typeof run.status === "string" &&
+        run.status,
+    )
+  ) {
+    return;
+  }
+  return { review_token, active_runs, removal_mode };
+}
+
+async function loadRoster(projectID: string, signal: AbortSignal) {
+  const [directory, roster] = await Promise.all([
+    getTeammates(signal),
+    getProjectRoster(projectID, signal),
+  ]);
+  const ids = new Set(directory.data.map((item) => item.id));
+  if (
+    roster.data.some(
+      (item) =>
+        item.project_id !== projectID || !ids.has(item.teammate_id) || !item.membership_revision,
+    )
+  ) {
+    throw new Error("Roster and teammate records do not match. Refresh the roster.");
+  }
+  return { teammates: directory.data, members: roster.data };
+}
 
 // Load only while a roster or assignment dialog needs the directory. A project
 // switch retires this particular read and any continuations of a two-step add.
@@ -45,17 +91,9 @@ export function useProjectRoster(projectID?: string) {
     if (!projectID) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void Promise.all([getTeammates(signal), getProjectRoster(projectID, signal)])
-      .then(([directory, roster]) => {
-        if (signal.aborted) return;
-        const ids = new Set(directory.data.map((item) => item.id));
-        if (
-          roster.data.some((item) => item.project_id !== projectID || !ids.has(item.teammate_id))
-        ) {
-          setError("Roster and teammate records do not match. Refresh the roster.");
-          return;
-        }
-        setSnapshot({ projectID, signal, teammates: directory.data, members: roster.data });
+    void loadRoster(projectID, signal)
+      .then((data) => {
+        if (!signal.aborted) setSnapshot({ projectID, signal, ...data });
       })
       .catch((cause) => {
         if (!signal.aborted) setError(projectErrorMessage(cause, "Could not load the roster."));
@@ -64,6 +102,29 @@ export function useProjectRoster(projectID?: string) {
   }, [projectID, revision]);
 
   const current = snapshot?.projectID === projectID ? snapshot : undefined;
+  // Only watch the visible list. Entering a form or removal review pins its
+  // snapshot and cancels any in-flight refresh without retiring the mutation.
+  const watchDepartures = useCallback(() => {
+    if (!current?.members.some((item) => item.removal_mode)) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(() => {
+      void loadRoster(current.projectID, signal).then(
+        (data) => {
+          if (!signal.aborted && !current.signal.aborted) setSnapshot({ ...current, ...data });
+        },
+        () => {
+          if (signal.aborted || current.signal.aborted) return;
+          setSnapshot(undefined);
+          setError("Could not check pending removals. Refresh the roster.");
+        },
+      );
+    }, 3000);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [current]);
   const teammates = current?.teammates ?? [];
   const members = current?.members ?? [];
   const counts = new Map<string, number>();
@@ -82,7 +143,7 @@ export function useProjectRoster(projectID?: string) {
   const byRole = new Map<string, string[]>();
   for (const member of members) {
     const label = labels.get(member.teammate_id);
-    if (member.role_id && label) {
+    if (member.role_id && label && !member.removal_mode) {
       const names = byRole.get(member.role_id) ?? [];
       names.push(label);
       byRole.set(member.role_id, names);
@@ -107,7 +168,7 @@ export function useProjectRoster(projectID?: string) {
           await updateTeammate(change.id, change.payload);
           break;
         case "remove":
-          await deleteProjectRosterMember(target, change.id);
+          await deleteProjectRosterMember(target, change.id, change.payload);
           break;
         case "delete":
           await deleteTeammate(change.id);
@@ -117,6 +178,19 @@ export function useProjectRoster(projectID?: string) {
       return {};
     } catch (cause) {
       if (signal.aborted) return {};
+      if (change.kind === "remove") {
+        const review = removalReview(cause);
+        if (review) return { review };
+        // A dropped reply or a partial stop may already have changed the
+        // membership. Require a fresh read before offering another decision.
+        setSnapshot(undefined);
+        setError(
+          cause instanceof ApiError && cause.code === "roster.stop_failed"
+            ? "Could not confirm all work stopped. Refresh the roster to review and retry."
+            : "Removal could not be confirmed. Refresh the roster to check the current status.",
+        );
+        return {};
+      }
       if (created) {
         // Creation succeeded. Keep the new identity selected so retrying the
         // membership never accidentally creates a second global teammate.
@@ -137,5 +211,15 @@ export function useProjectRoster(projectID?: string) {
     }
   }
 
-  return { loading: !current && !error, error, teammates, labels, members, byRole, save, reload };
+  return {
+    loading: !current && !error,
+    error,
+    teammates,
+    labels,
+    members,
+    byRole,
+    save,
+    reload,
+    watchDepartures,
+  };
 }

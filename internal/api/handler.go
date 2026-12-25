@@ -447,6 +447,7 @@ func NewHandler(cfg config.Config, logger *slog.Logger, service *gateway.Service
 	}
 	taskOriginRunGate.SetValidator("chat", h.validateTaskRunOrigin)
 	taskOriginRunGate.SetTeammateValidator(h.validateTaskTeammate)
+	taskOriginRunGate.SetTeammateTerminalHook(h.finishRosterRemoval)
 	h.wireAgentChatRunnerHooks(agentChatRunner)
 	runner.SetProjectAssistantDraftTool(h)
 	runner.SetAgentInputResolver(h.resolveHecateAgentInput)

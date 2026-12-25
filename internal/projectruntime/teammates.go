@@ -8,9 +8,13 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
-var ErrTeammateInUse = errors.New("teammate belongs to a project roster")
+var (
+	ErrTeammateInUse = errors.New("teammate belongs to a project roster")
+	ErrRosterChanged = errors.New("project roster membership changed")
+)
 
 // Teammates are runtime-local identities. Membership references a portable
 // project and optionally a role, but never stores role content or grants.
@@ -27,7 +31,20 @@ type RosterMember struct {
 	ProjectID          string
 	RoleID             string
 	MembershipRevision string
+	Removal            *RosterRemoval
 	UpdatedAt          time.Time
+}
+
+const (
+	RosterRemovalFinish = "finish"
+	RosterRemovalStop   = "stop"
+)
+
+// RosterRemoval freezes the runs owned by a departing membership. Escalating
+// from finish to stop cannot change which runs the operator reviewed.
+type RosterRemoval struct {
+	Mode   string   `json:"mode"`
+	RunIDs []string `json:"run_ids"`
 }
 
 type TeammateStore interface {
@@ -37,6 +54,8 @@ type TeammateStore interface {
 	DeleteTeammate(ctx context.Context, id string) error
 	ListRoster(ctx context.Context, projectID string) ([]RosterMember, error)
 	UpsertRosterMember(ctx context.Context, member RosterMember) (RosterMember, error)
+	// Match the exact membership revision and prior removal. A nil next deletes the membership.
+	CompareAndSetRosterRemoval(ctx context.Context, member RosterMember, next *RosterRemoval) error
 	DeleteRosterMember(ctx context.Context, projectID, teammateID string) error
 }
 
@@ -63,10 +82,47 @@ func normalizeMember(m RosterMember) (RosterMember, error) {
 	if m.ProjectID == "" || m.TeammateID == "" {
 		return RosterMember{}, ErrInvalid
 	}
+	if m.Removal != nil {
+		return RosterMember{}, ErrRosterChanged
+	}
 	// A remove and re-add can reuse both the role and the same timestamp.
 	m.MembershipRevision = rand.Text()
 	m.UpdatedAt = time.Now().UTC()
 	return m, nil
+}
+
+func (r *RosterRemoval) clone() *RosterRemoval {
+	if r == nil {
+		return nil
+	}
+	return &RosterRemoval{Mode: r.Mode, RunIDs: slices.Clone(r.RunIDs)}
+}
+
+func (r *RosterRemoval) equal(other *RosterRemoval) bool {
+	if r == nil || other == nil {
+		return r == other
+	}
+	return r.Mode == other.Mode && slices.Equal(r.RunIDs, other.RunIDs)
+}
+
+func validateRosterRemoval(prev, next *RosterRemoval) error {
+	if next == nil {
+		return nil
+	}
+	if next.Mode != RosterRemovalFinish && next.Mode != RosterRemovalStop || len(next.RunIDs) == 0 {
+		return ErrInvalid
+	}
+	seen := make(map[string]bool, len(next.RunIDs))
+	for _, id := range next.RunIDs {
+		if id == "" || strings.TrimSpace(id) != id || !utf8.ValidString(id) || seen[id] {
+			return ErrInvalid
+		}
+		seen[id] = true
+	}
+	if prev != nil && (prev.Mode != RosterRemovalFinish || next.Mode != RosterRemovalStop || !slices.Equal(prev.RunIDs, next.RunIDs)) {
+		return ErrRosterChanged
+	}
+	return nil
 }
 
 // Keep ordering identical across database collations and the memory store.
@@ -144,6 +200,7 @@ func (s *MemoryStore) ListRoster(_ context.Context, projectID string) ([]RosterM
 	members := []RosterMember{}
 	for key, m := range s.roster {
 		if key.projectID == projectID {
+			m.Removal = m.Removal.clone()
 			members = append(members, m)
 		}
 	}
@@ -162,11 +219,37 @@ func (s *MemoryStore) UpsertRosterMember(_ context.Context, m RosterMember) (Ros
 		return RosterMember{}, ErrNotFound
 	}
 	key := rosterKey{m.ProjectID, m.TeammateID}
-	if prev, ok := s.roster[key]; ok && prev.RoleID == m.RoleID {
-		m.MembershipRevision = prev.MembershipRevision
+	if prev, ok := s.roster[key]; ok {
+		if prev.Removal != nil {
+			return RosterMember{}, ErrRosterChanged
+		}
+		if prev.RoleID == m.RoleID {
+			m.MembershipRevision = prev.MembershipRevision
+		}
 	}
 	s.roster[key] = m
 	return m, nil
+}
+
+func (s *MemoryStore) CompareAndSetRosterRemoval(_ context.Context, m RosterMember, next *RosterRemoval) error {
+	if err := validateRosterRemoval(m.Removal, next); err != nil {
+		return err
+	}
+	key := rosterKey{m.ProjectID, m.TeammateID}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev, ok := s.roster[key]
+	if !ok || prev.MembershipRevision != m.MembershipRevision || !prev.Removal.equal(m.Removal) {
+		return ErrRosterChanged
+	}
+	if next == nil {
+		delete(s.roster, key)
+		return nil
+	}
+	prev.Removal = next.clone()
+	prev.UpdatedAt = time.Now().UTC()
+	s.roster[key] = prev
+	return nil
 }
 
 func (s *MemoryStore) DeleteRosterMember(_ context.Context, projectID, teammateID string) error {

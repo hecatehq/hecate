@@ -3,8 +3,10 @@ package projectworkapp
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
+	"github.com/hecatehq/hecate/internal/projectruntime"
 	"github.com/hecatehq/hecate/internal/projectwork"
 	"github.com/hecatehq/hecate/pkg/types"
 )
@@ -16,7 +18,7 @@ var (
 
 // CheckTaskTeammate is used at run admission, including retry and queue
 // recovery. A rename is harmless; a new membership is not the old one.
-func (app *Application) CheckTaskTeammate(ctx context.Context, projectID string, t types.TaskTeammate) error {
+func (app *Application) CheckTaskTeammate(ctx context.Context, projectID string, t types.TaskTeammate, runID string) error {
 	if app.runtimeStore == nil {
 		return ErrStoreNotConfigured
 	}
@@ -26,6 +28,9 @@ func (app *Application) CheckTaskTeammate(ctx context.Context, projectID string,
 	}
 	for _, m := range members {
 		if m.TeammateID == t.TeammateID && m.RoleID == t.RoleID && m.MembershipRevision == t.MembershipRevision && t.MembershipRevision != "" {
+			if m.Removal != nil && (m.Removal.Mode != projectruntime.RosterRemovalFinish || !slices.Contains(m.Removal.RunIDs, runID)) {
+				return ErrTeammateChanged
+			}
 			return nil
 		}
 	}
@@ -49,7 +54,7 @@ func (app *Application) EligibleTeammates(ctx context.Context, assignment projec
 	}
 	revisions := make(map[string]string)
 	for _, m := range members {
-		if m.RoleID == assignment.RoleID && m.MembershipRevision != "" {
+		if m.Removal == nil && m.RoleID == assignment.RoleID && m.MembershipRevision != "" {
 			revisions[m.TeammateID] = m.MembershipRevision
 		}
 	}

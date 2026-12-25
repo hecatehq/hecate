@@ -44,6 +44,10 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 	t.Run(name+"/WaitingApprovals", func(t *testing.T) {
 		runStoreWaitingApprovals(t, factory(t))
 	})
+	t.Run(name+"/ListActiveTeammateRuns", func(t *testing.T) {
+		t.Parallel()
+		runStoreListActiveTeammateRuns(t, factory(t))
+	})
 	t.Run(name+"/ApprovalRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		runStoreApprovalRoundTrip(t, factory(t))

@@ -3673,9 +3673,10 @@ teammate pair has one membership; several members can share a role.
 
 Teammate records contain `id`, `name`, optional `description`, `created_at`,
 and `updated_at`. Roster records contain `project_id`, `teammate_id`, optional
-`role_id`, opaque `membership_revision`, and `updated_at`. Both list endpoints return arrays in `data`;
-both delete responses contain `{ "id": "<teammate_id>", "deleted": true }`
-in `data`.
+`role_id`, opaque `membership_revision`, `updated_at`, and optional
+`removal_mode` (`finish` or `stop`). Both list endpoints return arrays in
+`data`. Completed deletes return `{ "id": "<teammate_id>", "deleted": true }`
+in `data` with status `200`.
 
 The revision changes when the role changes or the member leaves and rejoins.
 Renaming the teammate or saving the same role preserves the revision.
@@ -3684,6 +3685,42 @@ do not infer another role from its name or position. Membership does not
 grant access, select a driver or Work policy, supply model context, or
 create an assignment. If another Cairnline client deletes a project outside
 Hecate, the exact roster-member DELETE still removes a leftover local link.
+
+#### Removing a busy teammate
+
+Send `DELETE /hecate/v1/projects/{id}/roster/{teammate_id}` with
+`{ "expected_membership_revision": "<revision from the roster>" }`. An empty
+request body is also accepted for unconditional **idle** removal. A mismatched
+revision returns `409 conflict`.
+
+If work is queued, running or awaiting approval, Hecate returns
+`409 roster.busy` with `error.active_runs` (task ID, run ID, title and status),
+`error.review_token`, and `error.removal_mode` if already pending. Show the
+affected work and obtain a choice. To cancel the dialog, send nothing.
+Otherwise repeat the DELETE with the reviewed revision, token and mode:
+
+```json
+{
+  "expected_membership_revision": "example_revision",
+  "review_token": "token_from_the_busy_response",
+  "mode": "finish"
+}
+```
+
+- `finish` returns `202` with a `project_roster_member` while the listed
+  runs finish, including approvals and recovery. Terminal transitions remove
+  the membership automatically. Roster reads reconcile missed completions.
+- `stop` cancels the reviewed runs and their pending approvals through the
+  runner. It can replace `finish`; the reverse is not allowed. On
+  `503 roster.stop_failed`, refresh and review the remaining work before retrying.
+  Do not automatically replay a destructive request after an ambiguous response.
+
+Either choice excludes the member from launch readiness, blocks new attempts
+and prevents responsibility changes. A changed active list requires another
+review unless all work has already settled, in which case removal completes
+immediately. Requests accept a single JSON object up to 16 KiB; unknown,
+blank, duplicate, or incomplete choice fields return `400`. Removal never
+deletes the teammate's directory entry or affects other projects.
 
 ### Project Work Coordination
 
@@ -4869,9 +4906,9 @@ The Task and its linked assignment expose the optional `teammate` snapshot
 with the same four fields as the readiness entry. The name is captured at
 start; the Task retains it across retries. The roster must still match at
 run admission, including retry, resume, queue recovery, steering and approval.
-Revocation does not interrupt an already running execution or prevent
-cancellation or rejection. No teammate data enters portable coordination
-or the model prompt.
+A pending `finish` permits continuation of the reviewed run IDs only. Explicit
+`stop` requests cancellation; rejection and cancellation remain available.
+No teammate data enters portable coordination or the model prompt.
 
 For `driver_kind="hecate_task"`, starting verifies that the project, work item,
 assignment, and role exist, then

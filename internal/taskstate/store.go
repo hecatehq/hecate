@@ -437,6 +437,7 @@ type Store interface {
 	GetRun(ctx context.Context, taskID, runID string) (types.TaskRun, bool, error)
 	ListRuns(ctx context.Context, taskID string) ([]types.TaskRun, error)
 	ListRunsByFilter(ctx context.Context, filter RunFilter) ([]types.TaskRun, error)
+	ListActiveTeammateRuns(ctx context.Context, projectID string, teammate types.TaskTeammate) ([]ActiveTeammateRun, error)
 	// ListWorkspaceOwnerSummaries returns a bounded, ID-ordered page without
 	// hydrating TaskRun payloads. Only exact known terminal statuses are
 	// excluded; empty or future statuses remain candidates so coordination
