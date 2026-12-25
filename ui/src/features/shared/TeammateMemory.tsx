@@ -111,12 +111,14 @@ function MemoryDisclosure({ label, projectName, target, disabled, onConfirming }
   const returnFocus = useRef(false);
   const open = !!(book || pending || error);
   const name = `Private memory for ${label}`;
-  useLayoutEffect(() => () => request.current?.abort(), []);
-  useLayoutEffect(() => {
-    if (pending !== "confirm" || !onConfirming) return;
-    onConfirming(true);
-    return () => onConfirming(false);
-  }, [pending, onConfirming]);
+  const confirming = useRef(false);
+  useLayoutEffect(
+    () => () => {
+      request.current?.abort();
+      if (confirming.current) onConfirming?.(false);
+    },
+    [onConfirming],
+  );
   useLayoutEffect(() => {
     if (!pending && returnFocus.current) {
       trigger.current?.focus();
@@ -150,6 +152,10 @@ function MemoryDisclosure({ label, projectName, target, disabled, onConfirming }
     request.current = controller;
     const { signal } = controller;
     setPending(operation.kind);
+    if (operation.kind === "confirm") {
+      confirming.current = true;
+      onConfirming?.(true);
+    }
     try {
       const response =
         operation.kind === "load"
@@ -187,6 +193,11 @@ function MemoryDisclosure({ label, projectName, target, disabled, onConfirming }
     } finally {
       if (!signal.aborted) {
         request.current = null;
+        // Re-enable the enclosing fieldset in the same commit that returns focus.
+        if (confirming.current) {
+          confirming.current = false;
+          onConfirming?.(false);
+        }
         setPending(undefined);
       }
     }
