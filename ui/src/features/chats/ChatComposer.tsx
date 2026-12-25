@@ -410,6 +410,8 @@ export function ChatComposer(props: ChatComposerProps) {
   const attachmentSelectionContextKey = JSON.stringify([
     chatTarget,
     activeSessionID,
+    recipient?.address?.teammateID,
+    recipient?.address?.expectedMembershipRevision,
     attachmentAcceptance,
     attachmentsEnabled,
     imageAttachmentsEnabled,

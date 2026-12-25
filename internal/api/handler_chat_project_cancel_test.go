@@ -36,6 +36,15 @@ func (p *drainingProjectChatProvider) Chat(ctx context.Context, req types.ChatRe
 }
 
 func TestChatProjectTeammate_CancelledTurnDrainsBeforeWorkspaceReuse(t *testing.T) {
+	t.Run("chat stop fences the successor until settlement", func(t *testing.T) {
+		testProjectChatCancellation(t, true)
+	})
+	t.Run("task cancellation drains the previous executor", func(t *testing.T) {
+		testProjectChatCancellation(t, false)
+	})
+}
+
+func testProjectChatCancellation(t *testing.T, stopFromChat bool) {
 	t.Setenv("TMPDIR", t.TempDir())
 	provider := &drainingProjectChatProvider{
 		fakeProvider: &fakeProvider{name: "openai", response: &types.ChatResponse{
@@ -56,15 +65,21 @@ func TestChatProjectTeammate_CancelledTurnDrainsBeforeWorkspaceReuse(t *testing.
 	b := addAssignmentTeammate(t, c, project, "", "Hermes")
 	session := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath, projectTeammateChatBody(t, projectID, a)).Data
 	path := teammateChatsPath + "/" + session.ID
-	post := func(suffix, body string) <-chan *httptest.ResponseRecorder {
+	post := func(url, body string) <-chan *httptest.ResponseRecorder {
 		done := make(chan *httptest.ResponseRecorder, 1)
-		go func() { done <- performRequest(t, c.handler, "POST", path+suffix, body) }()
+		go func() { done <- performRequest(t, c.handler, "POST", url, body) }()
 		return done
 	}
-	sent := post("/messages", projectTeammateTurnBody(t, a, "draft", "first"))
+	sent := post(path+"/messages", projectTeammateTurnBody(t, a, "draft", "first"))
 	awaitSignal(t, provider.started, "first turn did not reach provider")
 	waitForChatTaskLink(t, h.agentChat, session.ID)
-	cancel := post("/cancel", "{}")
+	cancelPath, wantStatus, wantConflict := path+"/cancel", http.StatusAccepted, errCodeSessionStopping
+	if !stopFromChat {
+		linked := mustRequestJSON[ChatSessionResponse](c, "GET", path, "").Data
+		cancelPath = "/hecate/v1/tasks/" + linked.TaskID + "/runs/" + linked.LatestRunID + "/cancel"
+		wantStatus, wantConflict = http.StatusOK, "previous teammate is still stopping"
+	}
+	cancel := post(cancelPath, "{}")
 	awaitSignal(t, provider.cancelled, "operator cancellation did not reach provider")
 	rec := waitForStateMutationRecorder(t, sent, "cancelled chat watcher")
 	first := decodeRecorder[ChatSessionResponse](t, rec).Data
@@ -74,9 +89,9 @@ func TestChatProjectTeammate_CancelledTurnDrainsBeforeWorkspaceReuse(t *testing.
 	}
 
 	// The watcher has released the Chat turn, but its executor still owns the workspace.
-	handoff := post("/messages", projectTeammateTurnBody(t, b, "review", "handoff"))
+	handoff := post(path+"/messages", projectTeammateTurnBody(t, b, "review", "handoff"))
 	conflict := waitForStateMutationRecorder(t, handoff, "handoff during drain")
-	if conflict.Code != http.StatusConflict || !strings.Contains(conflict.Body.String(), "still stopping") {
+	if conflict.Code != http.StatusConflict || !strings.Contains(conflict.Body.String(), wantConflict) {
 		t.Fatalf("expected a draining executor conflict: %d %s", conflict.Code, conflict.Body.String())
 	}
 	stored := mustRequestJSON[ChatSessionResponse](c, "GET", path, "").Data
@@ -84,8 +99,8 @@ func TestChatProjectTeammate_CancelledTurnDrainsBeforeWorkspaceReuse(t *testing.
 		t.Fatalf("handoff committed work before executor exit: %+v", stored)
 	}
 	release()
-	if rec := waitForStateMutationRecorder(t, cancel, "operator cancellation"); rec.Code != http.StatusAccepted {
-		t.Fatalf("cancel = %d, want 202: %s", rec.Code, rec.Body.String())
+	if rec := waitForStateMutationRecorder(t, cancel, "operator cancellation"); rec.Code != wantStatus {
+		t.Fatalf("cancel = %d, want %d: %s", rec.Code, wantStatus, rec.Body.String())
 	}
 
 	// Even the original recipient needs a fresh task after an interrupted turn.
