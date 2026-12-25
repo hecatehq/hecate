@@ -19,10 +19,20 @@ CREATE TABLE IF NOT EXISTS %s (
 	id TEXT PRIMARY KEY NOT NULL,
 	name TEXT NOT NULL,
 	description TEXT NOT NULL,
+	agent_preset_id TEXT NOT NULL DEFAULT '',
 	created_at %s NOT NULL,
 	updated_at %s NOT NULL
 )`, s.teammatesTable, ts, ts)); err != nil {
 		return err
+	}
+	exists, err := storage.ColumnExists(ctx, s.client, s.client.TableName("teammates"), "agent_preset_id")
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if _, err := s.client.DB().ExecContext(ctx, "ALTER TABLE "+s.teammatesTable+" ADD COLUMN agent_preset_id TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
 	}
 	// The FK arbitrates concurrent directory deletion and roster additions.
 	// Project and role IDs instead refer to the separate Cairnline authority.
@@ -41,7 +51,7 @@ CREATE TABLE IF NOT EXISTS %s (
 	if err := s.migrateMembershipRevision(ctx); err != nil {
 		return err
 	}
-	exists, err := storage.ColumnExists(ctx, s.client, s.client.TableName("project_roster"), "removal")
+	exists, err = storage.ColumnExists(ctx, s.client, s.client.TableName("project_roster"), "removal")
 	if err != nil {
 		return err
 	}
@@ -81,13 +91,13 @@ func (s *SQLiteStore) migrateMembershipRevision(ctx context.Context) error {
 	return tx.Commit()
 }
 
-const teammateColumns = "id, name, description, created_at, updated_at"
+const teammateColumns = "id, name, description, agent_preset_id, created_at, updated_at"
 const rosterColumns = "project_id, teammate_id, role_id, membership_revision, updated_at, removal"
 
 func scanTeammate(row scanner) (Teammate, error) {
 	var t Teammate
 	var created, updated any
-	if err := row.Scan(&t.ID, &t.Name, &t.Description, &created, &updated); err != nil {
+	if err := row.Scan(&t.ID, &t.Name, &t.Description, &t.AgentPresetID, &created, &updated); err != nil {
 		return Teammate{}, err
 	}
 	var err error
@@ -149,8 +159,8 @@ func (s *SQLiteStore) CreateTeammate(ctx context.Context, t Teammate) (Teammate,
 		return Teammate{}, err
 	}
 	row := s.client.DB().QueryRowContext(ctx, `INSERT INTO `+s.teammatesTable+` (`+teammateColumns+`)
-		VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING `+teammateColumns,
-		t.ID, t.Name, t.Description, storage.TimestampValue(s.client, t.CreatedAt), storage.TimestampValue(s.client, t.UpdatedAt))
+		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING `+teammateColumns,
+		t.ID, t.Name, t.Description, t.AgentPresetID, storage.TimestampValue(s.client, t.CreatedAt), storage.TimestampValue(s.client, t.UpdatedAt))
 	stored, err := scanTeammate(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Teammate{}, ErrInvalid
@@ -159,13 +169,23 @@ func (s *SQLiteStore) CreateTeammate(ctx context.Context, t Teammate) (Teammate,
 }
 
 func (s *SQLiteStore) UpdateTeammate(ctx context.Context, t Teammate) (Teammate, error) {
+	return s.updateTeammate(ctx, t, false)
+}
+
+func (s *SQLiteStore) UpdateTeammateWithPreset(ctx context.Context, t Teammate) (Teammate, error) {
+	return s.updateTeammate(ctx, t, true)
+}
+
+func (s *SQLiteStore) updateTeammate(ctx context.Context, t Teammate, replacePreset bool) (Teammate, error) {
 	t, err := normalizeTeammate(t)
 	if err != nil {
 		return Teammate{}, err
 	}
+	preset := sql.NullString{String: t.AgentPresetID, Valid: replacePreset}
 	row := s.client.DB().QueryRowContext(ctx, `UPDATE `+s.teammatesTable+`
-		SET name = ?, description = ?, updated_at = ? WHERE id = ? RETURNING `+teammateColumns,
-		t.Name, t.Description, storage.TimestampValue(s.client, t.UpdatedAt), t.ID)
+		SET name = ?, description = ?, agent_preset_id = COALESCE(?, agent_preset_id), updated_at = ?
+		WHERE id = ? RETURNING `+teammateColumns,
+		t.Name, t.Description, preset, storage.TimestampValue(s.client, t.UpdatedAt), t.ID)
 	stored, err := scanTeammate(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Teammate{}, ErrNotFound

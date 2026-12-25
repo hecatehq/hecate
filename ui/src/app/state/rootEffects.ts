@@ -19,6 +19,7 @@ import {
   defaultProviderForChat,
   isModelValidForProvider,
   providerHasChatRouteEvidence,
+  retainsTeammateRoute,
 } from "../runtimeConsoleChatHelpers";
 import { useApprovals } from "./approvals";
 import { useChat } from "./chat";
@@ -502,10 +503,12 @@ export function RootEffects() {
     return () => window.clearTimeout(timeout);
   }, [notice, dismissNoticeIfMatching]);
 
+  const retainedTeammateModel = retainsTeammateRoute(activeChatSession, providerFilter, model);
   // Provider auto-default cascade.
   useEffect(() => {
     if (!settingsConfig) return;
     if (providerFilter !== "auto") return;
+    if (retainedTeammateModel) return;
     const configuredProviders = settingsConfig?.providers ?? [];
     const nextProvider = defaultProviderForChat(models, configuredProviders, providers);
     if (nextProvider === providerFilter) return;
@@ -535,6 +538,7 @@ export function RootEffects() {
     providerFilter,
     providerPresets,
     providers,
+    retainedTeammateModel,
     settingsConfig,
     setProviderFilter,
     setModel,
@@ -588,7 +592,7 @@ export function RootEffects() {
       configuredProviders,
       providerPresets,
     );
-    if (stillValid) return;
+    if (stillValid || retainedTeammateModel) return;
     const nextModel = defaultModelForProvider(
       providerFilter,
       models,
@@ -604,6 +608,7 @@ export function RootEffects() {
     providerFilter,
     providerPresets,
     providers,
+    retainedTeammateModel,
     settingsConfig,
     setModel,
     setProviderFilter,
@@ -614,10 +619,10 @@ export function RootEffects() {
   // composer in a broken "model required" state.
   useEffect(() => {
     if (providerFilter !== "auto") return;
-    if (model === "" || models.length === 0) return;
+    if (model === "" || models.length === 0 || retainedTeammateModel) return;
     if (models.some((m) => m.id === model)) return;
     setModel(models.find((entry) => entry.metadata?.default)?.id ?? models[0]?.id ?? "");
-  }, [model, models, providerFilter, setModel]);
+  }, [model, models, providerFilter, retainedTeammateModel, setModel]);
 
   // Queued-message drain — sends the next queued message once the
   // active chat is idle.

@@ -140,9 +140,17 @@ Retry an interrupted stop through the runner, even for cancelled runs, to
 drain workers and settle late approvals. Fence completion cleanup against
 project deletion.
 
+Named teammates can reference one optional tools-enabled Chat Agent Preset.
+Keep only its ID in the directory. Omitted IDs on metadata edits preserve
+the binding; only an explicit empty ID clears it. Resolve the Chat snapshot
+in `chatapp`, compare the reviewed execution revision and reject unavailable
+or changed policies. Never expose instructions in directory previews, mix
+the binding with a separate session preset or use it for assignment dispatch.
+Provider and model hints are creation defaults, not handoff overrides.
+
 Personal teammate conversations are native Chat sessions outside projects.
 Resolve the reserved `personal` contact or a directory ID in `chatapp`. Freeze
-only ID and display name on the session; recheck existence for new turns
+the identity and any selected policy on the session; recheck existence for new turns
 and backing Task attempts, but let already admitted runs finish.
 Never put directory data into a prompt, select a roster role, link these
 sessions to a project, or reuse assignment bindings on their backing Tasks.
@@ -158,7 +166,9 @@ and persistent managed workspaces are allowed. Validate any source against
 current project roots and never expose the source as an editable workspace.
 Use the roster read lease through task admission and the existing Task
 membership gate on later attempts. Members without roles are valid here.
-New recipients start separate Tasks with bounded completed exchanges as
+Check the reviewed profile on every project turn, including queued messages.
+Keep its grants on the Task, not on the shared session. A change of recipient
+or execution revision starts a separate Task with bounded completed exchanges as
 untrusted user context, never system instructions or private tool logs.
 Keep this runtime attribution and transcript out of Cairnline.
 

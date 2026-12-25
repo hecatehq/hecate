@@ -39,6 +39,7 @@ func renderChatTeammate(t *chat.TeammateSnapshot) *ChatTeammateItem {
 		return nil
 	}
 	return &ChatTeammateItem{
+		AgentPresetID: t.AgentPresetID, AgentPresetName: t.AgentPresetName, ExecutionRevision: t.ExecutionRevision,
 		ID: t.ID, Name: t.Name, ProjectID: t.ProjectID,
 		RoleID: t.RoleID, MembershipRevision: t.MembershipRevision,
 	}

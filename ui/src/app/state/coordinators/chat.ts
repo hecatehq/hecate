@@ -125,6 +125,7 @@ import type {
   ChatSessionRecord,
   ChatStreamEvent,
   ChatWorkspaceMode,
+  NewTeammateChat,
   ProjectChatRecipient,
 } from "../../../types/chat";
 
@@ -145,7 +146,8 @@ function sameSavedDraft(left: SavedComposerDraft, right: SavedComposerDraft) {
     left.content === right.content &&
     left.recipient.sessionID === right.recipient.sessionID &&
     left.recipient.teammateID === right.recipient.teammateID &&
-    left.recipient.expectedMembershipRevision === right.recipient.expectedMembershipRevision
+    left.recipient.expectedMembershipRevision === right.recipient.expectedMembershipRevision &&
+    left.recipient.expectedExecutionRevision === right.recipient.expectedExecutionRevision
   );
 }
 
@@ -606,9 +608,7 @@ export function findReusableEmptyDraftSession(
   );
 }
 
-export type CreateChatSessionOptions = {
-  teammateID?: string;
-  expectedMembershipRevision?: string;
+export type CreateChatSessionOptions = Partial<NewTeammateChat> & {
   workspaceSkills?: import("../../../types/workspace-skill").WorkspaceSkillSelection[];
   agentID?: string;
   agentPresetID?: string;
@@ -1602,6 +1602,9 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         ? {
             teammate_id: recipient.teammateID,
             expected_membership_revision: recipient.expectedMembershipRevision,
+            ...(recipient.expectedExecutionRevision
+              ? { expected_execution_revision: recipient.expectedExecutionRevision }
+              : {}),
           }
         : {}),
       session_id: sessionID,
@@ -1707,6 +1710,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
             sessionID: queued.session_id,
             teammateID: queued.teammate_id,
             expectedMembershipRevision: queued.expected_membership_revision,
+            expectedExecutionRevision: queued.expected_execution_revision,
           }
         : null;
     consumeSavedComposerDraft(queued.session_id, addressedDraft(queued.content, address));
@@ -1780,10 +1784,10 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       });
     }
     const selection = deriveHecateChatSelectionFromSession(session);
-    if (selection.provider) {
-      setProviderFilter(selection.provider as ProviderFilter);
+    if (selection.provider || (session?.teammate?.execution_revision && selection.model)) {
+      setProviderFilter((selection.provider || "auto") as ProviderFilter);
     }
-    if (selection.model) {
+    if (selection.model || (session?.teammate?.execution_revision && selection.provider)) {
       setModel(selection.model);
     }
   }
@@ -2458,6 +2462,9 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       const revision = queued
         ? queued.expected_membership_revision
         : submittedRecipient?.expectedMembershipRevision;
+      const executionRevision = queued
+        ? queued.expected_execution_revision
+        : submittedRecipient?.expectedExecutionRevision;
       const projectThread = Boolean(sessionForSubmit?.teammate && sessionForSubmit.project_id);
       if (
         (projectThread &&
@@ -2466,7 +2473,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
             isExternalAgent ||
             !turnToolsEnabled ||
             (queued && queued.project_id !== sessionForSubmit?.project_id))) ||
-        (!projectThread && (recipientID || revision))
+        (!projectThread && (recipientID || revision || executionRevision))
       ) {
         const error = new Error(
           "This message needs a confirmed project teammate. Check the conversation and choose a current recipient.",
@@ -2812,6 +2819,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         ...(projectThread
           ? { teammate_id: recipientID, expected_membership_revision: revision }
           : {}),
+        ...(executionRevision ? { expected_execution_revision: executionRevision } : {}),
         ...(queued ? { client_request_id: queued.id } : {}),
         ...(uploadedAttachments.length > 0
           ? { attachment_ids: uploadedAttachments.map((attachment) => attachment.id) }
@@ -3429,7 +3437,20 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
   async function createChatSession(options?: CreateChatSessionOptions) {
     const teammateID = options?.teammateID?.trim();
     const revision = options?.expectedMembershipRevision;
+    const executionRevision = options?.expectedExecutionRevision;
+    const preset = options?.teammatePreset;
     const rosterProjectID = options?.projectID?.trim() ?? "";
+    if (
+      (executionRevision !== undefined || preset) &&
+      (!teammateID ||
+        teammateID === "personal" ||
+        !preset?.id ||
+        !executionRevision?.trim() ||
+        executionRevision.trim() !== executionRevision)
+    ) {
+      setChatErrorState(new Error("Refresh and choose a teammate with an available Chat profile."));
+      return;
+    }
     if (
       (revision !== undefined || (teammateID && rosterProjectID)) &&
       (!revision?.trim() || !teammateID || !rosterProjectID || rosterProjectID !== activeProjectID)
@@ -3440,7 +3461,21 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     if (teammateID) {
       // A project thread explicitly selects a membership; a personal one
       // never inherits project defaults, even if a different form has them.
+      // The server fills the reviewed profile's hints. Don't pair a hinted
+      // model with another chat's provider, or vice versa.
       options = { agentID: "hecate", projectID: rosterProjectID, draft: "" };
+      if (preset?.provider_hint || preset?.model_hint) {
+        options.provider = preset.provider_hint || "auto";
+        options.model = preset.model_hint
+          ? ""
+          : defaultModelForProvider(
+              options.provider,
+              models,
+              providers,
+              configuredProviders,
+              providerPresets,
+            );
+      }
     }
     if (blockWhileChatOwnershipMutationRuns("starting a new chat")) return;
     if (hasPendingChatAttachments()) {
@@ -3710,12 +3745,13 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           agent_id: "hecate",
           ...(teammateID ? { teammate_id: teammateID } : {}),
           ...(revision ? { expected_membership_revision: revision } : {}),
+          ...(executionRevision ? { expected_execution_revision: executionRevision } : {}),
           ...(requestedAgentPresetID ? { agent_preset_id: requestedAgentPresetID } : {}),
           ...(options?.workspaceSkills?.length
             ? { workspace_skills: options.workspaceSkills }
             : {}),
-          provider: createProvider,
-          model: requestedModel,
+          ...(!preset?.provider_hint && !preset?.model_hint ? { provider: createProvider } : {}),
+          ...(!preset?.model_hint ? { model: requestedModel } : {}),
           workspace_mode: workspaceMode,
           ...((toolsEnabled || options?.workspaceSkills?.length) && workspace ? { workspace } : {}),
           ...(toolsEnabled ? { rtk_enabled: hecateRTKEnabled } : {}),
@@ -3734,6 +3770,9 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
             (created.data.project_id ?? "") !== createProjectID ||
             (created.data.teammate.project_id ?? "") !== createProjectID ||
             created.data.teammate.membership_revision !== revision ||
+            created.data.teammate.execution_revision !== executionRevision ||
+            created.data.teammate.agent_preset_id !== preset?.id ||
+            created.data.agent_preset?.id !== (rosterProjectID ? undefined : preset?.id) ||
             Boolean(created.data.workspace) !== Boolean(createWorkspace) ||
             created.data.workspace_mode !== "persistent")
         ) {

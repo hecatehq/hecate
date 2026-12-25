@@ -12,10 +12,11 @@ import { useWiredSettingsActions } from "../../app/state/coordinators/wired";
 import { formatAbsoluteTime } from "../../lib/format";
 import { projectDefaultWorkspace } from "../../lib/project-workspace";
 import { chatTeammateLabeler } from "../../lib/teammate-labels";
+import { isHecateChatPreset } from "../../lib/teammate-profile";
 import { getAgentPresets } from "../../lib/api";
 import type { AgentAdapterRecord } from "../../types/agent-adapter";
 import type { AgentPresetRecord } from "../../types/agent-preset";
-import type { ChatSessionRecord } from "../../types/chat";
+import type { ChatSessionRecord, NewTeammateChat } from "../../types/chat";
 import { ProjectScopePanel } from "../projects/ProjectScopePanel";
 import {
   EntityIndexGroupLabel,
@@ -67,8 +68,7 @@ type Props = {
     projectID: string,
     agentPresetID?: string,
     workspaceSkills?: WorkspaceSkillSelection[],
-    teammateID?: string,
-    expectedMembershipRevision?: string,
+    teammate?: NewTeammateChat,
   ) => void;
   onChooseWorkspace: () => void;
   onClose?: () => void;
@@ -560,7 +560,7 @@ export function ChatSidebar({
                   projectID={projects.activeProjectID}
                   workspace={selectedProjectWorkspace}
                   disabled={createDisabled || Boolean(projects.activeProjectID && !activeProject)}
-                  onCreate={(teammateID, revision) => {
+                  onCreate={(teammate) => {
                     if (reportWorkspaceMutationBlock() || chat.actions.isChatCreationActive())
                       return;
                     if (chat.state.pendingChatAttachments.length > 0) {
@@ -572,18 +572,13 @@ export function ChatSidebar({
                     }
                     setSidebarQuery("");
                     void onSelectSession("");
-                    if (projects.activeProjectID) {
-                      onCreateChat(
-                        "hecate",
-                        projects.activeProjectID,
-                        undefined,
-                        undefined,
-                        teammateID,
-                        revision,
-                      );
-                    } else {
-                      onCreateChat("hecate", "", undefined, undefined, teammateID);
-                    }
+                    onCreateChat(
+                      "hecate",
+                      projects.activeProjectID,
+                      undefined,
+                      undefined,
+                      teammate,
+                    );
                   }}
                 />
               ) : (
@@ -926,11 +921,6 @@ export function sidebarSessionTimeLabel(value?: string): string {
   yesterday.setDate(now.getDate() - 1);
   if (d.toDateString() === yesterday.toDateString()) return "yesterday";
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-export function isHecateChatPreset(preset: AgentPresetRecord): boolean {
-  const surface = preset.surface.trim();
-  return surface === "any" || surface === "hecate_chat";
 }
 
 function groupSidebarSessions(

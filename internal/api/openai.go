@@ -926,6 +926,7 @@ type AgentAdapterSetupCommandStatusItem struct {
 }
 
 type CreateChatSessionRequest struct {
+	ExpectedExecutionRevision  *string                         `json:"expected_execution_revision,omitempty"`
 	ExpectedMembershipRevision *string                         `json:"expected_membership_revision,omitempty"`
 	TeammateID                 *string                         `json:"teammate_id,omitempty"`
 	WorkspaceSkills            []types.WorkspaceSkillSelection `json:"workspace_skills,omitempty"`
@@ -949,6 +950,7 @@ type CreateChatSessionRequest struct {
 }
 
 type CreateChatMessageRequest struct {
+	ExpectedExecutionRevision  *string `json:"expected_execution_revision,omitempty"`
 	TeammateID                 *string `json:"teammate_id,omitempty"`
 	ExpectedMembershipRevision *string `json:"expected_membership_revision,omitempty"`
 	Content                    string  `json:"content"`
@@ -990,6 +992,9 @@ type SetAgentChatSettingsRequest struct {
 }
 
 type ChatTeammateItem struct {
+	AgentPresetID      string `json:"agent_preset_id,omitempty"`
+	AgentPresetName    string `json:"agent_preset_name,omitempty"`
+	ExecutionRevision  string `json:"execution_revision,omitempty"`
 	ProjectID          string `json:"project_id,omitempty"`
 	RoleID             string `json:"role_id,omitempty"`
 	MembershipRevision string `json:"membership_revision,omitempty"`

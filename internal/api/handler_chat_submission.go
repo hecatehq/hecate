@@ -13,14 +13,14 @@ import (
 // changing how existing clients' extra fields (e.g. preset snapshots) are ignored.
 func decodeChatSubmission(w http.ResponseWriter, r *http.Request, dst any) bool {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxInferenceRequestBodyBytes))
-	if err == nil && validChatSubmissionKeys(body) && json.Unmarshal(body, dst) == nil {
+	if err == nil && validSelectionKeys(body) && json.Unmarshal(body, dst) == nil {
 		return true
 	}
 	WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "expected one chat request object with valid, unique routing fields")
 	return false
 }
 
-func validChatSubmissionKeys(body json.RawMessage) bool {
+func validSelectionKeys(body json.RawMessage) bool {
 	d := json.NewDecoder(bytes.NewReader(body))
 	if start, err := d.Token(); err != nil || start != json.Delim('{') {
 		return false
@@ -36,7 +36,7 @@ func validChatSubmissionKeys(body json.RawMessage) bool {
 		if d.Decode(&value) != nil {
 			return false
 		}
-		for _, field := range []string{"teammate_id", "expected_membership_revision", "project_id"} {
+		for _, field := range []string{"teammate_id", "expected_membership_revision", "expected_execution_revision", "project_id", "agent_preset_id"} {
 			if !strings.EqualFold(name, field) {
 				continue
 			}

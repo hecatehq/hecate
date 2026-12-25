@@ -20,14 +20,86 @@ func TestStoreConformance_Teammates(t *testing.T) {
 			t.Parallel()
 			store := tc.new(t)
 			t.Run("directory and membership", func(t *testing.T) { testRosterLifecycle(t, store) })
+			t.Run("preset binding", func(t *testing.T) { testTeammatePreset(t, store) })
 			t.Run("concurrent add and delete", func(t *testing.T) { testRosterDeletionRace(t, store) })
 			t.Run("pending removal", func(t *testing.T) { testRosterRemoval(t, store) })
 			t.Run("concurrent removal and role change", func(t *testing.T) { testRosterRemovalRace(t, store) })
 			if sqlStore, ok := store.(*SQLiteStore); ok {
 				t.Run("migration and reopen", func(t *testing.T) { testRosterMigration(t, sqlStore) })
+				t.Run("preset migration and reopen", func(t *testing.T) { testTeammatePresetMigration(t, sqlStore) })
 			}
 		})
 	}
+}
+
+func testTeammatePreset(t *testing.T, s Store) {
+	ctx := t.Context()
+	first, err := s.CreateTeammate(ctx, Teammate{ID: "writer", Name: "Writer", AgentPresetID: " draft "})
+	if err != nil || first.AgentPresetID != "draft" {
+		t.Fatalf("create with preset: %+v, %v", first, err)
+	}
+	member, err := s.UpsertRosterMember(ctx, RosterMember{ProjectID: "docs", TeammateID: first.ID, RoleID: "author"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	renamed, err := s.UpdateTeammate(ctx, Teammate{ID: first.ID, Name: "Editor"})
+	if err != nil || renamed.Name != "Editor" || renamed.AgentPresetID != "draft" {
+		t.Fatalf("edit without preset: %+v, %v", renamed, err)
+	}
+	changed := renamed
+	changed.AgentPresetID = " review "
+	changed, err = s.UpdateTeammateWithPreset(ctx, changed)
+	if err != nil || changed.AgentPresetID != "review" || !changed.CreatedAt.Equal(first.CreatedAt) {
+		t.Fatalf("change preset: %+v, %v", changed, err)
+	}
+	// A stale directory update must not restore the old binding.
+	renamed.Description = "Proofreading"
+	saved, err := s.UpdateTeammate(ctx, renamed)
+	if err != nil || saved.Description != renamed.Description || saved.AgentPresetID != "review" {
+		t.Fatalf("stale edit: %+v, %v", saved, err)
+	}
+	if items, err := s.ListTeammates(ctx); err != nil || !slices.Contains(items, saved) {
+		t.Fatalf("list after edit: %+v, %v", items, err)
+	}
+	saved.AgentPresetID = ""
+	cleared, err := s.UpdateTeammateWithPreset(ctx, saved)
+	if err != nil || cleared.AgentPresetID != "" {
+		t.Fatalf("clear preset: %+v, %v", cleared, err)
+	}
+	if got, ok, err := s.GetTeammate(ctx, first.ID); err != nil || !ok || got != cleared {
+		t.Fatalf("read after clear: %+v, %v, %v", got, ok, err)
+	}
+	if members, err := s.ListRoster(ctx, member.ProjectID); err != nil || !slices.Equal(members, []RosterMember{member}) {
+		t.Fatalf("preset edits changed membership: %+v, %v", members, err)
+	}
+}
+
+func testTeammatePresetMigration(t *testing.T, s *SQLiteStore) {
+	ctx := t.Context()
+	legacy, err := s.CreateTeammate(ctx, Teammate{ID: "legacy", Name: "Legacy", Description: "Existing teammate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.client.DB().ExecContext(ctx, "ALTER TABLE "+s.teammatesTable+" DROP COLUMN agent_preset_id"); err != nil {
+		t.Fatal(err)
+	}
+	reopen := func(want Teammate) {
+		t.Helper()
+		store, err := newSQLStore(ctx, s.client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok, err := store.GetTeammate(ctx, want.ID); err != nil || !ok || got != want {
+			t.Fatalf("teammate after reopen: %+v, %v, %v; want %+v", got, ok, err, want)
+		}
+	}
+	reopen(legacy)
+	legacy.AgentPresetID = "review"
+	bound, err := s.UpdateTeammateWithPreset(ctx, legacy)
+	if err != nil || bound.AgentPresetID != legacy.AgentPresetID {
+		t.Fatalf("bind after migration: %+v, %v", bound, err)
+	}
+	reopen(bound)
 }
 
 func testRosterLifecycle(t *testing.T, s Store) {

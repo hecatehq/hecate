@@ -138,7 +138,9 @@ flowchart LR
     Picker["Chats · No project"] --> App["chatapp"]
     App -->|personal| Builtin["Built-in Hecate"]
     App -->|named ID| Directory["projectruntime directory"]
-    App -->|freeze ID and name| Session["chat.Session"]
+    Directory -->|optional preset ID| Policy["Chat Work policy"]
+    Policy -->|verify revision| App
+    App -->|freeze contact and optional policy| Session["chat.Session"]
     Session -->|tools required| Task["Chat-origin Task"]
     Task -->|new attempt| Gate["taskruncoord origin check"]
     Gate -->|check session and teammate| App
@@ -147,6 +149,8 @@ flowchart LR
 ```
 
 The identity is an attribution snapshot, not an instruction or grant.
+Only a separate tools-enabled Chat preset can supply a teammate's policy.
+The session keeps the selected snapshot even if the preset changes later.
 The first turn provisions an empty workspace. Follow-ups use the ordinary
 managed Chat workspace and task lifecycle. New attempts, including direct
 Task continuations, recheck the directory; an existing run may finish.
@@ -159,15 +163,20 @@ sequenceDiagram
     participant UI as Chat composer
     participant App as Hecate chatapp
     participant Roster as Project runtime roster
+    participant Policy as Agent Presets
     participant Task as Task runner
-    UI->>App: Select one member ID and revision per message
+    UI->>App: Select member, membership and optional policy revision
     App->>Roster: Verify current membership under read lock
     Roster-->>App: Active member, optional responsibility
-    App->>App: Record recipient on both messages
-    alt Same member and segment
+    opt Member has a Chat profile
+        App->>Policy: Read current preset by directory reference
+        Policy-->>App: Tools-enabled Chat policy
+    end
+    App->>App: Verify policy revision, record recipient on both messages
+    alt Same member, policy and segment
         App->>Task: Continue the linked Task
-    else New recipient or segment
-        App->>Task: Start Task with bounded conversation history
+    else New recipient, policy or segment
+        App->>Task: Start Task with reviewed policy and bounded history
     end
     Task->>Roster: Check membership at admission
     Task-->>App: Link Task and Run to managed workspace
@@ -179,6 +188,9 @@ attribution, not an authorization check for future recipients. Each Task
 owns one membership snapshot and participates in the same reviewed removal
 and approval lifecycle as assignment work. Handoffs neither change project
 coordination records nor transfer role instructions or permissions.
+The first recipient can supply routing defaults at creation. Each turn
+resolves its own recipient's policy, never changing the shared model or
+storing recipient grants as the session's Work policy.
 
 ## Chat attachment flow
 
@@ -803,7 +815,9 @@ mirror.
 
 The `projectruntime` store also owns the [teammate directory and roster
 links](../runtime/runtime-api.md#teammates-and-project-rosters). One directory
-entry can appear on many rosters. Each link stores the project and teammate
+entry can appear on many rosters. It can hold an optional Chat preset ID;
+the Agent Preset store remains authoritative for its settings. Each roster
+link stores the project and teammate
 IDs, an opaque membership revision and an optional project role ID, not a copy of the role or its launch
 defaults. Project deletion removes its links, not the shared identities.
 

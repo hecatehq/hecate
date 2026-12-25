@@ -1,7 +1,8 @@
 import type { ChatSessionRecord, ProjectChatRecipient } from "../types/chat";
 
 // Only an operator choice or a committed turn can change the recipient.
-// Looking up a fresh revision here would silently accept a changed membership.
+// Refreshing either revision here would silently accept a changed membership
+// or a different work policy, including one with broader permissions.
 export function resolveProjectChatRecipient(
   session: ChatSessionRecord | null | undefined,
   selection: ProjectChatRecipient | null,
@@ -17,10 +18,16 @@ export function resolveProjectChatRecipient(
       break;
     }
   }
-  if (!teammate.membership_revision || teammate.project_id !== session.project_id) return null;
+  if (
+    !teammate.membership_revision ||
+    teammate.project_id !== session.project_id ||
+    (teammate.agent_preset_id && !teammate.execution_revision)
+  )
+    return null;
   return {
     sessionID: session.id,
     teammateID: teammate.id,
     expectedMembershipRevision: teammate.membership_revision,
+    expectedExecutionRevision: teammate.execution_revision,
   };
 }

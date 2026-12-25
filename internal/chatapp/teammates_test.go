@@ -46,11 +46,11 @@ func TestPersonalTeammateDirectoryFailureDoesNotChangeOwner(t *testing.T) {
 	failed := false
 	app := New(Options{
 		Store: chat.NewMemoryStore(),
-		TeammateLookup: func(context.Context, string) (string, bool, error) {
+		TeammateLookup: func(context.Context, string) (TeammateContact, bool, error) {
 			if failed {
-				return "", false, errors.New("private storage details")
+				return TeammateContact{}, false, errors.New("private storage details")
 			}
-			return "Athena", true, nil
+			return TeammateContact{Name: "Athena"}, true, nil
 		},
 	})
 	cmd := CreateSessionCommand{Session: chat.Session{ID: "one", AgentID: chat.DefaultAgentID}, TeammateID: &id}

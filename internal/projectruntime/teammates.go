@@ -19,11 +19,12 @@ var (
 // Teammates are runtime-local identities. Membership references a portable
 // project and optionally a role, but never stores role content or grants.
 type Teammate struct {
-	ID          string
-	Name        string
-	Description string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            string
+	Name          string
+	Description   string
+	AgentPresetID string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type RosterMember struct {
@@ -58,7 +59,10 @@ type TeammateStore interface {
 	GetTeammate(ctx context.Context, id string) (Teammate, bool, error)
 	ListTeammates(ctx context.Context) ([]Teammate, error)
 	CreateTeammate(ctx context.Context, teammate Teammate) (Teammate, error)
+	// Directory edits preserve the current binding even if the caller has a stale copy.
 	UpdateTeammate(ctx context.Context, teammate Teammate) (Teammate, error)
+	// UpdateTeammateWithPreset also replaces the binding; an empty ID clears it.
+	UpdateTeammateWithPreset(ctx context.Context, teammate Teammate) (Teammate, error)
 	DeleteTeammate(ctx context.Context, id string) error
 	ListRoster(ctx context.Context, projectID string) ([]RosterMember, error)
 	UpsertRosterMember(ctx context.Context, member RosterMember) (RosterMember, error)
@@ -75,6 +79,7 @@ func normalizeTeammate(t Teammate) (Teammate, error) {
 	t.ID = strings.TrimSpace(t.ID)
 	t.Name = strings.TrimSpace(t.Name)
 	t.Description = strings.TrimSpace(t.Description)
+	t.AgentPresetID = strings.TrimSpace(t.AgentPresetID)
 	if t.ID == "" || t.Name == "" {
 		return Teammate{}, ErrInvalid
 	}
@@ -180,6 +185,14 @@ func (s *MemoryStore) CreateTeammate(_ context.Context, t Teammate) (Teammate, e
 }
 
 func (s *MemoryStore) UpdateTeammate(_ context.Context, t Teammate) (Teammate, error) {
+	return s.updateTeammate(t, false)
+}
+
+func (s *MemoryStore) UpdateTeammateWithPreset(_ context.Context, t Teammate) (Teammate, error) {
+	return s.updateTeammate(t, true)
+}
+
+func (s *MemoryStore) updateTeammate(t Teammate, replacePreset bool) (Teammate, error) {
 	t, err := normalizeTeammate(t)
 	if err != nil {
 		return Teammate{}, err
@@ -191,6 +204,9 @@ func (s *MemoryStore) UpdateTeammate(_ context.Context, t Teammate) (Teammate, e
 		return Teammate{}, ErrNotFound
 	}
 	t.CreatedAt = prev.CreatedAt
+	if !replacePreset {
+		t.AgentPresetID = prev.AgentPresetID
+	}
 	s.teammates[t.ID] = t
 	return t, nil
 }

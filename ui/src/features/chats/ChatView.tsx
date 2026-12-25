@@ -1477,28 +1477,17 @@ export function ChatView({
             textareaRef.current?.focus();
             return true;
           }}
-          onCreateChat={(
-            agentID,
-            projectID,
-            agentPresetID,
-            workspaceSkills,
-            teammateID,
-            expectedMembershipRevision,
-          ) => {
+          onCreateChat={(agentID, projectID, agentPresetID, workspaceSkills, teammate) => {
             if (blockForWorkspaceDiscard()) return;
             createdChatNavigationPendingRef.current = true;
             setApprovalModal(null);
             setChatSettingsOpen(false);
-            setDraftChatStarted(!teammateID);
+            setDraftChatStarted(!teammate);
             focusComposerWhenReady();
-            if (teammateID) {
+            if (teammate) {
               setStartingTeammate(true);
               void actions
-                .createChatSession(
-                  projectID
-                    ? { teammateID, projectID, expectedMembershipRevision }
-                    : { teammateID },
-                )
+                .createChatSession(projectID ? { ...teammate, projectID } : teammate)
                 .finally(() => setStartingTeammate(false));
               return;
             }
@@ -1944,6 +1933,7 @@ export function ChatView({
               {chatSettingsPanelOpen ? (
                 <ChatSettingsPanel
                   isTeammate={isTeammate}
+                  isProjectTeammate={isProjectTeammate}
                   showHecateControls={isHecateChat}
                   toolsEnabled={isHecateChat && hecateChatToolsEnabled}
                   toolsDisabledForModel={hecateAgentToolsDisabledForModel}

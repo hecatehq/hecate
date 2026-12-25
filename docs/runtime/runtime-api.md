@@ -391,7 +391,8 @@ only the latter with operator-approved non-secret `fill_text`; it is never
 inferred from a legacy interaction grant. An omitted approval snapshot means that
 there is no frozen Work policy approval layer; legacy Hecate Chat snapshots,
 External Agent, QA, and non-preset Tasks all use that state. New tools-on
-Hecate Chat backing Tasks carry the explicit value frozen with the session.
+Hecate Chat backing Tasks carry the explicit value frozen with the session
+or the selected project teammate's turn.
 An omitted tools snapshot
 preserves existing tool behavior, while explicit
 `agent_preset_tools_enabled=false` is an all-tools denial. Omitted browser
@@ -3644,7 +3645,7 @@ after trusted runtime identity is established.
 | -------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
 | `GET /teammates`                             | `teammates`                     | List all identities on this runtime, including unused ones.             |
 | `POST /teammates`                            | `teammate`                      | Create an identity without adding it to a project.                      |
-| `PUT /teammates/{teammate_id}`               | `teammate`                      | Replace the shared name and description.                                |
+| `PUT /teammates/{teammate_id}`               | `teammate`                      | Replace name and description; optionally change the Chat profile.       |
 | `DELETE /teammates/{teammate_id}`            | `teammate.deleted`              | Delete an unused identity; return `409` while it belongs to any roster. |
 | `GET /projects/{id}/roster`                  | `project_roster`                | List this project's memberships.                                        |
 | `PUT /projects/{id}/roster/{teammate_id}`    | `project_roster_member`         | Add a teammate or replace their project responsibility.                 |
@@ -3653,11 +3654,30 @@ after trusted runtime identity is established.
 To create a teammate, send `POST /hecate/v1/teammates` with a required
 single-line `name` (1–80 characters, no control or bidirectional formatting
 characters) and optional `description` (up to 400 characters, no NUL).
-Hecate trims both fields. Use the same body shape for a replacement:
+Hecate trims both fields. Optionally link an existing Chat profile by
+`agent_preset_id`. Use the same body shape for a replacement:
 
 ```json
-{ "name": "Athena", "description": "Architecture and technical review" }
+{
+  "name": "Athena",
+  "description": "Architecture and technical review",
+  "agent_preset_id": "thread_review"
+}
 ```
+
+The preset must have `tools_enabled=true` and `surface` set to `hecate_chat`
+or `any`. A missing or incompatible preset, a whitespace-padded ID or
+`null` returns `400`. Omitting `agent_preset_id` on create leaves the
+teammate without a profile. On `PUT`, omission preserves the existing link,
+even if unavailable; send `"agent_preset_id": ""` to clear it.
+
+Directory responses include `agent_preset_id` when linked. A usable profile
+also includes an `agent_preset` preview without instructions and an opaque
+`execution_revision`. The revision covers the effective Chat policy,
+including instructions, so an edit can change it without changing the ID.
+An ID without a preview and revision means the profile is unavailable,
+not that the teammate has no profile. This link applies only to native
+teammate conversations, never to assignment launches or External Agents.
 
 If the project's roles include `architect`, use the returned teammate
 `data.id` as `{teammate_id}` in
@@ -3678,8 +3698,9 @@ and `updated_at`. Roster records contain `project_id`, `teammate_id`, optional
 `data`. Completed deletes return `{ "id": "<teammate_id>", "deleted": true }`
 in `data` with status `200`.
 
-The revision changes when the role changes or the member leaves and rejoins.
-Renaming the teammate or saving the same role preserves the revision.
+The `membership_revision` changes when the role changes or the member leaves
+and rejoins. Renaming the teammate, editing their Chat profile or saving
+the same role preserves that revision.
 If a referenced role is unavailable,
 do not infer another role from its name or position. Membership does not
 grant access, select a driver or Work policy, supply model context, or
@@ -5555,6 +5576,26 @@ from `GET /hecate/v1/teammates` (`404` if missing). List and detail responses
 include a frozen `teammate` object, e.g. `{"id":"personal","name":"Hecate"}`.
 Omitting `teammate_id` keeps the standard Chat contract.
 
+For **both personal and project** session creation, check the selected
+[directory entry](#teammates-and-project-rosters). If it has a Chat profile,
+copy its `execution_revision` into `expected_execution_revision`. Omit that
+field for a teammate without a profile, including `personal`. Do not send
+the profile preview or its ID. Hecate resolves the preset and fills only
+omitted `provider` and `model` choices at creation. The frozen `teammate`
+object also records `agent_preset_id`, `agent_preset_name` and
+`execution_revision` when a profile was selected. A blank, whitespace-padded,
+duplicate or null `expected_execution_revision` returns `400`.
+
+A missing required revision, a revision mismatch (including a cleared
+profile), or an unavailable profile returns `409`. Refresh the directory,
+repair any unavailable profile and select again. A separate session
+`agent_preset_id` conflicts with a teammate profile (`409`), even for the
+same preset. Hecate never combines the two policies.
+
+In a personal conversation, the session's `agent_preset` freezes the
+selected profile before the first turn. Later profile changes or deletion
+do not affect that chat. Omit all recipient fields on personal messages.
+
 Personal teammate sessions require `workspace_mode="persistent"` (default for this
 request). The first task provisions an empty workspace. External owners,
 `project_id`, a source `workspace`, workspace skills, other modes and tools-off
@@ -5568,7 +5609,8 @@ in that thread (`409`).
 
 To start a [project teammate conversation](chat-sessions.md#project-teammate-conversations),
 pick an active member from `GET /hecate/v1/projects/{id}/roster`. Use the
-member's exact `membership_revision` for `expected_membership_revision`:
+member's exact `membership_revision` for `expected_membership_revision`.
+This example addresses a member without a profile:
 
 ```json
 {
@@ -5586,26 +5628,37 @@ tools-off presets are rejected. Without a source the managed workspace starts
 empty. Before a task is linked, workspace review is unavailable (`409`).
 
 On **every** `POST /hecate/v1/chat/sessions/{id}/messages` in that thread,
-include both recipient fields, even when continuing with the same member:
+include the recipient ID and membership revision, even for the same member.
+Include `expected_execution_revision` only for a recipient with a profile,
+as in this handoff:
 
 ```json
 {
   "content": "Review the release plan",
   "teammate_id": "teammate_reviewer",
   "expected_membership_revision": "reviewer_revision",
+  "expected_execution_revision": "execution_revision_from_directory",
   "tools_enabled": true
 }
 ```
 
 The session's `teammate` identifies the initial contact. Each user/assistant
 pair stores the addressed `teammate` with `id`, `name`, `project_id`,
-`membership_revision` and optional `role_id`. Changing recipient or revision
-creates a new Task with the same managed files. The recipient fields are
-part of the message idempotency fingerprint. Incomplete selections, the
-reserved personal contact, a workspace override on a message, or addressing
-an ordinary or personal chat return `400`. A stale, missing, wrong-project
-or departing membership returns `409`. Reload the roster and explicitly
-select again. No message text is parsed to route a turn.
+`membership_revision`, optional `role_id` and, when applicable, the profile
+ID, name and execution revision.
+The recipient's policy is frozen on the backing Task, not the shared session.
+Changing recipient or either revision starts a new Task with the same managed
+files and bounded conversation history. A handoff preserves the conversation's
+provider and model and does not transfer the previous recipient's policy.
+
+The same profile conflicts apply on each new turn. Refresh both the roster
+and directory and select again after a change. All recipient fields are
+part of the message idempotency fingerprint. An exact replay of a committed
+request still works after a profile change. Incomplete membership selections,
+the reserved personal contact, a workspace override on a message, or
+addressing an ordinary or personal chat return `400`. A stale, missing,
+wrong-project or departing membership returns `409`. No message text is
+parsed to route a turn.
 
 Session and message creation accept one JSON object (up to 32 MiB). Use
 the documented field names, without duplicate or null project or recipient
@@ -5627,8 +5680,8 @@ For `agent_id="hecate"`, an optional `agent_preset_id` selects a saved Agent
 Preset whose `surface` is `hecate_chat` or `any`. Hecate copies the narrow
 Chat-safe subset into the session at creation time: id, name, provider/model
 hints, instructions, execution profile, tools/write/network posture,
-approval posture, `browser_allowed`, `browser_interactions_allowed`, and
-`browser_allowed_origins`.
+approval posture, `browser_allowed`, `browser_interactions_allowed`,
+`browser_text_entry_allowed`, and `browser_allowed_origins`.
 The `agent_preset` object returned on list and detail responses is that frozen
 snapshot, not a live preset lookup. Later preset edits or deletion therefore do
 not change historical chat behavior or a Task created from the chat. Explicit
@@ -5680,10 +5733,10 @@ For a preset-backed Hecate Chat, frozen `instructions` are included in both
 direct-model and task-backed Hecate prompt composition. A frozen
 `tools_enabled=false` setting rejects an explicit `tools_enabled=true` message
 and makes an omitted message flag default to the direct-model path. A
-tools-enabled setting permits the normal per-turn tools choice; it does not
-force an `agent_loop` Task. When a permitted tools-on turn creates a backing
-Task, Hecate copies the frozen preset id and tools setting to the Task, uses the
-frozen execution profile when present, maps `writes_allowed=false` to
+tools-enabled setting permits the normal per-turn tools choice in ordinary
+chats; teammate conversations always require tools. When a tools-on turn
+creates a backing Task, Hecate copies the frozen preset id and tools setting,
+uses the frozen execution profile when present, maps `writes_allowed=false` to
 `sandbox_read_only=true`, maps `network_allowed` to `sandbox_network`, and
 copies the frozen `approval_policy` into the Task's additive mid-loop approval
 layer. `require` gates every otherwise-permitted advertised tool call;
@@ -5691,14 +5744,16 @@ layer. `require` gates every otherwise-permitted advertised tool call;
 `inherit` and `allow` add no gate or override. Direct turns have no tools to
 approve. Normal Hecate policy and model-capability checks still apply.
 
-New Chat preset snapshots include explicit `browser_allowed` and
-`browser_interactions_allowed` booleans plus `browser_allowed_origins` when
-either grant is enabled. These output-only session fields are copied into a new
-backing Task's corresponding `agent_preset_browser_*` fields. Callers select a
-policy by id; they do not supply snapshot fields. Legacy snapshots with absent
-browser fields remain ungranted. Continuing or retrying a Task uses its stored
-snapshot; changing provider/model or creating another task-backed segment does
-not re-resolve the mutable policy.
+New Chat preset snapshots include explicit `browser_allowed`,
+`browser_interactions_allowed` and `browser_text_entry_allowed` booleans plus
+`browser_allowed_origins` when browser access is enabled. Hecate copies these
+output-only fields into a new backing Task's corresponding
+`agent_preset_browser_*` fields. Callers do not supply snapshot fields.
+Legacy snapshots with absent browser fields remain ungranted. Continuing or
+retrying a Task uses its stored snapshot. A new task-backed segment reuses
+the frozen session preset, if any.
+Project teammate turns instead check the recipient's current profile against
+the requested revision before choosing whether to continue a Task.
 
 Browser execution still requires the configured local runtime, tools-on mode,
 the corresponding explicit grant and exact origin, and mandatory per-call
@@ -6245,6 +6300,12 @@ admission returns `409 chat.session_stopping` without reaching attachment storag
 Sends the submitted prompt to the session's backing runtime and appends both
 the user message and assistant output.
 
+In a [project teammate conversation](chat-sessions.md#project-teammate-conversations),
+send `teammate_id` and `expected_membership_revision` on every message, plus
+`expected_execution_revision` if the recipient has a Chat profile. See
+[session creation](#post-hecatev1chatsessions) for examples and conflict handling.
+Other chats reject these recipient fields.
+
 `POST` also accepts per-turn overrides:
 
 - `client_request_id` — optional session-scoped idempotency key for a durable
@@ -6336,7 +6397,8 @@ the user message and assistant output.
   sessions. `true` opts into the tool-backed `agent_loop` path; `false`
   dispatches the prompt directly to the selected model without creating a
   task. When omitted, Hecate treats Hecate-owned turns as tools-on unless model
-  capabilities require a tools-off direct model fallback.
+  capabilities require a tools-off direct model fallback. Teammate conversations
+  require tools and never fall back to direct model chat.
 - `provider` / `model` — used for tools-off turns and new task-backed
   Hecate Chat segments. Existing task-backed segments continue with their
   saved model snapshot until the operator turns tools off or starts a new
@@ -6527,11 +6589,10 @@ from before user-message append and ACP dispatch through terminal assistant
 persistence; an overlapping destructive closure rejects admission with
 `409 conflict` without appending or dispatching the turn. For
 `tools_enabled=true` on a Hecate Chat session, the first tool-enabled prompt
-creates a visible `agent_loop` Task and starts it; follow-up prompts continue
-the latest terminal Task Run when the
-immediately previous segment was also task-backed. If the previous segment was
-direct model chat (tools off), Hecate starts a fresh task-backed segment in
-the same transcript.
+creates a visible `agent_loop` Task and starts it. Follow-ups normally
+continue the latest terminal Task Run. A change of project teammate,
+membership or profile starts a new task-backed segment in the same transcript,
+as does switching from direct model chat (tools off) to tools on.
 
 Only one task-backed segment can be active in a Hecate Chat session at a time.
 If the latest backing task is queued, running, or awaiting approval, **all** new

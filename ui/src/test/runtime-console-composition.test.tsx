@@ -3443,6 +3443,106 @@ describe("useRuntimeConsole", () => {
     expect(result.current.state.message).toBe("Private draft");
   });
 
+  it.each([
+    ["personal", "policy-a", "ollama"],
+    ["project", "policy-a", ""],
+    ["unconfirmed", "policy-b", "ollama"],
+  ])(
+    "pins the reviewed profile and uses its route on %s creation",
+    async (scope, revision, provider) => {
+      const projectID = scope === "project" ? "proj" : "";
+      const membership = projectID ? "member-a" : undefined;
+      const project: ProjectRecord = {
+        id: "proj",
+        name: "Team",
+        roots: [],
+        created_at: "",
+        updated_at: "",
+      };
+      window.localStorage.setItem("hecate.project", projectID);
+      const preset = {
+        id: "policy",
+        name: "Review",
+        provider_hint: provider,
+        model_hint: "profile-model",
+        tools_enabled: true,
+        writes_allowed: false,
+        network_allowed: false,
+      };
+      const session = {
+        id: "with_profile",
+        title: "Work with Sam",
+        agent_id: "hecate",
+        provider,
+        model: preset.model_hint,
+        project_id: projectID,
+        workspace_mode: "persistent",
+        status: "idle",
+        messages: [],
+        agent_preset: projectID ? undefined : preset,
+        teammate: {
+          id: "tm_1",
+          name: "Sam",
+          agent_preset_id: preset.id,
+          agent_preset_name: preset.name,
+          execution_revision: revision,
+          project_id: projectID,
+          membership_revision: membership,
+        },
+      };
+      let body: unknown;
+      fetchMock.mockImplementation(
+        defaultBackendMock({
+          "/hecate/v1/projects": () => jsonResponse({ object: "projects", data: [project] }),
+          "/v1/models": () =>
+            jsonResponse({
+              object: "list",
+              data: [
+                {
+                  id: "ambient",
+                  owned_by: "openai",
+                  metadata: { provider: "openai", default: true },
+                },
+              ],
+            }),
+          "/hecate/v1/chat/sessions": (init) => {
+            if (init?.method !== "POST") return jsonResponse({ object: "chat_sessions", data: [] });
+            body = JSON.parse(String(init.body));
+            return jsonResponse({ object: "chat_session", data: session });
+          },
+        }),
+      );
+      const { result } = renderRuntimeConsoleHook({ projects: [project] });
+      await waitFor(() => expect(result.current.state.loading).toBe(false));
+      const { providerFilter: initialProvider, model: initialModel } = result.current.state;
+      await act(async () => {
+        await result.current.actions.createChatSession({
+          teammateID: "tm_1",
+          projectID,
+          expectedMembershipRevision: membership,
+          teammatePreset: preset,
+          expectedExecutionRevision: "policy-a",
+          agentPresetID: "ambient-policy",
+        });
+      });
+      expect(body).toEqual({
+        agent_id: "hecate",
+        teammate_id: "tm_1",
+        workspace_mode: "persistent",
+        rtk_enabled: false,
+        expected_execution_revision: "policy-a",
+        ...(projectID ? { project_id: projectID, expected_membership_revision: membership } : {}),
+      });
+      const confirmed = scope !== "unconfirmed";
+      expect(result.current.state.activeChatSessionID).toBe(confirmed ? session.id : "");
+      expect(result.current.state.chatError).toMatch(confirmed ? /^$/ : /did not confirm/);
+      expect(result.current.state.providerFilter).toBe(
+        confirmed ? provider || "auto" : initialProvider,
+      );
+      expect(result.current.state.model).toBe(confirmed ? preset.model_hint : initialModel);
+    },
+  );
+
   it("isolates teammate creation, task turns and queued follow-ups from ordinary chat settings", async () => {
     window.localStorage.setItem("hecate.chatToolsEnabled", "false");
     window.localStorage.setItem("hecate.chatTarget", "external_agent");
@@ -11599,7 +11699,7 @@ describe("useRuntimeConsole", () => {
       expect(postedClientRequestIDs).toEqual(["queued_retry", "queued_retry"]);
     });
 
-    it("delivers a queued project handoff to the saved membership, not the current recipient", async () => {
+    it("delivers a queued project handoff to the saved membership and profile, not the current recipient", async () => {
       persistQueuedPrompt();
       const key = "hecate.queuedChatMessages";
       const [saved] = JSON.parse(window.localStorage.getItem(key) ?? "[]");
@@ -11612,6 +11712,7 @@ describe("useRuntimeConsole", () => {
             tools_enabled: true,
             teammate_id: "reviewer",
             expected_membership_revision: "original",
+            expected_execution_revision: "reviewer-profile",
           },
         ]),
       );
@@ -11624,6 +11725,7 @@ describe("useRuntimeConsole", () => {
           name: "Author",
           project_id: "proj",
           membership_revision: "other",
+          execution_revision: "author-profile",
         },
       };
       const sent: unknown[] = [];
@@ -11655,6 +11757,7 @@ describe("useRuntimeConsole", () => {
       expect(sent[0]).toMatchObject({
         teammate_id: "reviewer",
         expected_membership_revision: "original",
+        expected_execution_revision: "reviewer-profile",
         client_request_id: "queued_retry",
         tools_enabled: true,
       });

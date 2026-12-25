@@ -19,6 +19,7 @@ import { ChatInstructionsPanel } from "./ChatInstructionsPanel";
 export function ChatSettingsPanel({
   showHecateControls,
   isTeammate,
+  isProjectTeammate,
   toolsEnabled,
   toolsDisabledForModel,
   agentPreset,
@@ -57,6 +58,7 @@ export function ChatSettingsPanel({
 }: {
   showHecateControls: boolean;
   isTeammate?: boolean;
+  isProjectTeammate?: boolean;
   toolsEnabled: boolean;
   toolsDisabledForModel: boolean;
   agentPreset?: ChatAgentPresetSnapshotRecord;
@@ -163,10 +165,17 @@ export function ChatSettingsPanel({
               )}
             </ChatSettingsSection>
             <ChatSettingsSection title="Work policy">
-              <ChatSettingsAgentPreset
-                preset={agentPreset}
-                browserEvidenceReadiness={browserEvidenceReadiness}
-              />
+              {isProjectTeammate ? (
+                <p className="field-hint">
+                  Each message uses the selected teammate’s Chat profile. Review permissions in the
+                  @ picker. Switching teammates keeps this chat’s provider and model.
+                </p>
+              ) : (
+                <ChatSettingsAgentPreset
+                  preset={agentPreset}
+                  browserEvidenceReadiness={browserEvidenceReadiness}
+                />
+              )}
             </ChatSettingsSection>
             {Boolean(workspaceSkills?.length) && (
               <ChatSettingsSection title="Workspace skills">

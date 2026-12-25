@@ -1,4 +1,12 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +20,7 @@ import {
   putProjectRosterMember,
   updateTeammate,
 } from "../../lib/api";
+import type { AgentPresetRecord } from "../../types/agent-preset";
 import { ProjectRosterModal } from "./ProjectRosterModal";
 import { useProjectRoster } from "./useProjectRoster";
 
@@ -28,6 +37,36 @@ vi.mock("../../lib/api", async (importOriginal) => ({
 
 const now = "2026-06-01T10:00:00Z";
 const athena = { id: "a", name: "Athena", created_at: now, updated_at: now };
+const reviewPolicy: AgentPresetRecord = {
+  id: "reviewer",
+  name: "Reviewer",
+  surface: "hecate_chat",
+  built_in: true,
+  tools_enabled: true,
+  writes_allowed: false,
+  network_allowed: false,
+  browser_interactions_allowed: false,
+  approval_policy: "require",
+  project_memory_policy: "inherit",
+  context_source_policy: "inherit",
+  provider_hint: "local",
+  model_hint: "small",
+  instructions: "Review privately.",
+};
+const presets = [
+  reviewPolicy,
+  {
+    ...reviewPolicy,
+    id: "author",
+    name: "Author",
+    built_in: false,
+    surface: "any",
+    writes_allowed: true,
+  },
+  { ...reviewPolicy, id: "direct", tools_enabled: false },
+  { ...reviewPolicy, id: "tasks", surface: "hecate_task" },
+  { ...reviewPolicy, id: "external", surface: "external_agent" },
+];
 const member = {
   teammate_id: "a",
   project_id: "first",
@@ -64,6 +103,8 @@ function Harness({ projectID = "first" }: { projectID?: string }) {
       key={projectID}
       roster={roster}
       projectName={projectID}
+      agentPresets={presets}
+      agentPresetsError=""
       roles={[{ id: "review", project_id: projectID, name: "Review", built_in: true }]}
       onClose={onClose}
     />
@@ -130,6 +171,103 @@ describe("Project roster", () => {
     expect(createTeammate).toHaveBeenCalledTimes(1);
     expect(putProjectRosterMember).toHaveBeenCalledTimes(2);
     expect(putProjectRosterMember).toHaveBeenLastCalledWith("first", "a", "review");
+  });
+
+  it("binds only a tools-enabled Chat or Any policy and keeps the project responsibility separate", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getTeammates).mockResolvedValueOnce({ object: "teammates", data: [] });
+    vi.mocked(createTeammate).mockResolvedValue({ object: "teammate", data: athena });
+    render(<Harness />);
+    await screen.findByText(/No teammates yet/);
+    await user.click(button("Add teammate"));
+    await user.type(screen.getByLabelText("Name"), "Athena");
+    const picker = screen.getByRole("combobox", { name: "Chat profile" });
+    expect(picker).toHaveValue("");
+    expect(picker).toHaveAccessibleDescription(/new personal chats.*turns in all projects/);
+    expect(
+      within(picker)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["No profile", "Reviewer (reviewer)", "Author (author)"]);
+    await user.selectOptions(picker, "reviewer");
+    expect(picker).toHaveAccessibleDescription(/Read-only.*network off.*approvals: require/);
+    expect(picker).toHaveAccessibleDescription(
+      /New conversation defaults only.*provider: local.*model: small/,
+    );
+    expect(screen.queryByText(reviewPolicy.instructions!)).toBeNull();
+    await user.selectOptions(screen.getByLabelText("Project responsibility"), "review");
+    await user.click(button("Create and add"));
+    expect(createTeammate).toHaveBeenCalledExactlyOnceWith({
+      name: "Athena",
+      description: "",
+      agent_preset_id: "reviewer",
+    });
+    expect(putProjectRosterMember).toHaveBeenCalledExactlyOnceWith("first", "a", "review");
+  });
+
+  it("shows directory permissions and omits the binding on unrelated edits", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: [
+        {
+          ...athena,
+          agent_preset_id: "reviewer",
+          execution_revision: "revision",
+          agent_preset: {
+            id: "reviewer",
+            name: "Editor",
+            tools_enabled: true,
+            writes_allowed: true,
+            network_allowed: true,
+            approval_policy: "inherit",
+          },
+        },
+      ],
+    });
+    vi.mocked(getProjectRoster).mockResolvedValue({ object: "project_roster", data: [member] });
+    render(<Harness />);
+    expect(
+      await screen.findByText(/Chat profile: Editor.*Writes allowed.*network on/),
+    ).toBeVisible();
+    await user.click(button("Edit Athena"));
+    const picker = screen.getByLabelText("Chat profile");
+    expect(picker).toHaveDisplayValue("Editor (reviewer)");
+    expect(picker).toHaveAccessibleDescription(/Writes allowed.*network on/);
+    await user.type(screen.getByLabelText("Description"), "Shared notes");
+    await user.click(button("Save teammate"));
+    expect(updateTeammate).toHaveBeenCalledExactlyOnceWith("a", {
+      name: "Athena",
+      description: "Shared notes",
+    });
+    expect(putProjectRosterMember).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["clears", ""],
+    ["replaces", "author"],
+  ])("%s an unavailable binding even when the policy catalog is stale", async (_, choice) => {
+    const user = userEvent.setup();
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: [{ ...athena, agent_preset_id: "reviewer" }],
+    });
+    vi.mocked(getProjectRoster).mockResolvedValue({ object: "project_roster", data: [member] });
+    render(<Harness />);
+    expect(await screen.findByText(/Chat profile unavailable/)).toBeVisible();
+    await user.click(button("Edit Athena"));
+    const picker = screen.getByLabelText("Chat profile");
+    expect(picker).toHaveDisplayValue("Unavailable profile (reviewer)");
+    expect(picker).toHaveAccessibleDescription(/select No profile to clear/);
+    await user.selectOptions(picker, choice);
+    expect(screen.queryByText(/Chat profile unavailable/)).toBeNull();
+    await user.click(button("Save teammate"));
+    expect(updateTeammate).toHaveBeenCalledExactlyOnceWith("a", {
+      name: "Athena",
+      description: "",
+      agent_preset_id: choice,
+    });
+    expect(putProjectRosterMember).not.toHaveBeenCalled();
   });
 
   it("ignores an obsolete directory read after switching projects", async () => {

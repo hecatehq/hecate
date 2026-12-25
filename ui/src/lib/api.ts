@@ -247,6 +247,7 @@ export type RetentionRunPayload = {
 export type CreateChatSessionPayload = {
   teammate_id?: string;
   expected_membership_revision?: string;
+  expected_execution_revision?: string;
   workspace_skills?: import("../types/workspace-skill").WorkspaceSkillSelection[];
   title?: string;
   project_id?: string;
@@ -286,6 +287,7 @@ export type CreateChatMessagePayload = {
   content: string;
   teammate_id?: string;
   expected_membership_revision?: string;
+  expected_execution_revision?: string;
   // Browser-queued turns reuse their durable queue id so concurrent tabs and
   // ambiguous retries reach the server through one idempotency boundary.
   client_request_id?: string;

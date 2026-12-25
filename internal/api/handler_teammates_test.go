@@ -8,6 +8,80 @@ import (
 
 const teammatePath = "/hecate/v1/teammates"
 
+func TestTeammates_ChatProfileSelectionAndRepair(t *testing.T) {
+	t.Parallel()
+	_, server := newProjectWorkTestServer()
+	c := newAPITestClient(t, server)
+	const presets = "/hecate/v1/agent-presets"
+	for _, body := range []string{
+		`{"id":"inspect","name":"Inspect","instructions":"private instruction","surface":"hecate_chat","tools_enabled":true,"approval_policy":"require","execution_profile":"review"}`,
+		`{"id":"text","name":"Text","surface":"any","tools_enabled":false}`,
+		`{"id":"tasks","name":"Tasks","surface":"hecate_task","tools_enabled":true}`,
+		`{"id":"other","name":"External","surface":"external_agent","tools_enabled":true}`,
+	} {
+		c.mustRequestStatus(201, "POST", presets, body)
+	}
+	for _, field := range []string{`null`, `"missing"`, `"text"`, `"tasks"`, `"other"`, `" inspect"`, `"inspect","agent_preset_id":""`, `"inspect","AGENT_PRESET_ID":""`} {
+		c.mustRequestStatus(400, "POST", teammatePath, `{"name":"Sam","agent_preset_id":`+field+`}`)
+	}
+	created := mustRequestJSONStatus[teammateEnvelope[teammateResponse]](c, 201, "POST", teammatePath, `{"name":"Sam","agent_preset_id":"inspect"}`).Data
+	if created.AgentPresetID != "inspect" || created.ExecutionRevision == "" || created.AgentPreset == nil ||
+		created.AgentPreset.Name != "Inspect" || created.AgentPreset.Instructions != "" || !created.AgentPreset.ToolsEnabled ||
+		created.AgentPreset.WritesAllowed || created.AgentPreset.ApprovalPolicy != "require" {
+		t.Fatalf("unexpected directory preview: %+v", created)
+	}
+	path := teammatePath + "/" + created.ID
+	c.mustRequestStatus(400, "PUT", path, `{"name":"Sam","agent_preset_id":"text"}`)
+	renamed := mustRequestJSON[teammateEnvelope[teammateResponse]](c, "PUT", path, `{"name":"Sam II"}`).Data
+	if renamed.ExecutionRevision != created.ExecutionRevision {
+		t.Fatal("omitting the binding when renaming changed the selected profile")
+	}
+	read := func() teammateResponse {
+		t.Helper()
+		res := c.mustRequestStatus(200, "GET", teammatePath, "")
+		if strings.Contains(res.Body.String(), "private instruction") || strings.Contains(res.Body.String(), "instructions") {
+			t.Fatal("teammate directory disclosed preset instructions")
+		}
+		rows := decodeRecorder[teammateEnvelope[[]teammateResponse]](t, res).Data
+		if len(rows) != 1 {
+			t.Fatalf("expected one teammate: %+v", rows)
+		}
+		return rows[0]
+	}
+	c.mustRequestStatus(200, "PATCH", presets+"/inspect", `{"instructions":"new private instruction"}`)
+	if current := read(); current.ExecutionRevision == created.ExecutionRevision || current.ExecutionRevision == "" {
+		t.Fatal("a change to instructions did not invalidate the profile preview")
+	}
+	c.mustRequestStatus(204, "DELETE", presets+"/inspect", "")
+	if stale := read(); stale.AgentPresetID != "inspect" || stale.ExecutionRevision != "" || stale.AgentPreset != nil {
+		t.Fatalf("missing preset silently lost the binding: %+v", stale)
+	}
+	c.mustRequestStatus(409, "POST", teammateChatsPath, projectJourneyJSON(t, map[string]string{
+		"teammate_id": created.ID, "expected_execution_revision": created.ExecutionRevision,
+	}))
+	c.mustRequestStatus(200, "PUT", path, `{"name":"Sam II","agent_preset_id":""}`)
+	if cleared := read(); cleared.AgentPresetID != "" || cleared.ExecutionRevision != "" || cleared.AgentPreset != nil {
+		t.Fatalf("binding was not cleared: %+v", cleared)
+	}
+}
+
+func TestTeammates_ExecutionRevisionCannotBeSuppliedWithoutAProfile(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	for _, payload := range []string{
+		`{"expected_execution_revision":"unexpected"}`,
+		`{"teammate_id":"personal","expected_execution_revision":null}`,
+		`{"teammate_id":"personal","expected_execution_revision":"x","expected_execution_revision":"y"}`,
+	} {
+		c.mustRequestStatus(400, "POST", teammateChatsPath, payload)
+	}
+	c.mustRequestStatus(409, "POST", teammateChatsPath, `{"teammate_id":"personal","expected_execution_revision":"unexpected"}`)
+	session := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath, `{"teammate_id":"personal"}`).Data
+	c.mustRequestStatus(400, "POST", teammateChatsPath+"/"+session.ID+"/messages", `{"content":"hello","expected_execution_revision":"unexpected"}`)
+	if provider.CallCount() != 0 {
+		t.Fatal("an invalid selection reached the provider")
+	}
+}
+
 func TestTeammates_ProjectRosterAcrossCairnlineProjects(t *testing.T) {
 	t.Parallel()
 	h, server := newProjectsCairnlineReplacementIdentityAuthorityTestServer(t)

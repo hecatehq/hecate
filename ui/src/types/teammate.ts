@@ -1,10 +1,16 @@
+import type { ChatAgentPresetSnapshotRecord } from "./chat";
+
 export type TeammatePayload = {
   name: string;
   description?: string;
+  // On edit, omit to preserve the binding; an empty ID clears it.
+  agent_preset_id?: string;
 };
 
 export type TeammateRecord = TeammatePayload & {
   id: string;
+  execution_revision?: string;
+  agent_preset?: Omit<ChatAgentPresetSnapshotRecord, "instructions">;
   created_at: string;
   updated_at: string;
 };

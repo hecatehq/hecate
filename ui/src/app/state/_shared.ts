@@ -43,6 +43,7 @@ export type QueuedChatMessage = {
   // Keep the address of a queued turn independent from the current composer.
   teammate_id?: string;
   expected_membership_revision?: string;
+  expected_execution_revision?: string;
   content: string;
   // Missing means ready for FIFO drain. A submitting fence is written through
   // before dispatch; on reload the parser converts it to reconcile_required.
@@ -227,7 +228,16 @@ export function parseQueuedChatMessageList(
     if (!executionMode) return [];
     const teammateID = candidate.teammate_id;
     const revision = candidate.expected_membership_revision;
+    const executionRevision = candidate.expected_execution_revision;
     const addressed = "teammate_id" in candidate || "expected_membership_revision" in candidate;
+    if (
+      "expected_execution_revision" in candidate &&
+      (!addressed ||
+        typeof executionRevision !== "string" ||
+        !executionRevision ||
+        executionRevision.trim() !== executionRevision)
+    )
+      return [];
     if (
       addressed &&
       (!projectID ||
@@ -277,6 +287,9 @@ export function parseQueuedChatMessageList(
         ...(hasProjectID ? { project_id: projectID } : {}),
         ...(addressed
           ? { teammate_id: teammateID as string, expected_membership_revision: revision as string }
+          : {}),
+        ...(typeof executionRevision === "string"
+          ? { expected_execution_revision: executionRevision }
           : {}),
         content,
         ...(deliveryState ? { delivery_state: deliveryState } : {}),

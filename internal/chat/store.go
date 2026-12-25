@@ -2,6 +2,8 @@ package chat
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -69,6 +71,9 @@ type Session struct {
 // TeammateSnapshot preserves the initial contact on a session and the selected
 // project member on each turn. Historical attribution grants no permissions.
 type TeammateSnapshot struct {
+	AgentPresetID      string `json:"agent_preset_id,omitempty"`
+	AgentPresetName    string `json:"agent_preset_name,omitempty"`
+	ExecutionRevision  string `json:"execution_revision,omitempty"`
 	ID                 string `json:"id"`
 	Name               string `json:"name"`
 	ProjectID          string `json:"project_id,omitempty"`
@@ -90,7 +95,18 @@ func (session Session) validateTeammate() error {
 		(session.DriverKind != "" && session.DriverKind != DefaultAgentID) {
 		return fmt.Errorf("teammate chats require a persistent Hecate session")
 	}
-	return session.Teammate.validate(session.ProjectID)
+	if err := session.Teammate.validate(session.ProjectID); err != nil {
+		return err
+	}
+	// A personal conversation runs with its frozen preset, never a fallback
+	// policy. Project profiles instead belong to individual Task segments.
+	if t := session.Teammate; session.ProjectID == "" && t.AgentPresetID != "" {
+		p := session.AgentPreset
+		if p.Empty() || !p.ToolsEnabled || p.ID != t.AgentPresetID || p.Name != t.AgentPresetName || p.ExecutionRevision() != t.ExecutionRevision {
+			return fmt.Errorf("personal teammate execution profile does not match the saved policy")
+		}
+	}
+	return nil
 }
 
 func (session Session) validateMessageTeammate(teammate *TeammateSnapshot) error {
@@ -104,6 +120,12 @@ func (session Session) validateMessageTeammate(teammate *TeammateSnapshot) error
 }
 
 func (snapshot TeammateSnapshot) validate(projectID string) error {
+	if snapshot.AgentPresetID != "" || snapshot.AgentPresetName != "" || snapshot.ExecutionRevision != "" {
+		if strings.TrimSpace(snapshot.AgentPresetID) == "" || strings.TrimSpace(snapshot.AgentPresetName) == "" ||
+			strings.TrimSpace(snapshot.ExecutionRevision) == "" {
+			return fmt.Errorf("incomplete teammate execution profile")
+		}
+	}
 	if strings.TrimSpace(snapshot.ID) == "" || strings.TrimSpace(snapshot.Name) == "" || snapshot.ProjectID != projectID {
 		return fmt.Errorf("invalid chat teammate snapshot")
 	}
@@ -206,6 +228,18 @@ type AgentPresetSnapshot struct {
 
 func (snapshot *AgentPresetSnapshot) Empty() bool {
 	return snapshot == nil || strings.TrimSpace(snapshot.ID) == ""
+}
+
+// ExecutionRevision identifies the effective Chat policy, including
+// instructions and built-in defaults. Preserve this encoding for frozen
+// teammate sessions when extending AgentPresetSnapshot.
+func (snapshot *AgentPresetSnapshot) ExecutionRevision() string {
+	encoded, err := json.Marshal(snapshot)
+	if err != nil || snapshot.Empty() {
+		return ""
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
 }
 
 const (

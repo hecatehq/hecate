@@ -1,4 +1,5 @@
 import { personalTeammateLabel, teammateLabels } from "../../lib/teammate-labels";
+import { teammateProfile } from "../../lib/teammate-profile";
 import { useProjectRoster } from "../projects/useProjectRoster";
 
 export function useChatTeammates(projectID?: string) {
@@ -15,6 +16,7 @@ export function useChatTeammates(projectID?: string) {
     ? []
     : members.filter((member) => !member.removal_mode && member.teammate_id !== "personal");
   const ids = new Set(active.map((member) => member.teammate_id));
+  const directory = new Map(teammates.map((item) => [item.id, item]));
   const labels = teammateLabels(
     teammates.filter(({ id }) => ids.has(id)),
     personalTeammateLabel,
@@ -23,6 +25,7 @@ export function useChatTeammates(projectID?: string) {
     value: teammate_id,
     label: labels.get(teammate_id)!,
     revision: membership_revision,
+    ...teammateProfile(directory.get(teammate_id)!),
   }));
   return { choices, loading, failed, refresh: reload };
 }

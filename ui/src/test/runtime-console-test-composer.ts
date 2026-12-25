@@ -18,6 +18,7 @@ import {
   humanizeChatError,
   isModelValidForProvider,
   providerHasChatRouteEvidence,
+  retainsTeammateRoute,
 } from "../app/runtimeConsoleChatHelpers";
 import { deriveSessionState } from "../app/runtimeConsoleDashboard";
 import { useApprovals } from "../app/state/approvals";
@@ -371,8 +372,9 @@ export function useRuntimeConsole() {
     return () => window.clearTimeout(timeout);
   }, [notice, settings.actions]);
 
+  const retainedTeammateModel = retainsTeammateRoute(activeChatSession, providerFilter, model);
   useEffect(() => {
-    if (providerFilter !== "auto") {
+    if (providerFilter !== "auto" || retainedTeammateModel) {
       return;
     }
     if (!settingsConfig) {
@@ -404,7 +406,15 @@ export function useRuntimeConsole() {
             providerPresets,
           );
     setModel(nextModel);
-  }, [model, models, providerFilter, providerPresets, providers, settingsConfig]);
+  }, [
+    model,
+    models,
+    providerFilter,
+    providerPresets,
+    providers,
+    retainedTeammateModel,
+    settingsConfig,
+  ]);
 
   useEffect(() => {
     if (providerFilter === "auto") {
@@ -447,7 +457,7 @@ export function useRuntimeConsole() {
       configuredProviders,
       providerPresets,
     );
-    if (stillValid) {
+    if (stillValid || retainedTeammateModel) {
       return;
     }
     const nextModel = defaultModelForProvider(
@@ -465,6 +475,7 @@ export function useRuntimeConsole() {
     providerFilter,
     providerPresets,
     providers,
+    retainedTeammateModel,
     settingsConfig,
   ]);
 
@@ -472,10 +483,10 @@ export function useRuntimeConsole() {
   // (e.g. stale localStorage), clear it and let the operator pick.
   useEffect(() => {
     if (providerFilter !== "auto") return;
-    if (model === "" || models.length === 0) return;
+    if (model === "" || models.length === 0 || retainedTeammateModel) return;
     if (models.some((m) => m.id === model)) return;
     setModel("");
-  }, [model, models, providerFilter]);
+  }, [model, models, providerFilter, retainedTeammateModel]);
 
   useEffect(() => {
     if (queuedChatMessages.length === 0) {
