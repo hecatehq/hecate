@@ -3731,7 +3731,8 @@ For example, POST to `/teammates/personal/memory/preview?scope=personal`:
 { "action": "add", "expected_revision": "", "text": "Check dependencies before starting." }
 ```
 
-Review the proposed notebook, then POST the same fields plus the returned
+Review the proposed notebook and, for an existing lesson, its current
+`data.prior_status`. Then POST the same fields plus the returned
 `data.preview_digest` as `preview_digest` to `/memory/confirm` for the
 same identity and scope. New IDs and creation timestamps are provisional
 until confirmation. The digest is a review precondition, not authorization.
@@ -3776,7 +3777,8 @@ Hecate, the exact roster-member DELETE still removes a leftover local link.
 
 #### Removing a busy teammate
 
-Send `DELETE /hecate/v1/projects/{id}/roster/{teammate_id}` with
+Confirm loss of the member's private project lessons before sending
+`DELETE /hecate/v1/projects/{id}/roster/{teammate_id}` with
 `{ "expected_membership_revision": "<revision from the roster>" }`. An empty
 request body is also accepted for unconditional **idle** removal. A mismatched
 revision returns `409 conflict`.

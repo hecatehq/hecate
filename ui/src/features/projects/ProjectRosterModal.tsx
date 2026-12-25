@@ -43,7 +43,9 @@ export function ProjectRosterModal({
   const [presetID, setPresetID] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [confirmingMemory, setConfirmingMemory] = useState(false);
   const [review, setReview] = useState<Review>();
+  const [removalRevision, setRemovalRevision] = useState("");
   const inFlight = useRef(false);
   const addRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -78,11 +80,16 @@ export function ProjectRosterModal({
 
   const { watchDepartures } = roster;
   useLayoutEffect(() => {
-    if (mode === "list" && !pending) return watchDepartures();
-  }, [mode, pending, watchDepartures]);
+    if (mode === "list" && !pending && !confirmingMemory) return watchDepartures();
+  }, [mode, pending, confirmingMemory, watchDepartures]);
 
   function show(next: Mode, teammate?: TeammateRecord) {
     setReview(undefined);
+    setRemovalRevision(
+      next === "remove" && teammate
+        ? (memberships.get(teammate.id)?.membership_revision ?? "")
+        : "",
+    );
     setMode(next);
     setID(teammate?.id ?? "");
     setRoleID(
@@ -150,7 +157,7 @@ export function ProjectRosterModal({
     <Modal
       title="Project roster"
       bodyRegionLabel={review ? "Affected work" : undefined}
-      dismissible={!pending}
+      dismissible={!pending && !confirmingMemory}
       focusToken={!pending && review ? review : `${mode}:${roster.loading}:${pending}`}
       initialFocusRef={initialFocus[mode]}
       onClose={onClose}
@@ -160,7 +167,7 @@ export function ProjectRosterModal({
             ref={addRef}
             className="btn btn-primary"
             type="button"
-            disabled={roster.loading || !!roster.error}
+            disabled={roster.loading || !!roster.error || confirmingMemory}
             onClick={() => show("add", available[0])}
           >
             Add teammate
@@ -171,7 +178,7 @@ export function ProjectRosterModal({
               ref={cancelRef}
               type="button"
               className="btn btn-ghost"
-              aria-describedby={review ? formID + "-review" : undefined}
+              aria-describedby={mode === "remove" && !error ? formID + "-review" : undefined}
               onClick={() => {
                 if (
                   review?.removal_mode &&
@@ -186,7 +193,7 @@ export function ProjectRosterModal({
               Cancel
             </button>
             {mode === "remove" ? (
-              review && (
+              review ? (
                 <>
                   {!stopping && (
                     <button
@@ -207,6 +214,29 @@ export function ProjectRosterModal({
                     Stop work and remove now
                   </button>
                 </>
+              ) : (
+                !pending &&
+                !error &&
+                !roster.error &&
+                !memberships.get(id)?.removal_mode && (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    disabled={
+                      !removalRevision ||
+                      removalRevision !== memberships.get(id)?.membership_revision
+                    }
+                    onClick={() =>
+                      void save({
+                        kind: "remove",
+                        id,
+                        payload: { expected_membership_revision: removalRevision },
+                      })
+                    }
+                  >
+                    Confirm removal
+                  </button>
+                )
               )
             ) : (
               <button
@@ -235,7 +265,7 @@ export function ProjectRosterModal({
             </button>
           </>
         ) : mode === "list" ? (
-          <>
+          <fieldset disabled={confirmingMemory} style={{ display: "contents" }}>
             <div style={projectWorkSubtleTextStyle}>
               {members.length === 0 && "No teammates yet. "}
               Adding a teammate does not grant access or start work.
@@ -276,6 +306,7 @@ export function ProjectRosterModal({
                   <TeammateProfileLabel teammate={item} />
                   <TeammateWorkHistory label={label} target={target} disabled={!!removing} />
                   <TeammateMemory
+                    onConfirming={setConfirmingMemory}
                     label={label}
                     target={target}
                     projectName={projectName}
@@ -315,6 +346,7 @@ export function ProjectRosterModal({
                       }
                       onClick={() => {
                         show("remove", item);
+                        if (!removing) return;
                         void save({
                           kind: "remove",
                           id: item.id,
@@ -328,9 +360,16 @@ export function ProjectRosterModal({
                 </div>
               );
             })}
-          </>
+          </fieldset>
         ) : mode === "remove" ? (
           <>
+            {!review && !pending && !error && (
+              <div id={formID + "-review"}>
+                Remove <strong>{roster.labels.get(id)}</strong> from {projectName}? This permanently
+                deletes their private lessons in this project. If work is active, you’ll review it
+                before removal.
+              </div>
+            )}
             {review && (
               <div id={formID + "-review"} style={{ display: "grid", gap: 10 }}>
                 <div>

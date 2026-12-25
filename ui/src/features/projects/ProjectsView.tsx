@@ -4370,6 +4370,7 @@ export function ProjectsView({
                   project work coordination state for <strong>{pendingDeleteProject.name}</strong>.
                   Workspace files and the git repository are not deleted.
                 </div>
+                <div>This also deletes all private teammate lessons for this project.</div>
                 <InlineError message={deleteProjectError} />
               </div>
             }

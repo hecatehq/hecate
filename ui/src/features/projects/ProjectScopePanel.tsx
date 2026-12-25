@@ -392,6 +392,7 @@ export function ProjectScopePanel({
           message={
             <div style={{ display: "grid", gap: 12 }}>
               <div>{deleteMessage(pendingDeleteProject)}</div>
+              <div>This also deletes all private teammate lessons for this project.</div>
               <InlineError message={deleteProjectError} />
             </div>
           }

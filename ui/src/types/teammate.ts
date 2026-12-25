@@ -88,6 +88,7 @@ export type TeammateMemoryResponse = {
     revision: string;
     lessons: TeammateLesson[];
     preview_digest?: string;
+    prior_status?: TeammateLesson["status"];
   };
 };
 
