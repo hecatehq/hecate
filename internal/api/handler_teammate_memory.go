@@ -1,0 +1,145 @@
+package api
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/go-json-experiment/json"
+	"github.com/hecatehq/hecate/internal/projectapp"
+	"github.com/hecatehq/hecate/internal/projectruntime"
+)
+
+type lessonVersionResponse struct {
+	Text      string     `json:"text"`
+	Source    string     `json:"source"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Reusable  bool       `json:"reusable"`
+}
+
+type lessonResponse struct {
+	ID       string                  `json:"id"`
+	Status   string                  `json:"status"`
+	Versions []lessonVersionResponse `json:"versions"`
+}
+
+type teammateMemoryResponse struct {
+	TeammateID         string           `json:"teammate_id"`
+	Scope              string           `json:"scope"`
+	ProjectID          string           `json:"project_id,omitempty"`
+	MembershipRevision string           `json:"membership_revision,omitempty"`
+	Revision           string           `json:"revision"`
+	Lessons            []lessonResponse `json:"lessons"`
+	PreviewDigest      string           `json:"preview_digest,omitempty"`
+}
+
+func renderTeammateMemory(scope projectapp.ExperienceScope, view projectapp.MemoryView) teammateMemoryResponse {
+	data := teammateMemoryResponse{Scope: "personal", TeammateID: scope.TeammateID, ProjectID: scope.ProjectID,
+		MembershipRevision: scope.MembershipRevision, Revision: view.Book.Revision, PreviewDigest: view.PreviewDigest,
+		Lessons: make([]lessonResponse, 0, len(view.Book.Lessons))}
+	if scope.ProjectID != "" {
+		data.Scope = "project"
+	}
+	for _, l := range view.Book.Lessons {
+		item := lessonResponse{ID: l.ID, Status: projectapp.LessonStatus(l, scope, view.AsOf)}
+		for _, v := range l.Versions {
+			version := lessonVersionResponse{Text: v.Text, Source: v.Source, CreatedAt: v.CreatedAt, Reusable: v.Reusable}
+			if !v.ExpiresAt.IsZero() {
+				version.ExpiresAt = &v.ExpiresAt
+			}
+			item.Versions = append(item.Versions, version)
+		}
+		data.Lessons = append(data.Lessons, item)
+	}
+	return data
+}
+
+func decodeMemoryChange(w http.ResponseWriter, r *http.Request, confirm, project bool) (projectapp.MemoryChange, string, bool) {
+	var req struct {
+		Action           string     `json:"action"`
+		ExpectedRevision *string    `json:"expected_revision"`
+		LessonID         string     `json:"lesson_id"`
+		Text             *string    `json:"text"`
+		ExpiresAt        *time.Time `json:"expires_at"`
+		Reusable         *bool      `json:"reusable"`
+		PreviewDigest    *string    `json:"preview_digest"`
+	}
+	var c projectapp.MemoryChange
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	if err != nil || json.Unmarshal(b, &req, json.RejectUnknownMembers(true)) != nil || req.ExpectedRevision == nil ||
+		confirm != (req.PreviewDigest != nil) || (confirm && *req.PreviewDigest == "") ||
+		(project && req.Reusable != nil) || (req.ExpiresAt != nil && req.ExpiresAt.IsZero()) {
+		return c, "", false
+	}
+	c.Action, c.ExpectedRevision, c.LessonID = req.Action, *req.ExpectedRevision, req.LessonID
+	if c.Action != "add" && c.Action != "correct" && (req.Text != nil || req.Reusable != nil || req.ExpiresAt != nil) {
+		return c, "", false
+	}
+	if req.Text != nil {
+		c.Text = *req.Text
+	}
+	if req.ExpiresAt != nil {
+		c.ExpiresAt = req.ExpiresAt.UTC()
+	}
+	c.Reusable = req.Reusable != nil && *req.Reusable
+	if confirm {
+		return c, *req.PreviewDigest, true
+	}
+	return c, "", true
+}
+
+func (h *Handler) HandleTeammateMemory(w http.ResponseWriter, r *http.Request) {
+	h.teammateMemory(w, r, "read")
+}
+
+func (h *Handler) HandlePreviewTeammateMemory(w http.ResponseWriter, r *http.Request) {
+	h.teammateMemory(w, r, "preview")
+}
+
+func (h *Handler) HandleConfirmTeammateMemory(w http.ResponseWriter, r *http.Request) {
+	h.teammateMemory(w, r, "confirm")
+}
+
+func (h *Handler) teammateMemory(w http.ResponseWriter, r *http.Request, op string) {
+	ctx, span := h.startTeammateSpan(r, "teammates.memory."+op)
+	defer span.End()
+	w.Header().Set("Cache-Control", "private, no-store")
+	scope, ok := teammateExperienceScope(r)
+	if !ok {
+		WriteError(w, 400, errCodeInvalidRequest, "choose personal scope or a project and current membership revision")
+		return
+	}
+	var change projectapp.MemoryChange
+	var digest string
+	if op != "read" {
+		change, digest, ok = decodeMemoryChange(w, r, op == "confirm", scope.ProjectID != "")
+		if !ok {
+			WriteError(w, 400, errCodeInvalidRequest, "invalid private lesson request")
+			return
+		}
+	}
+	ctx, release, err := h.beginTeammateExperience(ctx, scope.ProjectID)
+	if err != nil {
+		writeTeammateError(w, err)
+		return
+	}
+	defer release()
+	var view projectapp.MemoryView
+	if op == "read" {
+		view, err = h.projectRoster().ReadMemory(ctx, scope)
+	} else {
+		view, err = h.projectRoster().ChangeMemory(ctx, scope, change, digest)
+	}
+	switch {
+	case errors.Is(err, projectapp.ErrLesson):
+		WriteError(w, 400, errCodeInvalidRequest, "invalid lesson change, expiry or notebook limit")
+	case errors.Is(err, projectruntime.ErrMemoryChanged):
+		WriteError(w, 409, errCodeConflict, "private memory changed; reload and review the change again")
+	case err != nil:
+		writeTeammateError(w, err)
+	default:
+		writeTeammateResponse(w, http.StatusOK, "teammate_memory", renderTeammateMemory(scope, view))
+	}
+}

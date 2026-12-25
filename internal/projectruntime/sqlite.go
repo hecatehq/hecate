@@ -21,6 +21,7 @@ type SQLiteStore struct {
 	roleDefaultsTable    string
 	teammatesTable       string
 	rosterTable          string
+	personalMemoryTable  string
 }
 
 func NewSQLiteStore(ctx context.Context, client *storage.SQLiteClient) (*SQLiteStore, error) {
@@ -43,6 +44,7 @@ func newSQLStore(ctx context.Context, client storage.SQLClient) (*SQLiteStore, e
 		roleDefaultsTable:    client.QualifiedTable("project_role_runtime_defaults"),
 		teammatesTable:       client.QualifiedTable("teammates"),
 		rosterTable:          client.QualifiedTable("project_roster"),
+		personalMemoryTable:  client.QualifiedTable("personal_teammate_memory"),
 	}
 	if err := store.migrate(ctx); err != nil {
 		return nil, err
@@ -93,7 +95,10 @@ CREATE TABLE IF NOT EXISTS %s (
 )`, s.roleDefaultsTable, timestampColumn)); err != nil {
 		return err
 	}
-	return s.migrateTeammates(ctx)
+	if err := s.migrateTeammates(ctx); err != nil {
+		return err
+	}
+	return s.migrateTeammateMemory(ctx)
 }
 
 func (s *SQLiteStore) Get(ctx context.Context, projectID, assignmentID string) (AssignmentRuntime, bool, error) {
@@ -333,6 +338,9 @@ func (s *SQLiteStore) deleteRuntimeData(ctx context.Context, projectID *string) 
 	var args []any
 	if projectID == nil {
 		tables = append(tables, s.teammatesTable)
+		if _, err := tx.ExecContext(ctx, "UPDATE "+s.personalMemoryTable+" SET memory_revision = '', memory_lessons = 'null'"); err != nil {
+			return 0, err
+		}
 	} else {
 		where = " WHERE project_id = ?"
 		args = []any{*projectID}

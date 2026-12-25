@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { ProjectWorkRoleRecord } from "../../types/project";
 import type { RosterRemovalMode, RosterRemovalReview, TeammateRecord } from "../../types/teammate";
+import { TeammateMemory } from "../shared/TeammateMemory";
 import { TeammateWorkHistory } from "../shared/TeammateWorkHistory";
 import { InlineError, Modal } from "../shared/ui";
 import { TeammateProfileField, TeammateProfileLabel } from "./TeammateProfileField";
@@ -238,12 +239,20 @@ export function ProjectRosterModal({
             <div style={projectWorkSubtleTextStyle}>
               {members.length === 0 && "No teammates yet. "}
               Adding a teammate does not grant access or start work.
+              {members.length > 0 &&
+                " Removing a teammate deletes their private lessons in this project."}
             </div>
             {members.map((item) => {
               const membership = memberships.get(item.id)!;
               const role = membership.role_id;
               const removing = membership.removal_mode;
               const label = roster.labels.get(item.id) ?? item.name;
+              const target = {
+                scope: "project",
+                teammate_id: item.id,
+                project_id: membership.project_id,
+                membership_revision: membership.membership_revision,
+              } as const;
               return (
                 <div
                   key={item.id}
@@ -265,14 +274,11 @@ export function ProjectRosterModal({
                     <div style={projectWorkSubtleTextStyle}>{item.description}</div>
                   )}
                   <TeammateProfileLabel teammate={item} />
-                  <TeammateWorkHistory
+                  <TeammateWorkHistory label={label} target={target} disabled={!!removing} />
+                  <TeammateMemory
                     label={label}
-                    target={{
-                      scope: "project",
-                      teammate_id: item.id,
-                      project_id: membership.project_id,
-                      membership_revision: membership.membership_revision,
-                    }}
+                    target={target}
+                    projectName={projectName}
                     disabled={!!removing}
                   />
                   {removing && (
@@ -344,7 +350,8 @@ export function ProjectRosterModal({
                   {stopping
                     ? "Stopping has already been requested. You can retry if work is still active."
                     : "We recommend letting current work finish. Stopping now cancels the listed runs."}{" "}
-                  Removal blocks new runs here but keeps task history and other projects intact.
+                  Removal deletes this member’s private lessons here and blocks new runs. Task
+                  history and other projects stay intact.
                 </div>
               </div>
             )}
@@ -480,16 +487,18 @@ export function ProjectRosterModal({
                 </select>
               </div>
             )}
-            {currentRole && mode === "responsibility" && currentRole !== roleID && (
+            {mode === "responsibility" && (currentRole ?? "") !== roleID && (
               <div role="status" style={projectWorkSubtleTextStyle}>
-                Existing tasks keep their history. Changing or removing this responsibility blocks
-                further runs of those tasks as this teammate.
+                {currentRole &&
+                  "Existing tasks keep their history. Changing or removing this responsibility blocks further runs of those tasks as this teammate. "}
+                Private lessons in this project will need review and correction.
               </div>
             )}
             {mode === "delete" && (
               <div>
                 Permanently delete <strong>{roster.labels.get(id)}</strong> from this runtime? Only
-                teammates who are not on any project roster can be deleted.
+                teammates who are not on any project roster can be deleted. This also deletes their
+                personal lessons.
               </div>
             )}
           </form>

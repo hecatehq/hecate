@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 var (
@@ -56,6 +58,7 @@ type RosterRunRef struct {
 }
 
 type TeammateStore interface {
+	TeammateMemoryStore
 	GetTeammate(ctx context.Context, id string) (Teammate, bool, error)
 	ListTeammates(ctx context.Context) ([]Teammate, error)
 	CreateTeammate(ctx context.Context, teammate Teammate) (Teammate, error)
@@ -80,7 +83,8 @@ func normalizeTeammate(t Teammate) (Teammate, error) {
 	t.Name = strings.TrimSpace(t.Name)
 	t.Description = strings.TrimSpace(t.Description)
 	t.AgentPresetID = strings.TrimSpace(t.AgentPresetID)
-	if t.ID == "" || t.Name == "" {
+	// A directory row must never alias the runtime-owned personal notebook.
+	if t.ID == "" || t.ID == types.PersonalTeammateID || t.Name == "" {
 		return Teammate{}, ErrInvalid
 	}
 	t.UpdatedAt = time.Now().UTC()
@@ -224,6 +228,7 @@ func (s *MemoryStore) DeleteTeammate(_ context.Context, id string) error {
 		}
 	}
 	delete(s.teammates, id)
+	delete(s.notebooks, rosterKey{teammateID: id})
 	return nil
 }
 
@@ -277,7 +282,7 @@ func (s *MemoryStore) CompareAndSetRosterRemoval(_ context.Context, m RosterMemb
 		return ErrRosterChanged
 	}
 	if next == nil {
-		delete(s.roster, key)
+		s.deleteRosterMemberLocked(key)
 		return nil
 	}
 	prev.Removal = next.clone()
@@ -293,6 +298,11 @@ func (s *MemoryStore) DeleteRosterMember(_ context.Context, projectID, teammateI
 	if _, ok := s.roster[key]; !ok {
 		return ErrNotFound
 	}
-	delete(s.roster, key)
+	s.deleteRosterMemberLocked(key)
 	return nil
+}
+
+func (s *MemoryStore) deleteRosterMemberLocked(key rosterKey) {
+	delete(s.roster, key)
+	delete(s.notebooks, key)
 }

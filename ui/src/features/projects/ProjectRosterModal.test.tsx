@@ -129,6 +129,7 @@ describe("Project roster", () => {
     vi.mocked(getTeammateOutcomes).mockReturnValue(late.promise);
     const view = render(<Harness />);
     const toggle = await screen.findByRole("button", { name: "Work history for Athena" });
+    expect(button("Private memory for Athena")).toHaveAttribute("aria-expanded", "false");
     expect(getTeammateOutcomes).not.toHaveBeenCalled();
     await user.click(toggle);
     const target = {
@@ -454,6 +455,7 @@ describe("Project roster", () => {
       });
       expect(screen.getByText("Finishing current work before removal")).toBeVisible();
       expect(button("Work history for Athena")).toBeDisabled();
+      expect(button("Private memory for Athena")).toBeDisabled();
       expect(screen.queryByRole("button", { name: /Change responsibility/ })).toBeNull();
       await act(() => vi.advanceTimersByTimeAsync(3000));
       expect(screen.getByText(/No teammates yet/)).toBeVisible();

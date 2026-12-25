@@ -71,6 +71,7 @@ type MemoryStore struct {
 	roleDefaults    map[string]RoleDefaults
 	teammates       map[string]Teammate
 	roster          map[rosterKey]RosterMember
+	notebooks       map[rosterKey]TeammateMemory
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -80,6 +81,7 @@ func NewMemoryStore() *MemoryStore {
 		roleDefaults:    make(map[string]RoleDefaults),
 		teammates:       make(map[string]Teammate),
 		roster:          make(map[rosterKey]RosterMember),
+		notebooks:       make(map[rosterKey]TeammateMemory),
 	}
 }
 
@@ -218,7 +220,7 @@ func (s *MemoryStore) DeleteProject(_ context.Context, projectID string) (int, e
 	}
 	for key := range s.roster {
 		if key.projectID == projectID {
-			delete(s.roster, key)
+			s.deleteRosterMemberLocked(key)
 			deleted++
 		}
 	}
@@ -234,6 +236,7 @@ func (s *MemoryStore) Clear(context.Context) (int, error) {
 	s.roleDefaults = make(map[string]RoleDefaults)
 	clear(s.roster)
 	clear(s.teammates)
+	clear(s.notebooks)
 	return deleted, nil
 }
 

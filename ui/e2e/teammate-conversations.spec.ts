@@ -144,6 +144,76 @@ test("inspect private teammate work history without sending a message", async ({
   expect(gateway.chatMessagePayloads).toHaveLength(0);
 });
 
+test("review a private lesson before saving, without sending a Chat message", async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const member = { id: "tm_lesson", name: "Athena" };
+  const gateway = await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    projects: [],
+    teammates: [member],
+  });
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.fulfill({ json: { object: "teammates", data: [member] } }),
+  );
+  const text = "Check that dependencies are ready.";
+  const lesson = {
+    id: "l1",
+    status: "saved",
+    versions: [{ text, source: "operator", created_at: "2026-07-14T08:30:00Z", reusable: false }],
+  };
+  const requests: string[] = [];
+  let saved = false;
+  await page.route("**/teammates/tm_lesson/memory**", (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    expect(url.search).toBe("?scope=personal");
+    const op = url.pathname.split("/").at(-1)!;
+    requests.push(op);
+    if (op !== "memory") {
+      expect(request.postDataJSON()).toMatchObject({ action: "add", expected_revision: "", text });
+      if (op === "confirm") {
+        expect(request.postDataJSON().preview_digest).toBe("reviewed");
+        saved = true;
+      }
+    }
+    return route.fulfill({
+      json: {
+        object: "teammate_memory",
+        data: {
+          scope: "personal",
+          teammate_id: member.id,
+          revision: saved ? "r1" : "",
+          lessons: saved || op === "preview" ? [lesson] : [],
+          ...(op === "preview" ? { preview_digest: "reviewed" } : {}),
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New teammate conversation" }).click();
+  await page.getByRole("button", { name: "Athena", exact: true }).click();
+  await expect(page.getByText("Personal teammate · Athena · Tools on")).toBeVisible();
+  await page.getByRole("button", { name: "Chat settings" }).click();
+  const name = "Private memory for Athena";
+  const toggle = page.getByRole("button", { name });
+  expect(requests).toEqual([]);
+  await toggle.press("Enter");
+  const memory = page.getByRole("region", { name });
+  await memory.getByRole("button", { name: "Add lesson" }).click();
+  await memory.getByRole("textbox", { name: "Lesson text" }).fill(text);
+  await memory.getByRole("button", { name: "Preview change" }).click();
+  await expect(memory.getByText("Review memory change")).toBeVisible();
+  expect(requests).toEqual(["memory", "preview"]);
+  await memory.getByRole("button", { name: "Confirm add" }).click();
+  await expect(memory.getByRole("button", { name: "Correct lesson 1" })).toBeVisible();
+  await toggle.click();
+  await expect(page.getByText(text)).toHaveCount(0);
+  await toggle.click();
+  await expect(memory.getByText(text)).toBeVisible();
+  expect(requests).toEqual(["memory", "preview", "confirm", "memory"]);
+  expect(gateway.chatMessagePayloads).toHaveLength(0);
+});
+
 const reviewer = {
   id: "inspect",
   name: "Release review",

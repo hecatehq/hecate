@@ -318,6 +318,10 @@ Open **Work history** in personal Chat settings or beside a project roster
 member to see how recent native tasks went on the first attempt. Retries
 and resumes are counted separately. [What counts as an outcome](docs/runtime/chat-sessions.md#teammate-work-history).
 
+Use **Private memory** alongside it to save, correct, pause or forget a
+lesson. [Private lessons](docs/runtime/chat-sessions.md#private-teammate-memory)
+are operator records for now. They aren't added to prompts or shared.
+
 For a shared thread, select a project in **Chats**, then **Project teammates → New**.
 Choose someone on the roster. Use the **@** picker to hand the next turn to a
 different teammate. They get the same managed files and recent conversation,

@@ -68,6 +68,38 @@ export type TeammateOutcomesResponse = {
   data: TeammateOutcomeTarget & { sample_limit: number; outcomes: TeammateOutcomeRecord[] };
 };
 
+export type TeammateLessonVersion = {
+  text: string;
+  source: "operator";
+  created_at: string;
+  expires_at?: string;
+  reusable: boolean;
+};
+
+export type TeammateLesson = {
+  id: string;
+  status: "saved" | "paused" | "expired" | "needs_review";
+  versions: TeammateLessonVersion[];
+};
+
+export type TeammateMemoryResponse = {
+  object: "teammate_memory";
+  data: TeammateOutcomeTarget & {
+    revision: string;
+    lessons: TeammateLesson[];
+    preview_digest?: string;
+  };
+};
+
+export type TeammateMemoryChange = { expected_revision: string } & (
+  | (({ action: "add" } | { action: "correct"; lesson_id: string }) & {
+      text: string;
+      expires_at?: string;
+      reusable?: boolean;
+    })
+  | { action: "pause" | "resume" | "forget"; lesson_id: string }
+);
+
 export type TeammatesResponse = { object: string; data: TeammateRecord[] };
 export type TeammateResponse = { object: string; data: TeammateRecord };
 export type ProjectRosterResponse = { object: string; data: ProjectRosterMemberRecord[] };

@@ -173,6 +173,12 @@ native conversation tasks and assignments for this membership. Changing
 responsibility or leaving and rejoining starts a separate sample. A rename
 doesn't. [How to read the results](../runtime/chat-sessions.md#teammate-work-history).
 
+**Private memory** beside that member is for [operator-written lessons](../runtime/chat-sessions.md#private-teammate-memory)
+specific to this membership. It is not Cairnline project guidance. Changing
+roles suspends applicability until you review and correct the lesson. A
+departing member's notebook becomes inaccessible; completing removal or
+deleting the project deletes it, even if the same teammate rejoins later.
+
 To work together in one thread, select the project in **Chats**, then
 **Project teammates → New**. Choose the first responder. Switch with the
 **@** picker to [hand over the next turn](../runtime/chat-sessions.md#project-teammate-conversations).

@@ -143,6 +143,8 @@ import type {
   ProjectRosterMemberResponse,
   ProjectRosterResponse,
   RosterRemovalPayload,
+  TeammateMemoryChange,
+  TeammateMemoryResponse,
   TeammateOutcomeTarget,
   TeammateOutcomesResponse,
   TeammatePayload,
@@ -154,6 +156,7 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
+  cache?: RequestCache;
 };
 
 type ErrorPayload = {
@@ -801,19 +804,56 @@ export function getTeammates(signal?: AbortSignal): Promise<TeammatesResponse> {
   return fetchJSON(`${HECATE_API}/teammates`, { signal });
 }
 
-export function getTeammateOutcomes(
+function teammateURL(
   target: TeammateOutcomeTarget,
-  signal?: AbortSignal,
-): Promise<TeammateOutcomesResponse> {
+  path: "outcomes" | "memory" | "memory/preview" | "memory/confirm",
+) {
   const query = new URLSearchParams({ scope: target.scope });
   if (target.scope === "project") {
     query.set("project_id", target.project_id);
     query.set("expected_membership_revision", target.membership_revision);
   }
-  return fetchJSON(
-    `${HECATE_API}/teammates/${encodeURIComponent(target.teammate_id)}/outcomes?${query}`,
-    { signal },
-  );
+  return `${HECATE_API}/teammates/${encodeURIComponent(target.teammate_id)}/${path}?${query}`;
+}
+
+export function getTeammateOutcomes(
+  target: TeammateOutcomeTarget,
+  signal?: AbortSignal,
+): Promise<TeammateOutcomesResponse> {
+  return fetchJSON(teammateURL(target, "outcomes"), { signal });
+}
+
+export function getTeammateMemory(
+  target: TeammateOutcomeTarget,
+  signal?: AbortSignal,
+): Promise<TeammateMemoryResponse> {
+  return fetchJSON(teammateURL(target, "memory"), { signal, cache: "no-store" });
+}
+
+export function previewTeammateMemory(
+  target: TeammateOutcomeTarget,
+  body: TeammateMemoryChange,
+  signal?: AbortSignal,
+): Promise<TeammateMemoryResponse> {
+  return fetchJSON(teammateURL(target, "memory/preview"), {
+    method: "POST",
+    body,
+    signal,
+    cache: "no-store",
+  });
+}
+
+export function confirmTeammateMemory(
+  target: TeammateOutcomeTarget,
+  body: TeammateMemoryChange & { preview_digest: string },
+  signal?: AbortSignal,
+): Promise<TeammateMemoryResponse> {
+  return fetchJSON(teammateURL(target, "memory/confirm"), {
+    method: "POST",
+    body,
+    signal,
+    cache: "no-store",
+  });
 }
 
 export function createTeammate(payload: TeammatePayload): Promise<TeammateResponse> {
@@ -2151,6 +2191,7 @@ export function buildRequestOptions(options: RequestOptions, url = ""): RequestI
   return {
     method: options.method ?? "GET",
     headers,
+    ...(options.cache ? { cache: options.cache } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     body:
       options.body === undefined

@@ -104,6 +104,36 @@ and approval waits. Unknown usage isn't zero cost. A completed run doesn't
 prove that a change was correct. Opening history makes no model calls,
 doesn't teach a lesson and never sends results to a teammate.
 
+## Private teammate memory
+
+Open **Chat settings → Private memory** in a personal teammate conversation,
+or **Private memory** next to one project roster member. Pick **Add lesson**,
+enter a short instruction, optionally choose an expiry in local time, then
+preview and confirm. Closing the preview without confirming saves nothing.
+This is a private notebook on the connected runtime. It does **not** change
+answers yet. Hecate doesn't infer lessons, insert them into prompts or send
+them to a model, another teammate or an External Agent.
+
+- A personal lesson belongs to this teammate, not just this conversation.
+  Leave cross-project reuse off for private details. To approve a general
+  lesson for later reuse by this teammate, write it without names, paths,
+  logs or source links and check **Allow reuse across projects by this
+  teammate**. This records your decision for that wording only.
+- Project lessons are separate. A role change requires a correction before
+  the lesson can be marked saved again. A new membership starts empty.
+  Project lessons cannot be marked reusable or automatically copied.
+- **Correct** creates a new saved version. Review its expiry and reuse
+  permission anew. **Pause** preserves the wording; **Resume** is available
+  only while the lesson is current. Opening it never extends its lifetime.
+  **Forget** removes all its versions from the live notebook. A notebook
+  holds up to 20 lessons with 10 versions each and 1,024 UTF-8 bytes per version.
+
+Private here means separate from shared project guidance, not secret from
+other operators with access to this runtime. Don't save credentials. Like
+the roster, lessons survive restarts on SQLite and PostgreSQL only. Removing
+a directory entry deletes its personal notebook. Forgetting a lesson does
+not erase other records you wrote separately or copies in database backups.
+
 ## Other Chat sessions
 
 The Chats workspace has one shell and an agent picker. **Hecate** is always
