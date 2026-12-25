@@ -33,6 +33,7 @@ import { BrowserEvidenceBody } from "../shared/BrowserEvidence";
 import { TranscriptActivityTimeline } from "../transcript/TranscriptActivityTimeline";
 import { TranscriptMarkdown } from "../transcript/TranscriptMarkdown";
 
+import { RunSummary } from "./RunSummary";
 import { AgentConversationView } from "./TaskAgentConversation";
 import { TaskRunRecovery } from "./TaskRunRecovery";
 import {
@@ -71,6 +72,10 @@ import {
 } from "./taskDetailHelpers";
 
 type StreamState = "idle" | "connecting" | "reconnecting" | "live" | "closed" | "error";
+
+function hasStepDetail(step: TaskStepRecord) {
+  return !!(step.input || step.output_summary || step.error || step.tool_name || step.phase);
+}
 
 // RunCostBadge shows this run's cost — and, when prior runs exist
 // in the resume chain, the task-cumulative figure too. Operators
@@ -667,6 +672,7 @@ export function TaskDetail({
 }: Props) {
   const termRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const stepButtons = useRef(new Map<string, HTMLButtonElement>());
   const [runPickerOpen, setRunPickerOpen] = useState(false);
   const [expandedStepID, setExpandedStepID] = useState<string>("");
   const [previewPatchID, setPreviewPatchID] = useState<string>("");
@@ -1395,6 +1401,23 @@ export function TaskDetail({
           </div>
         )}
 
+        {run &&
+          run.task_id === task.id &&
+          run.id === selectedRunID &&
+          !taskDetailLoadError &&
+          !effectiveWorkflowMode && (
+            <RunSummary
+              run={run}
+              steps={steps}
+              artifacts={artifacts}
+              onInspect={(step) => {
+                setExpandedStepID(hasStepDetail(step) ? step.id : "");
+                const target = stepButtons.current.get(step.id);
+                target?.focus();
+                target?.scrollIntoView?.({ block: "center" });
+              }}
+            />
+          )}
         {visibleEvents.length > 0 && (
           <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
             <div className="kicker" style={{ marginBottom: 8 }}>
@@ -1481,18 +1504,16 @@ export function TaskDetail({
             <div style={{ display: "flex", flexDirection: "column" }}>
               {steps.map((step, i) => {
                 const expanded = expandedStepID === step.id;
-                const hasDetail = !!(
-                  step.input ||
-                  step.output_summary ||
-                  step.error ||
-                  step.tool_name ||
-                  step.phase
-                );
+                const hasDetail = hasStepDetail(step);
                 return (
                   <div key={step.id} style={{ display: "flex", flexDirection: "column" }}>
                     <button
                       type="button"
                       aria-expanded={expanded}
+                      ref={(node) => {
+                        if (node) stepButtons.current.set(step.id, node);
+                        else stepButtons.current.delete(step.id);
+                      }}
                       aria-label={`Step ${step.title || step.kind || step.tool_name || "step"}`}
                       onClick={() => hasDetail && setExpandedStepID(expanded ? "" : step.id)}
                       style={{

@@ -146,6 +146,87 @@ function setup(propOverrides: Partial<React.ComponentProps<typeof TaskDetail>> =
   return { props, user, render: () => render(<TaskDetail {...props} />) };
 }
 
+describe("TaskDetail run summary", () => {
+  it("keeps proposals separate and links test command evidence to the exact failed step", async () => {
+    const { user, render } = setup({
+      steps: [
+        makeStep({
+          index: 3,
+          kind: "tool",
+          tool_name: "shell_exec",
+          title: "Run checks",
+          status: "failed",
+          input: { command: "go test ./... -token private-value" },
+        }),
+      ],
+      artifacts: [
+        makePatchArtifact(),
+        makePatchArtifact({ id: "applied", name: "server.ts.patch", status: "applied" }),
+        makePatchArtifact({ id: "old", name: "previous.go.patch", status: "reverted" }),
+      ],
+    });
+    render();
+    const summary = screen.getByRole("region", { name: "Run summary" });
+    expect(summary).toHaveTextContent("main.go · proposed");
+    expect(summary).toHaveTextContent("server.ts · applied");
+    expect(summary).toHaveTextContent("previous.go · reverted");
+    expect(summary).not.toHaveTextContent("private-value");
+    expect(summary).toHaveTextContent("Individual results unverified");
+    await user.click(within(summary).getByRole("button", { name: "go test · failed · step 3" }));
+    const step = screen.getByRole("button", { name: "Step Run checks" });
+    expect(step).toHaveFocus();
+    expect(step).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("withholds other runs and reports gaps instead of certifying a successful run", () => {
+    const { render } = setup({
+      run: makeRun({ step_count: 3, artifact_count: 5 }),
+      steps: [
+        makeStep({
+          id: "other-step",
+          run_id: "other",
+          status: "failed",
+          input: { command: "pytest" },
+        }),
+        makeStep({ input: { command: "go test ./... || true" } }),
+      ],
+      artifacts: [makePatchArtifact({ task_id: "other" })],
+    });
+    render();
+    const summary = screen.getByRole("region", { name: "Run summary" });
+    expect(summary).toHaveTextContent("Partial evidence");
+    expect(summary).toHaveTextContent("No recognized test commands");
+    expect(summary).not.toHaveTextContent(/pytest|main.go|passed/);
+  });
+  it("focuses a failed step without opening a blank detail", async () => {
+    const { user, render } = setup({
+      steps: [
+        makeStep({
+          kind: "model",
+          title: "Interrupted",
+          status: "failed",
+          tool_name: undefined,
+          input: undefined,
+          phase: undefined,
+          output_summary: undefined,
+          error: undefined,
+        }),
+      ],
+    });
+    render();
+    const summary = screen.getByRole("region", { name: "Run summary" });
+    await user.click(within(summary).getByRole("button", { name: /model · step/ }));
+    const step = screen.getByRole("button", { name: "Step Interrupted" });
+    expect(step).toHaveFocus();
+    expect(step).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it.each(["running", "queued", "awaiting_approval"])("does not summarize a %s run", (status) => {
+    setup({ run: makeRun({ status }) }).render();
+    expect(screen.queryByRole("region", { name: "Run summary" })).toBeNull();
+  });
+});
+
 describe("TaskDetail run picker", () => {
   it("presents a Task without execution history as not started", () => {
     const onStartRun = vi.fn();
