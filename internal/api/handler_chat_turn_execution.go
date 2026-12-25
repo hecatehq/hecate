@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hecatehq/hecate/internal/agentadapters"
+	"github.com/hecatehq/hecate/internal/agentcontrols"
 	"github.com/hecatehq/hecate/internal/gateway"
 	"github.com/hecatehq/hecate/internal/safetext"
 	"github.com/hecatehq/hecate/internal/telemetry"
@@ -17,6 +18,7 @@ type externalAgentTurnOutcome struct {
 	Output      string
 	DisplayErr  string
 	ErrorText   string
+	FailureKind agentcontrols.FailureKind
 	StartedAt   time.Time
 	CompletedAt time.Time
 	DurationMS  int64
@@ -39,11 +41,14 @@ func newExternalAgentTurnOutcome(adapterName string, result agentadapters.RunRes
 
 	output := strings.TrimSpace(result.Output)
 	displayErr := ""
+	var failureKind agentcontrols.FailureKind
 	failureErr := runErr
 	if deadlineExceeded && (failureErr == nil || errors.Is(failureErr, context.Canceled)) {
 		failureErr = ctxErr
 	}
-	if failureErr != nil {
+	if failureErr != nil && status == "failed" && !deadlineExceeded {
+		displayErr, failureKind = agentadapters.DescribeTurnFailure(adapterName, failureErr)
+	} else if failureErr != nil {
 		displayErr = agentadapters.NormalizeError(adapterName, failureErr)
 	}
 	if status != "cancelled" && failureErr != nil {
@@ -77,6 +82,7 @@ func newExternalAgentTurnOutcome(adapterName string, result agentadapters.RunRes
 		Output:      output,
 		DisplayErr:  displayErr,
 		ErrorText:   errorText,
+		FailureKind: failureKind,
 		StartedAt:   startedAt,
 		CompletedAt: completedAt,
 		DurationMS:  completedAt.Sub(startedAt).Milliseconds(),

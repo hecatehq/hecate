@@ -90,15 +90,9 @@ func adapterAppMissingHint(adapter Adapter) string {
 	}
 }
 
-// claudeCodeAuthErrorMessage is the user-facing message rendered in the chat
-// when a Claude Code Chat Turn fails because the adapter couldn't sign in. The
-// UI pattern-matches the marker token to render the Connections shortcut.
-//
-// Keep `claude_code_auth_required` verbatim. TranscriptMessageRow strips the
-// trailing marker from visible copy; ChatView uses it to decide whether to show
-// the button.
+// Legacy diagnostic prose can explain credentials, but isn't recovery evidence.
 func claudeCodeAuthErrorMessage() string {
-	return "Claude Code isn't signed in. This is separate from the Anthropic key in the Providers tab — Claude Code runs as its own program and uses the operator's local Claude auth. Run `claude /login`, or set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN for the adapter environment, then retry the chat. (claude_code_auth_required)"
+	return "Claude Code isn't signed in. This is separate from the Anthropic key in the Providers tab — Claude Code runs as its own program and uses the operator's local Claude auth. Run `claude /login`, or set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN for the adapter environment, then retry the chat."
 }
 
 var runClaudeAuthStatus = defaultRunClaudeAuthStatus

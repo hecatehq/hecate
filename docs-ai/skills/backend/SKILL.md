@@ -1032,6 +1032,14 @@ Chat turn terminal status/output classification lives in
 `internal/api/handler_chat_turn_execution.go`. Extend that helper and its
 focused tests before reintroducing inline direct-model or External Agent
 success/failure/cancel classification in the handlers.
+External Agent recovery evidence is the optional `agent_failure_kind` on
+failed assistant messages. Keep its closed vocabulary in `agentcontrols` and
+derive it in `agentadapters.DescribeTurnFailure` from local sentinels or
+specific typed ACP failures only. Code -32000 alone does not establish an
+authentication failure. Never infer a recovery category from diagnostic text
+or map arbitrary peer error data into a control. Preserve the same category
+across live settlement and subsequent memory, SQLite and Postgres reads.
+Guidance about missing conversations never grants replacement authority.
 
 Chat context endpoints use `internal/chatcontext` for pure context-packet
 lookup/decode, normalization, cloning, and marshaling helpers. Keep larger

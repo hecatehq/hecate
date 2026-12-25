@@ -110,12 +110,7 @@ export function TranscriptMessageRow({
   agentTiming?: ChatTimingRecord;
   contextPacket?: ChatContextPacketRecord;
   error?: string;
-  // setupAction is an inline button rendered inside the agent-turn
-  // failure notice. The chat passes it when the failure has a
-  // known one-click recovery path — currently just the Claude Code
-  // auth error (where the button deep-links to the guided setup
-  // card in Connections). Optional in all other
-  // cases.
+  // Only Chat maps typed setup failures to navigation in Connections.
   setupAction?: { label: string; title?: string; onClick: () => void };
   onCopy: (id: string, text: string) => void;
   copied: boolean;
@@ -1312,11 +1307,7 @@ function AgentTurnNotice({
   action?: { label: string; title?: string; onClick: () => void };
 }) {
   const color = status === "failed" ? "var(--red)" : "var(--amber)";
-  // The trailing parenthetical marker (e.g. "(claude_code_auth_required)")
-  // is intentional in the server-side string — the chat uses it to
-  // decide whether to render the recovery action. Strip it from
-  // the visible copy so operators don't see the implementation
-  // detail.
+  // Older transcripts contain a trailing marker. Hide it for display only.
   const visible = message ? message.replace(/\s*\([a-z][a-z0-9_]+_required\)\s*$/i, "").trim() : "";
   return (
     <div

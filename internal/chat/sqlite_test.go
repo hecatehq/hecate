@@ -186,6 +186,30 @@ func TestSQLiteStoreWorkspaceOwnerIndexesUseBoundedProjectionKeys(t *testing.T) 
 	}
 }
 
+func TestSQLiteStoreMigratesAgentFailureWithoutGuessingLegacyKind(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSQLiteTestStore(t)
+	if _, err := store.Create(ctx, Session{ID: "old", Title: "old", AgentID: "claude_code"}); err != nil {
+		t.Fatal(err)
+	}
+	const legacy = "Authentication required (claude_code_auth_required)"
+	if _, err := store.AppendMessage(ctx, "old", Message{ID: "old_fail", Role: "assistant", Status: "failed", Error: legacy}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.client.DB().ExecContext(ctx, "ALTER TABLE "+store.messagesTable+" DROP COLUMN agent_failure_kind"); err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := newSQLStore(ctx, store.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := migrated.Get(ctx, "old")
+	if err != nil || !ok || len(got.Messages) != 1 || got.Messages[0].Error != legacy || got.Messages[0].AgentFailureKind != "" {
+		t.Fatalf("legacy message after migration: ok=%v messages=%+v err=%v", ok, got.Messages, err)
+	}
+}
+
 func TestSQLiteStoreMigratesProviderInstanceColumn(t *testing.T) {
 	t.Parallel()
 

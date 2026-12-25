@@ -4426,6 +4426,7 @@ type ExternalAdapterFixture = ClaudeAdapterFixture & {
   name: string;
   command: string;
   args?: string[];
+  failedSignIn?: boolean;
 };
 
 async function openExternalAgentReadinessFixture(page: Page, fixture: ExternalAdapterFixture) {
@@ -4510,10 +4511,24 @@ async function openExternalAgentReadinessFixture(page: Page, fixture: ExternalAd
     native_session_id: `native-${fixture.id}-e2e`,
     project_id: "proj_e2e",
     workspace: "/tmp/hecate-e2e",
-    status: "idle",
-    message_count: 0,
+    status: fixture.failedSignIn ? "failed" : "idle",
+    message_count: fixture.failedSignIn ? 1 : 0,
     config_options: [],
-    messages: [],
+    messages: fixture.failedSignIn
+      ? [
+          {
+            id: "auth-failure",
+            role: "assistant",
+            agent_id: fixture.id,
+            agent_name: fixture.name,
+            turn_kind: "external_agent",
+            status: "failed",
+            agent_failure_kind: "auth_required",
+            content: "",
+            error: "Review your credentials in Connections.",
+          },
+        ]
+      : [],
     created_at: "2026-05-14T10:00:00Z",
     updated_at: "2026-05-14T10:00:00Z",
   };
@@ -4564,6 +4579,28 @@ async function openExternalAgentReadinessFixture(page: Page, fixture: ExternalAd
   await page.waitForSelector(".hecate-activitybar");
   await expect(page.getByText(fixture.name).first()).toBeVisible();
 }
+
+test("failed agent sign-in opens the matching Connections row without launching anything", async ({
+  page,
+}) => {
+  const mutations: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST" && /^\/hecate\/v1\/(agent-adapters|chat)\//.test(path)) {
+      mutations.push(path);
+    }
+  });
+  await openExternalAgentReadinessFixture(page, {
+    id: "cursor_agent",
+    name: "Cursor",
+    command: "cursor-agent",
+    failedSignIn: true,
+  });
+  const button = page.getByRole("button", { name: "Open Cursor sign-in settings" });
+  await button.press("Enter");
+  await expect(page.getByTestId("external-agents-adapter-cursor_agent")).toBeVisible();
+  expect(mutations).toEqual([]);
+});
 
 async function openClaudeExternalAgent(page: Page, fixture: ClaudeAdapterFixture = {}) {
   const adapter = {

@@ -507,8 +507,8 @@ func (s *SQLiteStore) appendMessageTx(ctx context.Context, tx storage.Tx, sessio
 				id, session_id, sequence, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id,
 				role, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code,
 				cost_mode, provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at,
-				error, activities, usage, timing, context_packet
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				error, agent_failure_kind, activities, usage, timing, context_packet
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			s.messagesTable,
 		),
 		message.ID,
@@ -546,6 +546,7 @@ func (s *SQLiteStore) appendMessageTx(ctx context.Context, tx storage.Tx, sessio
 		nullableTime(message.StartedAt),
 		nullableTime(message.CompletedAt),
 		message.Error,
+		message.AgentFailureKind,
 		marshalActivities(message.Activities),
 		marshalUsage(message.Usage),
 		marshalTiming(message.Timing),
@@ -611,7 +612,7 @@ func (s *SQLiteStore) updateMessageRecord(ctx context.Context, runner execRunner
 			   execution_mode = ?, tools_enabled = ?, segment_id = ?, turn_id = ?, task_id = ?, run_id = ?, request_id = ?, trace_id = ?, span_id = ?, role = ?, content = ?, attachments = ?, raw_output = ?, agent_id = ?, agent_name = ?,
 			   driver_kind = ?, native_session_id = ?, agent_info = ?, status = ?, exit_code = ?,
 			   cost_mode = ?, provider = ?, provider_instance = ?, model = ?, capabilities = ?, workspace = ?, diff_stat = ?, diff = ?, created_at = ?,
-			   started_at = ?, completed_at = ?, error = ?, activities = ?, usage = ?, timing = ?, context_packet = ?
+			   started_at = ?, completed_at = ?, error = ?, agent_failure_kind = ?, activities = ?, usage = ?, timing = ?, context_packet = ?
 			 WHERE id = ? AND session_id = ?`,
 			s.messagesTable,
 		),
@@ -647,6 +648,7 @@ func (s *SQLiteStore) updateMessageRecord(ctx context.Context, runner execRunner
 		nullableTime(message.StartedAt),
 		nullableTime(message.CompletedAt),
 		message.Error,
+		message.AgentFailureKind,
 		marshalActivities(message.Activities),
 		marshalUsage(message.Usage),
 		marshalTiming(message.Timing),
@@ -794,6 +796,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 				started_at TIMESTAMP,
 				completed_at TIMESTAMP,
 				error TEXT NOT NULL DEFAULT '',
+				agent_failure_kind TEXT NOT NULL DEFAULT '',
 				activities TEXT NOT NULL DEFAULT '[]',
 				usage TEXT NOT NULL DEFAULT '{}',
 				timing TEXT NOT NULL DEFAULT '{}',
@@ -894,6 +897,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 		{name: "started_at", definition: "TIMESTAMP"},
 		{name: "completed_at", definition: "TIMESTAMP"},
 		{name: "error", definition: "TEXT NOT NULL DEFAULT ''"},
+		{name: "agent_failure_kind", definition: "TEXT NOT NULL DEFAULT ''"},
 		{name: "raw_output", definition: "TEXT NOT NULL DEFAULT ''"},
 		{name: "attachments", definition: "TEXT NOT NULL DEFAULT '[]'"},
 		{name: "provider", definition: "TEXT NOT NULL DEFAULT ''"},
@@ -1314,7 +1318,7 @@ func (s *SQLiteStore) loadMessagesFrom(ctx context.Context, runner queryRunner, 
 		ctx,
 		fmt.Sprintf(
 			`SELECT id, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id, role, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code, cost_mode,
-				        provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at, error, activities, usage, timing, context_packet
+				        provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at, error, agent_failure_kind, activities, usage, timing, context_packet
 			 FROM %s
 			 WHERE session_id = ?
 			 ORDER BY sequence ASC`,
@@ -1374,6 +1378,7 @@ func (s *SQLiteStore) loadMessagesFrom(ctx context.Context, runner queryRunner, 
 			&startedAt,
 			&completedAt,
 			&message.Error,
+			&message.AgentFailureKind,
 			&activities,
 			&usage,
 			&timing,
@@ -1481,7 +1486,7 @@ func loadMessage(ctx context.Context, tx txRunner, table string, sessionID strin
 		ctx,
 		fmt.Sprintf(
 			`SELECT id, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id, role, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code, cost_mode,
-			        provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at, error, activities, usage, timing, context_packet
+			        provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at, error, agent_failure_kind, activities, usage, timing, context_packet
 			 FROM %s
 			 WHERE id = ? AND session_id = ?%s`,
 			table,
@@ -1523,6 +1528,7 @@ func loadMessage(ctx context.Context, tx txRunner, table string, sessionID strin
 		&startedAt,
 		&completedAt,
 		&message.Error,
+		&message.AgentFailureKind,
 		&activities,
 		&usage,
 		&timing,

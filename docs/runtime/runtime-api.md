@@ -6550,6 +6550,15 @@ messages with `"status": "failed"` and `error` so the transcript stays intact.
 Transport or request validation failures still use the normal Hecate error
 envelope.
 
+Failed External Agent assistant messages may also carry `agent_failure_kind`
+in the message response, session reads, and live session snapshots. The
+classification is recorded at settlement, not recomputed from current runtime
+settings or message text. Supported values are `app_unapproved`, `app_changed`,
+`app_unavailable`, `auth_required`, `remote_credential_required`, and
+`native_session_missing`. The last is guidance to start a separate conversation;
+the others can link to the agent's Connections row. Absent and unknown kinds
+do not imply any action. This field never authorizes execution or retry.
+
 Chat execution errors:
 
 | Status | `error.type`                                    | Meaning                                                                                                                                                                                     |

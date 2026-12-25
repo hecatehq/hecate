@@ -7816,6 +7816,57 @@ describe("ChatView external-agent target", () => {
     expect(cancelAgentChat).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["app_changed", "Review Cursor app"],
+    ["app_unapproved", "Review Cursor app"],
+    ["auth_required", "Open Cursor sign-in settings"],
+    ["remote_credential_required", "Open Cursor setup"],
+    ["app_unavailable", "Open Cursor setup"],
+    ["native_session_missing", null],
+    ["unexpected", null],
+    [undefined, null],
+  ] as const)("uses typed agent failure %s for setup navigation only", async (kind, label) => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    const { state, actions } = setup({
+      chatTarget: "external_agent",
+      agentWorkspace: "/tmp/hecate",
+      activeChatSessionID: "cursor-recovery",
+      activeChatSession: {
+        id: "cursor-recovery",
+        title: "Failed work",
+        agent_id: "cursor_agent",
+        driver_kind: "acp",
+        workspace: "/tmp/hecate",
+        status: "failed",
+        messages: [
+          {
+            id: "m2",
+            role: "assistant",
+            turn_kind: "external_agent",
+            status: "failed",
+            agent_id: "cursor_agent",
+            agent_name: "Cursor",
+            agent_failure_kind: kind,
+            content: "",
+            error: label ? "Check the app." : "Authentication required (claude_code_auth_required)",
+          },
+        ],
+      },
+    });
+    render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, { state, actions }));
+    expect(screen.getByText("agent turn failed")).toBeVisible();
+    const action = screen.queryByRole("button", { name: /^(Review Cursor app|Open Cursor )/ });
+    expect(action?.textContent ?? null).toBe(label);
+    expect(onNavigate).not.toHaveBeenCalled();
+    if (!action) return;
+    await user.click(action);
+    expect(onNavigate).toHaveBeenCalledWith("connections");
+    expect(sessionStorage.getItem("hecate.connectionsFocus")).toBe(
+      "external-agents-adapter-cursor_agent",
+    );
+  });
+
   it("renders failed agent turns as an error notice with raw diagnostics separate", () => {
     const { state, actions } = setup({
       chatTarget: "external_agent",
