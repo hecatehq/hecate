@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hecatehq/hecate/internal/projectlearning"
 	"github.com/hecatehq/hecate/internal/runtimeevents"
 	"github.com/hecatehq/hecate/internal/sandbox"
 	"github.com/hecatehq/hecate/internal/taskstate"
@@ -96,6 +97,7 @@ type ExecutionSpec struct {
 	// recovery cannot reroute bytes that may have been disclosed.
 	RecordProviderAttempt  func(types.RouteDecision) error
 	teammateRecall         func(context.Context) (string, error)
+	observePackage         func(projectlearning.Observation)
 	recordTeammateDelivery func(context.Context, taskstate.TeammateDeliveryAction) error
 }
 

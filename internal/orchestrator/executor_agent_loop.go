@@ -24,6 +24,7 @@ import (
 	"github.com/hecatehq/hecate/internal/browserrunner"
 	"github.com/hecatehq/hecate/internal/codeintel"
 	"github.com/hecatehq/hecate/internal/gitrunner"
+	"github.com/hecatehq/hecate/internal/projectlearning"
 	"github.com/hecatehq/hecate/internal/runtimeevents"
 	"github.com/hecatehq/hecate/internal/taskworkflow"
 	"github.com/hecatehq/hecate/internal/telemetry"
@@ -1823,6 +1824,11 @@ func readFileTool(spec ExecutionSpec, args readFileArgs, stepIndex int, startedA
 	}
 
 	step := buildReadFileStep(spec, stepIndex, startedAt, toolName, args.Path, info.Size(), int64(n), truncated)
+	if spec.observePackage != nil && !truncated && args.StartLine == 0 && args.EndLine == 0 && args.Path == rel {
+		if fact, ok := projectlearning.PackageRead(fsys.Root(), rel, displayContent, info); ok {
+			spec.observePackage(fact)
+		}
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "path=%s size=%d bytes=%d", args.Path, info.Size(), n)
 	if truncated {

@@ -122,6 +122,85 @@ test("Project roster reuses one identity with independent responsibilities", asy
   expect(state.assignments).toHaveLength(0);
 });
 
+test("Project roster reviews observed package choices before saving a private lesson", async ({
+  page,
+}) => {
+  const state = await mockProjectJourneyAPIs(page);
+  const { project } = seedNavigationProject(state);
+  state.teammates = [{ id: "tm", name: "Athena", created_at: NOW, updated_at: NOW }];
+  const target = { project_id: project.id, teammate_id: "tm", membership_revision: "m7" };
+  state.members = [{ ...target, updated_at: NOW }];
+  const calls: unknown[] = [];
+  const suggestion = {
+    id: "s1",
+    text: "Use Bun for UI work.",
+    directory: "ui",
+    manager: "bun",
+    observed_at: "2099-01-01T10:00:00Z",
+    expires_at: "2099-01-31T10:00:00Z",
+    task_count: 2,
+  };
+  const learned = {
+    text: suggestion.text,
+    learned: true,
+    package_directory: suggestion.directory,
+    source: "operator",
+    reusable: false,
+    created_at: NOW,
+    expires_at: suggestion.expires_at,
+  };
+  await page.route("**/hecate/v1/teammates/tm/memory**", async (route) => {
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    expect(Object.fromEntries(searchParams)).toEqual({
+      scope: "project",
+      project_id: project.id,
+      expected_membership_revision: target.membership_revision,
+    });
+    const preview = pathname.endsWith("/preview");
+    const confirm = pathname.endsWith("/confirm");
+    if (preview || confirm) calls.push(request.postDataJSON());
+    await route.fulfill({
+      json: {
+        object: "teammate_memory",
+        data: {
+          ...target,
+          scope: "project",
+          revision: confirm ? "r2" : "r1",
+          preview_digest: preview ? "review" : undefined,
+          lessons:
+            preview || confirm ? [{ id: "lesson", status: "saved", versions: [learned] }] : [],
+          suggestions: preview || confirm ? [] : [suggestion],
+        },
+      },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/projects?project=${project.id}`);
+  await page.getByRole("button", { name: "Project roster" }).click();
+  const roster = page.getByRole("dialog", { name: "Project roster" });
+  const toggle = roster.getByRole("button", { name: "Private memory for Athena" });
+  await toggle.click();
+  await expect(roster).toContainText("ui/package.json");
+  expect(
+    await roster.locator(".dialog-body").evaluate((body) => body.scrollWidth <= body.clientWidth),
+  ).toBe(true);
+  await roster.getByRole("button", { name: "Accept", exact: true }).press("Enter");
+  await expect(roster.getByRole("heading", { name: "Review memory change" })).toBeFocused();
+  const body = {
+    action: "accept",
+    suggestion_id: suggestion.id,
+    expected_revision: "r1",
+    text: suggestion.text,
+  };
+  expect(calls).toEqual([body]);
+  await roster.getByRole("button", { name: "Confirm acceptance" }).press("Enter");
+  await expect(toggle).toBeFocused();
+  await expect(roster).toContainText("Lesson 1 · Saved");
+  await expect(roster).not.toContainText("Suggested from project work");
+  expect(calls).toEqual([body, { ...body, preview_digest: "review" }]);
+});
+
 test("Project roster reviews active tasks before deferring removal or stopping now", async ({
   page,
 }) => {

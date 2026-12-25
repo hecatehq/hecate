@@ -86,7 +86,19 @@ export type TeammateLessonVersion = {
   source: "operator";
   created_at: string;
   expires_at?: string;
+  learned?: boolean;
+  package_directory?: string;
   reusable: boolean;
+};
+
+export type TeammateSuggestion = {
+  id: string;
+  text: string;
+  directory: string;
+  manager: string;
+  observed_at: string;
+  expires_at: string;
+  task_count: number;
 };
 
 export type TeammateLesson = {
@@ -100,6 +112,7 @@ export type TeammateMemoryResponse = {
   data: TeammateOutcomeTarget & {
     revision: string;
     lessons: TeammateLesson[];
+    suggestions?: TeammateSuggestion[];
     preview_digest?: string;
     prior_status?: TeammateLesson["status"];
   };
@@ -152,6 +165,8 @@ export type TeammateMemoryChange = { expected_revision: string } & (
       reusable?: boolean;
     })
   | { action: "pause" | "resume" | "forget"; lesson_id: string }
+  | { action: "accept"; suggestion_id: string; text: string }
+  | { action: "dismiss"; suggestion_id: string }
 );
 
 export type TeammatesResponse = { object: string; data: TeammateRecord[] };

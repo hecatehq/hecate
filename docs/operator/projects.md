@@ -176,13 +176,18 @@ Expand a trend to compare similar first attempts. To check a lesson separately,
 use [Benchmark lessons](../runtime/chat-sessions.md#benchmark-lessons). This
 doesn't start an assignment or publish anything to the project.
 
-**Private memory** beside that member is for [operator-written lessons](../runtime/chat-sessions.md#private-teammate-memory)
+**Private memory** beside that member is for [operator-approved lessons](../runtime/chat-sessions.md#private-teammate-memory)
 specific to this membership. In a project conversation, choose the member
 with **@**, then use `/remember`, `/correct` or `/forget` to review changes to
 that same notebook. It is not Cairnline project guidance. Changing
 roles suspends applicability until you review and correct the lesson. A
 departing member's notebook becomes inaccessible; completing removal or
 deleting the project deletes it, even if the same teammate rejoins later.
+
+Look for **Suggested from project work** in that same panel. Hecate can
+[recognize a package manager](../runtime/chat-sessions.md#learning-from-project-work)
+from matching manifest and lockfile observations. Confirming adds a private,
+expiring lesson. It doesn't publish project guidance or authorize recall.
 
 To [use private lessons](../runtime/chat-sessions.md#using-lessons-on-a-task)
 on an assignment, select a roster member in **Review & start**. Use a

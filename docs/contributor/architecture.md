@@ -213,6 +213,35 @@ The first recipient can supply routing defaults at creation. Each turn
 resolves its own recipient's policy, never changing the shared model or
 storing recipient grants as the session's Work policy.
 
+### Project learning
+
+```mermaid
+flowchart LR
+    Read["First native Task · complete read_file"] -->|authorized manifest| Fact["projectlearning · declaration and lockfile metadata"]
+    Fact -->|fixed labels and observation time| Scope["Project gate · live project and exact membership"]
+    Scope -->|bounded comparison| Rule["projectapp · corroborate, expire or withdraw"]
+    Rule -->|atomic evidence and suspension| Store["projectruntime · private roster notebook"]
+    Store -->|two independent Tasks| Suggestion["Private memory · proposal"]
+    Suggestion -->|operator preview and confirmation| Store
+    Store -->|only approved, current versions| Review["Separate recall review"]
+```
+
+The runner observes the existing read, never a transcript or an agent's
+conclusion. A typed observation cannot add an instruction. Internal matching
+uses the original source folder, not the generated copy, and a fixed set of
+package directories. Project-level advice can span workspaces: a conflicting
+read can suspend it even when a different root cannot corroborate it.
+Observation is best effort; removal, cancellation, unavailable storage or a
+busy roster can skip it without changing the tool result. This is not a
+filesystem monitor or a guarantee of current workspace contents.
+
+The memory, SQLite and PostgreSQL stores compare membership and notebook
+revision on the same write. Each package slot holds at most three Task
+references, a private source comparison key and bounded evidence metadata,
+not manifest or lockfile bodies. Expiry is evaluated at use; stale slots are
+replaced on new evidence, not by a background deletion worker. Removing the
+membership deletes its notebook. No observation is a Cairnline record.
+
 ### Teammate outcome baseline
 
 The runner marks native teammate attempts at admission. Task state owns

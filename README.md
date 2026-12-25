@@ -330,6 +330,11 @@ stay out of model requests by default. Choose a provider and model, then
 **Preview private lessons** to review the wording and destination before
 using them on a native teammate task.
 
+On a project roster, **Private memory** can also [suggest a package
+manager](docs/runtime/chat-sessions.md#learning-from-project-work) after two
+tasks find matching evidence. Review, edit or dismiss the suggestion.
+Nothing is adopted or shared automatically.
+
 For a shared thread, select a project in **Chats**, then **Project teammates → New**.
 Choose someone on the roster. Use the **@** picker to hand the next turn to a
 different teammate. They get the same managed files and recent non-private exchanges,

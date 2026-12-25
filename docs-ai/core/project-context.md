@@ -202,6 +202,18 @@ reserve budget with a placeholder, substitute advisory text only in the
 provider-bound request, and keep receipts on TaskRun, not public events.
 Preserve the fresh-start history boundary and never queue a recall grant.
 
+Only project-scoped native first attempts with a known original workspace
+can contribute package observations. Use `projectlearning` on authorized,
+complete reads, not transcript text, shell output or replayed outcomes.
+Only fixed labels cross the observation boundary. Match independent Tasks
+within one membership, source and directory. Keep reset order separate
+from evidence expiry. Invalidate inconsistent accepted versions even if
+suggestions are muted; never extend reviewed expiry. Evidence, corrections
+and withdrawals use the same notebook CAS. Proposals stay outside recall,
+benchmarking and prompts until explicit review and confirmation. A saved
+lesson still needs the separate destination review. Keep raw source paths,
+comparison keys and Task references out of public projections and telemetry.
+
 Only recognize private memory requests in the operator's native teammate
 composer. Keep recognized drafts ephemeral and out of message dispatch,
 attachment recovery, live guidance, queues and Project Assistant. Bind the

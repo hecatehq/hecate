@@ -191,8 +191,8 @@ or **Private memory** next to one project roster member. Pick **Add lesson**,
 enter a short instruction, optionally choose an expiry in local time, then
 preview and confirm. Closing the preview without confirming saves nothing.
 This saves a private notebook on the connected runtime. Saving or previewing
-a lesson does not send it to a model. Hecate does not learn lessons
-automatically or share them with other teammates or External Agents.
+a lesson does not send it to a model. Hecate never adopts a suggestion
+automatically or shares private lessons with other teammates or External Agents.
 
 - A personal lesson belongs to this teammate, not just this conversation.
   Leave cross-project reuse off for private details. To approve a general
@@ -213,6 +213,45 @@ other operators with access to this runtime. Don't save credentials. Like
 the roster, lessons survive restarts on SQLite and PostgreSQL only. Removing
 a directory entry deletes its personal notebook. Forgetting a lesson does
 not erase other records you wrote separately or copies in database backups.
+
+### Learning from project work
+
+Open **Private memory** beside a project roster member. Under **Suggested
+from project work** you might see “Use bun in ui/.” Two independent native
+Tasks for this member read `ui/package.json` in workspaces from the same
+source folder. Both found a pinned `packageManager` declaration for Bun
+and a matching lockfile. This describes what was present at read time;
+it doesn't prove that install or build commands succeeded.
+
+- **Accept** or **Edit** opens a review. Check that the wording applies
+  across this project, especially if it has several roots. Confirm to save
+  a private, time-limited lesson. Using it still requires separate
+  [recall approval](#using-lessons-on-a-task).
+- **Dismiss** hides this suggestion. Repeating the same observation won't
+  bring it back within that evidence window. A different manager or a fresh
+  window needs two matching Tasks again.
+- **Correct** on a saved suggestion makes the replacement an ordinary
+  operator lesson. **Forget** removes the lesson. Either suppresses new
+  suggestions for this directory in the same membership. Previously
+  delivered advice can't be taken back.
+
+Only a complete, authorized native `read_file` on a first attempt can
+contribute. The check looks for npm, pnpm, Yarn or Bun in the root package
+or in `ui`, `web`, `app`, `client`, `server`, `frontend`, `backend`, `api`,
+`apps/web`, `apps/ui` or `packages/ui`. It checks for exactly one matching
+lockfile by name and file type, not contents. There is no background scan,
+new provider call or inference from conversation text. Empty and reused
+workspaces, personal work, retries, follow-ups, schedules, benchmarks and
+External Agents don't contribute.
+
+A first observation lasts **7 days**. A second distinct Task makes a
+suggestion available for **14 days**; a third can extend that to **30
+days**. Opening it doesn't count. An accepted lesson keeps its reviewed
+deadline. Expired suggestions disappear; expired lessons remain visible
+but can't be recalled. A later eligible read with a conflicting or
+ambiguous declaration or lockfile removes the suggestion and suspends
+affected lessons. They won't resume automatically. This is not a file
+watcher: changes Hecate hasn't observed don't invalidate advice.
 
 ### Using lessons on a task
 

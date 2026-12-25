@@ -304,6 +304,14 @@ Normalized results are:
 
 ## Traces
 
+### Project learning
+
+`teammates.memory.observe` marks an eligible native package observation.
+It can be skipped during project deletion or roster changes. A recording
+error uses a fixed status description and doesn't fail the Task. Do not
+add file contents, source keys, manager names, directory labels, notebook
+state or suggestion text to this span.
+
 ### Teammate benchmarks
 
 `teammates.benchmark.preview` and `teammates.benchmark.run` are operator

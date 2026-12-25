@@ -127,3 +127,25 @@ func TestTeammateMemory_RejectAmbiguousInput(t *testing.T) {
 	}
 	c.mustRequestStatus(400, "POST", path+"/confirm?scope=personal", prefix+`"expected_revision":""}`)
 }
+
+func TestTeammateMemory_SuggestionScopeAndInputs(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	project := createProjectForWorkTest(t, c.handler).Data.ID
+	member := addAssignmentTeammate(t, c, "/hecate/v1/projects/"+project, "", "Athena")
+	path := teammatePath + "/" + member.TeammateID + "/memory/preview"
+	query := "?scope=project&project_id=" + project + "&expected_membership_revision=" + member.MembershipRevision
+	const cmd = `{"expected_revision":"","action":"accept","suggestion_id":"unknown"`
+	c.mustRequestStatus(400, "POST", path+"?scope=personal", cmd+`,"text":"note"}`)
+	c.mustRequestStatus(409, "POST", path+query, cmd+`,"text":"note"}`)
+	for _, bad := range []string{
+		cmd + `}`, cmd + `,"text":"note","lesson_id":""}`, cmd + `,"text":"note","reusable":false}`,
+		cmd + `,"text":"note","expires_at":"2099-01-01T00:00:00Z"}`,
+		`{"expected_revision":"","action":"dismiss","suggestion_id":"unknown","text":"note"}`,
+		`{"expected_revision":"","action":"add","suggestion_id":"unknown","text":"note"}`,
+	} {
+		c.mustRequestStatus(400, "POST", path+query, bad)
+	}
+	if provider.CallCount() != 0 {
+		t.Fatal("suggestion review called a model")
+	}
+}

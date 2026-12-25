@@ -22,6 +22,7 @@ var ErrLesson = errors.New("invalid private lesson change")
 // Replacement wording does not inherit approval to cross project boundaries.
 type MemoryChange struct {
 	Action, ExpectedRevision, LessonID, Text string
+	SuggestionID                             string
 	ExpiresAt                                time.Time
 	Reusable                                 bool
 }
@@ -38,7 +39,7 @@ func LessonStatus(lesson projectruntime.TeammateLesson, scope ExperienceScope, n
 	switch {
 	case !v.ExpiresAt.IsZero() && !now.Before(v.ExpiresAt):
 		return "expired"
-	case v.MembershipRevision != scope.MembershipRevision:
+	case v.MembershipRevision != scope.MembershipRevision || lesson.EvidenceStale:
 		return "needs_review"
 	case lesson.Paused:
 		return "paused"
@@ -115,8 +116,28 @@ func validLessonText(text string) bool {
 }
 
 func (c MemoryChange) apply(book *projectruntime.TeammateMemory, i int, status string, scope ExperienceScope, now time.Time) error {
+	if c.Action == "accept" || c.Action == "dismiss" {
+		return c.decidePackage(book, scope, now)
+	}
+	if c.SuggestionID != "" {
+		return ErrLesson
+	}
 	if c.Action != "add" && i < 0 {
 		return ErrLesson
+	}
+	if c.Action == "correct" || c.Action == "forget" {
+		l := &book.Lessons[i]
+		v := l.Versions[len(l.Versions)-1]
+		// An explicit correction or deletion outranks future inferences.
+		// Retain only the suppression marker, not the underlying evidence.
+		if v.PackageDirectory != "" && v.MembershipRevision == scope.MembershipRevision {
+			for j, p := range book.Packages {
+				if p.Directory == v.PackageDirectory && p.MembershipRevision == scope.MembershipRevision {
+					book.Packages[j] = projectruntime.PackageEvidence{Directory: p.Directory, MembershipRevision: p.MembershipRevision, Muted: true}
+				}
+			}
+		}
+		l.EvidenceStale = false
 	}
 	if c.Action == "add" || c.Action == "correct" {
 		text := strings.TrimSpace(c.Text)
@@ -151,8 +172,6 @@ func (c MemoryChange) apply(book *projectruntime.TeammateMemory, i int, status s
 	case c.Action == "resume" && status == "paused":
 		book.Lessons[i].Paused = false
 	case c.Action == "forget":
-		// Remove every version. Operator lessons have no imported evidence,
-		// derived indexes or grants that could resurrect the text.
 		book.Lessons = slices.Delete(book.Lessons, i, i+1)
 	default:
 		return ErrLesson

@@ -15,6 +15,7 @@ import (
 
 	"github.com/hecatehq/hecate/internal/browserrunner"
 	"github.com/hecatehq/hecate/internal/profiler"
+	"github.com/hecatehq/hecate/internal/projectlearning"
 	"github.com/hecatehq/hecate/internal/runtimeevents"
 	"github.com/hecatehq/hecate/internal/taskruncoord"
 	"github.com/hecatehq/hecate/internal/taskstate"
@@ -179,7 +180,8 @@ type Runner struct {
 	resolveSysPrompt  SystemPromptResolver
 	resolveAgentInput AgentInputResolver
 	// Consult the live notebook, never a body cached on the runner.
-	resolveTeammateRecall func(context.Context, types.Task) (string, error)
+	resolveTeammateRecall  func(context.Context, types.Task) (string, error)
+	observeTeammatePackage func(context.Context, types.Task, projectlearning.Observation)
 	// mcpHostFactory is the factory used when building or rebuilding the
 	// agent_loop executor. Stored here so SetAgentLLMClient (which
 	// rebuilds the executor from scratch) can re-bind the same factory
@@ -1554,6 +1556,7 @@ func (r *Runner) executeRun(ctx context.Context, trace *profiler.Trace, task typ
 		ChatRequirements:            agentInput.Requirements,
 		AttachmentReader:            agentInput.AttachmentReader,
 		AttachmentContextBytes:      agentInput.AttachmentContextBytes,
+		observePackage:              r.packageObserver(ctx, task, run),
 		RecordProviderAttempt: func(route types.RouteDecision) error {
 			return r.recordAgentInputProviderAttempt(ctx, task, run, route)
 		},

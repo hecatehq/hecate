@@ -34,13 +34,22 @@ func TestStoreConformance_TeammateMemory(t *testing.T) {
 
 func testNotebook(revision string, owner RosterMember) TeammateMemory {
 	at := time.Date(2026, 6, 1, 0, 0, 0, 123, time.UTC)
-	return TeammateMemory{Revision: revision, Lessons: []TeammateLesson{{
+	book := TeammateMemory{Revision: revision, Lessons: []TeammateLesson{{
 		ID: "lesson", Paused: true, RecallGeneration: "generation", Versions: []TeammateLessonVersion{
 			{Text: "first", Source: "operator", CreatedAt: at, MembershipRevision: owner.MembershipRevision},
 			{Text: revision, Source: "operator", CreatedAt: at.Add(time.Hour), ExpiresAt: at.Add(24 * time.Hour),
 				MembershipRevision: owner.MembershipRevision, Reusable: owner.ProjectID == ""},
 		},
 	}}}
+	if owner.ProjectID != "" {
+		book.Packages = []PackageEvidence{{
+			Directory: "ui", Manager: "bun", MembershipRevision: owner.MembershipRevision, ObservedAt: at,
+			Tasks: [3]string{"a", "b"}, SuggestionID: "suggestion",
+		}}
+		book.Lessons[0].Versions[1].PackageDirectory = "ui"
+		book.Lessons[0].EvidenceStale = true
+	}
+	return book
 }
 
 func assertNotebook(t *testing.T, s Store, owner RosterMember, want TeammateMemory) {
@@ -96,12 +105,18 @@ func testNotebookLifecycle(t *testing.T, s Store) {
 			t.Fatal(err)
 		}
 		book.Lessons[0].Versions[0].Text = "mutated input"
+		if tc.owner.ProjectID != "" {
+			book.Packages[0].Tasks[0] = "mutated input"
+		}
 		got, err := s.GetTeammateMemory(ctx, tc.owner)
 		if err != nil || len(got.Lessons) != 1 || len(got.Lessons[0].Versions) != 2 {
 			t.Fatalf("read memory: %+v, %v", got, err)
 		}
 		got.Lessons[0].Versions[1].Text = "mutated output"
 		got.Lessons[0].Paused = false
+		if tc.owner.ProjectID != "" {
+			got.Packages[0].Manager = "mutated output"
+		}
 		assertNotebook(t, s, tc.owner, testNotebook(tc.revision, tc.owner))
 	}
 	if _, err := s.UpdateTeammate(ctx, Teammate{ID: named.TeammateID, Name: "Renamed"}); err != nil {
@@ -260,6 +275,9 @@ func testNotebookMigration(t *testing.T, s *SQLiteStore) {
 	}
 	member, err := s.UpsertRosterMember(ctx, RosterMember{TeammateID: legacy.ID, ProjectID: "migration"})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.client.DB().ExecContext(ctx, "ALTER TABLE "+s.rosterTable+" DROP COLUMN memory_packages"); err != nil {
 		t.Fatal(err)
 	}
 	for _, table := range []string{s.teammatesTable, s.rosterTable} {
