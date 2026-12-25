@@ -229,6 +229,10 @@ func TestRunnerResolveTaskApproval_ResolutionCommitsBeforeCancellation(t *testin
 				ctx := t.Context()
 				suffix := "resolve_first_" + decision + "_" + tc.name
 				task, run, _, approval := seedAwaitingApprovalRun(t, ctx, tc.store, suffix)
+				run.TeammateAttempt, run.TeammateTokens = types.TeammateAttemptFirst, 37
+				if _, err := tc.store.UpdateRun(ctx, run); err != nil {
+					t.Fatal(err)
+				}
 				blockingStore := &blockingApprovalCancellationStore{
 					Store: tc.store, started: make(chan struct{}), release: make(chan struct{}),
 				}
@@ -278,6 +282,9 @@ func TestRunnerResolveTaskApproval_ResolutionCommitsBeforeCancellation(t *testin
 				}
 				if storedRun.Status != "cancelled" || storedTask.Status != "cancelled" {
 					t.Fatalf("final task/run statuses = %q/%q, want later cancellation", storedTask.Status, storedRun.Status)
+				}
+				if decision == "approve" && storedRun.TeammateTokens != 0 {
+					t.Fatalf("stale cancellation restored the pre-approval token checkpoint: %d", storedRun.TeammateTokens)
 				}
 				wantQueued := 0
 				wantQueueJobs := 0

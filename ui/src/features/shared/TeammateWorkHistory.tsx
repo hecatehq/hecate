@@ -1,6 +1,6 @@
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 
-import { getTeammateOutcomes } from "../../lib/api";
+import { ApiError, getTeammateOutcomes } from "../../lib/api";
 import {
   formatAbsoluteTime,
   formatDurationMs,
@@ -31,7 +31,7 @@ export function TeammateWorkHistory(props: Props) {
 
 function HistoryDisclosure({ label, target, disabled }: Props) {
   const id = useId();
-  const [history, setHistory] = useState<Sample | "loading" | "error">();
+  const [history, setHistory] = useState<Sample | "loading" | "error" | "unavailable">();
   const request = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => request.current?.abort(), []);
 
@@ -60,8 +60,9 @@ function HistoryDisclosure({ label, target, disabled }: Props) {
         return;
       }
       setHistory(data);
-    } catch {
-      if (!signal.aborted) setHistory("error");
+    } catch (error) {
+      if (!signal.aborted)
+        setHistory(error instanceof ApiError && error.status === 404 ? "unavailable" : "error");
     }
   }
 
@@ -84,6 +85,8 @@ function HistoryDisclosure({ label, target, disabled }: Props) {
         <section id={id} aria-label={name} style={{ padding: "4px 8px", lineHeight: 1.5 }}>
           {history === "loading" ? (
             <div role="status">Loading work history…</div>
+          ) : history === "unavailable" ? (
+            <div role="alert">This teammate is no longer available.</div>
           ) : history === "error" ? (
             <div role="alert">
               Could not load work history.{" "}

@@ -116,6 +116,10 @@ func runStoreListTeammateOutcomes(t *testing.T, store Store) {
 	retargeted := first
 	retargeted.ID, retargeted.TaskID = "retargeted", "task-another"
 	addRun(retargeted)
+	otherScope, otherRun := scope, done
+	otherScope.TeammateID = "two"
+	otherRun.TaskID, otherRun.RunID = "task-another", "another"
+	check(otherScope, 100, otherRun)
 	add("renumbered", chat, first)
 	renumbered := first
 	renumbered.ID, renumbered.TaskID, renumbered.Number = "renumbered", "task-renumbered", 2

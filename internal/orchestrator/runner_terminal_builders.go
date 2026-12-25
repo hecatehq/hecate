@@ -78,7 +78,10 @@ func executionResultTerminalTransition(input executionResultTerminalTransitionIn
 	if input.Execution.ModelCallCount > run.ModelCallCount {
 		run.ModelCallCount = input.Execution.ModelCallCount
 	}
-	if run.TeammateAttempt == types.TeammateAttemptFirst && types.IsTerminalTaskRunStatus(run.Status) && !input.Execution.modelUsageIncomplete {
+	// Rejection or cancellation at an approval pause settles this snapshot
+	// without another executor pass. Approval clears it before requeue.
+	run.TeammateTokens = 0
+	if run.TeammateAttempt == types.TeammateAttemptFirst && !input.Execution.modelUsageIncomplete {
 		run.TeammateTokens = teammateRunTokens(input.PersistedSteps, run.ModelCallCount)
 	}
 	run.ArtifactCount = len(input.PersistedArtifacts)

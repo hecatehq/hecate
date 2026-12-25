@@ -2,7 +2,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getTeammateOutcomes } from "../../lib/api";
+import { ApiError, getTeammateOutcomes } from "../../lib/api";
 import type {
   TeammateOutcomeRecord,
   TeammateOutcomeTarget,
@@ -10,7 +10,10 @@ import type {
 } from "../../types/teammate";
 import { TeammateWorkHistory } from "./TeammateWorkHistory";
 
-vi.mock("../../lib/api", () => ({ getTeammateOutcomes: vi.fn() }));
+vi.mock("../../lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/api")>()),
+  getTeammateOutcomes: vi.fn(),
+}));
 
 const target = {
   scope: "project",
@@ -157,6 +160,13 @@ describe("Teammate work history", () => {
     expect(toggle()).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByText(/Conversation · failed/)).toBeNull();
     expect(getTeammateOutcomes).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not suggest retrying a deleted teammate", async () => {
+    vi.mocked(getTeammateOutcomes).mockRejectedValue(new ApiError("runtime details", 404));
+    const { user, toggle } = setup(personal);
+    await user.click(toggle());
+    expect(screen.getByRole("alert")).toHaveTextContent("This teammate is no longer available");
   });
 
   it("shows a safe failure and never substitutes another scope", async () => {

@@ -739,7 +739,7 @@ func (s *SQLiteStore) ApplyRunTerminalTransition(ctx context.Context, tr Termina
 
 	finishedAt := terminalTransitionFinishedAt(tr)
 	task := tr.Task
-	run := mergeStoredRichInputRoute(tr.Run, storedRun)
+	run := terminalRunCandidate(tr, storedRun)
 	terminalEvent := tr.TerminalEvent
 	taskUpdatedEvent := tr.TaskUpdatedEvent
 	activeStepError := tr.ActiveStepError

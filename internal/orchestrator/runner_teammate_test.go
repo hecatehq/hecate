@@ -123,6 +123,77 @@ func TestRunner_TeammateUsageRequiresUniqueCompleteCalls(t *testing.T) {
 	}
 }
 
+func TestRunner_TeammateUsageAtApprovalPause(t *testing.T) {
+	for _, decision := range []string{"reject", "cancel", "approve"} {
+		for _, tc := range approvalLifecycleStores(t) {
+			t.Run(decision+"/"+tc.name, func(t *testing.T) {
+				ctx := t.Context()
+				runner := newClaimedRunProcessorTestRunner(tc.store, &recordingQueue{})
+				runner.workspaces = NewWorkspaceManager(t.TempDir())
+				task, err := tc.store.CreateTask(ctx, types.Task{
+					ID: "task", Status: types.TaskStatusNotStarted, ExecutionKind: "agent_loop", Prompt: "inspect",
+					OriginKind: "chat", OriginID: "session", PersonalTeammateID: types.PersonalTeammateID,
+					WorkspaceMode: "in_place", WorkingDirectory: t.TempDir(),
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				started, err := runner.StartTask(ctx, task, defaultResourceID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp := makeChatResp(makeAssistantMsg("inspect", types.ToolCall{
+					ID: "call", Type: "function",
+					Function: types.ToolCallFunction{Name: "shell_exec", Arguments: `{"command":"ls"}`},
+				}))
+				resp.Usage.TotalTokens = 37
+				llm := &scriptedLLM{responses: []*types.ChatResponse{resp, makeChatResp(makeAssistantMsg("done"))}}
+				runner.agent = NewAgentLoopExecutor(llm, &stubExecutor{}, &stubExecutor{}, &stubExecutor{}, 4, []string{"shell_exec"}, HTTPRequestPolicy{})
+				trace := runner.tracer.Start(started.Run.RequestID)
+				defer trace.Finalize()
+				paused, err := runner.executeRun(ctx, trace, started.Task, started.Run, started.Run.RequestID, nil)
+				if err != nil || paused.Run.Status != "awaiting_approval" {
+					t.Fatalf("expected approval pause: %+v, err=%v", paused, err)
+				}
+				wantStatus, wantTokens := "cancelled", int64(37)
+				if decision == "cancel" {
+					if _, err := runner.CancelRun(ctx, paused.Task, paused.Run.ID, "stop"); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					approvals, err := tc.store.ListApprovals(ctx, task.ID)
+					if err != nil || len(approvals) != 1 {
+						t.Fatalf("approvals: %+v err=%v", approvals, err)
+					}
+					resolved, err := runner.ResolveTaskApproval(ctx, ResolveApprovalRequest{
+						Task: paused.Task, ApprovalID: approvals[0].ID, Decision: decision, IDGenerator: defaultResourceID,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if decision == "approve" {
+						if resolved.Run.TeammateTokens != 0 {
+							t.Fatal("approved run retained a partial total on requeue")
+						}
+						checkpoint, err := runner.resumeCheckpointForRun(ctx, task.ID, resolved.Run.ID)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if _, err := runner.executeRun(ctx, trace, resolved.Task, resolved.Run, resolved.Run.RequestID, checkpoint); err != nil {
+							t.Fatal(err)
+						}
+						wantStatus, wantTokens = "completed", 0
+					}
+				}
+				outcomes, err := tc.store.ListTeammateOutcomes(ctx, taskstate.TeammateOutcomeScope{TeammateID: types.PersonalTeammateID}, 1)
+				if err != nil || len(outcomes) != 1 || outcomes[0].Status != wantStatus || outcomes[0].TotalTokens != wantTokens {
+					t.Fatalf("outcomes = %+v, err=%v; want %s with %d tokens", outcomes, err, wantStatus, wantTokens)
+				}
+			})
+		}
+	}
+}
+
 func TestRunner_TeammateUsageSettlement(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

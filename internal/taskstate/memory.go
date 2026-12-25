@@ -288,6 +288,12 @@ func (s *MemoryStore) UpdateRun(_ context.Context, run types.TaskRun) (types.Tas
 }
 
 func (s *MemoryStore) storeRunLocked(run types.TaskRun) {
+	// SQL indexes retain the original task and number on upsert. A
+	// conflicting payload must not become evidence for either owner.
+	if prev, ok := s.runs[run.ID]; ok && (prev.TaskID != run.TaskID || prev.Number != run.Number) {
+		run.TeammateAttempt = ""
+		run.TeammateTokens = 0
+	}
 	s.runs[run.ID] = run
 	_, indexed := s.workspaceOwners[run.ID]
 	if types.IsTerminalTaskRunStatus(run.Status) {
@@ -581,7 +587,7 @@ func (s *MemoryStore) ApplyRunTerminalTransition(_ context.Context, tr TerminalR
 
 	finishedAt := terminalTransitionFinishedAt(tr)
 	task := tr.Task
-	run := mergeStoredRichInputRoute(tr.Run, storedRun)
+	run := terminalRunCandidate(tr, storedRun)
 	terminalEvent := tr.TerminalEvent
 	taskUpdatedEvent := tr.TaskUpdatedEvent
 	activeStepError := tr.ActiveStepError
