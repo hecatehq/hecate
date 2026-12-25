@@ -153,8 +153,8 @@ func testRosterRemoval(t *testing.T, s Store) {
 		t.Fatal(err)
 	}
 	member := RosterMember{ProjectID: "review", TeammateID: "reviewer", RoleID: "qa"}
-	runs := []string{"run-1", "run-2"}
-	finish := &RosterRemoval{Mode: RosterRemovalFinish, RunIDs: slices.Clone(runs)}
+	runs := []RosterRunRef{{TaskID: "task-1", RunID: "run-1"}, {TaskID: "task-2", RunID: "run-2"}}
+	finish := &RosterRemoval{Mode: RosterRemovalFinish, Runs: slices.Clone(runs)}
 	injected := member
 	injected.Removal = finish
 	if _, err := s.UpsertRosterMember(ctx, injected); !errors.Is(err, ErrRosterChanged) {
@@ -178,25 +178,26 @@ func testRosterRemoval(t *testing.T, s Store) {
 		}
 		got := members[0]
 		if got.MembershipRevision != original.MembershipRevision || got.RoleID != original.RoleID ||
-			got.Removal == nil || got.Removal.Mode != mode || !slices.Equal(got.Removal.RunIDs, runs) {
+			got.Removal == nil || got.Removal.Mode != mode || !slices.Equal(got.Removal.Runs, runs) {
 			t.Fatalf("membership %+v, removal %+v; want original membership with %s %v", got, got.Removal, mode, runs)
 		}
 		return got
 	}
 
 	for _, invalid := range []*RosterRemoval{
-		{Mode: "other", RunIDs: runs},
+		{Mode: "other", Runs: runs},
 		{Mode: RosterRemovalFinish},
-		{Mode: RosterRemovalFinish, RunIDs: []string{" "}},
-		{Mode: RosterRemovalStop, RunIDs: []string{"same", "same"}},
+		{Mode: RosterRemovalFinish, Runs: []RosterRunRef{{TaskID: " ", RunID: "run"}}},
+		{Mode: RosterRemovalFinish, Runs: []RosterRunRef{{TaskID: "task", RunID: " "}}},
+		{Mode: RosterRemovalStop, Runs: []RosterRunRef{{TaskID: "a", RunID: "same"}, {TaskID: "b", RunID: "same"}}},
 	} {
 		cas(original, invalid, ErrInvalid)
 	}
 	cas(original, finish, nil)
-	finish.RunIDs[0] = "changed"
+	finish.Runs[0].RunID = "changed"
 	finish.Mode = RosterRemovalStop
 	stale := pending(RosterRemovalFinish)
-	stale.Removal.RunIDs[0] = "changed"
+	stale.Removal.Runs[0].TaskID = "changed"
 	cas(stale, nil, ErrRosterChanged)
 	cas(original, nil, ErrRosterChanged)
 	if err := s.DeleteTeammate(ctx, member.TeammateID); !errors.Is(err, ErrTeammateInUse) {
@@ -214,8 +215,10 @@ func testRosterRemoval(t *testing.T, s Store) {
 		t.Fatal(err)
 	}
 	leaving := pending(RosterRemovalFinish)
-	stop := &RosterRemoval{Mode: RosterRemovalStop, RunIDs: runs}
-	cas(leaving, &RosterRemoval{Mode: RosterRemovalStop, RunIDs: []string{"other"}}, ErrRosterChanged)
+	stop := &RosterRemoval{Mode: RosterRemovalStop, Runs: runs}
+	retargeted := stop.clone()
+	retargeted.Runs[0].TaskID = "other"
+	cas(leaving, retargeted, ErrRosterChanged)
 	cas(leaving, stop, nil)
 	cas(leaving, nil, ErrRosterChanged)
 	stopping := pending(RosterRemovalStop)
@@ -245,7 +248,9 @@ func testRosterRemovalRace(t *testing.T, s Store) {
 		updated.RoleID = "dev"
 		removed := make(chan error, 1)
 		go func() {
-			removed <- s.CompareAndSetRosterRemoval(ctx, member, &RosterRemoval{Mode: RosterRemovalFinish, RunIDs: []string{"run"}})
+			removed <- s.CompareAndSetRosterRemoval(ctx, member, &RosterRemoval{
+				Mode: RosterRemovalFinish, Runs: []RosterRunRef{{TaskID: "task", RunID: "run"}},
+			})
 		}()
 		_, updateErr := s.UpsertRosterMember(ctx, updated)
 		removeErr := <-removed
@@ -294,7 +299,9 @@ func testRosterMigration(t *testing.T, s *SQLiteStore) {
 	if !slices.Equal(members, reopen()) {
 		t.Fatal("adding removal changed existing memberships")
 	}
-	next := &RosterRemoval{Mode: RosterRemovalStop, RunIDs: []string{"one", "two"}}
+	next := &RosterRemoval{Mode: RosterRemovalStop, Runs: []RosterRunRef{
+		{TaskID: "task-1", RunID: "one"}, {TaskID: "task-2", RunID: "two"},
+	}}
 	if err := s.CompareAndSetRosterRemoval(ctx, members[0], next); err != nil {
 		t.Fatal(err)
 	}

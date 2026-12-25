@@ -4906,7 +4906,7 @@ The Task and its linked assignment expose the optional `teammate` snapshot
 with the same four fields as the readiness entry. The name is captured at
 start; the Task retains it across retries. The roster must still match at
 run admission, including retry, resume, queue recovery, steering and approval.
-A pending `finish` permits continuation of the reviewed run IDs only. Explicit
+A pending `finish` permits continuation of the reviewed task/run pairs only. Explicit
 `stop` requests cancellation; rejection and cancellation remain available.
 No teammate data enters portable coordination or the model prompt.
 

@@ -39,13 +39,24 @@ type terminalRunTransition struct {
 }
 
 type terminalRunTransitionResult struct {
-	Task     types.Task
-	Run      types.TaskRun
-	Approval types.TaskApproval
-	Skipped  bool
+	Task           types.Task
+	Run            types.TaskRun
+	Approval       types.TaskApproval
+	Skipped        bool
+	BecameTerminal bool
 }
 
 func (r *Runner) applyTerminalRunTransition(ctx context.Context, tr terminalRunTransition) (terminalRunTransitionResult, error) {
+	result, err := r.commitTerminalRunTransition(ctx, tr)
+	if result.BecameTerminal {
+		r.originRunGate.Load().TaskTerminal(ctx, result.Task)
+	}
+	return result, err
+}
+
+// Operator cancellation and rejection commit first and notify only after
+// executor drain. A slow roster lookup must not delay the cancellation signal.
+func (r *Runner) commitTerminalRunTransition(ctx context.Context, tr terminalRunTransition) (terminalRunTransitionResult, error) {
 	if tr.Now.IsZero() {
 		tr.Now = time.Now().UTC()
 	}
@@ -160,17 +171,27 @@ func (r *Runner) applyTerminalRunTransition(ctx context.Context, tr terminalRunT
 	if !result.Applied {
 		return terminalRunTransitionResult{Task: result.Task, Run: result.Run, Approval: result.Approval, Skipped: true}, nil
 	}
-	r.originRunGate.Load().TaskTerminal(ctx, result.Task)
 	for _, approval := range result.CancelledApprovals {
 		waitMS := approvalWaitMilliseconds(approval.CreatedAt, approval.ResolvedAt)
 		r.recordApprovalResolved(ctx, tr.Trace, result.Task.ID, result.Run.ID, approval, "cancelled", waitMS)
 	}
 
-	return terminalRunTransitionResult{
+	transition := terminalRunTransitionResult{
 		Task:     result.Task,
 		Run:      result.Run,
 		Approval: result.Approval,
-	}, nil
+	}
+	// A replay that settles late children or merges executor accounting is
+	// also applied. Only the winner appends the terminal event.
+	if types.IsTerminalTaskRunStatus(result.Run.Status) {
+		for _, event := range result.Events {
+			if event.EventType == terminalRunEventType(result.Run.Status) {
+				transition.BecameTerminal = true
+				break
+			}
+		}
+	}
+	return transition, nil
 }
 
 func terminalRunEventData(data map[string]any, run types.TaskRun, status, message string) map[string]any {

@@ -297,7 +297,7 @@ func (r *Runner) rejectTaskAfterApproval(ctx context.Context, task types.Task, a
 	}
 	terminal := cancelRunTerminalTransition(task, run, "approval rejected", requestID, trace.TraceID, trace, now)
 	terminal.ApprovalResolution = pendingApprovalResolution(approval, requestID, trace.TraceID)
-	transition, err := r.applyTerminalRunTransition(ctx, terminal)
+	transition, err := r.commitTerminalRunTransition(ctx, terminal)
 	if err != nil {
 		return nil, types.TaskApproval{}, err
 	}
@@ -317,7 +317,7 @@ func (r *Runner) rejectTaskAfterApproval(ctx context.Context, task types.Task, a
 	if err := r.cancelAndWaitForInFlightJob(ctx, run.ID); err != nil {
 		return nil, approval, fmt.Errorf("wait for rejected run %q executor exit: %w", run.ID, err)
 	}
-	run, err = r.cleanupCancelledRunAfterDrain(ctx, transition.Task, transition.Run, trace)
+	run, err = r.cleanupCancelledRunAfterDrain(ctx, transition, trace)
 	if err != nil {
 		return nil, approval, err
 	}

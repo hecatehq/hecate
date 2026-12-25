@@ -76,7 +76,7 @@ type Validator func(context.Context, Origin) error
 
 // The run ID is empty when admitting a new attempt. A departure can allow
 // specific existing runs to finish without admitting retries or resumes.
-type TeammateValidator func(context.Context, string, types.TaskTeammate, string) error
+type TeammateValidator func(context.Context, types.Task, string) error
 
 type originState struct {
 	active     int
@@ -177,7 +177,7 @@ func (gate *Gate) BeginTask(ctx context.Context, task types.Task, runID string) 
 			return nil, err
 		}
 	}
-	if err := validate(ctx, task.ProjectID, task.Teammate, runID); err != nil {
+	if err := validate(ctx, task, runID); err != nil {
 		lease.Release()
 		if errors.Is(err, ErrOriginNotFound) {
 			return nil, &originUnavailableError{cause: err}

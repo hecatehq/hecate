@@ -18,8 +18,12 @@ const removalRoster = teammateTestProject + "/roster"
 
 type stalledRosterRunner struct{ *orchestrator.Runner }
 
-func (stalledRosterRunner) WaitRunExit(context.Context, string) error {
-	return context.DeadlineExceeded
+func (r stalledRosterRunner) CancelRun(ctx context.Context, task types.Task, id, reason string) (types.TaskRun, error) {
+	run, err := r.Runner.CancelRun(ctx, task, id, reason)
+	if err != nil {
+		return run, err
+	}
+	return run, context.DeadlineExceeded
 }
 
 func TestRosterRemoval_StopAfterFinishRequiresConfirmedExit(t *testing.T) {
@@ -41,12 +45,56 @@ func TestRosterRemoval_StopAfterFinishRequiresConfirmedExit(t *testing.T) {
 		t.Fatalf("stop completed without worker exit: deleted=%v err=%v", result.Deleted, err)
 	}
 	requireRosterRunStatus(t, h, run, "cancelled")
+	// The executor can still write children after durable cancellation but
+	// before drain. The retry must clean them even though the run is terminal.
+	if _, err := h.taskStore.CreateApproval(t.Context(), types.TaskApproval{
+		ID: "late", TaskID: run.TaskID, RunID: run.ID, Status: "pending",
+		Kind: "agent_loop_tool_call", CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	roster := mustRequestJSON[teammateEnvelope[[]rosterMemberResponse]](c, "GET", removalRoster, "").Data
 	if len(roster) != 1 || roster[0].RemovalMode != "stop" {
 		t.Fatalf("expected a pending stop after refresh: %+v", roster)
 	}
 	c.mustRequestStatus(409, "PUT", path, `{"role_id":""}`)
 	c.mustRequestStatus(200, "DELETE", path, body)
+	if a, ok, err := h.taskStore.GetApproval(t.Context(), run.TaskID, "late"); err != nil || !ok || a.Status != "cancelled" {
+		t.Fatalf("late approval after retry: status=%q found=%v err=%v", a.Status, ok, err)
+	}
+}
+
+func TestRosterRemoval_CleanupDefersDuringProjectDeletion(t *testing.T) {
+	t.Parallel()
+	h, c, member, path := newRosterRemovalTest(t)
+	run := seedRosterRun(t, h, member, "proj_start", "finishing", "running")
+	token := reviewRosterRemoval(t, c, path, rosterRemovalBody(t, member, "", ""), run)
+	c.mustRequestStatus(202, "DELETE", path, rosterRemovalBody(t, member, "finish", token))
+	_, release, err := h.projectMutationGate.beginDestructive(t.Context(), run.ProjectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release = sync.OnceFunc(release)
+	defer release()
+	run.Status = "completed"
+	if _, err := h.taskStore.UpdateRun(t.Context(), run); err != nil {
+		t.Fatal(err)
+	}
+	task, found, err := h.taskStore.GetTask(t.Context(), run.TaskID)
+	if err != nil || !found {
+		t.Fatalf("task not found: %v", err)
+	}
+	h.finishRosterRemoval(t.Context(), task)
+	list := func() []rosterMemberResponse {
+		return mustRequestJSON[teammateEnvelope[[]rosterMemberResponse]](c, "GET", removalRoster, "").Data
+	}
+	if roster := list(); len(roster) != 1 || roster[0].RemovalMode != "finish" {
+		t.Fatalf("cleanup bypassed project deletion: %+v", roster)
+	}
+	release()
+	if roster := list(); len(roster) != 0 {
+		t.Fatalf("cleanup not retried on roster refresh: %+v", roster)
+	}
 }
 
 func newRosterRemovalTest(t *testing.T) (*Handler, apiTestClient, TaskTeammateResponse, string) {

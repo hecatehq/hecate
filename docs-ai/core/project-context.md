@@ -135,7 +135,10 @@ historical attribution. Reject deletion of a teammate still on any roster.
 Use `projectapp.RosterDepartures` for removal. Only idle membership can be
 removed without a reviewed decision. Bind the decision to the exact membership
 revision and active runs. Persist a pending departure before cancelling work.
-While finishing, admit only those existing run IDs, never a new attempt.
+While finishing, admit only the reviewed task/run pairs, never a new attempt.
+Retry an interrupted stop through the runner, even for cancelled runs, to
+drain workers and settle late approvals. Fence completion cleanup against
+project deletion.
 Never use a roster refresh to replay a stop or a departure to revoke grants.
 
 Hecate still owns execution concerns: stable runtime host identity and remote

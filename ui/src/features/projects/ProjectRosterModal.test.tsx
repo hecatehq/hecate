@@ -218,8 +218,13 @@ describe("Project roster", () => {
     expect(screen.getByText("Review design · awaiting approval")).toBeVisible();
     expect(button(finish)).toBeEnabled();
     expect(button(stop)).toBeEnabled();
-    await user.click(button("Cancel"));
+    await user.tab({ shift: true });
+    expect(screen.getByRole("region", { name: "Affected work" })).toHaveFocus();
+    await user.tab();
+    expect(button("Cancel")).toHaveFocus();
+    await user.keyboard("{Enter}");
     expect(button("Remove Athena from project")).toBeEnabled();
+    expect(screen.queryByRole("region", { name: "Affected work" })).toBeNull();
     expect(deleteProjectRosterMember).toHaveBeenCalledTimes(1);
   });
 

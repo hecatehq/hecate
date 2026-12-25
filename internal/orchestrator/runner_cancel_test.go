@@ -4,13 +4,117 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/hecatehq/hecate/internal/profiler"
+	"github.com/hecatehq/hecate/internal/taskruncoord"
 	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/pkg/types"
 )
+
+func TestRunner_TeammateTerminalHookAfterCancellationDrain(t *testing.T) {
+	for _, operation := range []string{"cancel", "reject"} {
+		t.Run(operation, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			store := taskstate.NewMemoryStore()
+			task, run, _, approval := seedAwaitingApprovalRun(t, ctx, store, operation)
+			task.Teammate = types.TaskTeammate{TeammateID: "reviewer", RoleID: "qa", MembershipRevision: "rev"}
+			if _, err := store.UpdateTask(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+			runner, _ := newApprovalLifecycleRunner(store)
+			executor, signal := context.WithCancel(ctx)
+			defer signal()
+			job := runner.registerJob(run.ID, signal)
+			drain := sync.OnceFunc(func() { runner.unregisterJob(run.ID, job) })
+			defer drain()
+
+			gate := taskruncoord.NewOriginGate()
+			runner.SetOriginRunGate(gate)
+			hooks := make(chan types.Task, 3)
+			block := make(chan struct{})
+			release := sync.OnceFunc(func() { close(block) })
+			defer release()
+			gate.SetTeammateTerminalHook(func(_ context.Context, task types.Task) {
+				if runner.hasInFlightJob(run.ID) {
+					t.Error("terminal hook ran before executor drain")
+				}
+				hooks <- task
+				<-block
+			})
+			done := make(chan error, 1)
+			go func() {
+				if operation == "reject" {
+					approval.Status = "rejected"
+					_, err := runner.RejectTaskAfterApproval(ctx, task, approval, deterministicApprovalID)
+					done <- err
+					return
+				}
+				_, err := runner.CancelRun(ctx, task, run.ID, "stop")
+				done <- err
+			}()
+			select {
+			case <-executor.Done():
+			case <-hooks:
+				t.Fatal("terminal hook blocked the cancellation signal")
+			case err := <-done:
+				t.Fatalf("returned without signalling the executor: %v", err)
+			case <-time.After(5 * time.Second):
+				t.Fatal("executor was not signalled")
+			}
+			if stored := requireApprovalLifecycleRun(t, ctx, store, task.ID, run.ID); stored.Status != "cancelled" {
+				t.Fatalf("executor signalled with durable status %q", stored.Status)
+			}
+			drain()
+			release()
+			if err := waitForApprovalRaceResult(t, done, operation); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := runner.CancelRun(ctx, task, run.ID, "retry"); err != nil {
+				t.Fatal(err)
+			}
+			if len(hooks) != 1 {
+				t.Fatalf("got %d terminal hooks, want only the winner", len(hooks))
+			}
+			if got := <-hooks; got.ID != task.ID || got.Status != "cancelled" {
+				t.Fatalf("unexpected terminal task %q status %q", got.ID, got.Status)
+			}
+		})
+	}
+}
+
+func TestRunner_TeammateTerminalHookSkipsApprovalPause(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := taskstate.NewMemoryStore()
+	runner, _ := newApprovalLifecycleRunner(store)
+	task, err := store.CreateTask(ctx, types.Task{ID: "task", Status: "running", Teammate: types.TaskTeammate{TeammateID: "one"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := store.CreateRun(ctx, types.TaskRun{TaskID: task.ID, ID: "run", Status: "running"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := taskruncoord.NewOriginGate()
+	runner.SetOriginRunGate(gate)
+	var hooks int
+	gate.SetTeammateTerminalHook(func(context.Context, types.Task) { hooks++ })
+	for _, status := range []string{"awaiting_approval", "completed", "completed"} {
+		if _, err := runner.applyTerminalRunTransition(ctx, terminalRunTransition{Task: task, Run: run, Status: status}); err != nil {
+			t.Fatal(err)
+		}
+		if status == "awaiting_approval" && hooks != 0 {
+			t.Fatal("approval pause fired a terminal hook")
+		}
+	}
+	if hooks != 1 {
+		t.Fatalf("got %d terminal hooks, want only the first completion", hooks)
+	}
+}
 
 func TestCancelRunWithMessageAlignsStartedTraceID(t *testing.T) {
 	t.Parallel()

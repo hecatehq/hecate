@@ -14,7 +14,7 @@ func TestOriginGate_RosterRemovalFencesOnlyNewAttemptsForOneMembership(t *testin
 	t.Parallel()
 	ctx := t.Context()
 	gate := NewOriginGate()
-	gate.SetTeammateValidator(func(context.Context, string, types.TaskTeammate, string) error { return nil })
+	gate.SetTeammateValidator(func(context.Context, types.Task, string) error { return nil })
 	task := types.Task{OriginKind: "project_work_item", OriginID: "work", Teammate: types.TaskTeammate{TeammateID: "athena", MembershipRevision: "first"}}
 	lease, err := gate.BeginTask(ctx, task, "")
 	if err != nil {

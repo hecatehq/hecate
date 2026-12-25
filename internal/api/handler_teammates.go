@@ -197,7 +197,7 @@ func (h *Handler) HandleProjectRoster(w http.ResponseWriter, r *http.Request) {
 	if err == nil && slices.ContainsFunc(items, func(m projectruntime.RosterMember) bool {
 		return m.Removal != nil && m.Removal.Mode == projectruntime.RosterRemovalFinish
 	}) {
-		if err = h.rosterDepartures().Reconcile(ctx, r.PathValue("id"), ""); err == nil {
+		if err = h.reconcileRosterDepartures(ctx, r.PathValue("id"), ""); err == nil {
 			items, err = h.projectRuntime.ListRoster(ctx, r.PathValue("id"))
 		}
 	}

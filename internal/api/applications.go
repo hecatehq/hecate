@@ -81,11 +81,11 @@ func (h *Handler) taskRunOriginGate() *taskruncoord.Gate {
 // attempts always recheck durable membership independently.
 type rosterAdmissionReleaseKey struct{}
 
-func (h *Handler) validateTaskTeammate(ctx context.Context, projectID string, teammate types.TaskTeammate, runID string) error {
+func (h *Handler) validateTaskTeammate(ctx context.Context, task types.Task, runID string) error {
 	if release, ok := ctx.Value(rosterAdmissionReleaseKey{}).(func()); ok {
 		defer release()
 	}
-	err := h.projectWorkApplication().CheckTaskTeammate(ctx, projectID, teammate, runID)
+	err := h.projectWorkApplication().CheckTaskTeammate(ctx, task, runID)
 	if errors.Is(err, projectworkapp.ErrTeammateChanged) {
 		return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, err)
 	}

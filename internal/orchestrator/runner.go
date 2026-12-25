@@ -1305,7 +1305,7 @@ func (r *Runner) CancelRun(ctx context.Context, task types.Task, runID string, r
 		if err := r.WaitRunExit(ctx, run.ID); err != nil {
 			return types.TaskRun{}, fmt.Errorf("wait for terminal run %q executor exit: %w", run.ID, err)
 		}
-		return r.cleanupCancelledRunAfterDrain(ctx, task, run, nil)
+		return r.cleanupCancelledRunAfterDrain(ctx, terminalRunTransitionResult{Task: task, Run: run}, nil)
 	}
 
 	message := "run cancelled"
@@ -1345,7 +1345,7 @@ func (r *Runner) cancelRunWithMessage(ctx context.Context, task types.Task, run 
 	}
 
 	now := time.Now().UTC()
-	result, err := r.applyTerminalRunTransition(ctx, cancelRunTerminalTransition(task, run, message, requestID, traceID, trace, now))
+	result, err := r.commitTerminalRunTransition(ctx, cancelRunTerminalTransition(task, run, message, requestID, traceID, trace, now))
 	if err != nil {
 		return types.TaskRun{}, err
 	}
@@ -1361,10 +1361,11 @@ func (r *Runner) cancelRunWithMessage(ctx context.Context, task types.Task, run 
 	if drainErr != nil {
 		return types.TaskRun{}, fmt.Errorf("wait for cancelled run %q executor exit: %w", run.ID, drainErr)
 	}
-	return r.cleanupCancelledRunAfterDrain(ctx, result.Task, result.Run, trace)
+	return r.cleanupCancelledRunAfterDrain(ctx, result, trace)
 }
 
-func (r *Runner) cleanupCancelledRunAfterDrain(ctx context.Context, task types.Task, run types.TaskRun, trace *profiler.Trace) (types.TaskRun, error) {
+func (r *Runner) cleanupCancelledRunAfterDrain(ctx context.Context, transition terminalRunTransitionResult, trace *profiler.Trace) (types.TaskRun, error) {
+	task, run := transition.Task, transition.Run
 	if run.Status != "cancelled" {
 		return run, nil
 	}
@@ -1401,9 +1402,12 @@ func (r *Runner) cleanupCancelledRunAfterDrain(ctx context.Context, task types.T
 	cleanup.SuppressDuplicateEvent = true
 	cleanup.EmitTaskUpdated = false
 	cleanup.PreserveTaskProjection = true
-	result, err := r.applyTerminalRunTransition(ctx, cleanup)
+	result, err := r.commitTerminalRunTransition(ctx, cleanup)
 	if err != nil {
 		return types.TaskRun{}, err
+	}
+	if transition.BecameTerminal {
+		r.originRunGate.Load().TaskTerminal(ctx, transition.Task)
 	}
 	return result.Run, nil
 }

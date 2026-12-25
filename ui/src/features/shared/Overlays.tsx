@@ -17,6 +17,7 @@ function DialogChrome({
   id,
   title,
   ariaLabel,
+  bodyRegionLabel,
   children,
   dismissible = true,
   footer,
@@ -30,6 +31,7 @@ function DialogChrome({
   id?: string;
   title: string;
   ariaLabel?: string;
+  bodyRegionLabel?: string;
   children: React.ReactNode;
   dismissible?: boolean;
   footer: React.ReactNode;
@@ -183,6 +185,9 @@ function DialogChrome({
         </div>
         <div
           className="dialog-body"
+          role={bodyRegionLabel ? "region" : undefined}
+          aria-label={bodyRegionLabel}
+          tabIndex={bodyRegionLabel ? 0 : undefined}
           style={{
             padding: 16,
             flex: 1,
@@ -310,6 +315,7 @@ export function Modal({
   id,
   title,
   ariaLabel,
+  bodyRegionLabel,
   children,
   dismissible = true,
   footer,
@@ -322,6 +328,8 @@ export function Modal({
   id?: string;
   title: string;
   ariaLabel?: string;
+  /** Let keyboard users focus and scroll a body with no interactive controls. */
+  bodyRegionLabel?: string;
   children: React.ReactNode;
   dismissible?: boolean;
   footer: React.ReactNode;
@@ -336,6 +344,7 @@ export function Modal({
       id={id}
       title={title}
       ariaLabel={ariaLabel}
+      bodyRegionLabel={bodyRegionLabel}
       dismissible={dismissible}
       footer={footer}
       focusToken={focusToken}

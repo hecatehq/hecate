@@ -311,7 +311,7 @@ func TestClaimedRunProcessor_OriginAdmissionClassifiesClaims(t *testing.T) {
 			t.Fatal(err)
 		}
 		gate := taskruncoord.NewOriginGate()
-		gate.SetTeammateValidator(func(context.Context, string, types.TaskTeammate, string) error {
+		gate.SetTeammateValidator(func(context.Context, types.Task, string) error {
 			// A second claimant won after this worker read the queued snapshot.
 			task.Status, run.Status = "running", "running"
 			result, err := store.ApplyRunStateTransition(ctx, taskstate.RunStateTransition{
