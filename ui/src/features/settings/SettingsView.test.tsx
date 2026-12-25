@@ -2085,6 +2085,7 @@ describe("Connections external-agent panel", () => {
       expect(row).not.toBeVisible();
       await user.click(screen.getByText("Legacy agents"));
       expect(row).toBeVisible();
+      expect(within(row).getByText(/cursor-agent command points to Grok Build/)).toBeVisible();
       await user.click(
         within(row).getByRole("button", { name: "Revoke approval for Cursor Agent (legacy)" }),
       );
