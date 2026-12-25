@@ -39,7 +39,11 @@ func TestChatProjectTeammate_RichHandoffUsesFrozenPromptOnlyOnOpeningTurn(t *tes
 		}
 		messages := provider.LastRequest().Messages
 		input := messages[len(messages)-1]
-		if input.Role != "user" || len(input.ContentBlocks) != 2 || input.ContentBlocks[0].Text != input.Content {
+		if content == "" {
+			if input.Role != "user" || input.Content != "" || len(input.ContentBlocks) != 1 {
+				t.Fatalf("attachment-only continuation gained synthetic prompt text: %+v", input)
+			}
+		} else if input.Role != "user" || len(input.ContentBlocks) != 2 || input.ContentBlocks[0].Text != input.Content {
 			t.Fatalf("expected one user text block and one current attachment: %+v", input)
 		}
 		return sent, input
@@ -71,6 +75,16 @@ func TestChatProjectTeammate_RichHandoffUsesFrozenPromptOnlyOnOpeningTurn(t *tes
 	continued, latest := send(athena, followup, upload("revised.txt", []byte("revised")))
 	if continued.TaskID != task.ID || latest.Content != followup {
 		t.Fatalf("continuation reused the opening prompt: %q", latest.Content)
+	}
+	imageOnly, drawing := send(athena, "", upload("final.png", png))
+	if imageOnly.TaskID != task.ID || imageOnly.LatestRunID == continued.LatestRunID || drawing.ContentBlocks[0].Image == nil {
+		t.Fatal("image-only input did not continue the current task with the uploaded image")
+	}
+	finalID := upload("final.txt", []byte("private final dimensions"))
+	textOnly, dimensions := send(athena, "", finalID)
+	if textOnly.TaskID != task.ID || textOnly.LatestRunID == imageOnly.LatestRunID ||
+		!strings.Contains(dimensions.ContentBlocks[0].Text, finalID) || strings.Contains(dimensions.ContentBlocks[0].Text, "private final dimensions") {
+		t.Fatal("file-only input did not continue the current task with a scoped file reference")
 	}
 
 	// A later continuation must not change the prompt for a same-input retry.

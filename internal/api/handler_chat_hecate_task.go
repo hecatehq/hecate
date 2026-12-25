@@ -188,8 +188,14 @@ func (o hecateAgentTaskOrchestrator) continueTask(ctx context.Context, cmd hecat
 	if !found {
 		return types.Task{}, types.TaskRun{}, fmt.Errorf("latest task run %q not found", cmd.Session.LatestRunID)
 	}
-	result, err := o.runner.ContinueAgentTaskWithRunInitializer(ctx, task, run, cmd.Prompt, o.resourceID, func(nextRun *types.TaskRun) {
-		nextRun.InputRef = strings.TrimSpace(cmd.InputRef)
+	prompt, inputRef := cmd.Prompt, strings.TrimSpace(cmd.InputRef)
+	if strings.TrimSpace(prompt) == "" && inputRef != "" {
+		// The runner distinguishes a new turn from a resume by a nonempty
+		// append prompt. hydrateConversation sends the resolved input instead.
+		prompt = "[Attachment-only message]"
+	}
+	result, err := o.runner.ContinueAgentTaskWithRunInitializer(ctx, task, run, prompt, o.resourceID, func(nextRun *types.TaskRun) {
+		nextRun.InputRef = inputRef
 		nextRun.ToolCallingVerification = cmd.ToolCallingVerification
 		nextRun.InputProviderDispatchRecorded = false
 		if nextRun.InputRef != "" {

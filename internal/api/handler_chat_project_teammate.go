@@ -3,12 +3,15 @@ package api
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/hecatehq/hecate/internal/agentadapters"
 	"github.com/hecatehq/hecate/internal/chat"
 	"github.com/hecatehq/hecate/internal/chatapp"
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 // Only a turn holding this conversation's exclusive Chat admission may
@@ -28,6 +31,10 @@ func (h *Handler) projectConversationRoot(ctx context.Context, projectID, worksp
 	}
 	for _, root := range project.Roots {
 		path := strings.TrimSpace(root.Path)
+		// Relative portable roots have no runtime-local base directory.
+		if !filepath.IsAbs(path) {
+			continue
+		}
 		if canonical {
 			resolved, err := agentadapters.ValidateWorkspace(path)
 			if err != nil {
@@ -39,12 +46,44 @@ func (h *Handler) projectConversationRoot(ctx context.Context, projectID, worksp
 			return nil
 		}
 	}
-	return chatapp.Validation(errors.New("select a current project folder or start with an empty workspace"))
+	return chatapp.Validation(errors.New("select an absolute project folder or start with an empty workspace"))
+}
+
+// A durable cancellation precedes executor shutdown. Drain before taking
+// the roster lease or committing any messages into the shared workspace.
+// An interrupted run may have no conversation artifact to continue.
+func (h *Handler) projectChatRestart(ctx context.Context, session chat.Session) (bool, error) {
+	if session.TaskID == "" {
+		return false, nil
+	}
+	if h.taskStore == nil || h.taskRunner == nil {
+		return false, errors.New("task runtime is not configured")
+	}
+	run, found, err := h.taskStore.GetRun(ctx, session.TaskID, session.LatestRunID)
+	if err != nil {
+		return false, errors.New("could not check the previous project conversation run")
+	}
+	if !found || !types.IsTerminalTaskRunStatus(run.Status) {
+		return false, chatapp.Conflict(errors.New("the previous project conversation run is not ready for handoff"))
+	}
+	if run.Status == "completed" {
+		return false, nil
+	}
+	drainCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	if err := h.taskRunner.WaitRunExit(drainCtx, run.ID); err != nil {
+		return false, chatapp.Conflict(errors.New("the previous teammate is still stopping; retry after it exits"))
+	}
+	return true, nil
 }
 
 // Hold the same roster read lease as assignment launches until the runner
 // takes over membership admission. Do not retain it while the task executes.
 func (h *Handler) prepareProjectChatTurn(ctx context.Context, session chat.Session, selection chatapp.ProjectRecipient) (chatapp.ProjectTurn, func(), error) {
+	restart, err := h.projectChatRestart(ctx, session)
+	if err != nil {
+		return chatapp.ProjectTurn{}, nil, err
+	}
 	ctx, unpin, err := h.projectMutationGate.begin(ctx, session.ProjectID)
 	if err != nil {
 		return chatapp.ProjectTurn{}, nil, chatapp.Conflict(errors.New("project is being deleted"))
@@ -71,5 +110,6 @@ func (h *Handler) prepareProjectChatTurn(ctx context.Context, session chat.Sessi
 		release()
 		return chatapp.ProjectTurn{}, nil, err
 	}
+	turn.NewSegment = turn.NewSegment || restart
 	return turn, release, nil
 }

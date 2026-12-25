@@ -70,8 +70,8 @@ func (app *Application) resolveProjectRecipient(ctx context.Context, projectID s
 }
 
 type ProjectTurn struct {
-	Recipient       *chat.TeammateSnapshot
-	ChangeRecipient bool
+	Recipient  *chat.TeammateSnapshot
+	NewSegment bool
 }
 
 func (turn ProjectTurn) TaskTeammate() types.TaskTeammate {
@@ -103,7 +103,7 @@ func (app *Application) PrepareProjectTurn(ctx context.Context, session chat.Ses
 		return ProjectTurn{}, err
 	}
 	previous := task.Teammate
-	turn.ChangeRecipient = previous.TeammateID != contact.ID || previous.RoleID != contact.RoleID ||
+	turn.NewSegment = previous.TeammateID != contact.ID || previous.RoleID != contact.RoleID ||
 		previous.MembershipRevision != contact.MembershipRevision
 	return turn, nil
 }
