@@ -380,6 +380,9 @@ type TerminalRunTransition struct {
 	Task       types.Task
 	Run        types.TaskRun
 	FinishedAt time.Time
+	// ExpectedRunStatus, when non-empty, gates even same-status cleanup
+	// replays so a stale queue claim cannot settle another worker's run.
+	ExpectedRunStatus string
 	// ApprovalResolution atomically rejects the target approval, cancels the
 	// run/task and active children, cancels other pending approvals, and derives
 	// run.cancelled, task.updated, and approval.resolved events. Immutable

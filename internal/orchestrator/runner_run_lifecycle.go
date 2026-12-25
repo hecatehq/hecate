@@ -28,7 +28,7 @@ func (r *Runner) requeueDisconnectedRun(ctx context.Context, task types.Task, ru
 	originLease, err := r.beginOriginRunMutation(ctx, task)
 	if err != nil {
 		if errors.Is(err, taskruncoord.ErrOriginUnavailable) {
-			_, cancelErr := r.cancelRunWithMessage(ctx, task, run, "run cancelled: task origin is unavailable", opts.RequestID, opts.TraceID)
+			_, cancelErr := r.applyTerminalRunTransition(ctx, unavailableOriginTransition(task, run, opts.RequestID, opts.TraceID, nil))
 			return cancelErr
 		}
 		return err

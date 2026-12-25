@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -8,7 +9,21 @@ import (
 	"testing"
 
 	"github.com/hecatehq/hecate/internal/projectwork"
+	"github.com/hecatehq/hecate/pkg/types"
 )
+
+func requireTeammateConflict(t *testing.T, c apiTestClient, path, body, guidance string) {
+	t.Helper()
+	got := mustRequestJSONStatus[struct {
+		Error struct {
+			UserMessage    string `json:"user_message"`
+			OperatorAction string `json:"operator_action"`
+		} `json:"error"`
+	}](c, http.StatusConflict, "POST", path, body).Error
+	if !strings.Contains(got.UserMessage, guidance) || !strings.Contains(got.OperatorAction, "roster") {
+		t.Fatalf("missing teammate conflict guidance: %+v", got)
+	}
+}
 
 func addAssignmentTeammate(t *testing.T, c apiTestClient, projectPath, role, name string) TaskTeammateResponse {
 	t.Helper()
@@ -79,7 +94,7 @@ func TestProjectWorkAPI_AssignmentTeammateSurvivesRenameAndRetry(t *testing.T) {
 		t.Fatalf("assignment projection after rename = %+v, want launch snapshot", list)
 	}
 	c.mustRequestStatus(200, "DELETE", path+"/roster/"+athena.TeammateID, "")
-	c.mustRequestStatus(409, "POST", taskPath+"/runs/"+retry.ID+"/retry", `{}`)
+	requireTeammateConflict(t, c, taskPath+"/runs/"+retry.ID+"/retry", `{}`, "Start a new assignment")
 	if runs := mustRequestJSON[TaskRunsResponse](c, "GET", taskPath+"/runs", "").Data; len(runs) != 2 {
 		t.Fatalf("run count = %d, want no retry after roster removal", len(runs))
 	}
@@ -108,7 +123,7 @@ func TestProjectWorkAPI_AssignmentTeammateRejectsStaleOrInvalidSelection(t *test
 	link := teammateTestProject + "/roster/" + athena.TeammateID
 	stale := teammateLaunchBody(t, athena)
 	c.mustRequestStatus(200, "DELETE", link, "")
-	c.mustRequestStatus(409, "POST", teammateTestLaunch, stale)
+	requireTeammateConflict(t, c, teammateTestLaunch, stale, "Reopen Review & start")
 	c.mustRequestStatus(200, "PUT", link, `{"role_id":"role_backend"}`)
 	c.mustRequestStatus(409, "POST", teammateTestLaunch, stale)
 	c.mustRequestStatus(201, "POST", teammateTestProject+"/roles", `{"id":"other","name":"Other"}`)
@@ -128,6 +143,40 @@ func TestProjectWorkAPI_AssignmentTeammateRejectsStaleOrInvalidSelection(t *test
 	started := mustRequestJSON[ProjectWorkAssignmentEnvelope](c, "POST", teammateTestLaunch, `{}`).Data
 	if started.Teammate != nil {
 		t.Fatalf("unnamed assignment inferred teammate: %+v", started.Teammate)
+	}
+}
+
+func TestProjectWorkAPI_AssignmentTeammateRevokedAtFirstAdmission(t *testing.T) {
+	t.Parallel()
+	h, server := newProjectWorkTestServer()
+	seedProjectWorkAssignmentStartTest(t, h, projectWorkAssignmentStartSeed{Workspace: t.TempDir(), Driver: projectwork.AssignmentDriverHecateTask})
+	c := newAPITestClient(t, server)
+	member := addAssignmentTeammate(t, c, teammateTestProject, "role_backend", "Athena")
+	h.taskRunOriginGate().SetTeammateValidator(func(ctx context.Context, projectID string, teammate types.TaskTeammate) error {
+		lock := h.projectMutationGate.rosterLock(projectID)
+		if lock.TryLock() {
+			lock.Unlock()
+			t.Fatal("local roster writer could interrupt initial admission")
+		}
+		// A second runtime may still update shared storage independently.
+		if err := h.projectRuntime.DeleteRosterMember(ctx, projectID, teammate.TeammateID); err != nil {
+			t.Fatal(err)
+		}
+		err := h.validateTaskTeammate(ctx, projectID, teammate)
+		if !lock.TryLock() {
+			t.Fatal("membership check did not release the roster")
+		}
+		lock.Unlock()
+		return err
+	})
+	requireTeammateConflict(t, c, teammateTestLaunch, teammateLaunchBody(t, member), "task was created")
+	list := mustRequestJSON[ProjectWorkAssignmentsResponse](c, "GET", strings.TrimSuffix(teammateTestLaunch, "/asgn_start/start"), "").Data
+	if len(list) != 1 || list[0].Status != "failed" {
+		t.Fatalf("assignment after denied admission: %+v", list)
+	}
+	ref := assignmentExecutionRefForTest(t, list[0])
+	if ref.Status != "failed" || ref.TaskID == "" || ref.RunID != "" {
+		t.Fatalf("execution after denied admission: %+v", ref)
 	}
 }
 

@@ -93,8 +93,8 @@ func ProjectAssignmentExecution(ctx context.Context, store AssignmentProjectionS
 
 	if runID == "" {
 		status := AssignmentStatusFromRun(task.Status)
-		projection.Execution.Status = status
 		projection.Status = ProjectedAssignmentStatus(assignment, status, task.UpdatedAt)
+		projection.Execution.Status = projection.Status
 		return projection, nil
 	}
 

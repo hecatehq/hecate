@@ -38,7 +38,10 @@ var taskAppErrorMappings = []appErrorMapping{
 
 func writeTaskAppError(w http.ResponseWriter, err error) bool {
 	if errors.Is(err, projectworkapp.ErrTeammateChanged) {
-		WriteError(w, http.StatusConflict, errCodeConflict, "The original teammate's project responsibility changed. Start a new assignment to choose a teammate.")
+		const message = "The original teammate's project responsibility changed. Start a new assignment to choose a teammate."
+		WriteErrorDetails(w, http.StatusConflict, errCodeConflict, message, ErrorDetails{
+			UserMessage: message, OperatorAction: "Create a new assignment with a current roster member or no teammate.",
+		})
 		return true
 	}
 	if errors.Is(err, taskapp.ErrAgentPresetStoreNotConfigured) {

@@ -4686,8 +4686,9 @@ resolution, passive app availability, and exact executable identity approval.
 For native assignments, `data.eligible_teammates` lists roster members
 matching the assignment's project and role. Each item contains
 `teammate_id`, `name`, `role_id`, and `membership_revision`. The list is
-omitted when empty or when launch planning cannot proceed. The selection
-belongs to launch review, not the model's preflight context packet.
+omitted if no matches were found or eligibility was not evaluated. A match
+does not imply the assignment is ready to start. The selection belongs to
+launch review, not the model's preflight context packet.
 
 In strict embedded mode, the endpoint reads the launch packet directly from the
 embedded Cairnline database and does not require a matching Hecate-native
@@ -4859,6 +4860,10 @@ Omit both selection fields to launch without a teammate. Incomplete or blank
 selections and selections on other drivers return `400`. A stale revision or
 an ineligible member returns `409` before claiming the assignment. Refresh
 launch readiness and ask the operator to choose again.
+
+If another runtime changes the membership after task creation but before
+run admission, the response is also `409`. The assignment is marked failed
+and retains its task without a run. Start a new assignment in this case.
 
 The Task and its linked assignment expose the optional `teammate` snapshot
 with the same four fields as the readiness entry. The name is captured at

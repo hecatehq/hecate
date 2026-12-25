@@ -76,7 +76,14 @@ func (h *Handler) taskRunOriginGate() *taskruncoord.Gate {
 	return h.taskOriginRunGate
 }
 
+// Only the first admission carries the launch handler's read lease. Subsequent
+// attempts always recheck durable membership independently.
+type rosterAdmissionReleaseKey struct{}
+
 func (h *Handler) validateTaskTeammate(ctx context.Context, projectID string, teammate types.TaskTeammate) error {
+	if release, ok := ctx.Value(rosterAdmissionReleaseKey{}).(func()); ok {
+		defer release()
+	}
 	err := h.projectWorkApplication().CheckTaskTeammate(ctx, projectID, teammate)
 	if errors.Is(err, projectworkapp.ErrTeammateChanged) {
 		return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, err)

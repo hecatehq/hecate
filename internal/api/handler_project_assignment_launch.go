@@ -831,11 +831,9 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 		return
 	}
 	named := req.TeammateID != nil || req.ExpectedMembershipRevision != nil
-	if named {
-		if req.TeammateID == nil || req.ExpectedMembershipRevision == nil || assignment.DriverKind != projectwork.AssignmentDriverHecateTask {
-			WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, projectworkapp.ErrTeammateSelection.Error())
-			return
-		}
+	if named && (req.TeammateID == nil || req.ExpectedMembershipRevision == nil || assignment.DriverKind != projectwork.AssignmentDriverHecateTask) {
+		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, projectworkapp.ErrTeammateSelection.Error())
+		return
 	}
 	if projectWorkAssignmentIsTerminal(assignment.Status) {
 		projected, projectErr := h.renderProjectedProjectWorkAssignment(ctx, assignment)
@@ -924,8 +922,8 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 		contextPacket.ID = newChatID("ctx")
 	}
 
-	// Protect the reviewed roster entry through the durable task snapshot.
-	// The runner rechecks membership independently before each admission.
+	// Protect the reviewed membership until the runner validates the new
+	// task, then release before potentially slow workspace provisioning.
 	releaseRoster := func() {}
 	if named {
 		lock := h.projectMutationGate.rosterLock(projectID)
@@ -937,14 +935,20 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 		})
 		if err != nil {
 			releaseRoster()
-			if !writeAppError(w, err, []appErrorMapping{
-				sentinelAppErrorMapping(http.StatusBadRequest, errCodeInvalidRequest, projectworkapp.ErrTeammateSelection),
-				sentinelAppErrorMapping(http.StatusConflict, errCodeConflict, projectworkapp.ErrTeammateChanged),
-			}) {
+			switch {
+			case errors.Is(err, projectworkapp.ErrTeammateSelection):
+				WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, projectworkapp.ErrTeammateSelection.Error())
+			case errors.Is(err, projectworkapp.ErrTeammateChanged):
+				WriteErrorDetails(w, http.StatusConflict, errCodeConflict, err.Error(), ErrorDetails{
+					UserMessage:    "This teammate is no longer eligible. Reopen Review & start and choose again.",
+					OperatorAction: "Refresh launch readiness and select a current roster member or no teammate.",
+				})
+			default:
 				WriteError(w, http.StatusInternalServerError, errCodeGatewayError, "could not validate the assignment teammate")
 			}
 			return
 		}
+		ctx = context.WithValue(ctx, rosterAdmissionReleaseKey{}, releaseRoster)
 	}
 	if strictEmbeddedRuntime {
 		result, err := h.startStrictEmbeddedCairnlineTaskAssignment(
@@ -956,7 +960,6 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 			plan,
 			contextPacket,
 			inputs.CairnlineCoordination,
-			releaseRoster,
 		)
 		releaseRoster()
 		h.writeProjectTaskAssignmentStartResult(w, ctx, assignment, result, err, false)
@@ -966,6 +969,7 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 		inputs.Assignment = assignment
 		shadowedAssignment, err := h.shadowCairnlineAssignmentStartInputsToHecate(ctx, inputs)
 		if err != nil {
+			releaseRoster()
 			WriteError(w, projectAssignmentPreflightHTTPStatus(err), projectAssignmentPreflightErrorCode(err), err.Error())
 			return
 		}
@@ -981,6 +985,7 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 		inputs.CairnlineCoordination,
 	)
 	if err != nil {
+		releaseRoster()
 		if errors.Is(err, projectworkapp.ErrAssignmentStartConflict) {
 			projected, projectErr := h.renderProjectedProjectWorkAssignment(ctx, claimedAssignment)
 			if projectErr != nil {
@@ -1002,7 +1007,6 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 			return projectworkapp.NewAssignmentTask(taskID, project, workItem, assignment, role, plan, time.Now().UTC()), nil
 		},
 		OnTaskCreated: func(task types.Task) {
-			releaseRoster()
 			contextPacket.Refs.TaskID = task.ID
 		},
 		InitializeRun: func(task types.Task, run *types.TaskRun) {
@@ -1055,6 +1059,13 @@ func (h *Handler) writeProjectTaskAssignmentStartResult(w http.ResponseWriter, c
 			WriteJSON(w, http.StatusConflict, ProjectWorkAssignmentEnvelope{Object: "project_assignment", Data: projected})
 			return
 		}
+		if errors.Is(err, projectworkapp.ErrTeammateChanged) {
+			WriteErrorDetails(w, http.StatusConflict, errCodeConflict, "teammate changed after task creation", ErrorDetails{
+				UserMessage:    "The task was created but the teammate changed before it could start. Start a new assignment.",
+				OperatorAction: "Create a new assignment and review the current roster.",
+			})
+			return
+		}
 		if errors.Is(err, orchestrator.ErrAgentLoopMisconfigured) {
 			WriteError(w, http.StatusUnprocessableEntity, errCodeModelNotConfigured, err.Error())
 			return
@@ -1095,7 +1106,6 @@ func (h *Handler) startStrictEmbeddedCairnlineTaskAssignment(
 	plan projectworkapp.TaskAssignmentLaunchPlan,
 	contextPacket chat.ContextPacket,
 	expectedCoordination *cairnline.AssignmentCoordination,
-	releaseRoster func(),
 ) (*projectworkapp.StartTaskAssignmentResult, error) {
 	claimed, err := h.claimStrictEmbeddedCairnlineAssignment(ctx, assignment, expectedCoordination)
 	if err != nil {
@@ -1105,7 +1115,6 @@ func (h *Handler) startStrictEmbeddedCairnlineTaskAssignment(
 	taskID := newOpaqueTaskResourceID("task")
 	task := projectworkapp.NewAssignmentTask(taskID, project, workItem, assignment, role, plan, time.Now().UTC())
 	task, err = h.taskStore.CreateTask(ctx, task)
-	releaseRoster()
 	if err != nil {
 		return &projectworkapp.StartTaskAssignmentResult{Assignment: assignment}, errors.Join(err, h.releaseStrictEmbeddedCairnlineAssignmentClaim(context.Background(), assignment))
 	}
