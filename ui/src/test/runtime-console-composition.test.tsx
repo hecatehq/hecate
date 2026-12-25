@@ -3316,6 +3316,77 @@ describe("useRuntimeConsole", () => {
     expect(result.current.state.message).toBe("Only for the source");
   });
 
+  it.each(["hecate", "codex"])(
+    "keeps a pending teammate selection's draft out of a new %s chat",
+    async (agentID) => {
+      const teammate = {
+        id: "personal_thread",
+        title: "Budget",
+        agent_id: "hecate",
+        status: "idle",
+        teammate: { id: "personal", name: "Hecate" },
+        workspace: "",
+        workspace_mode: "persistent",
+      };
+      const ordinary = {
+        id: "new",
+        title: "New chat",
+        agent_id: agentID,
+        status: "idle",
+        workspace: "/project",
+      };
+      let finish!: (response: Response) => void;
+      let deferred = true;
+      fetchMock.mockImplementation(
+        defaultBackendMock({
+          "/hecate/v1/chat/sessions": (init) =>
+            init?.method === "POST"
+              ? jsonResponse({ object: "chat_session", data: ordinary })
+              : jsonResponse({
+                  object: "chat_sessions",
+                  data: [{ ...teammate, message_count: 0 }],
+                }),
+          "/hecate/v1/chat/sessions/personal_thread": () =>
+            deferred
+              ? new Promise<Response>((resolve) => {
+                  finish = resolve;
+                })
+              : jsonResponse({ object: "chat_session", data: teammate }),
+        }),
+      );
+      const { result } = renderRuntimeConsoleHook({
+        chatInitialState: {
+          agentWorkspace: "/project",
+          composerDraftsBySessionID: new Map([[teammate.id, "Private draft"]]),
+        },
+      });
+      await waitFor(() => expect(result.current.state.loading).toBe(false));
+      let selection!: Promise<boolean>;
+      act(() => {
+        selection = result.current.actions.selectChatSession(teammate.id);
+      });
+      await waitFor(() => expect(finish).toBeDefined());
+      expect(result.current.state.activeChatSession).toBeNull();
+      expect(result.current.state.message).toBe("Private draft");
+      // The sidebar deselects and creates synchronously in the same click.
+      await act(async () => {
+        void result.current.actions.selectChatSession("");
+        await result.current.actions.createChatSession({ agentID });
+      });
+      await act(async () => {
+        deferred = false;
+        finish(jsonResponse({ object: "chat_session", data: teammate }));
+        expect(await selection).toBe(false);
+      });
+      expect(result.current.state.activeChatSessionID).toBe(ordinary.id);
+      expect(result.current.state.message).toBe("");
+      await act(async () => {
+        await result.current.actions.selectChatSession(teammate.id);
+      });
+      expect(result.current.state.message).toBe("Private draft");
+    },
+  );
+
   it("does not retarget a newer draft or workspace when teammate creation finishes late", async () => {
     const source = {
       id: "source",

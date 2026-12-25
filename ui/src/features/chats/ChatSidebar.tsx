@@ -11,6 +11,7 @@ import { useNewChatAgentID, useChatTarget } from "../../app/state/derived";
 import { useWiredSettingsActions } from "../../app/state/coordinators/wired";
 import { formatAbsoluteTime } from "../../lib/format";
 import { projectDefaultWorkspace } from "../../lib/project-workspace";
+import { chatTeammateLabeler } from "../../lib/teammate-labels";
 import { getAgentPresets } from "../../lib/api";
 import type { AgentAdapterRecord } from "../../types/agent-adapter";
 import type { AgentPresetRecord } from "../../types/agent-preset";
@@ -95,7 +96,7 @@ export function ChatSidebar({
     setNoticeMessage: settingsActions.setNoticeMessage,
   });
   const newChatAgentID = useNewChatAgentID();
-  const chatSessions = chat.state.chatSessions;
+  const chatSessions = chat.state.chatSessions ?? [];
   const chatCreating = chat.state.chatCreating;
   const recoverableComposerDraft = chat.state.recoverableComposerDraft;
   const activeRecoverableComposerDraftID = chat.state.activeRecoverableComposerDraftID;
@@ -123,7 +124,8 @@ export function ChatSidebar({
   const newChatPolicySelectID = useId();
   const newChatPolicySummaryID = useId();
 
-  const serverSessions: SidebarSession[] = (chatSessions ?? []).map((s) => ({
+  const labelTeammate = chatTeammateLabeler(chatSessions, chat.state.activeChatSession?.teammate);
+  const serverSessions: SidebarSession[] = chatSessions.map((s) => ({
     id: s.id,
     teammate: s.teammate,
     title: s.title,
@@ -133,7 +135,7 @@ export function ChatSidebar({
     last_provider: s.agent_id && s.agent_id !== "hecate" ? s.agent_id : s.provider,
     last_model: s.agent_id && s.agent_id !== "hecate" ? s.status : s.model,
     agent_brand: sidebarSessionBrand(s),
-    agent_label: sidebarSessionAgentLabel(s, agentAdapters),
+    agent_label: sidebarSessionAgentLabel(s, agentAdapters, labelTeammate),
     status_label: s.status,
     created_at: s.created_at,
     updated_at: s.updated_at,
@@ -887,9 +889,9 @@ export function sidebarSessionBrand(session: ChatSessionRecord): string | undefi
 export function sidebarSessionAgentLabel(
   session: ChatSessionRecord,
   adapters: AgentAdapterRecord[],
+  labelTeammate: ReturnType<typeof chatTeammateLabeler>,
 ): string | undefined {
-  if (session.teammate)
-    return session.teammate.id === "personal" ? "Personal teammate" : session.teammate.name;
+  if (session.teammate) return labelTeammate(session.teammate);
   if (session.agent_id && session.agent_id !== "hecate") {
     return chatAgentOption(session.agent_id || "", adapters).label;
   }

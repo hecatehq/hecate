@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { getTeammates } from "../../lib/api";
-import { teammateLabels } from "../../lib/teammate-labels";
+import { personalTeammateLabel, teammateLabels } from "../../lib/teammate-labels";
 import { EntityIndexGroupLabel } from "../shared/EntityWorkspace";
 import { Icon, Icons } from "../shared/ui";
 
@@ -74,7 +74,7 @@ function TeammateChoices({
     const { signal } = controller;
     getTeammates(signal)
       .then(({ data }) => {
-        if (!signal.aborted) setDirectory(teammateLabels(data));
+        if (!signal.aborted) setDirectory(teammateLabels(data, personalTeammateLabel));
       })
       .catch(() => {
         if (!signal.aborted) setFailed(true);
@@ -82,7 +82,7 @@ function TeammateChoices({
     return () => controller.abort();
   }, []);
 
-  const choices = new Map([["personal", "Personal teammate"], ...(directory ?? [])]);
+  const choices = new Map([["personal", personalTeammateLabel], ...(directory ?? [])]);
   return (
     <div
       style={{ display: "grid", gap: 2, padding: "0 8px 8px", fontSize: 11, color: "var(--t3)" }}
