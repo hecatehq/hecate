@@ -42,7 +42,8 @@ export function ProjectRosterModal({
   const [presetID, setPresetID] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [confirmingMemory, setConfirmingMemory] = useState(false);
+  const [confirmingMember, setConfirmingMember] = useState("");
+  const confirmingMemory = !!confirmingMember;
   const [review, setReview] = useState<Review>();
   const [removalRevision, setRemovalRevision] = useState("");
   const inFlight = useRef(false);
@@ -56,6 +57,17 @@ export function ProjectRosterModal({
   const currentRole = memberships.get(id)?.role_id;
   const available = roster.teammates.filter((item) => !memberships.has(item.id));
   const members = roster.teammates.filter((item) => memberships.has(item.id));
+  const sharingPeers = members.flatMap((item) => {
+    const membership = memberships.get(item.id)!;
+    if (membership.removal_mode || !item.name.trim()) return [];
+    return [
+      {
+        id: item.id,
+        label: roster.labels.get(item.id) ?? item.name,
+        revision: membership.membership_revision,
+      },
+    ];
+  });
   const selected = roster.teammates.find((item) => item.id === id);
   const creating = mode === "add" && !id;
   const identity = mode === "edit" || creating;
@@ -304,7 +316,9 @@ export function ProjectRosterModal({
                   )}
                   <TeammateProfileLabel teammate={item} />
                   <TeammateExperience
-                    onConfirming={setConfirmingMemory}
+                    peers={sharingPeers.filter((peer) => peer.id !== item.id)}
+                    changingPeer={confirmingMember !== item.id ? confirmingMember : undefined}
+                    onConfirming={(active) => setConfirmingMember(active ? item.id : "")}
                     label={label}
                     target={target}
                     projectName={projectName}
@@ -364,8 +378,8 @@ export function ProjectRosterModal({
             {!review && !pending && !error && (
               <div id={formID + "-review"}>
                 Remove <strong>{roster.labels.get(id)}</strong> from {projectName}? This permanently
-                deletes their private lessons in this project. If work is active, you’ll review it
-                before removal.
+                deletes their private lessons in this project and ends sharing with them. If work is
+                active, you’ll review it before removal.
               </div>
             )}
             {review && (
@@ -387,8 +401,8 @@ export function ProjectRosterModal({
                   {stopping
                     ? "Stopping has already been requested. You can retry if work is still active."
                     : "We recommend letting current work finish. Stopping now cancels the listed runs."}{" "}
-                  Removal deletes this member’s private lessons here and blocks new runs. Task
-                  history and other projects stay intact.
+                  Removal deletes this member’s private lessons here, ends sharing with them and
+                  blocks new runs. Task history and other projects stay intact.
                 </div>
               </div>
             )}
@@ -528,7 +542,8 @@ export function ProjectRosterModal({
               <div role="status" style={projectWorkSubtleTextStyle}>
                 {currentRole &&
                   "Existing tasks keep their history. Changing or removing this responsibility blocks further runs of those tasks as this teammate. "}
-                Private lessons in this project will need review and correction.
+                Private lessons in this project will need review and correction. Sharing with this
+                teammate will end.
               </div>
             )}
             {mode === "delete" && (

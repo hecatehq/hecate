@@ -241,7 +241,13 @@ function BenchmarkForm({ target, notebookGeneration = 0, notebookPending }: Omit
         const result = await previewTeammateBenchmark(target, input, request.signal);
         if (request.signal.aborted) return;
         if (result.object !== "teammate_benchmark_preview") throw new Error("Unverified preview");
-        const preview = verifiedRecallData(result.data, target, input.provider, input.model);
+        const preview = verifiedRecallData(
+          result.data,
+          target,
+          input.provider,
+          input.model,
+          "benchmark",
+        );
         setStage({ step: "review", generation: notebookGeneration, expiresAt, preview });
       }
     } catch (error) {

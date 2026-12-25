@@ -435,7 +435,7 @@ function ContextItemRow({ item }: { item: ContextPacketItemRecord }) {
       >
         <div>
           <Badge status={meta.status === "sent" ? "ok" : "disabled"} label={status} />{" "}
-          {item.title || "Private lesson"}
+          {meta.scope === "shared" ? "Shared lesson" : item.title || "Private lesson"}
         </div>
         <div>
           {[

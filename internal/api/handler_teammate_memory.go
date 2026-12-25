@@ -64,7 +64,26 @@ type packageSuggestionResponse struct {
 	ExpiresAt  time.Time `json:"expires_at"`
 }
 
+type teammateShareResponse struct {
+	ID                          string `json:"id"`
+	LessonID                    string `json:"lesson_id"`
+	Version                     int    `json:"version"`
+	RecipientID                 string `json:"recipient_id"`
+	RecipientMembershipRevision string `json:"recipient_membership_revision"`
+}
+
+type teammateReceivedResponse struct {
+	ID                       string     `json:"id"`
+	SourceID                 string     `json:"source_id"`
+	SourceMembershipRevision string     `json:"source_membership_revision"`
+	Version                  int        `json:"version"`
+	Text                     string     `json:"text"`
+	ExpiresAt                *time.Time `json:"expires_at,omitempty"`
+}
+
 type teammateMemoryResponse struct {
+	Shares             []teammateShareResponse     `json:"shares,omitempty"`
+	Received           []teammateReceivedResponse  `json:"received,omitempty"`
 	Suggestions        []packageSuggestionResponse `json:"suggestions,omitempty"`
 	TeammateID         string                      `json:"teammate_id"`
 	Scope              string                      `json:"scope"`
@@ -82,6 +101,23 @@ func renderTeammateMemory(scope projectapp.ExperienceScope, view projectapp.Memo
 		PriorStatus: view.PriorStatus, Lessons: make([]lessonResponse, 0, len(view.Book.Lessons))}
 	if scope.ProjectID != "" {
 		data.Scope = "project"
+		for _, grant := range view.Shares {
+			data.Shares = append(data.Shares, teammateShareResponse{
+				ID: grant.ID, LessonID: grant.LessonID, Version: grant.Version,
+				RecipientID: grant.Recipient.TeammateID, RecipientMembershipRevision: grant.Recipient.MembershipRevision,
+			})
+		}
+		for _, received := range view.Received {
+			grant := received.Share
+			item := teammateReceivedResponse{
+				ID: grant.ID, SourceID: grant.Source.TeammateID, SourceMembershipRevision: grant.Source.MembershipRevision,
+				Version: grant.Version, Text: received.Text,
+			}
+			if !grant.ExpiresAt.IsZero() {
+				item.ExpiresAt = &grant.ExpiresAt
+			}
+			data.Received = append(data.Received, item)
+		}
 		for _, s := range view.Suggestions(scope) {
 			data.Suggestions = append(data.Suggestions, packageSuggestionResponse{
 				ID: s.ID, Text: s.Text, Directory: s.Directory, Manager: s.Manager,
@@ -107,14 +143,18 @@ func renderTeammateMemory(scope projectapp.ExperienceScope, view projectapp.Memo
 
 func decodeMemoryChange(w http.ResponseWriter, r *http.Request, confirm, project bool) (projectapp.MemoryChange, string, bool) {
 	var req struct {
-		Action           string     `json:"action"`
-		ExpectedRevision *string    `json:"expected_revision"`
-		LessonID         *string    `json:"lesson_id"`
-		SuggestionID     *string    `json:"suggestion_id"`
-		Text             *string    `json:"text"`
-		ExpiresAt        *time.Time `json:"expires_at"`
-		Reusable         *bool      `json:"reusable"`
-		PreviewDigest    *string    `json:"preview_digest"`
+		Action                      string     `json:"action"`
+		ExpectedRevision            *string    `json:"expected_revision"`
+		LessonID                    *string    `json:"lesson_id"`
+		SuggestionID                *string    `json:"suggestion_id"`
+		ShareID                     *string    `json:"share_id"`
+		RecipientID                 *string    `json:"recipient_id"`
+		RecipientMembershipRevision *string    `json:"recipient_membership_revision"`
+		Version                     *int       `json:"version"`
+		Text                        *string    `json:"text"`
+		ExpiresAt                   *time.Time `json:"expires_at"`
+		Reusable                    *bool      `json:"reusable"`
+		PreviewDigest               *string    `json:"preview_digest"`
 	}
 	var c projectapp.MemoryChange
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
@@ -124,6 +164,24 @@ func decodeMemoryChange(w http.ResponseWriter, r *http.Request, confirm, project
 		return c, "", false
 	}
 	c.Action, c.ExpectedRevision = req.Action, *req.ExpectedRevision
+	if c.Action == "share" || c.Action == "retire" {
+		if !project || req.Text != nil || req.SuggestionID != nil || req.ExpiresAt != nil {
+			return c, "", false
+		}
+		if c.Action == "share" {
+			if req.LessonID == nil || req.Version == nil || req.RecipientID == nil || req.RecipientMembershipRevision == nil || req.ShareID != nil {
+				return c, "", false
+			}
+			c.RecipientID, c.RecipientMembershipRevision, c.Version = *req.RecipientID, *req.RecipientMembershipRevision, *req.Version
+		} else {
+			if req.ShareID == nil || req.RecipientID != nil || req.RecipientMembershipRevision != nil || req.LessonID != nil || req.Version != nil {
+				return c, "", false
+			}
+			c.ShareID = *req.ShareID
+		}
+	} else if req.ShareID != nil || req.RecipientID != nil || req.RecipientMembershipRevision != nil || req.Version != nil {
+		return c, "", false
+	}
 	if c.Action == "accept" || c.Action == "dismiss" {
 		if !project || req.LessonID != nil || req.SuggestionID == nil || *req.SuggestionID == "" ||
 			req.ExpiresAt != nil || (c.Action == "accept") != (req.Text != nil) {

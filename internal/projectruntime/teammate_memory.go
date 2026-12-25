@@ -128,6 +128,9 @@ func (s *MemoryStore) CompareAndSetTeammateMemory(_ context.Context, owner Roste
 	if s.notebooks[key].Revision != expected {
 		return ErrMemoryChanged
 	}
+	for _, id := range s.sharesLocked(key, false, time.Now()).obsolete(next.Lessons) {
+		s.deleteShareLocked(id)
+	}
 	s.notebooks[key] = next.clone()
 	return nil
 }

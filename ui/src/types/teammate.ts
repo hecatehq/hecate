@@ -107,12 +107,31 @@ export type TeammateLesson = {
   versions: TeammateLessonVersion[];
 };
 
+export type TeammateShare = {
+  id: string;
+  lesson_id: string;
+  version: number;
+  recipient_id: string;
+  recipient_membership_revision: string;
+};
+
+export type TeammateReceived = {
+  id: string;
+  source_id: string;
+  source_membership_revision: string;
+  text: string;
+  version: number;
+  expires_at?: string;
+};
+
 export type TeammateMemoryResponse = {
   object: "teammate_memory";
   data: TeammateOutcomeTarget & {
     revision: string;
     lessons: TeammateLesson[];
     suggestions?: TeammateSuggestion[];
+    shares?: TeammateShare[];
+    received?: TeammateReceived[];
     preview_digest?: string;
     prior_status?: TeammateLesson["status"];
   };
@@ -126,7 +145,7 @@ export type TeammateRecallResponse = {
     review_token?: string;
     lessons: {
       id: string;
-      scope: "personal" | "project";
+      scope: "personal" | "project" | "shared";
       version: number;
       selected: boolean;
       reason: string;
@@ -167,6 +186,8 @@ export type TeammateMemoryChange = { expected_revision: string } & (
   | { action: "pause" | "resume" | "forget"; lesson_id: string }
   | { action: "accept"; suggestion_id: string; text: string }
   | { action: "dismiss"; suggestion_id: string }
+  | ({ action: "share" } & Omit<TeammateShare, "id">)
+  | { action: "retire"; share_id: string }
 );
 
 export type TeammatesResponse = { object: string; data: TeammateRecord[] };

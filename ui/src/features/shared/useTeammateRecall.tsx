@@ -175,7 +175,7 @@ function LessonReview({
       {selected.map((lesson) => (
         <div key={lesson.scope + lesson.id}>
           <div style={{ color: "var(--t2)" }}>
-            {lesson.scope === "project" ? "Project" : "Personal"} · v{lesson.version} ·{" "}
+            {lesson.scope === "personal" ? "Personal" : "Project"} · v{lesson.version} ·{" "}
             {lessonReason(lesson.reason)}
           </div>
           <div style={{ whiteSpace: "pre-wrap" }}>{lesson.text}</div>

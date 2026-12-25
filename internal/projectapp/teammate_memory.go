@@ -21,13 +21,17 @@ var ErrLesson = errors.New("invalid private lesson change")
 // MemoryChange represents an explicit operator decision, never model output.
 // Replacement wording does not inherit approval to cross project boundaries.
 type MemoryChange struct {
-	Action, ExpectedRevision, LessonID, Text string
-	SuggestionID                             string
-	ExpiresAt                                time.Time
-	Reusable                                 bool
+	ShareID, RecipientID, RecipientMembershipRevision string
+	Version                                           int
+	Action, ExpectedRevision, LessonID, Text          string
+	SuggestionID                                      string
+	ExpiresAt                                         time.Time
+	Reusable                                          bool
 }
 
 type MemoryView struct {
+	Shares        []projectruntime.LessonShare
+	Received      []ReceivedLesson
 	Book          projectruntime.TeammateMemory
 	AsOf          time.Time
 	PreviewDigest string
@@ -63,8 +67,11 @@ func (r Roster) loadMemory(ctx context.Context, scope ExperienceScope) (projectr
 }
 
 func (r Roster) ReadMemory(ctx context.Context, scope ExperienceScope) (MemoryView, error) {
-	_, book, err := r.loadMemory(ctx, scope)
-	return MemoryView{Book: book, AsOf: time.Now().UTC()}, err
+	owner, book, err := r.loadMemory(ctx, scope)
+	if err != nil {
+		return MemoryView{}, err
+	}
+	return r.memoryView(ctx, owner, book)
 }
 
 // An empty digest requests a read-only preview. The confirmation digest is
@@ -77,6 +84,12 @@ func (r Roster) ChangeMemory(ctx context.Context, scope ExperienceScope, change 
 	}
 	if change.ExpectedRevision != book.Revision {
 		return MemoryView{}, projectruntime.ErrMemoryChanged
+	}
+	if change.Action == "share" || change.Action == "retire" {
+		return r.changeShare(ctx, owner, book, change, digest)
+	}
+	if change.ShareID != "" || change.RecipientID != "" || change.RecipientMembershipRevision != "" || change.Version != 0 {
+		return MemoryView{}, ErrLesson
 	}
 	now := time.Now().UTC()
 	i := slices.IndexFunc(book.Lessons, func(l projectruntime.TeammateLesson) bool { return l.ID == change.LessonID })
@@ -99,14 +112,21 @@ func (r Roster) ChangeMemory(ctx context.Context, scope ExperienceScope, change 
 		}
 		return MemoryView{}, err
 	}
-	if digest == "" {
-		return MemoryView{Book: book, AsOf: now, PreviewDigest: expected, PriorStatus: status}, nil
-	}
-	book.Revision = rand.Text()
-	if err := r.Store.CompareAndSetTeammateMemory(ctx, owner, change.ExpectedRevision, book); err != nil {
+	// Complete fallible projection reads before committing. A failure to
+	// read a share must never report a committed edit as unsuccessful.
+	view, err := r.memoryView(ctx, owner, book)
+	if err != nil {
 		return MemoryView{}, err
 	}
-	return MemoryView{Book: book, AsOf: now}, nil
+	if digest == "" {
+		view.PreviewDigest, view.PriorStatus = expected, status
+		return view, nil
+	}
+	view.Book.Revision = rand.Text()
+	if err := r.Store.CompareAndSetTeammateMemory(ctx, owner, change.ExpectedRevision, view.Book); err != nil {
+		return MemoryView{}, err
+	}
+	return view, nil
 }
 
 func validLessonText(text string) bool {

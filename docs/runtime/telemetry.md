@@ -312,6 +312,10 @@ error uses a fixed status description and doesn't fail the Task. Do not
 add file contents, source keys, manager names, directory labels, notebook
 state or suggestion text to this span.
 
+Sharing and withdrawal use the existing private memory preview and
+confirmation spans. Never attach grant IDs, participant pairs, digests,
+lesson wording or received advice to spans or public events.
+
 ### Teammate benchmarks
 
 `teammates.benchmark.preview` and `teammates.benchmark.run` are operator

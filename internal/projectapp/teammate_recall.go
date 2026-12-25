@@ -44,7 +44,19 @@ type RecallReview struct {
 	token      string
 }
 
-func (r Roster) recallCandidates(ctx context.Context, owner projectruntime.RosterMember, reusable bool) ([]recallCandidate, error) {
+func recallRank(scope string) int {
+	switch scope {
+	case "project":
+		return 0
+	case "shared":
+		return 1
+	default:
+		return 2
+	}
+}
+
+// A nil share set means discovery; an empty set means private lessons only.
+func (r Roster) recallCandidates(ctx context.Context, owner projectruntime.RosterMember, reusable bool, grants map[string]bool) ([]recallCandidate, error) {
 	owners := []projectruntime.RosterMember{owner}
 	if owner.ProjectID != "" && reusable {
 		owners = append(owners, projectruntime.RosterMember{TeammateID: owner.TeammateID})
@@ -57,8 +69,15 @@ func (r Roster) recallCandidates(ctx context.Context, owner projectruntime.Roste
 		}
 		books[i] = book
 	}
-	// Evaluate expiry as of a single instant after both reads, including
-	// when the second notebook lookup took longer than a lesson's lifetime.
+	var received []ReceivedLesson
+	if owner.ProjectID != "" && (grants == nil || len(grants) > 0) {
+		var err error
+		received, err = r.receivedLessons(ctx, owner, grants)
+		if err != nil {
+			return nil, err
+		}
+	}
+	// Evaluate expiry as of a single instant after all source reads.
 	now := time.Now()
 	var result []recallCandidate
 	for i, current := range owners {
@@ -92,10 +111,36 @@ func (r Roster) recallCandidates(ctx context.Context, owner projectruntime.Roste
 			})
 		}
 	}
+	for _, item := range received {
+		s := item.Share
+		if !s.ExpiresAt.IsZero() && !now.Before(s.ExpiresAt) {
+			continue
+		}
+		// A receipt identifies the revocable grant, never the source lesson.
+		// Only the approved text can cross the provider boundary.
+		result = append(result, recallCandidate{
+			Ref: types.TeammateLessonRef{ID: s.ID, Scope: "shared", Version: s.Version, Reason: "shared", Selected: true},
+			Current: projectruntime.TeammateLessonVersion{
+				Text: item.Text, Source: "operator", MembershipRevision: owner.MembershipRevision,
+				CreatedAt: s.CreatedAt.UTC(), ExpiresAt: s.ExpiresAt.UTC(),
+			},
+			Generation: s.Digest,
+		})
+	}
 	return result, nil
 }
 
 func (r Roster) ReviewRecall(ctx context.Context, scope ExperienceScope, route RecallRoute) (RecallReview, error) {
+	return r.reviewRecall(ctx, scope, route, true)
+}
+
+// Sharing authorizes a recipient to review advice for native work, not to
+// include someone else's lesson in a synthetic provider comparison.
+func (r Roster) ReviewBenchmarkRecall(ctx context.Context, scope ExperienceScope, route RecallRoute) (RecallReview, error) {
+	return r.reviewRecall(ctx, scope, route, false)
+}
+
+func (r Roster) reviewRecall(ctx context.Context, scope ExperienceScope, route RecallRoute, shared bool) (RecallReview, error) {
 	if route.Provider == "" || route.Model == "" || !route.Instance.Valid() {
 		return RecallReview{}, types.ErrTeammateRecallStale
 	}
@@ -103,7 +148,11 @@ func (r Roster) ReviewRecall(ctx context.Context, scope ExperienceScope, route R
 	if err != nil {
 		return RecallReview{}, err
 	}
-	candidates, err := r.recallCandidates(ctx, owner, true)
+	var grants map[string]bool
+	if !shared {
+		grants = map[string]bool{}
+	}
+	candidates, err := r.recallCandidates(ctx, owner, true, grants)
 	if err != nil {
 		return RecallReview{}, err
 	}
@@ -111,10 +160,7 @@ func (r Roster) ReviewRecall(ctx context.Context, scope ExperienceScope, route R
 	slices.Reverse(candidates)
 	slices.SortStableFunc(candidates, func(a, b recallCandidate) int {
 		if a.Ref.Scope != b.Ref.Scope {
-			if a.Ref.Scope == "project" {
-				return -1
-			}
-			return 1
+			return recallRank(a.Ref.Scope) - recallRank(b.Ref.Scope)
 		}
 		return b.Current.CreatedAt.Compare(a.Current.CreatedAt)
 	})
@@ -249,7 +295,21 @@ func (r Roster) ResolveRecall(ctx context.Context, task types.Task, route Recall
 	personal := slices.ContainsFunc(snapshot.Lessons, func(ref types.TeammateLessonRef) bool {
 		return ref.Selected && ref.Scope == "personal"
 	})
-	candidates, err := r.recallCandidates(ctx, owner, personal)
+	grants := make(map[string]bool)
+	for _, ref := range snapshot.Lessons {
+		if ref.Selected && ref.Scope == "shared" {
+			grants[ref.ID] = true
+		}
+	}
+	if len(grants) > 0 {
+		if owner.ProjectID == "" || len(grants) > recallItems || r.HasProject == nil {
+			return "", types.ErrTeammateRecallStale
+		}
+		if err := r.requireProject(ctx, owner.ProjectID); err != nil {
+			return "", recallError(err)
+		}
+	}
+	candidates, err := r.recallCandidates(ctx, owner, personal, grants)
 	if err != nil {
 		return "", recallError(err)
 	}

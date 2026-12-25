@@ -19,12 +19,22 @@ import type {
 } from "../../types/teammate";
 import { Icon, Icons } from "./Icons";
 import { Modal } from "./Overlays";
-import { SuggestionEvidence, SuggestionRow, useSuggestionExpired } from "./TeammateSuggestions";
+import {
+  LessonSharing,
+  ReceivedLesson,
+  shareLimit,
+  sharingReview,
+  validSharing,
+  type SharingPeer,
+} from "./TeammateSharing";
+import { SuggestionEvidence, SuggestionRow, useMemoryExpired } from "./TeammateSuggestions";
 
 type Props = {
   target: TeammateOutcomeTarget;
   label: string;
   projectName?: string;
+  peers?: SharingPeer[];
+  changingPeer?: string;
   disabled?: boolean;
   onConfirming?: (pending: boolean) => void;
   conversation?: {
@@ -41,6 +51,8 @@ type Review = {
   suggestion?: TeammateSuggestion;
   before?: TeammateLesson;
   after?: TeammateLesson;
+  recipient?: string;
+  endsSharing?: boolean;
 };
 const actions = { display: "flex", flexWrap: "wrap", gap: 4 } as const;
 const statusLabel = {
@@ -50,7 +62,11 @@ const statusLabel = {
   needs_review: "Needs review",
 };
 
-function readBook(response: TeammateMemoryResponse, target: TeammateOutcomeTarget) {
+function readBook(
+  response: TeammateMemoryResponse,
+  target: TeammateOutcomeTarget,
+  peers?: SharingPeer[],
+) {
   const { object, data } = response;
   if (
     object !== "teammate_memory" ||
@@ -91,10 +107,18 @@ function readBook(response: TeammateMemoryResponse, target: TeammateOutcomeTarge
     )
   )
     throw new Error("Unverified memory");
+  if (peers && !validSharing(data, peers)) throw new Error("Unverified sharing");
   return data;
 }
 
-function reviewChange(book: Notebook, next: Notebook, change: TeammateMemoryChange): Review {
+function reviewChange(
+  book: Notebook,
+  next: Notebook,
+  change: TeammateMemoryChange,
+  peers?: SharingPeer[],
+): Review {
+  if (change.action === "share" || change.action === "retire")
+    return sharingReview(book, next, change, peers ?? []);
   const digest = next.preview_digest;
   if ("suggestion_id" in change) {
     const suggestion = book.suggestions?.find((item) => item.id === change.suggestion_id);
@@ -134,6 +158,7 @@ function reviewChange(book: Notebook, next: Notebook, change: TeammateMemoryChan
   return {
     before: before && next.prior_status ? { ...before, status: next.prior_status } : before,
     after,
+    endsSharing: !!before && book.shares?.some((share) => share.lesson_id === before.id),
     body: { ...change, preview_digest: digest },
   };
 }
@@ -141,6 +166,7 @@ function reviewChange(book: Notebook, next: Notebook, change: TeammateMemoryChan
 export function TeammateMemory(props: Props) {
   // Never carry private text or a pending confirmation into a different membership.
   const { teammate_id, scope, project_id, membership_revision } = props.target;
+  const peers = scope === "project" && !props.conversation ? props.peers : undefined;
   const key = JSON.stringify([
     teammate_id,
     scope,
@@ -151,13 +177,16 @@ export function TeammateMemory(props: Props) {
     // Leave the dialog bound to the reviewed identity, not its label.
     props.conversation ? undefined : props.label,
     props.conversation ? undefined : props.projectName,
+    peers,
   ]);
-  return <MemoryDisclosure key={key} {...props} />;
+  return <MemoryDisclosure key={key} {...props} peers={peers} />;
 }
 
 function MemoryDisclosure({
   label,
   projectName,
+  peers,
+  changingPeer,
   target,
   disabled,
   onConfirming,
@@ -165,6 +194,7 @@ function MemoryDisclosure({
 }: Props) {
   const id = useId();
   const [book, setBook] = useState<Notebook>();
+  const [sharingStale, setSharingStale] = useState(false);
   const [editor, setEditor] = useState<Editor>();
   const [review, setReview] = useState<Review>();
   const [pending, setPending] = useState<"load" | "preview" | "confirm">();
@@ -193,6 +223,24 @@ function MemoryDisclosure({
       if (confirming.current) cancelConfirmation();
     };
   }, [autoLoad]);
+  // A peer can withdraw a lesson even if its confirmation reply is lost.
+  // Retire that source and stale reads without discarding private drafts.
+  useLayoutEffect(() => {
+    if (!changingPeer) return;
+    if (pending === "load") {
+      request.current?.abort();
+      request.current = null;
+      setPending(undefined);
+    }
+    if (!book) return;
+    setSharingStale(true);
+    if (book.received?.some((item) => item.source_id === changingPeer)) {
+      setBook({
+        ...book,
+        received: book.received.filter((item) => item.source_id !== changingPeer),
+      });
+    }
+  }, [changingPeer, pending, book]);
   useLayoutEffect(() => {
     if (!pending && returnFocus.current) {
       trigger.current?.focus();
@@ -238,12 +286,13 @@ function MemoryDisclosure({
             ? await previewTeammateMemory(target, operation.change, signal)
             : await confirmTeammateMemory(target, operation.review.body, signal);
       if (signal.aborted) return;
-      const data = readBook(response, target);
+      const data = readBook(response, target, peers);
       if (operation.kind === "preview" && book) {
-        setReview(reviewChange(book, data, operation.change));
+        setReview(reviewChange(book, data, operation.change, peers));
       } else {
         if (data.preview_digest) throw new Error("Unexpected preview");
         setBook(data);
+        setSharingStale(false);
         if (operation.kind === "confirm") {
           reset();
           conversation?.onSaved();
@@ -258,16 +307,24 @@ function MemoryDisclosure({
       setBook(undefined);
       reset();
       const status = cause instanceof ApiError ? cause.status : 0;
+      const action =
+        operation.kind === "preview"
+          ? operation.change.action
+          : operation.kind === "confirm"
+            ? operation.review.body.action
+            : undefined;
       setError(
-        status === 404
-          ? "Private memory is unavailable for this teammate."
-          : status === 409
-            ? "Memory, membership or preview changed. Reopen private memory and review again."
-            : status === 400
-              ? "Invalid change. Reopen private memory and check the text and expiry."
-              : operation.kind === "confirm"
-                ? "Could not confirm the change. Reopen private memory to check before trying again."
-                : "Could not load private memory. Close and reopen to try again.",
+        status === 400 && action === "share"
+          ? `Could not share this lesson. Check the roster and the lesson expiry. Each teammate can send and receive up to ${shareLimit} active shares here.`
+          : status === 404
+            ? "Private memory is unavailable for this teammate."
+            : status === 409
+              ? "Memory, membership or preview changed. Reopen private memory and review again."
+              : status === 400
+                ? "Invalid change. Reopen private memory and check the text and expiry."
+                : operation.kind === "confirm"
+                  ? "Could not confirm the change. Reopen private memory to check before trying again."
+                  : "Could not load private memory. Close and reopen to try again.",
       );
     } finally {
       if (!signal.aborted) {
@@ -325,10 +382,15 @@ function MemoryDisclosure({
             {target.scope === "project" && (
               <div>
                 Changing responsibility suspends lessons until corrected. Removing this teammate
-                deletes these lessons.
+                deletes these lessons. Either change ends sharing.
               </div>
             )}
           </div>
+          {sharingStale && !review && !editor && (
+            <div role="status">
+              Shared lessons may have changed. Reopen private memory to refresh.
+            </div>
+          )}
           {review ? (
             <ReviewChange
               review={review}
@@ -348,6 +410,7 @@ function MemoryDisclosure({
           ) : (
             <LessonList
               book={book}
+              peers={peers}
               request={conversation?.request}
               pending={!!pending}
               onEdit={setEditor}
@@ -424,11 +487,13 @@ type ChangeProps = {
 
 function LessonList({
   book,
+  peers,
   request,
   pending,
   onEdit,
   onPreview,
 }: ChangeProps & {
+  peers?: SharingPeer[];
   request?: TeammateMemoryRequest;
   onEdit: (lesson: Editor) => void;
 }) {
@@ -457,6 +522,11 @@ function LessonList({
             />
           ))}
         </>
+      )}
+      {peers &&
+        book.received?.map((item) => <ReceivedLesson key={item.id} item={item} peers={peers} />)}
+      {peers && (book.shares?.length ?? 0) >= shareLimit && (
+        <div>{shareLimit} active shares. Stop sharing a lesson to share another.</div>
       )}
       {!book.lessons.length && <div role="status">No saved lessons yet.</div>}
       {request ? (
@@ -555,6 +625,16 @@ function LessonList({
                   Forget
                 </button>
               )}
+              {peers && status === "saved" && (
+                <LessonSharing
+                  book={book}
+                  lesson={lesson}
+                  number={i + 1}
+                  peers={peers}
+                  pending={pending}
+                  onPreview={onPreview}
+                />
+              )}
             </div>
           </div>
         );
@@ -585,7 +665,7 @@ function LessonEditor({
   }) {
   const current = lesson?.versions.at(-1);
   const [text, setText] = useState(initialText || current?.text || suggestion?.text || "");
-  const expired = useSuggestionExpired(suggestion);
+  const expired = useMemoryExpired(suggestion);
   const [expires, setExpires] = useState(localExpiry(current?.expires_at));
   const [reusable, setReusable] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -694,6 +774,10 @@ function LessonEditor({
 }
 
 const effects = {
+  share:
+    "Only this version becomes available for review in this project. Sharing does not send it to a model. Correcting, pausing or forgetting the lesson ends sharing.",
+  retire:
+    "This teammate will no longer be able to recall this version. Previous disclosures cannot be undone.",
   accept: "Save this private project lesson. Conflicting evidence can suspend it.",
   dismiss: "Dismiss without saving. Hecate won’t suggest this again from the same evidence.",
   add: "Save this new lesson.",
@@ -704,6 +788,8 @@ const effects = {
 };
 
 const confirmationLabels = {
+  share: "Confirm sharing",
+  retire: "Confirm stop sharing",
   accept: "Confirm acceptance",
   dismiss: "Confirm dismissal",
   add: "Confirm add",
@@ -729,14 +815,17 @@ function ReviewChange({
   const {
     before,
     after,
+    recipient,
     suggestion,
     body: { action },
   } = review;
-  const expired = useSuggestionExpired(suggestion);
+  const expired = useMemoryExpired(action === "share" ? before?.versions.at(-1) : suggestion);
   return (
     <>
       <h4 ref={heading} tabIndex={-1} style={{ margin: 0 }}>
-        Review memory change
+        {recipient
+          ? `${action === "share" ? "Share" : "Stop sharing"} with ${recipient}?`
+          : "Review memory change"}
       </h4>
       {suggestion && (
         <div>
@@ -747,10 +836,11 @@ function ReviewChange({
       {before && (
         <div>
           <strong>
-            Current · {statusLabel[before.status]} · {before.versions.length}{" "}
-            {before.versions.length === 1 ? "version" : "versions"}
+            {recipient
+              ? `Lesson · v${before.versions.length}`
+              : `Current · ${statusLabel[before.status]} · ${before.versions.length} ${before.versions.length === 1 ? "version" : "versions"}`}
           </strong>
-          <Version value={before.versions[before.versions.length - 1]} saved />
+          <Version value={before.versions[before.versions.length - 1]} saved={!recipient} />
         </div>
       )}
       {after && (
@@ -760,6 +850,7 @@ function ReviewChange({
         </div>
       )}
       <div>{effects[action]}</div>
+      {review.endsSharing && <div>This permanently ends sharing of the current version.</div>}
       {before?.versions.at(-1)?.learned && (action === "correct" || action === "forget") && (
         <div>
           {action === "correct" && "The new version is independent of future evidence. "}
@@ -768,7 +859,9 @@ function ReviewChange({
         </div>
       )}
       {expired && !pending && (
-        <div role="alert">Suggestion expired. Reopen private memory to refresh.</div>
+        <div role="alert">
+          {recipient ? "Lesson" : "Suggestion"} expired. Reopen private memory to refresh.
+        </div>
       )}
       <div style={actions}>
         <button type="button" className="btn btn-sm" disabled={pending} onClick={onCancel}>

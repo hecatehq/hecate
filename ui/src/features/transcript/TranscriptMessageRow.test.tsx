@@ -709,13 +709,13 @@ describe("TranscriptMessageRow", () => {
         body: "private wording",
         body_ref: "private location",
         metadata: {
-          scope: "project",
-          lesson_id: "l" + index,
+          scope: status === "sent" ? "shared" : "project",
+          lesson_id: status === "sent" ? "grant" : "l" + index,
           version: "3",
           provider: "local",
           model: "small",
           status,
-          reason: status === "withheld" ? "expired" : "saved",
+          reason: status === "withheld" ? "expired" : status === "sent" ? "shared" : "saved",
         },
       })),
     };
@@ -725,6 +725,8 @@ describe("TranscriptMessageRow", () => {
       expect(screen.getByText(label)).toBeVisible();
     }
     expect(screen.getByText(/project · l3 · v3 · Expired · local · small/)).toBeVisible();
+    expect(screen.getByText(/Shared lesson/)).toBeVisible();
+    expect(screen.getByText(/shared · grant · v3 · Shared by a project teammate/)).toBeVisible();
     expect(
       screen.queryByText(/private wording|private source|private location|inspect-only/),
     ).toBeNull();

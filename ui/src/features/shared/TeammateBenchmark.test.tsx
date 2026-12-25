@@ -171,6 +171,7 @@ describe("Teammate lesson benchmark", () => {
     { provider: "cloud" },
     { review_token: undefined },
     { lessons: [{ ...lesson, scope: "personal" as const }] },
+    { lessons: [{ ...lesson, scope: "shared" as const, reason: "shared" }] },
   ])("refuses an unsafe preview %j", async (change) => {
     const { user } = await setup();
     vi.mocked(previewTeammateBenchmark).mockResolvedValueOnce({

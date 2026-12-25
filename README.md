@@ -333,7 +333,10 @@ using them on a native teammate task.
 On a project roster, **Private memory** can also [suggest a package
 manager](docs/runtime/chat-sessions.md#learning-from-project-work) after two
 tasks find matching evidence. Review, edit or dismiss the suggestion.
-Nothing is adopted or shared automatically.
+Nothing is adopted or shared automatically. To [share a saved project
+lesson](docs/runtime/chat-sessions.md#sharing-a-project-lesson), choose
+**Share** and review the exact version and teammate. You can stop sharing
+without deleting your lesson.
 
 For a shared thread, select a project in **Chats**, then **Project teammates → New**.
 Choose someone on the roster. Use the **@** picker to hand the next turn to a

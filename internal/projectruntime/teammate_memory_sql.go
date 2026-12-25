@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/hecatehq/hecate/internal/storage"
 	"github.com/hecatehq/hecate/pkg/types"
@@ -133,19 +134,38 @@ func (s *SQLiteStore) CompareAndSetTeammateMemory(ctx context.Context, owner Ros
 		query = "INSERT INTO " + row.table + " (id, memory_revision, memory_lessons) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING"
 		args = []any{types.PersonalTeammateID, next.Revision, string(lessons)}
 	}
-	res, err := s.client.DB().ExecContext(ctx, query, args...)
+	tx, err := s.client.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
 	count, err := res.RowsAffected()
-	if err != nil || count != 0 {
+	if err != nil {
 		return err
+	}
+	if count != 0 {
+		if owner.ProjectID != "" {
+			// A correction, pause, stale evidence or forget must revoke the
+			// reference in the same commit, even if a later edit restores it.
+			refs, err := s.lessonShares(ctx, tx, owner, false, time.Now())
+			if err != nil {
+				return err
+			}
+			if err := s.deleteShares(ctx, tx, refs.obsolete(next.Lessons)); err != nil {
+				return err
+			}
+		}
+		return tx.Commit()
 	}
 	if row.table == s.personalMemoryTable {
 		return ErrMemoryChanged
 	}
 	var found int
-	err = s.client.DB().QueryRowContext(ctx, "SELECT 1 FROM "+row.table+row.where, row.args...).Scan(&found)
+	err = tx.QueryRowContext(ctx, "SELECT 1 FROM "+row.table+row.where, row.args...).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
 		return row.missing
 	}

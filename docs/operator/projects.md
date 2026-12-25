@@ -189,6 +189,12 @@ Look for **Suggested from project work** in that same panel. Hecate can
 from matching manifest and lockfile observations. Confirming adds a private,
 expiring lesson. It doesn't publish project guidance or authorize recall.
 
+To [share a saved lesson](../runtime/chat-sessions.md#sharing-a-project-lesson),
+open the source teammate's **Private memory**, choose **Share**, pick another
+roster member and review the wording. **Confirm sharing** makes only that
+version available to that teammate. **Stop sharing** ends future access;
+it doesn't withdraw past messages or change anyone's files.
+
 To [use private lessons](../runtime/chat-sessions.md#using-lessons-on-a-task)
 on an assignment, select a roster member in **Review & start**. Use a
 native task preset with **Project memory** set to **Include** and a specific

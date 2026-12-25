@@ -67,7 +67,7 @@ func (h *Handler) teammateBenchmark(w http.ResponseWriter, r *http.Request, run 
 			return projectapp.RecallReview{}, err
 		}
 		defer release()
-		return h.projectRoster().ReviewRecall(ctx, scope, route)
+		return h.projectRoster().ReviewBenchmarkRecall(ctx, scope, route)
 	}
 	if !run {
 		review, err := read(ctx)

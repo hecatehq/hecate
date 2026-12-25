@@ -29,7 +29,7 @@ export function verifiedRecall(
   model: string,
 ) {
   if (object !== "teammate_recall") throw new Error("Unverified lesson preview");
-  return verifiedRecallData(data, target, provider, model);
+  return verifiedRecallData(data, target, provider, model, "recall");
 }
 
 export function verifiedRecallData(
@@ -37,6 +37,7 @@ export function verifiedRecallData(
   target: TeammateOutcomeTarget,
   provider: string,
   model: string,
+  purpose: "recall" | "benchmark",
 ) {
   if (
     data.teammate_id !== target.teammate_id ||
@@ -54,7 +55,12 @@ export function verifiedRecallData(
         item.version < 1 ||
         typeof item.selected !== "boolean" ||
         !item.reason?.trim() ||
-        (item.scope !== target.scope && item.scope !== "personal") ||
+        (item.scope === "shared"
+          ? purpose !== "recall" ||
+            target.scope !== "project" ||
+            (item.selected && item.reason !== "shared")
+          : item.reason === "shared" ||
+            (item.scope !== target.scope && item.scope !== "personal")) ||
         (item.selected &&
           (!item.text?.trim() ||
             (target.scope === "project" &&
@@ -73,6 +79,8 @@ export function lessonReason(code: string) {
       return "Saved";
     case "reusable":
       return "Approved for cross-project use";
+    case "shared":
+      return "Shared by a project teammate";
     case "expired":
       return "Expired";
     case "paused":

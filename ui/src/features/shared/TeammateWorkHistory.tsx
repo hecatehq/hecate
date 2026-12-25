@@ -11,6 +11,7 @@ import { CopyableID } from "./CopyableID";
 import { Icon, Icons } from "./Icons";
 import { TeammateBenchmark } from "./TeammateBenchmark";
 import { TeammateMemory } from "./TeammateMemory";
+import type { SharingPeer } from "./TeammateSharing";
 import { TeammateTrends, outcomeCost } from "./TeammateTrends";
 
 type Props = {
@@ -24,11 +25,15 @@ type HistoryProps = Props & { notebookGeneration?: number; notebookPending?: boo
 export function TeammateExperience({
   notebookGeneration = 0,
   projectName,
+  peers,
+  changingPeer,
   onConfirming,
   ...props
 }: Props & {
   notebookGeneration?: number;
   projectName?: string;
+  peers?: SharingPeer[];
+  changingPeer?: string;
   onConfirming?: (pending: boolean) => void;
 }) {
   const [changes, setChanges] = useState(0);
@@ -44,6 +49,8 @@ export function TeammateExperience({
         key={notebookGeneration}
         {...props}
         projectName={projectName}
+        peers={peers}
+        changingPeer={changingPeer}
         onConfirming={(active) => {
           // A lost response doesn't mean that a private lesson is still current.
           if (active) setChanges((count) => count + 1);
