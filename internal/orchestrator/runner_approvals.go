@@ -100,6 +100,9 @@ func (r *Runner) resumeTaskAfterApproval(ctx context.Context, task types.Task, a
 	}
 
 	run.Status = "queued"
+	// The paused total is only a prefix once another call is possible.
+	// The next pause or completion rebuilds it from all durable model steps.
+	run.TeammateTokens = 0
 	run.RequestID = requestID
 	run.TraceID = trace.TraceID
 	run.RootSpanID = trace.RootSpanID()

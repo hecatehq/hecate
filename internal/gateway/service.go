@@ -429,6 +429,7 @@ func (h *StreamHandle) providerCallAttempted() bool {
 
 // StreamedContent holds the text accumulated during a streaming response.
 type StreamedContent struct {
+	TotalTokens  int
 	ID           string
 	Content      string
 	FinishReason string
@@ -447,6 +448,7 @@ func (h *StreamHandle) ExecuteAndCaptureDeltas(w io.Writer, onContentDelta func(
 	cap := &sseCapture{dst: w, onContentDelta: onContentDelta}
 	err := h.stream(cap)
 	return StreamedContent{
+		TotalTokens:  cap.totalTokens,
 		ID:           cap.id,
 		Content:      cap.content.String(),
 		FinishReason: cap.finishReason,
@@ -458,6 +460,7 @@ func (h *StreamHandle) ExecuteAndCaptureDeltas(w io.Writer, onContentDelta func(
 // sseCapture wraps a writer and parses OpenAI-format SSE content deltas as
 // they flow through, so the accumulated text is available after streaming ends.
 type sseCapture struct {
+	totalTokens    int
 	dst            io.Writer
 	pending        []byte
 	content        strings.Builder
@@ -499,8 +502,9 @@ func (c *sseCapture) drain() {
 			break
 		}
 		var chunk struct {
-			ID      string `json:"id"`
-			Model   string `json:"model"`
+			Usage   json.RawMessage `json:"usage"`
+			ID      string          `json:"id"`
+			Model   string          `json:"model"`
 			Choices []struct {
 				Delta struct {
 					Content   string `json:"content"`
@@ -526,6 +530,12 @@ func (c *sseCapture) drain() {
 		if chunk.Model != "" && c.model == "" {
 			c.model = chunk.Model
 		}
+		// A provider may emit interim usage. Only retain a terminal total,
+		// either alongside finish_reason or in a trailing usage-only event.
+		// Decode separately: malformed accounting must not drop content.
+		if len(chunk.Choices) > 0 {
+			c.totalTokens = 0
+		}
 		for _, choice := range chunk.Choices {
 			if choice.Delta.Content != "" {
 				c.content.WriteString(choice.Delta.Content)
@@ -536,6 +546,15 @@ func (c *sseCapture) drain() {
 			c.captureToolCallDeltas(choice.Delta.ToolCalls)
 			if choice.FinishReason != nil && *choice.FinishReason != "" {
 				c.finishReason = *choice.FinishReason
+			}
+		}
+		if len(chunk.Usage) != 0 && c.finishReason != "" {
+			var usage struct {
+				Total int `json:"total_tokens"`
+			}
+			c.totalTokens = 0
+			if json.Unmarshal(chunk.Usage, &usage) == nil && usage.Total > 0 {
+				c.totalTokens = usage.Total
 			}
 		}
 	}
@@ -631,6 +650,7 @@ func (s *Service) HandleChatStreamCapture(ctx context.Context, req types.ChatReq
 	}
 	return &types.ChatResponse{
 		ID:        id,
+		Usage:     types.Usage{TotalTokens: captured.TotalTokens},
 		Model:     model,
 		CreatedAt: time.Now().UTC(),
 		Route: types.RouteDecision{

@@ -87,6 +87,16 @@ func terminalTransitionFinishedAt(tr TerminalRunTransition) time.Time {
 	return time.Now().UTC()
 }
 
+func terminalRunCandidate(tr TerminalRunTransition, stored types.TaskRun) types.TaskRun {
+	run := mergeStoredRichInputRoute(tr.Run, stored)
+	// Cancellation can race either side of an approval pause. Only the
+	// stored Run knows whether the executor's checkpoint is still complete.
+	if run.Status == "cancelled" && tr.TrustedSupplementalRunMetadata == nil {
+		run.TeammateTokens = stored.TeammateTokens
+	}
+	return run
+}
+
 func mergeTrustedTerminalRunMetadata(winner types.TaskRun, supplemental *TerminalRunSupplementalMetadata) types.TaskRun {
 	merged := winner
 	if supplemental == nil {

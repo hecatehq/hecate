@@ -29,7 +29,7 @@ func TestStreamHandleExecuteAndCaptureDeltasCapturesContentAndToolCalls(t *testi
 				`data: {"id":"chatcmpl_1","model":"gpt-test","choices":[{"delta":{"content":"there"},"finish_reason":null}]}` + "\n\n",
 				`data: {"id":"chatcmpl_1","model":"gpt-test","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"shell_exec","arguments":"{\"command\""}}]},"finish_reason":null}]}` + "\n\n",
 				`data: {"id":"chatcmpl_1","model":"gpt-test","choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":":\"git status\"}"}}]},"finish_reason":null}]}` + "\n\n",
-				`data: {"id":"chatcmpl_1","model":"gpt-test","choices":[{"delta":{},"finish_reason":"tool_calls"}]}` + "\n\n",
+				`data: {"id":"chatcmpl_1","model":"gpt-test","choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"total_tokens":25}}` + "\n\n",
 				"data: [DONE]\n\n",
 			}
 			for _, chunk := range chunks {
@@ -54,6 +54,9 @@ func TestStreamHandleExecuteAndCaptureDeltasCapturesContentAndToolCalls(t *testi
 	if captured.Content != "Hello there" {
 		t.Fatalf("content = %q, want Hello there", captured.Content)
 	}
+	if captured.TotalTokens != 25 {
+		t.Fatalf("terminal token count = %d", captured.TotalTokens)
+	}
 	if strings.Join(deltas, "") != "Hello there" {
 		t.Fatalf("deltas = %#v, want streamed content chunks", deltas)
 	}
@@ -66,6 +69,17 @@ func TestStreamHandleExecuteAndCaptureDeltasCapturesContentAndToolCalls(t *testi
 	}
 	if !strings.Contains(forwarded.String(), "Hello ") || !strings.Contains(forwarded.String(), "[DONE]") {
 		t.Fatalf("forwarded stream missing original chunks:\n%s", forwarded.String())
+	}
+}
+
+func TestStreamCaptureDoesNotCountPartialOrMalformedUsage(t *testing.T) {
+	for _, usage := range []string{`null`, `{}`, `{"total_tokens":-1}`, `{"total_tokens":"unknown"}`} {
+		c := &sseCapture{dst: io.Discard}
+		_, _ = io.WriteString(c, "data: "+`{"choices":[{"delta":{"content":"hi"}}],"usage":{"total_tokens":8}}`+"\n\n")
+		_, _ = io.WriteString(c, "data: "+`{"choices":[{"delta":{"content":"!"},"finish_reason":"stop"}],"usage":`+usage+"}\n\n")
+		if c.totalTokens != 0 || c.content.String() != "hi!" {
+			t.Fatalf("usage %s: tokens=%d, content=%q", usage, c.totalTokens, c.content.String())
+		}
 	}
 }
 
@@ -102,6 +116,9 @@ func TestServiceHandleChatStreamCaptureIncludesRouteMetadata(t *testing.T) {
 	}
 	if resp.Model != "model-b" {
 		t.Fatalf("model = %q, want streamed model-b", resp.Model)
+	}
+	if resp.Usage.TotalTokens != 37 {
+		t.Fatalf("usage-only event not captured: %+v", resp.Usage)
 	}
 	if len(resp.Choices) != 1 || resp.Choices[0].Message.Content != "hello" {
 		t.Fatalf("choices = %+v, want captured no-space SSE content", resp.Choices)
@@ -522,6 +539,7 @@ func (p *streamingSequenceProvider) ChatStream(_ context.Context, _ types.ChatRe
 	chunks := []string{
 		`data:{"id":"chatcmpl-stream-route","model":"model-b","choices":[{"delta":{"content":"hello"},"finish_reason":null}]}` + "\n\n",
 		`data:{"id":"chatcmpl-stream-route","model":"model-b","choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n\n",
+		`data:{"choices":[],"usage":{"total_tokens":37}}` + "\n\n",
 		"data:[DONE]\n\n",
 	}
 	for _, chunk := range chunks {
