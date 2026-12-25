@@ -419,6 +419,7 @@ describe("Project roster", () => {
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => late.resolve());
     expect(await screen.findByText("No saved lessons yet.")).toBeVisible();
+    expect(button("Private memory for Athena")).toHaveFocus();
     expect(button("Close")).toBeEnabled();
   });
 
