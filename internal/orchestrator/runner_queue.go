@@ -95,6 +95,13 @@ func (r *Runner) hasInFlightJob(runID string) bool {
 	return r.requireQueueCoordinator().hasInFlightJob(runID)
 }
 
+// RunExecutorActive reports whether this process still owns an executor
+// for a run. A terminal row alone does not imply cancellation has drained.
+// Callers must also fence new admissions for the resource they are checking.
+func (r *Runner) RunExecutorActive(runID string) bool {
+	return r.queueCoordinator != nil && r.queueCoordinator.hasInFlightJob(runID)
+}
+
 func (r *Runner) inFlightJobCount() int {
 	if r.queueCoordinator == nil {
 		return 0
