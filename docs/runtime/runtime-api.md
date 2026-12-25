@@ -3725,6 +3725,9 @@ Read `data.revision` (initially `""`) and `data.lessons`. Each lesson has
 an `id`, a current `status` (`saved`, `paused`, `expired`, `needs_review`)
 and oldest-first `versions` with `text`, `source: "operator"`, `created_at`,
 optional `expires_at` and `reusable`. Notebook mutations never call a model.
+The operator UI uses these same endpoints for conversational memory and
+profile changes. The messages API does not parse memory commands. Clients
+must keep notebook requests out of message and live guidance payloads.
 
 For example, POST to `/teammates/personal/memory/preview?scope=personal`:
 

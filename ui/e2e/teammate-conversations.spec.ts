@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import {
   expect,
   mockGatewayAPIs,
@@ -144,18 +146,24 @@ test("inspect private teammate work history without sending a message", async ({
   expect(gateway.chatMessagePayloads).toHaveLength(0);
 });
 
-test("review a private lesson before saving, without sending a Chat message", async ({ page }) => {
+async function openPersonalLessonChat(page: Page, text: string) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const member = { id: "tm_lesson", name: "Athena" };
   const gateway = await mockGatewayAPIs(page, {
     settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
     projects: [],
     teammates: [member],
+    models: MOCK_MODELS.map((model) => ({
+      ...model,
+      metadata: {
+        ...model.metadata,
+        capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
+      },
+    })),
   });
   await page.route("/hecate/v1/teammates", (route) =>
     route.fulfill({ json: { object: "teammates", data: [member] } }),
   );
-  const text = "Check that dependencies are ready.";
   const lesson = {
     id: "l1",
     status: "saved",
@@ -169,8 +177,14 @@ test("review a private lesson before saving, without sending a Chat message", as
     expect(url.search).toBe("?scope=personal");
     const op = url.pathname.split("/").at(-1)!;
     requests.push(op);
+    expect(request.method()).toBe(op === "memory" ? "GET" : "POST");
     if (op !== "memory") {
-      expect(request.postDataJSON()).toMatchObject({ action: "add", expected_revision: "", text });
+      expect(request.postDataJSON()).toMatchObject({
+        action: "add",
+        expected_revision: "",
+        text,
+        reusable: false,
+      });
       if (op === "confirm") {
         expect(request.postDataJSON().preview_digest).toBe("reviewed");
         saved = true;
@@ -193,6 +207,12 @@ test("review a private lesson before saving, without sending a Chat message", as
   await page.getByRole("button", { name: "New teammate conversation" }).click();
   await page.getByRole("button", { name: "Athena", exact: true }).click();
   await expect(page.getByText("Personal teammate · Athena · Tools on")).toBeVisible();
+  return { gateway, requests };
+}
+
+test("review a private lesson before saving, without sending a Chat message", async ({ page }) => {
+  const text = "Check that dependencies are ready.";
+  const { gateway, requests } = await openPersonalLessonChat(page, text);
   await page.getByRole("button", { name: "Chat settings" }).click();
   const name = "Private memory for Athena";
   const toggle = page.getByRole("button", { name });
@@ -212,6 +232,57 @@ test("review a private lesson before saving, without sending a Chat message", as
   await expect(memory.getByText(text)).toBeVisible();
   expect(requests).toEqual(["memory", "preview", "confirm", "memory"]);
   expect(gateway.chatMessagePayloads).toHaveLength(0);
+});
+
+test("review private memory from the teammate composer without sending or queueing", async ({
+  page,
+}) => {
+  const text = "we use Bun.";
+  const { gateway, requests } = await openPersonalLessonChat(page, text);
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  const dialog = page.getByRole("dialog", { name: /Private memory/ });
+  const expectPrivate = async () => {
+    expect(gateway.chatMessagePayloads).toHaveLength(0);
+    await expect(page.getByLabel("Queued messages")).toHaveCount(0);
+    expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+      text,
+    );
+  };
+  await page.getByRole("button", { name: /Model picker:/ }).click();
+  await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
+  await page.getByRole("button", { name: "Chat settings" }).click();
+  const notebook = page.getByRole("button", { name: "Private memory for Athena" });
+  await notebook.click();
+  await expect(page.getByText("No saved lessons yet.")).toBeVisible();
+  expect(requests).toEqual(["memory"]);
+  requests.length = 0;
+  await message.fill("Remember that we use Bun.");
+  await expectPrivate();
+  expect(requests).toEqual([]);
+  await message.press("Enter");
+  const lesson = dialog.getByRole("textbox", { name: "Lesson text" });
+  await expect(lesson).toHaveValue(text);
+  await expect(lesson).toBeFocused();
+  expect(requests).toEqual(["memory"]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(lesson).toBeInViewport();
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(
+    true,
+  );
+  await dialog.getByRole("button", { name: "Preview change" }).press("Enter");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(dialog.getByText(text, { exact: true })).toBeVisible();
+  await expectPrivate();
+  expect(requests).toEqual(["memory", "preview"]);
+  await dialog.getByRole("button", { name: "Confirm add" }).press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(message).toHaveValue("");
+  await expect(message).toBeFocused();
+  await expect(notebook).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText(text, { exact: false })).toHaveCount(0);
+  await expectPrivate();
+  expect(requests).toEqual(["memory", "preview", "confirm"]);
 });
 
 const reviewer = {

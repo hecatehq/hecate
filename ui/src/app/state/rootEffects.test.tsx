@@ -223,7 +223,7 @@ function ChatStopFenceHarness() {
 describe("RootEffects", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("pauses older queued work on a private lesson Task without granting consent to the queue", () => {
+  function renderTeammateQueue(content: string) {
     const session: ChatSessionRecord = {
       id: "chat_review",
       title: "Review",
@@ -261,7 +261,7 @@ describe("RootEffects", () => {
         {
           id: "before-review",
           session_id: session.id,
-          content: "Run tests",
+          content,
           execution_mode: "hecate_task",
           tools_enabled: true,
           provider_filter: "openai",
@@ -300,6 +300,17 @@ describe("RootEffects", () => {
         { state, actions: createRuntimeConsoleActions() },
       ),
     );
+    return submitAgentChat;
+  }
+
+  it("never drains a private memory request from a restored teammate queue", () => {
+    const submitAgentChat = renderTeammateQueue("/remember private lesson");
+    fireEvent.click(screen.getByRole("button", { name: "Start fresh" }));
+    expect(submitAgentChat).not.toHaveBeenCalled();
+  });
+
+  it("pauses older queued work on a private lesson Task without granting consent to the queue", () => {
+    const submitAgentChat = renderTeammateQueue("Run tests");
     expect(submitAgentChat).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Start fresh" }));
     expect(submitAgentChat).toHaveBeenCalledExactlyOnceWith(

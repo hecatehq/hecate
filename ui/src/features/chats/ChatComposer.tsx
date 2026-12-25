@@ -22,6 +22,10 @@ import { usePersistedState } from "../../lib/persistedState";
 import type { SelectedModelIssue } from "../../lib/provider-issues";
 import { providerDisplayName, runtimeProviderForKey } from "../../lib/provider-utils";
 import { taskUsesLessons } from "../../lib/teammate-recall";
+import { teammateMemoryRequest } from "../../lib/teammate-memory-request";
+import type { TeammateOutcomeTarget } from "../../types/teammate";
+import { TeammateMemory } from "../shared/TeammateMemory";
+import { useTeammateMemoryDraft } from "./useTeammateMemoryDraft";
 import { useTeammateRecall } from "../shared/useTeammateRecall";
 import type { ChatAvailableCommandRecord, ChatConfigOptionRecord } from "../../types/chat";
 import type { ModelRecord } from "../../types/model";
@@ -156,6 +160,9 @@ type MessageCommandSuggestion = {
 };
 
 export type ChatComposerProps = {
+  teammateLabel?: string;
+  linkedProjectName?: string;
+  onMemorySaved?: () => void;
   // Active chat shape (derived in ChatView and threaded through here).
   isAgentChat: boolean;
   isHecateChat: boolean;
@@ -243,7 +250,6 @@ export function ChatComposer(props: ChatComposerProps) {
   });
   // Pull the slice fields the composer reads. Destructured to keep the
   // rest of the component readable.
-  const message = runtime.state.message;
   const rawChatError = chat.state.chatError;
   const chatErrorAction = chat.state.chatErrorAction;
   const chatErrorCode = chat.state.chatErrorCode;
@@ -324,6 +330,34 @@ export function ChatComposer(props: ChatComposerProps) {
   // A later transcript snapshot can have a different last sender, even for
   // the same teammate. Once composing, keep the exact reviewed address.
   const draftAddress = recipient?.address;
+  const teammate =
+    isHecateChat && activeSessionID === activeChatSession?.id
+      ? activeChatSession.teammate
+      : undefined;
+  const target: TeammateOutcomeTarget | undefined = !teammate
+    ? undefined
+    : activeChatSession?.project_id
+      ? recipient?.selected && draftAddress
+        ? {
+            scope: "project",
+            teammate_id: draftAddress.teammateID,
+            project_id: activeChatSession.project_id,
+            membership_revision: draftAddress.expectedMembershipRevision,
+          }
+        : undefined
+      : teammate.project_id
+        ? undefined
+        : { scope: "personal", teammate_id: teammate.id };
+  const memory = useTeammateMemoryDraft(
+    teammate ? activeSessionID : undefined,
+    target,
+    draftAddress,
+  );
+  const privateQueueItems = new Set(
+    teammate ? activeQueuedChatMessages.filter((item) => teammateMemoryRequest(item.content)) : [],
+  );
+  const message = memory.text;
+  const memoryLabel = recipient?.selected?.label ?? props.teammateLabel;
   const hasDraft = Boolean(message.trim() || chat.state.pendingChatAttachments.length);
   const { setProjectChatRecipient } = chat.actions;
   useEffect(() => {
@@ -343,10 +377,6 @@ export function ChatComposer(props: ChatComposerProps) {
     setProjectChatRecipient,
   ]);
   const activeRecall = taskUsesLessons(activeChatSession);
-  const teammate =
-    isHecateChat && activeSessionID === activeChatSession?.id
-      ? activeChatSession.teammate
-      : undefined;
   const staleRecall = Boolean(
     teammate && chatErrorStatus === 409 && chatErrorCode === "teammate.recall_stale",
   );
@@ -357,18 +387,7 @@ export function ChatComposer(props: ChatComposerProps) {
       activeChatSession?.task_id,
       draftAddress?.expectedExecutionRevision,
     ]),
-    target: !teammate
-      ? undefined
-      : activeChatSession?.project_id
-        ? recipient?.selected && draftAddress
-          ? {
-              scope: "project",
-              teammate_id: draftAddress.teammateID,
-              project_id: activeChatSession.project_id,
-              membership_revision: draftAddress.expectedMembershipRevision,
-            }
-          : undefined
-        : { scope: "personal", teammate_id: teammate.id },
+    target,
     provider: providerFilter,
     resolvedProvider: teammate
       ? runtimeProviderForKey(providerFilter, providers, settings.state.config?.providers)?.name
@@ -408,6 +427,13 @@ export function ChatComposer(props: ChatComposerProps) {
   const chatCancelling =
     rawChatCancelling && chat.state.chatCancellingSessionID === activeSessionID;
   const [steeringSending, setSteeringSending] = useState(false);
+  const memoryBlocked =
+    !target ||
+    !memoryLabel ||
+    composerRouteControlsDisabled ||
+    attachmentTurnInFlight ||
+    steeringSending ||
+    chat.state.chatOwnershipMutationInFlight;
   const anotherChatCancelling = rawChatCancelling && !chatCancelling;
   const stopActionLabel =
     activeTurnKind === "external_agent"
@@ -519,13 +545,23 @@ export function ChatComposer(props: ChatComposerProps) {
   const [commandPickerDismissed, setCommandPickerDismissed] = useState(false);
   const [activeCommandIndex, setActiveCommandIndex] = useState(0);
   const [composerFocused, setComposerFocused] = useState(false);
-  const commandQuery = messageCommandQuery(message);
+  const commandQuery = memory.request ? null : messageCommandQuery(message);
   const commandSuggestions = useMemo(() => {
     if (commandQuery === null) return [];
     const query = commandQuery.toLowerCase();
     const suggestions: MessageCommandSuggestion[] = [];
 
     if (isHecateChat) {
+      if (teammate) {
+        for (const [name, description] of [
+          ["remember", "Add a private lesson"],
+          ["correct", "Choose a private lesson to correct"],
+          ["forget", "Choose a private lesson to forget"],
+        ]) {
+          if (name.startsWith(query))
+            suggestions.push({ kind: "hecate", name, description, sourceLabel: "Private memory" });
+        }
+      }
       for (const command of availableHecateMessageCommands({
         projectProposalAvailable:
           projectProposalAvailable && !projectProposalDrafting && Boolean(onDraftProjectProposal),
@@ -566,6 +602,7 @@ export function ChatComposer(props: ChatComposerProps) {
     return suggestions;
   }, [
     activeChatSession?.available_commands,
+    teammate,
     activeHecateTaskID,
     activeSessionID,
     commandQuery,
@@ -643,7 +680,7 @@ export function ChatComposer(props: ChatComposerProps) {
   }, [composerVisible, message, textareaRef]);
 
   function setComposerText(value: string, cursorAtEnd = false) {
-    runtime.actions.setMessage(value);
+    memory.change(value);
     if (!cursorAtEnd) return;
     requestAnimationFrame(() => {
       const node = textareaRef.current;
@@ -655,8 +692,7 @@ export function ChatComposer(props: ChatComposerProps) {
 
   function handleMessageChange(value: string) {
     messageHistoryCursorRef.current = null;
-    messageHistoryPendingTextRef.current = value;
-    runtime.actions.setMessage(value);
+    memory.change(value);
   }
 
   function insertDictationTranscript(transcript: string) {
@@ -669,12 +705,10 @@ export function ChatComposer(props: ChatComposerProps) {
       selectionStart,
       selectionEnd,
     );
-    messageHistoryCursorRef.current = null;
-    messageHistoryPendingTextRef.current = insertion.value;
-    runtime.actions.setMessage(insertion.value);
+    handleMessageChange(insertion.value);
     requestAnimationFrame(() => {
       const textarea = textareaRef.current;
-      if (!textarea) return;
+      if (!textarea || textarea.closest("[inert]")) return;
       textarea.focus();
       textarea.setSelectionRange(insertion.cursor, insertion.cursor);
     });
@@ -737,6 +771,7 @@ export function ChatComposer(props: ChatComposerProps) {
   }
 
   function handleMessageHistoryKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (memory.request) return false;
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return false;
     if (messageHistory.length === 0) return false;
 
@@ -869,6 +904,15 @@ export function ChatComposer(props: ChatComposerProps) {
   }
 
   function handleSubmit(e: SyntheticEvent<HTMLFormElement>) {
+    if (memory.request || memory.reviewing) {
+      e.preventDefault();
+      if (memoryBlocked || memory.reviewing) return;
+      messageHistoryCursorRef.current = null;
+      messageHistoryPendingTextRef.current = "";
+      recall.clearPreview();
+      memory.open();
+      return;
+    }
     if (steeringSending) {
       e.preventDefault();
       return;
@@ -1028,6 +1072,7 @@ export function ChatComposer(props: ChatComposerProps) {
     <form
       ref={formRef}
       className="chat-composer"
+      inert={!!memory.reviewing}
       onSubmit={handleSubmit}
       style={{
         borderTop: "1px solid var(--border)",
@@ -1088,6 +1133,7 @@ export function ChatComposer(props: ChatComposerProps) {
               recipient={recipient}
               disabled={
                 composerRouteControlsDisabled ||
+                Boolean(memory.request && target) ||
                 attachmentTurnInFlight ||
                 chat.state.chatOwnershipMutationInFlight
               }
@@ -1211,21 +1257,23 @@ export function ChatComposer(props: ChatComposerProps) {
                           (queued) => queued.delivery_storage_conflict === "ready_replacement",
                         )
                       ? "queue id conflict — remove and submit again"
-                      : activeQueuedChatMessages.some(
-                            (queued) => queued.delivery_state === "submitting",
-                          )
-                        ? "sending queued item…"
+                      : privateQueueItems.size > 0
+                        ? "private requests cannot be queued"
                         : activeQueuedChatMessages.some(
-                              (queued) => queued.delivery_state === "reconcile_required",
+                              (queued) => queued.delivery_state === "submitting",
                             )
-                          ? "check delivery status before retrying"
-                          : activeRecall
-                            ? "queue paused while private lessons are active — start fresh to resume"
-                            : activeQueuedChatMessages.some(
-                                  (queued) => queued.delivery_state === "retryable",
-                                )
-                              ? "review the failed item before retrying"
-                              : "will send when current work finishes"}
+                          ? "sending queued item…"
+                          : activeQueuedChatMessages.some(
+                                (queued) => queued.delivery_state === "reconcile_required",
+                              )
+                            ? "check delivery status before retrying"
+                            : activeRecall
+                              ? "queue paused while private lessons are active — start fresh to resume"
+                              : activeQueuedChatMessages.some(
+                                    (queued) => queued.delivery_state === "retryable",
+                                  )
+                                ? "review the failed item before retrying"
+                                : "will send when current work finishes"}
                 </span>
               </div>
               {activeQueuedChatMessages.map((queued, index) => (
@@ -1261,10 +1309,33 @@ export function ChatComposer(props: ChatComposerProps) {
                     className="queued-chat-message-input"
                     value={queued.content}
                     disabled={queued.delivery_state === "submitting"}
-                    readOnly={queued.delivery_state === "reconcile_required"}
-                    onChange={(event) =>
-                      chat.actions.updateQueuedChatMessage(queued.id, event.target.value)
+                    readOnly={
+                      queued.delivery_state === "reconcile_required" ||
+                      privateQueueItems.has(queued)
                     }
+                    onChange={(event) => {
+                      if (privateQueueItems.has(queued)) return;
+                      const value = event.target.value;
+                      if (teammate && teammateMemoryRequest(value)) {
+                        // Don't auto-send a prompt the operator tried to replace.
+                        event.currentTarget.blur();
+                        chat.actions.setQueuedChatMessages((items) =>
+                          items.map((item) =>
+                            item.id === queued.id &&
+                            item.content === queued.content &&
+                            !item.delivery_state
+                              ? { ...item, delivery_state: "retryable" }
+                              : item,
+                          ),
+                        );
+                        settingsActions.setNoticeMessage(
+                          "error",
+                          "Use Message to review private memory. The queued edit was not saved.",
+                        );
+                        return;
+                      }
+                      chat.actions.updateQueuedChatMessage(queued.id, value);
+                    }}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" && !event.shiftKey) event.preventDefault();
                     }}
@@ -1281,7 +1352,8 @@ export function ChatComposer(props: ChatComposerProps) {
                     }}
                   />
                   <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                    {queued.delivery_state === "reconcile_required" &&
+                    {!privateQueueItems.has(queued) &&
+                      queued.delivery_state === "reconcile_required" &&
                       queued.delivery_storage_conflict !== "ready_replacement" && (
                         <button
                           type="button"
@@ -1298,21 +1370,29 @@ export function ChatComposer(props: ChatComposerProps) {
                           check status
                         </button>
                       )}
-                    {queued.delivery_state === "retryable" && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        aria-label={`Retry queued message ${index + 1}`}
-                        disabled={activeRecall}
-                        onClick={() => chat.actions.retryQueuedChatMessage(queued.id)}
-                        style={{
-                          padding: "2px 6px",
-                          fontFamily: "var(--font-mono)",
-                          fontSize: 10,
-                        }}
-                      >
-                        retry
-                      </button>
+                    {privateQueueItems.has(queued) ? (
+                      <span role="status" style={{ maxWidth: 180 }}>
+                        {queued.delivery_storage_fenced || queued.delivery_state === "submitting"
+                          ? "Replay blocked. Check the original tab and transcript. Delivery is uncertain."
+                          : "Private request blocked. Remove it and use Message."}
+                      </span>
+                    ) : (
+                      queued.delivery_state === "retryable" && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          aria-label={`Retry queued message ${index + 1}`}
+                          disabled={activeRecall}
+                          onClick={() => chat.actions.retryQueuedChatMessage(queued.id)}
+                          style={{
+                            padding: "2px 6px",
+                            fontFamily: "var(--font-mono)",
+                            fontSize: 10,
+                          }}
+                        >
+                          retry
+                        </button>
+                      )
                     )}
                     <button
                       type="button"
@@ -1323,7 +1403,7 @@ export function ChatComposer(props: ChatComposerProps) {
                         queued.delivery_storage_fenced === true
                       }
                       title={
-                        queued.delivery_storage_fenced
+                        queued.delivery_storage_fenced && !privateQueueItems.has(queued)
                           ? "Check delivery status before removing a queued item observed from another tab or reload."
                           : undefined
                       }
@@ -1479,6 +1559,8 @@ export function ChatComposer(props: ChatComposerProps) {
                 ref={textareaRef}
                 className="chat-composer-message"
                 aria-label="Message"
+                autoComplete={teammate ? "off" : undefined}
+                spellCheck={teammate ? false : undefined}
                 aria-activedescendant={activeCommandOptionID}
                 aria-controls={commandPickerVisible ? commandListboxID : undefined}
                 aria-haspopup="listbox"
@@ -1534,11 +1616,11 @@ export function ChatComposer(props: ChatComposerProps) {
               />
               <ChatDictationControl
                 key={activeSessionID || "new-chat"}
-                disabled={composerInputDisabled}
+                disabled={composerInputDisabled || !!memory.reviewing}
                 onOpenConnections={onNavigate ? openDictationSetup : undefined}
                 onTranscript={insertDictationTranscript}
               />
-              {liveSteeringAvailable && (
+              {liveSteeringAvailable && !memory.request && (
                 <button
                   className="btn btn-ghost btn-sm chat-composer-touch-action"
                   type="button"
@@ -1561,51 +1643,91 @@ export function ChatComposer(props: ChatComposerProps) {
                   {steeringSending ? "Sending…" : "Send now"}
                 </button>
               )}
-              <button
-                className="chat-composer-touch-action chat-composer-send"
-                type="submit"
-                aria-describedby={workspaceModePending ? workspaceModeStatusID : undefined}
-                aria-label={
-                  workspaceModePending
-                    ? "Wait for workspace execution confirmation"
-                    : attachmentTurnInFlight
-                      ? "Wait for attachment response"
-                      : queueingMessage
-                        ? "Queue message"
-                        : "Send message"
-                }
-                disabled={sendDisabled || steeringSending}
-                title={
-                  workspaceModePending
-                    ? "Wait for Hecate to confirm workspace execution before sending"
-                    : attachmentTurnInFlight
-                      ? "Wait for the attachment response before sending this message"
-                      : queueingMessage
-                        ? "Queue this message after current work finishes"
-                        : messageSendBlocked
-                          ? "Complete chat setup before sending"
+              {memory.request ? (
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm chat-composer-touch-action chat-composer-send"
+                  aria-haspopup="dialog"
+                  disabled={memoryBlocked}
+                >
+                  Review memory
+                </button>
+              ) : (
+                <button
+                  className="chat-composer-touch-action chat-composer-send"
+                  type="submit"
+                  aria-describedby={workspaceModePending ? workspaceModeStatusID : undefined}
+                  aria-label={
+                    workspaceModePending
+                      ? "Wait for workspace execution confirmation"
+                      : attachmentTurnInFlight
+                        ? "Wait for attachment response"
+                        : queueingMessage
+                          ? "Queue message"
                           : "Send message"
-                }
-                style={{
-                  width: 28,
-                  height: 28,
-                  flexShrink: 0,
-                  borderRadius: "var(--radius-sm)",
-                  background: !sendDisabled ? "var(--teal)" : "var(--bg4)",
-                  border: "none",
-                  cursor: !sendDisabled ? "pointer" : "default",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  transition: "background 0.1s",
-                  color: !sendDisabled ? "var(--bg0)" : "var(--t3)",
-                }}
-              >
-                <Icon d={Icons.send} size={14} />
-              </button>
+                  }
+                  disabled={sendDisabled || steeringSending}
+                  title={
+                    workspaceModePending
+                      ? "Wait for Hecate to confirm workspace execution before sending"
+                      : attachmentTurnInFlight
+                        ? "Wait for the attachment response before sending this message"
+                        : queueingMessage
+                          ? "Queue this message after current work finishes"
+                          : messageSendBlocked
+                            ? "Complete chat setup before sending"
+                            : "Send message"
+                  }
+                  style={{
+                    width: 28,
+                    height: 28,
+                    flexShrink: 0,
+                    borderRadius: "var(--radius-sm)",
+                    background: !sendDisabled ? "var(--teal)" : "var(--bg4)",
+                    border: "none",
+                    cursor: !sendDisabled ? "pointer" : "default",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    transition: "background 0.1s",
+                    color: !sendDisabled ? "var(--bg0)" : "var(--t3)",
+                  }}
+                >
+                  <Icon d={Icons.send} size={14} />
+                </button>
+              )}
             </div>
           </div>
-          {recallBlocksQueue && (
+          {memory.request && (
+            <p
+              role="status"
+              style={{
+                maxWidth: 820,
+                margin: "6px auto 0",
+                color: "var(--t1)",
+                fontSize: 12,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {target
+                ? `Private memory · ${memoryLabel} · ${target.scope === "project" ? props.linkedProjectName : "Personal"}`
+                : "Choose a current teammate to review private memory."}
+              {" · Not sent to chat."}
+              {chat.state.pendingChatAttachments.length > 0 && " Files stay in the composer."}
+              {memory.restored && " A restored message is waiting behind this draft."}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  memory.change("");
+                  textareaRef.current?.focus();
+                }}
+              >
+                Clear private draft
+              </button>
+            </p>
+          )}
+          {!memory.request && recallBlocksQueue && (
             <p
               role="status"
               style={{ maxWidth: 820, margin: "6px auto 0", color: "var(--t2)", fontSize: 11 }}
@@ -1613,15 +1735,19 @@ export function ChatComposer(props: ChatComposerProps) {
               Wait for the current turn to finish. Private lesson choices cannot be queued.
             </p>
           )}
-          {!recallBlocksQueue && isHecateChat && activeHecateTaskID && queueingMessage && (
-            <p style={{ maxWidth: 820, margin: "6px auto 0", color: "var(--t2)", fontSize: 11 }}>
-              {recipient
-                ? "The selected teammate will receive this message after the current run."
-                : liveSteeringAvailable
-                  ? "Send now adds text guidance after the current operation. Queue message starts a follow-up after this run."
-                  : "Live guidance is unavailable while approval is pending. Resolve the approval or queue a follow-up."}
-            </p>
-          )}
+          {!memory.request &&
+            !recallBlocksQueue &&
+            isHecateChat &&
+            activeHecateTaskID &&
+            queueingMessage && (
+              <p style={{ maxWidth: 820, margin: "6px auto 0", color: "var(--t2)", fontSize: 11 }}>
+                {recipient
+                  ? "The selected teammate will receive this message after the current run."
+                  : liveSteeringAvailable
+                    ? "Send now adds text guidance after the current operation. Queue message starts a follow-up after this run."
+                    : "Live guidance is unavailable while approval is pending. Resolve the approval or queue a follow-up."}
+              </p>
+            )}
           {composerNoticeVisible && (
             <div
               aria-label="Composer notices"
@@ -1749,7 +1875,7 @@ export function ChatComposer(props: ChatComposerProps) {
                       Stop
                     </button>
                   )}
-                {projectProposalAvailable && onDraftProjectProposal && (
+                {!memory.request && projectProposalAvailable && onDraftProjectProposal && (
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
@@ -1786,12 +1912,29 @@ export function ChatComposer(props: ChatComposerProps) {
                     flexShrink: 0,
                   }}
                 >
-                  {modEnterMode ? `${modKey}+↵ to send` : "↵ to send"}
+                  {modEnterMode ? `${modKey}+↵` : "↵"} {memory.request ? "to review" : "to send"}
                 </button>
               )}
             </div>
           )}
         </>
+      )}
+      {memory.reviewing && target && memoryLabel && (
+        <TeammateMemory
+          target={target}
+          label={memoryLabel}
+          projectName={props.linkedProjectName}
+          conversation={{
+            request: memory.reviewing,
+            returnFocusRef: textareaRef,
+            onClose: memory.close,
+            onSaved: () => {
+              memory.close();
+              props.onMemorySaved?.();
+              settingsActions.setNoticeMessage("success", "Private memory updated.");
+            },
+          }}
+        />
       )}
     </form>
   );

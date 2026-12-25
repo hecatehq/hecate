@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { type ChatTarget } from "../app/state/_shared";
 import { buildLocalProviderIssue } from "../lib/provider-issues";
 import { taskUsesLessons } from "../lib/teammate-recall";
+import { teammateMemoryRequest } from "../lib/teammate-memory-request";
 import type { LocalProviderIssue } from "../lib/provider-issues";
 import { filterModelsByKind, filterModelsByProvider } from "../lib/runtime-utils";
 import {
@@ -524,7 +525,11 @@ export function useRuntimeConsole() {
       setQueuedChatMessages((current) => current.filter((item) => item.id !== next.id));
       return;
     }
-    if (next.delivery_state || activeRecall) {
+    if (
+      next.delivery_state ||
+      activeRecall ||
+      (activeChatSession.teammate && teammateMemoryRequest(next.content))
+    ) {
       queuedMessageAttemptSignatureRef.current = "";
       return;
     }
@@ -576,6 +581,7 @@ export function useRuntimeConsole() {
     activeChatSession?.id,
     activeChatSession?.latest_run_id,
     activeChatSession?.status,
+    activeChatSession?.teammate,
     activeChatSession?.updated_at,
     activeRecall,
     activeChatSessionID,

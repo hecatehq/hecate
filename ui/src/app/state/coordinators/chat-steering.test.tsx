@@ -9,11 +9,12 @@ import { ProjectsProvider } from "../projects";
 import { SettingsProvider } from "../settings";
 import { ApprovalsProvider } from "../approvals";
 import { UsageProvider } from "../usage";
-import { ApiError, steerTaskRun } from "../../../lib/api";
+import { ApiError, createChatMessage, steerTaskRun } from "../../../lib/api";
 
 vi.mock("../../../lib/api", async (original) => ({
   ...(await original<typeof import("../../../lib/api")>()),
   steerTaskRun: vi.fn(),
+  createChatMessage: vi.fn(),
 }));
 
 function setup(overrides: Partial<ChatState> = {}) {
@@ -64,6 +65,51 @@ describe("live guidance coordinator", () => {
   beforeEach(() => {
     vi.mocked(steerTaskRun).mockReset();
     sessionStorage.clear();
+  });
+  it("rejects private instructions before steering, queueing or replaying a keyed POST", async () => {
+    const content = "/remember a private lesson";
+    const { result } = setup({
+      activeChatSession: {
+        id: "chat",
+        agent_id: "hecate",
+        title: "Work",
+        workspace: "",
+        teammate: { id: "personal", name: "Hecate" },
+        status: "running",
+        task_id: "task",
+        latest_run_id: "run",
+        messages: [],
+      },
+      queuedChatMessages: [
+        {
+          id: "private",
+          session_id: "chat",
+          delivery_state: "reconcile_required",
+          delivery_idempotency_keyed: true,
+          content,
+          execution_mode: "hecate_task",
+          agent_id: "hecate",
+          tools_enabled: true,
+          provider_filter: "openai",
+          model: "model",
+          workspace: "",
+          system_prompt: "",
+          created_at: "2026-07-14T10:00:00Z",
+        },
+      ],
+    });
+    act(() => result.current.runtime.actions.setMessage(content));
+    const before = result.current.chat.state.queuedChatMessages;
+    expect(before[0]?.delivery_state).toBe("reconcile_required");
+    await act(async () => {
+      expect(await result.current.actions.steerActiveRun("task", "run")).toBe(false);
+      expect(await result.current.actions.reconcileQueuedChatMessage("private")).toBe(false);
+      await result.current.actions.submitAgentChat();
+    });
+    expect(steerTaskRun).not.toHaveBeenCalled();
+    expect(createChatMessage).not.toHaveBeenCalled();
+    expect(result.current.chat.state.queuedChatMessages).toEqual(before);
+    expect(result.current.runtime.state.message).toBe(content);
   });
   it("retries an ambiguous response with the same identity and preserves the draft", async () => {
     vi.mocked(steerTaskRun)

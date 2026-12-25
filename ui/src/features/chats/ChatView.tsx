@@ -50,6 +50,7 @@ import {
 import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
 import { isMobileTauriRuntime } from "../../lib/tauri";
 import { chatTeammateLabeler, personalTeammateLabel } from "../../lib/teammate-labels";
+import { teammateMemoryRequest } from "../../lib/teammate-memory-request";
 import type { AgentAdapterRecord } from "../../types/agent-adapter";
 import type {
   ChatConfigOptionRecord,
@@ -324,6 +325,7 @@ export function ChatView({
   const [workspaceDialogOpen, setWorkspaceDialogOpen] = useState(false);
   const workspaceDialogOpenRef = useRef(false);
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
+  const [notebookGeneration, setNotebookGeneration] = useState(0);
   const [workspaceChangesOpen, setWorkspaceChangesOpen] = useState(false);
   const [localWorkspaceDiscardPending, setLocalWorkspaceDiscardPending] = useState(false);
   const workspaceDiscardPending = controlledWorkspaceDiscardPending ?? localWorkspaceDiscardPending;
@@ -435,8 +437,9 @@ export function ChatView({
     () =>
       visibleMessages
         .filter((m) => m.role === "user" && typeof m.content === "string" && m.content.trim())
-        .map((m) => (m.content ?? "").trimEnd()),
-    [visibleMessages],
+        .map((m) => (m.content ?? "").trimEnd())
+        .filter((text) => !isTeammate || !teammateMemoryRequest(text)),
+    [visibleMessages, isTeammate],
   );
   const transcriptItems = useMemo(
     () => buildTranscriptItems(visibleMessages, state.activeChatSession?.segments, isHecateChat),
@@ -770,7 +773,8 @@ export function ChatView({
     ((selectedChatReady || draftHecateReadyForComposer) && hecateHasMessageControls);
   // Until the server confirms the teammate, there is no safe owner for a draft.
   const confirmingTeammate = startingTeammate && state.chatCreating && !activeSessionID;
-  const composerShellVisible = selectedChatReady || (messageControlsVisible && !confirmingTeammate);
+  const composerShellVisible =
+    !selectedChatLoading && (selectedChatReady || (messageControlsVisible && !confirmingTeammate));
   const composerRepair =
     composerVisible && !emptyStateAlreadyShowsRepair(chatSetupRepair, visibleMessages.length)
       ? composerVisibleRepair(chatSetupRepair)
@@ -1851,6 +1855,9 @@ export function ChatView({
 
             {composerShellVisible && (
               <ChatComposer
+                teammateLabel={activeTeammate && labelTeammate(activeTeammate)}
+                onMemorySaved={() => setNotebookGeneration((generation) => generation + 1)}
+                linkedProjectName={linkedProjectName}
                 isAgentChat={isAgentChat}
                 isHecateChat={isHecateChat}
                 isExternalAgentChat={isExternalAgentChat}
@@ -1936,6 +1943,7 @@ export function ChatView({
                     activeTeammate && {
                       id: activeTeammate.id,
                       label: labelTeammate(activeTeammate),
+                      notebookGeneration,
                       sessionID: activeSessionID,
                     }
                   }
