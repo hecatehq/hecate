@@ -7,14 +7,17 @@ export function taskUsesLessons(session?: ChatSessionRecord | null) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
     if (message.role !== "assistant" || message.task_id !== session.task_id) continue;
-    return Boolean(
+    // A failed follow-up may omit the packet or mark a selected lesson
+    // withheld. Neither revokes the selection for the rest of this Task.
+    if (
       message.context_packet?.items?.some(
         (item) =>
           item.kind === "teammate_lesson" &&
           (item.included ||
             ["selected", "sent", "uncertain"].includes(item.metadata?.status ?? "")),
-      ),
-    );
+      )
+    )
+      return true;
   }
   return false;
 }

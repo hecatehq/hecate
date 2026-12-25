@@ -950,6 +950,7 @@ type CreateChatSessionRequest struct {
 }
 
 type CreateChatMessageRequest struct {
+	ExpectedRecallTaskID       *string `json:"expected_recall_task_id,omitempty"`
 	TeammateRecallToken        *string `json:"teammate_recall_token,omitempty"`
 	StartFresh                 *bool   `json:"start_fresh,omitempty"`
 	ExpectedExecutionRevision  *string `json:"expected_execution_revision,omitempty"`

@@ -18,6 +18,9 @@ func TestTeammateRecallNeverFollowsRedirects(t *testing.T) {
 			calls := 0
 			transport := func(req *http.Request) (*http.Response, error) {
 				calls++
+				if req.GetBody != nil {
+					t.Fatal("private body can be replayed by the transport")
+				}
 				if req.URL.Host == "unreviewed.invalid" {
 					t.Fatal("private body followed redirect")
 				}

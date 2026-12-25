@@ -60,9 +60,10 @@ func (e *AgentLoopExecutor) dispatchModelCall(ctx context.Context, spec Executio
 		return nil, types.ErrTeammateRecallStale
 	}
 	attempted := false
+	withheld := taskstate.TeammateWithheld
 	defer func() {
 		if !attempted {
-			_ = spec.recordTeammateDelivery(ctx, taskstate.TeammateWithheld)
+			_ = spec.recordTeammateDelivery(ctx, withheld)
 		}
 	}()
 	if err := providerdispatch.ReserveTeammateRecall(&req, *grant); err != nil {
@@ -70,11 +71,21 @@ func (e *AgentLoopExecutor) dispatchModelCall(ctx context.Context, spec Executio
 	}
 	ctx = providerdispatch.WithTeammateRecall(ctx, *grant, func(ctx context.Context) (string, error) {
 		attempted = false
+		withheld = taskstate.TeammateWithheld
+		if _, err := spec.teammateRecall(ctx); err != nil {
+			return "", err
+		}
+		if err := spec.recordTeammateDelivery(ctx, taskstate.TeammateAttempted); err != nil {
+			return "", err
+		}
+		// The receipt write may have waited on a database lock. Never send
+		// wording resolved before that wait: approval can lapse or be revoked.
+		withheld = taskstate.TeammateWithdrawn
 		body, err := spec.teammateRecall(ctx)
 		if err != nil {
 			return "", err
 		}
-		if err := spec.recordTeammateDelivery(ctx, taskstate.TeammateAttempted); err != nil {
+		if err := ctx.Err(); err != nil {
 			return "", err
 		}
 		attempted = true

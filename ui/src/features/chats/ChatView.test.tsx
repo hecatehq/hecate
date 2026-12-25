@@ -1484,7 +1484,8 @@ describe("ChatView input", () => {
     });
     vi.mocked(createChatMessage)
       .mockRejectedValueOnce(new ApiError("Review again", 409, "teammate.recall_stale"))
-      .mockRejectedValueOnce(new ApiError("No provider", 409));
+      .mockRejectedValueOnce(new ApiError("No provider", 422))
+      .mockRejectedValueOnce(new ApiError("Busy", 429));
     render(
       withRuntimeConsole(
         <CoordinatorOverridesProvider value={null}>
@@ -1537,6 +1538,14 @@ describe("ChatView input", () => {
     const retry = vi.mocked(createChatMessage).mock.calls[1][1];
     expect(retry).toMatchObject({ start_fresh: true, content: state.message });
     expect(retry).not.toHaveProperty("teammate_recall_token");
+    expect(retry).not.toHaveProperty("expected_recall_task_id");
+    expect(screen.getByRole("button", { name: "Cancel fresh start" })).toBeVisible();
+    await user.click(send);
+    await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(3));
+    const recovered = vi.mocked(createChatMessage).mock.calls[2][1];
+    expect(recovered).toMatchObject({ start_fresh: true, content: state.message });
+    expect(recovered).not.toHaveProperty("teammate_recall_token");
+    expect(recovered).not.toHaveProperty("expected_recall_task_id");
     expect(JSON.stringify([localStorage, sessionStorage])).not.toMatch(
       /private-token|Prefer short answers/,
     );
@@ -1578,6 +1587,73 @@ describe("ChatView input", () => {
     await user.click(screen.getByRole("button", { name: "Send message" }));
     expect(submitChat).toHaveBeenCalledExactlyOnceWith(expect.anything());
   });
+
+  it.each(["project", "personal"])(
+    "binds a direct %s private lesson continuation to the visible Task",
+    async (scope) => {
+      const { state, initial } = projectTeammateFixture();
+      const teammate = scope === "project" ? initial : { id: "personal", name: "Hecate" };
+      vi.mocked(createChatMessage)
+        .mockRejectedValueOnce(new ApiError("Provider busy", 429))
+        .mockRejectedValueOnce(new ApiError("Invalid request", 422))
+        .mockRejectedValueOnce(new ApiError("Provider busy", 429));
+      render(
+        withRuntimeConsole(
+          <CoordinatorOverridesProvider value={null}>
+            <ChatView />
+          </CoordinatorOverridesProvider>,
+          setup({
+            ...state,
+            providerFilter: "openai",
+            activeProjectID: scope === "project" ? state.activeProjectID : "",
+            activeChatSession: {
+              ...state.activeChatSession,
+              project_id: scope === "project" ? state.activeProjectID : undefined,
+              teammate,
+              task_id: "task_1",
+              messages: [
+                {
+                  id: "reply",
+                  role: "assistant",
+                  content: "",
+                  teammate,
+                  task_id: "task_1",
+                  context_packet: {
+                    items: [
+                      {
+                        kind: "teammate_lesson",
+                        section: "teammate_memory",
+                        included: true,
+                        metadata: { status: "withheld" },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          }),
+        ),
+      );
+      const user = userEvent.setup();
+      expect(await screen.findByText("Private lessons active for this Task.")).toBeVisible();
+      const send = screen.getByRole("button", { name: "Send message" });
+      await user.click(send);
+      await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(1));
+      const followUp = vi.mocked(createChatMessage).mock.calls[0][1];
+      expect(followUp).toMatchObject({ expected_recall_task_id: "task_1" });
+      expect(followUp).not.toHaveProperty("start_fresh");
+      expect(followUp).not.toHaveProperty("teammate_recall_token");
+      await user.click(screen.getByRole("button", { name: "Start fresh" }));
+      for (const index of [1, 2]) {
+        await user.click(send);
+        await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(index + 1));
+        const payload = vi.mocked(createChatMessage).mock.calls[index][1];
+        expect(payload).toMatchObject({ start_fresh: true, content: state.message });
+        expect(payload).not.toHaveProperty("expected_recall_task_id");
+        expect(payload).not.toHaveProperty("teammate_recall_token");
+      }
+    },
+  );
 
   it("keeps an active private lesson Task out of the browser queue", async () => {
     const { state, initial } = projectTeammateFixture();

@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/hecatehq/hecate/internal/profiler"
 	"github.com/hecatehq/hecate/internal/providerdispatch"
 	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/pkg/types"
@@ -62,7 +66,7 @@ func TestRunner_TeammateRecallDelivery(t *testing.T) {
 					switch {
 					case tc.name == "storage failure":
 						return "", errors.New(recallText)
-					case tc.name == "stale recovery", tc.name == "withdrawn on retry" && checks > 2:
+					case tc.name == "stale recovery", tc.name == "withdrawn on retry" && checks > 3:
 						return "", types.ErrTeammateRecallStale
 					}
 					return recallText, nil
@@ -116,6 +120,118 @@ func TestRunner_TeammateRecallDelivery(t *testing.T) {
 				t.Fatal("private body or raw error retained in run state")
 			}
 		})
+	}
+}
+
+func TestRunner_TeammateRecallRevokedDuringAttemptWrite(t *testing.T) {
+	spec := newAgentLoopSpec(t)
+	grantRecall(&spec.Task)
+	spec.Run.Provider, spec.Run.Model = spec.Task.RequestedProvider, spec.Task.RequestedModel
+	route := types.RouteDecision{Provider: spec.Run.Provider, Model: spec.Run.Model, ProviderInstance: spec.Task.TeammateRecall.Instance}
+	started, release := make(chan struct{}), make(chan struct{})
+	var actions []taskstate.TeammateDeliveryAction
+	spec.recordTeammateDelivery = func(ctx context.Context, action taskstate.TeammateDeliveryAction) error {
+		actions = append(actions, action)
+		if action == taskstate.TeammateAttempted {
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	}
+	revoked := false
+	spec.teammateRecall = func(context.Context) (string, error) {
+		if revoked {
+			return "", types.ErrTeammateRecallStale
+		}
+		return recallText, nil
+	}
+	disclosed := false
+	loop := &AgentLoopExecutor{llm: AgentLLMClientFunc(func(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
+		_, err := providerdispatch.PrepareTeammateRecall(ctx, route, req)
+		disclosed = err == nil
+		return nil, err
+	})}
+	done := make(chan error, 1)
+	go func() {
+		messages := []types.Message{{Role: "user", Content: "question"}}
+		_, err := loop.dispatchModelCall(t.Context(), spec, "", messages, 1, agentLoopChatRequest(spec, messages, nil))
+		done <- err
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("no receipt started: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("receipt did not start")
+	}
+	revoked = true
+	close(release)
+	if err := <-done; err == nil || disclosed || !slices.Equal(actions, []taskstate.TeammateDeliveryAction{
+		taskstate.TeammateAttempted, taskstate.TeammateWithdrawn,
+	}) {
+		t.Fatalf("err=%v disclosed=%v receipts=%v", err, disclosed, actions)
+	}
+}
+
+type immediateApprovalStore struct {
+	taskstate.Store
+	published func(types.TaskApproval)
+}
+
+func (s *immediateApprovalStore) CreateApproval(ctx context.Context, approval types.TaskApproval) (types.TaskApproval, error) {
+	result, err := s.Store.CreateApproval(ctx, approval)
+	if err == nil {
+		s.published(result)
+	}
+	return result, err
+}
+
+func TestRunner_ImmediateApprovalDoesNotEraseTeammateDelivery(t *testing.T) {
+	ctx := t.Context()
+	store := &immediateApprovalStore{Store: taskstate.NewMemoryStore()}
+	runner := NewRunner(slog.New(slog.NewJSONHandler(io.Discard, nil)), store, profiler.NewInMemoryTracer(nil),
+		Config{DeferQueueStart: true, ApprovalPolicies: []string{"network_egress"}})
+	attachTestQueueCoordinator(runner, &recordingQueue{})
+	task := types.Task{ID: "task", Status: types.TaskStatusNotStarted, SandboxNetwork: true, Prompt: "question",
+		WorkspaceMode: "in_place", WorkingDirectory: t.TempDir()}
+	grantRecall(&task)
+	if _, err := store.CreateTask(ctx, task); err != nil {
+		t.Fatal(err)
+	}
+	runner.SetTeammateRecallResolver(func(context.Context, types.Task) (string, error) { return recallText, nil })
+	runner.SetAgentLLMClient(AgentLLMClientFunc(func(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
+		resp := makeChatResp(makeAssistantMsg("ordinary answer"))
+		resp.Route = types.RouteDecision{Provider: task.RequestedProvider, Model: task.RequestedModel, ProviderInstance: task.TeammateRecall.Instance}
+		_, err := providerdispatch.PrepareTeammateRecall(ctx, resp.Route, req)
+		return resp, err
+	}))
+	// Drive the worker to completion between publication and the return
+	// from CreateApproval, before StartTask can write its stale snapshot.
+	store.published = func(approval types.TaskApproval) {
+		run := requireApprovalLifecycleRun(t, ctx, store, task.ID, approval.RunID)
+		if run.ApprovalCount != 1 || approval.Kind != "network_egress" {
+			t.Fatalf("published before count: count=%d kind=%s", run.ApprovalCount, approval.Kind)
+		}
+		admitted := requireApprovalLifecycleTask(t, ctx, store, task.ID)
+		_, err := runner.ResolveTaskApproval(ctx, ResolveApprovalRequest{
+			Task: admitted, ApprovalID: approval.ID, Decision: "approve", IDGenerator: deterministicApprovalID,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runner.queueCoordinator.processQueuedRun(QueueClaim{ClaimID: "claim", Job: QueueJob{TaskID: task.ID, RunID: run.ID}})
+	}
+	result, err := runner.StartTask(ctx, task, deterministicApprovalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := requireApprovalLifecycleRun(t, ctx, store, task.ID, result.Run.ID)
+	if run.Status != "completed" || run.TeammateDelivery != (types.TeammateDelivery{Attempts: 1, Sent: 1}) {
+		t.Fatalf("worker result overwritten: status=%q receipts=%+v error=%q", run.Status, run.TeammateDelivery, run.LastError)
 	}
 }
 

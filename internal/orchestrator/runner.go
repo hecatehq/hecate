@@ -902,9 +902,9 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 	approvalRequired := r.approvalRequiredForTask(task)
 	if approvalRequired {
 		run.Status = "awaiting_approval"
-		if options.Schedule != nil {
-			run.ApprovalCount = 1
-		}
+		// Publishing the approval makes this run actionable. A later blind
+		// write could erase the worker's status or private dispatch receipts.
+		run.ApprovalCount = 1
 	}
 	if options.Schedule != nil {
 		run.ScheduleID = options.Schedule.ScheduleID
@@ -1201,11 +1201,6 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 	if approvalRequired {
 		if options.Schedule == nil {
 			if _, err := r.createApprovalForTask(ctx, trace, task, run, requestID, now, idgen); err != nil {
-				return nil, err
-			}
-			run.ApprovalCount = 1
-			run, err = r.store.UpdateRun(ctx, run)
-			if err != nil {
 				return nil, err
 			}
 			_, _ = r.emitRunEvent(ctx, task.ID, run.ID, runtimeevents.EventRunAwaitingApproval.String(), requestID, trace.TraceID, nil)

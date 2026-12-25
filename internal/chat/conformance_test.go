@@ -82,6 +82,26 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreToolsEnabledRoundTrip(t, factory(t))
 	})
+	t.Run(name+"/HistoryBoundary", func(t *testing.T) {
+		t.Parallel()
+		store := factory(t)
+		ctx := t.Context()
+		s, err := store.Create(ctx, Session{ID: "history", AgentID: DefaultAgentID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.AppendMessage(ctx, s.ID, Message{ID: "private", Role: "assistant", HistoryBoundary: true}); err != nil {
+			t.Fatal(err)
+		}
+		var found bool
+		if _, err := store.UpdateMessage(ctx, s.ID, "private", func(m *Message) { found = m.HistoryBoundary; m.Status = "completed" }); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := store.Get(ctx, s.ID)
+		if err != nil || !ok || !found || len(got.Messages) != 1 || !got.Messages[0].HistoryBoundary {
+			t.Fatalf("privacy boundary lost on update or reload: %v", err)
+		}
+	})
 	t.Run(name+"/MessageAttachmentsRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		runStoreMessageAttachmentsRoundTrip(t, factory(t))

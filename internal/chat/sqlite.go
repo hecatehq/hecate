@@ -537,11 +537,11 @@ func (s *SQLiteStore) appendMessageTx(ctx context.Context, tx storage.Tx, sessio
 		ctx,
 		fmt.Sprintf(
 			`INSERT INTO %s (
-				id, session_id, sequence, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id,
+				id, session_id, sequence, execution_mode, tools_enabled, history_boundary, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id,
 				role, teammate, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code,
 				cost_mode, provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at,
 				error, agent_failure_kind, activities, usage, timing, context_packet
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			s.messagesTable,
 		),
 		message.ID,
@@ -549,6 +549,7 @@ func (s *SQLiteStore) appendMessageTx(ctx context.Context, tx storage.Tx, sessio
 		nextSeq,
 		message.ExecutionMode,
 		boolToSQLiteInt(message.ToolsEnabled),
+		boolToSQLiteInt(message.HistoryBoundary),
 		message.SegmentID,
 		message.TurnID,
 		message.TaskID,
@@ -935,6 +936,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 		// Tools-off direct model turns are represented as hecate_task
 		// messages with tools_enabled=0.
 		{name: "tools_enabled", definition: "INTEGER NOT NULL DEFAULT 1"},
+		{name: "history_boundary", definition: "INTEGER NOT NULL DEFAULT 0"},
 		{name: "segment_id", definition: "TEXT NOT NULL DEFAULT ''"},
 		{name: "turn_id", definition: "TEXT NOT NULL DEFAULT ''"},
 		{name: "task_id", definition: "TEXT NOT NULL DEFAULT ''"},
@@ -1375,7 +1377,7 @@ func (s *SQLiteStore) loadMessagesFrom(ctx context.Context, runner queryRunner, 
 	rows, err := runner.QueryContext(
 		ctx,
 		fmt.Sprintf(
-			`SELECT id, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id, role, teammate, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code, cost_mode,
+			`SELECT id, execution_mode, tools_enabled, history_boundary, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id, role, teammate, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code, cost_mode,
 				        provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at, error, agent_failure_kind, activities, usage, timing, context_packet
 			 FROM %s
 			 WHERE session_id = ?
@@ -1402,11 +1404,12 @@ func (s *SQLiteStore) loadMessagesFrom(ctx context.Context, runner queryRunner, 
 		var agentInfo string
 		var attachments string
 		var providerInstance string
-		var toolsEnabledInt int64
+		var toolsEnabledInt, historyBoundaryInt int64
 		if err := rows.Scan(
 			&message.ID,
 			&message.ExecutionMode,
 			&toolsEnabledInt,
+			&historyBoundaryInt,
 			&message.SegmentID,
 			&message.TurnID,
 			&message.TaskID,
@@ -1465,6 +1468,7 @@ func (s *SQLiteStore) loadMessagesFrom(ctx context.Context, runner queryRunner, 
 		message.Context = unmarshalContextPacket(contextPacket)
 		message.AgentInfo = unmarshalImplementationInfo(agentInfo)
 		message.ToolsEnabled = toolsEnabledInt != 0
+		message.HistoryBoundary = historyBoundaryInt != 0
 		messages = append(messages, message)
 	}
 	if err := rows.Err(); err != nil {
@@ -1542,7 +1546,7 @@ func loadMessage(ctx context.Context, tx txRunner, table string, sessionID strin
 	var agentInfo string
 	var attachments string
 	var providerInstance string
-	var toolsEnabledInt int64
+	var toolsEnabledInt, historyBoundaryInt int64
 	lockClause := ""
 	if forUpdate {
 		lockClause = " FOR UPDATE"
@@ -1550,7 +1554,7 @@ func loadMessage(ctx context.Context, tx txRunner, table string, sessionID strin
 	err := tx.QueryRowContext(
 		ctx,
 		fmt.Sprintf(
-			`SELECT id, execution_mode, tools_enabled, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id, role, teammate, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code, cost_mode,
+			`SELECT id, execution_mode, tools_enabled, history_boundary, segment_id, turn_id, task_id, run_id, request_id, trace_id, span_id, role, teammate, content, attachments, raw_output, agent_id, agent_name, driver_kind, native_session_id, agent_info, status, exit_code, cost_mode,
 			        provider, provider_instance, model, capabilities, workspace, diff_stat, diff, created_at, started_at, completed_at, error, agent_failure_kind, activities, usage, timing, context_packet
 			 FROM %s
 			 WHERE id = ? AND session_id = ?%s`,
@@ -1563,6 +1567,7 @@ func loadMessage(ctx context.Context, tx txRunner, table string, sessionID strin
 		&message.ID,
 		&message.ExecutionMode,
 		&toolsEnabledInt,
+		&historyBoundaryInt,
 		&message.SegmentID,
 		&message.TurnID,
 		&message.TaskID,
@@ -1625,6 +1630,7 @@ func loadMessage(ctx context.Context, tx txRunner, table string, sessionID strin
 	message.Context = unmarshalContextPacket(contextPacket)
 	message.AgentInfo = unmarshalImplementationInfo(agentInfo)
 	message.ToolsEnabled = toolsEnabledInt != 0
+	message.HistoryBoundary = historyBoundaryInt != 0
 	return message, nil
 }
 

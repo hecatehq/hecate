@@ -638,21 +638,24 @@ func (s *Service) HandleChatStreamCapture(ctx context.Context, req types.ChatReq
 		return streamRouteResponse(handle.Metadata, req.Model), err
 	}
 	model := captured.Model
+	finishReason := captured.FinishReason
+	id := captured.ID
 	if providerdispatch.HasTeammateRecall(ctx) {
-		if captured.FinishReason == "" && captured.Content == "" && len(captured.ToolCalls) == 0 {
+		model, id = handle.Metadata.Model, ""
+		finishReason = privateFinishReason(finishReason)
+		if finishReason == "" && captured.Content == "" && len(captured.ToolCalls) == 0 {
 			return streamRouteResponse(handle.Metadata, req.Model), errors.New("private provider stream returned no response")
 		}
-		model = handle.Metadata.Model
-	} else if model == "" {
-		model = req.Model
-	}
-	finishReason := captured.FinishReason
-	if finishReason == "" {
-		finishReason = "stop"
-	}
-	id := captured.ID
-	if id == "" {
-		id = "chatcmpl-stream"
+	} else {
+		if model == "" {
+			model = req.Model
+		}
+		if finishReason == "" {
+			finishReason = "stop"
+		}
+		if id == "" {
+			id = "chatcmpl-stream"
+		}
 	}
 	return &types.ChatResponse{
 		ID:        id,
@@ -790,7 +793,7 @@ func (s *Service) RouteForStream(ctx context.Context, req types.ChatRequest) (*S
 				recordRichInputRouteFenceBlocked(trace, dispatchRoute, 0, err)
 				return err
 			}
-			wireReq, err := providerdispatch.PrepareTeammateRecall(ctx, dispatchRoute, streamReq)
+			wireReq, err := prepareTeammateDispatch(ctx, dispatchRoute, streamReq, s.now)
 			if err != nil {
 				recordProviderCallBlocked(trace, dispatchRoute, 0, err)
 				return err

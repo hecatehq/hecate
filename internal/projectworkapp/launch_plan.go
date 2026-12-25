@@ -135,6 +135,7 @@ const (
 )
 
 type AssignmentPromptContext struct {
+	memoryBytes     int
 	Sections        []string
 	IncludedMemory  int
 	IncludedSources int
@@ -156,7 +157,7 @@ func (plan TaskAssignmentLaunchPlan) PrivateLessonBudget(maxBytes, maxItems int)
 		return 0, 0
 	}
 	used := len(plan.PromptContext.SystemPrompt())
-	return max(0, min(maxBytes, assignmentPromptContextMaxBytes-used)), max(0, maxItems-plan.PromptContext.IncludedMemory)
+	return max(0, min(maxBytes-plan.PromptContext.memoryBytes, assignmentPromptContextMaxBytes-used)), max(0, maxItems-plan.PromptContext.IncludedMemory)
 }
 
 func (app *Application) ResolveTaskAssignmentLaunchPlan(ctx context.Context, project projects.Project, workItem projectwork.WorkItem, assignment projectwork.Assignment, role projectwork.AgentRoleProfile) (TaskAssignmentLaunchPlan, error) {
@@ -656,6 +657,10 @@ func (builder *promptContextBuilder) AppendMemory(entries []memory.Entry) {
 			builder.ResultCtx.Truncated++
 			builder.Warn("project memory " + strings.TrimSpace(entry.ID) + " was truncated for prompt context")
 		}
+		if builder.ResultCtx.IncludedMemory > 0 {
+			builder.ResultCtx.memoryBytes += len("\n\n")
+		}
+		builder.ResultCtx.memoryBytes += len(section)
 		builder.ResultCtx.IncludedMemory++
 		builder.ResultCtx.Sections = append(builder.ResultCtx.Sections, section)
 	}

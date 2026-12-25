@@ -1,12 +1,15 @@
 package api
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/hecatehq/hecate/internal/chat"
 	"github.com/hecatehq/hecate/internal/config"
 	"github.com/hecatehq/hecate/internal/projects"
 	"github.com/hecatehq/hecate/internal/providers"
+	"github.com/hecatehq/hecate/internal/storage"
 )
 
 const recallLesson = "Verify signed release manifests before publishing"
@@ -85,12 +88,14 @@ func TestTeammateRecallChatConsentAndFreshStart(t *testing.T) {
 			t.Fatalf("missing delivery receipt in %s", url)
 		}
 	}
-	follow := mustRequestJSON[ChatSessionResponse](c, "POST", turns, `{"content":"follow up"}`).Data
+	requireRecallConflict(t, c, turns, `{"content":"old queue","client_request_id":"pre-review"}`)
+	requireRecallConflict(t, c, turns, `{"content":"stale tab","expected_recall_task_id":"old"}`)
+	follow := mustRequestJSON[ChatSessionResponse](c, "POST", turns, projectJourneyJSON(t, map[string]string{"content": "follow up", "expected_recall_task_id": sent.TaskID})).Data
 	if follow.TaskID != sent.TaskID || strings.Count(projectJourneyJSON(t, p.LastRequest().Messages), recallLesson) != 1 {
 		t.Fatal("continuation lost or duplicated the advisory")
 	}
 	saveRecallLesson(t, c, notebook, q, map[string]any{"action": "correct", "expected_revision": saved.Revision, "lesson_id": saved.Lessons[0].ID, "text": "Changed advice"})
-	requireRecallConflict(t, c, turns, `{"content":"keep draft","client_request_id":"stale"}`)
+	requireRecallConflict(t, c, turns, projectJourneyJSON(t, map[string]string{"content": "keep draft", "client_request_id": "stale", "expected_recall_task_id": sent.TaskID}))
 	requireRecallConflict(t, c, turns, payload)
 	if p.CallCount() != 3 {
 		t.Fatal("stale grant reached provider")
@@ -108,7 +113,21 @@ func TestTeammateRecallChatConsentAndFreshStart(t *testing.T) {
 }
 
 func TestTeammateRecallProjectHandoff(t *testing.T) {
-	c, p := newTeammateChatClient(t)
+	_, p := newTeammateChatClient(t)
+	db, err := storage.NewSQLiteClient(t.Context(), storage.SQLiteConfig{
+		Path: filepath.Join(t.TempDir(), "history.db"), TablePrefix: "recall",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	store, err := chat.NewSQLiteStore(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newTestAPIHandlerWithSettings(quietLogger(), []providers.Provider{p}, config.Config{}, nil)
+	h.SetAgentChatStore(store)
+	c := newAPITestClient(t, NewServer(quietLogger(), h))
 	id := createProjectForWorkTest(t, c.handler).Data.ID
 	path := "/hecate/v1/projects/" + id
 	athena := addAssignmentTeammate(t, c, path, "", "Athena")
@@ -134,6 +153,31 @@ func TestTeammateRecallProjectHandoff(t *testing.T) {
 	actual := projectJourneyJSON(t, p.LastRequest().Messages)
 	if next.Status != "completed" || next.TaskID == first.TaskID || strings.Contains(actual, "private reply") || strings.Contains(actual, "personal facts") || strings.Contains(actual, recallLesson) {
 		t.Fatal("handoff replayed private history")
+	}
+	for _, key := range []string{"third", "fourth", "fifth"} {
+		c.mustRequestStatus(200, "POST", turns, projectTeammateTurnBody(t, hermes, "continue", key))
+	}
+	calls := p.CallCount()
+	resp := c.mustRequestStatus(400, "POST", teammateChatsPath+"/"+session.ID+"/compact", "{}")
+	if !strings.Contains(resp.Body.String(), "private lesson") || p.CallCount() != calls {
+		t.Fatal("manual compaction attempted to summarize the private exchange")
+	}
+}
+
+func TestTeammateRecallSameProviderAlias(t *testing.T) {
+	_, p := newTeammateChatClient(t)
+	p.aliases = []string{"prod"}
+	h := newTestAPIHandlerWithSettings(quietLogger(), []providers.Provider{p}, config.Config{}, nil)
+	c := newAPITestClient(t, NewServer(quietLogger(), h))
+	member, session := createNamedTeammateChat(t, c)
+	path := teammatePath + "/" + member.ID + "/memory"
+	saveRecallLesson(t, c, path, "?scope=personal", map[string]any{"action": "add", "expected_revision": "", "text": recallLesson})
+	token := reviewRecallLesson(t, c, path, "?scope=personal")
+	turns := teammateChatsPath + "/" + session.ID + "/messages"
+	first := mustRequestJSON[ChatSessionResponse](c, "POST", turns, projectJourneyJSON(t, map[string]string{"content": "first", "provider": "prod", "teammate_recall_token": token})).Data
+	next := mustRequestJSON[ChatSessionResponse](c, "POST", turns, projectJourneyJSON(t, map[string]string{"content": "second", "provider": "prod", "expected_recall_task_id": first.TaskID})).Data
+	if next.Status != "completed" || first.TaskID != next.TaskID || !strings.Contains(projectJourneyJSON(t, p.LastRequest().Messages), recallLesson) {
+		t.Fatal("the same reviewed connection alias lost the task or selection")
 	}
 }
 
