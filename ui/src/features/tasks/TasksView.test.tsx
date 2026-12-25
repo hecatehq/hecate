@@ -17,6 +17,8 @@ import {
   getTaskScheduleOccurrences,
   getTaskSchedules,
   getTasks,
+  resumeTaskRun,
+  retryTaskRun,
   startTask,
   streamTaskRun,
   upsertTaskSchedule,
@@ -52,6 +54,8 @@ vi.mock("../../lib/api", async (importOriginal) => {
     getAgentPresets: vi.fn(async () => ({ object: "agent_presets", data: [] })),
     createTask: vi.fn(),
     deleteTask: vi.fn(),
+    resumeTaskRun: vi.fn(),
+    retryTaskRun: vi.fn(),
     startTask: vi.fn(),
     upsertTaskSchedule: vi.fn(),
   };
@@ -127,6 +131,8 @@ afterEach(() => {
   vi.mocked(deleteTask).mockReset();
   vi.mocked(deleteTask).mockResolvedValue();
   vi.mocked(startTask).mockReset();
+  vi.mocked(resumeTaskRun).mockReset();
+  vi.mocked(retryTaskRun).mockReset();
   vi.mocked(upsertTaskSchedule).mockReset();
 });
 
@@ -170,6 +176,89 @@ describe("taskMatchesFilter", () => {
 
   it("includes paused schedules in Scheduled", () => {
     expect(taskMatchesFilter({ ...task, id: "scheduled" }, "scheduled", schedules)).toBe(true);
+  });
+});
+
+describe("TasksView recovery", () => {
+  const failed = { ...run, number: 2, status: "failed" };
+  const older = { ...run, id: "run_older" };
+  const recovered = { ...run, id: "run_new", number: 3 };
+  function showRuns(onSelectionChange = vi.fn()) {
+    vi.mocked(getTasks).mockResolvedValue({
+      object: "list",
+      data: [{ ...task, status: "failed" }],
+    });
+    vi.mocked(getTaskRuns).mockResolvedValue({ object: "list", data: [failed, older] });
+    const state = createRuntimeConsoleFixture({ session: localSession });
+    return render(
+      withRuntimeConsole(<TasksView onSelectionChange={onSelectionChange} />, {
+        state,
+        actions: createRuntimeConsoleActions(),
+      }),
+    );
+  }
+
+  it("reports a conflict without leaking the response or retrying", async () => {
+    vi.mocked(retryTaskRun).mockRejectedValue(new ApiError("private response", 409));
+    showRuns();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry as new Run" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Retry is unavailable.*Refresh/);
+    expect(screen.queryByText(/private response/)).not.toBeInTheDocument();
+    expect(retryTaskRun).toHaveBeenCalledExactlyOnceWith(task.id, run.id);
+  });
+
+  it("treats a lost response as ambiguous, not a failed start", async () => {
+    vi.mocked(resumeTaskRun).mockRejectedValue(new Error("private proxy body"));
+    showRuns();
+    fireEvent.click(await screen.findByRole("button", { name: "Resume in new Run" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Resume could not be confirmed.*Refresh/,
+    );
+    expect(screen.queryByText(/private proxy body/)).not.toBeInTheDocument();
+    expect(resumeTaskRun).toHaveBeenCalledExactlyOnceWith(task.id, run.id);
+  });
+
+  it("keeps a late failure off another selected Run", async () => {
+    const pending = deferred<Awaited<ReturnType<typeof resumeTaskRun>>>();
+    vi.mocked(resumeTaskRun).mockReturnValue(pending.promise);
+    showRuns();
+    fireEvent.click(await screen.findByRole("button", { name: "Resume in new Run" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select run" }));
+    fireEvent.click(screen.getByRole("option", { name: /run #1/i }));
+    await act(async () => pending.reject(new Error("offline")));
+    expect(screen.queryByText(/could not be confirmed/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /Recovery options/ })).not.toBeInTheDocument();
+  });
+
+  it("does not navigate back when recovery completes after leaving Tasks", async () => {
+    const pending = deferred<Awaited<ReturnType<typeof retryTaskRun>>>();
+    vi.mocked(retryTaskRun).mockReturnValue(pending.promise);
+    const onSelectionChange = vi.fn();
+    const view = showRuns(onSelectionChange);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry as new Run" }));
+    view.unmount();
+    await act(async () => pending.resolve({ object: "task_run", data: recovered }));
+    expect(getTasks).toHaveBeenCalledTimes(1);
+    expect(onSelectionChange).not.toHaveBeenCalledWith(task.id, recovered.id);
+  });
+
+  it("preserves successful recovery when the new Run's detail cannot load", async () => {
+    vi.mocked(resumeTaskRun).mockImplementation(async () => {
+      vi.mocked(getTaskRuns).mockResolvedValue({
+        object: "list",
+        data: [recovered, failed, older],
+      });
+      vi.mocked(getTaskRunSteps).mockImplementation(async (_taskID, runID) => {
+        if (runID === recovered.id) throw new Error("offline");
+        return { object: "list", data: [] };
+      });
+      return { object: "task_run", data: recovered };
+    });
+    const onSelectionChange = vi.fn();
+    showRuns(onSelectionChange);
+    fireEvent.click(await screen.findByRole("button", { name: "Resume in new Run" }));
+    expect(await screen.findByText(/Run #3 started.*Refresh the task/)).toBeVisible();
+    expect(onSelectionChange).toHaveBeenCalledWith(task.id, recovered.id);
   });
 });
 

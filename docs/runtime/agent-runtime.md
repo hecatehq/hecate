@@ -1033,10 +1033,19 @@ Same-run mid-approval resumes seed `costSpent` from the run's pre-pause `TotalCo
 
 ## Retry and resume
 
-Three operations land an agent_loop run back on the queue with prior context:
+In **Tasks**, a failed or cancelled Run offers two ways to start a new Run.
+Check the workspace before choosing: neither action rolls back file changes,
+and actions may repeat. Approval rules still apply.
 
-- **Retry** — `POST /hecate/v1/tasks/{id}/runs/{run_id}/retry`. Creates a new run with the same task config but no conversation history. The cheapest "do it again from scratch" button.
-- **Resume** — `POST /hecate/v1/tasks/{id}/runs/{run_id}/resume`. Creates a new run that hydrates the source run's conversation and continues from where it left off. Used after a `failed` or `cancelled` run.
+- **Retry as new Run** — `POST /hecate/v1/tasks/{id}/runs/{run_id}/retry`. Start a new conversation with the same Task configuration. The new attempt starts its own cost total under the same ceiling; previous charges are not refunded. Standalone managed Tasks get a new workspace. In-place Tasks use the current folder, and a Chat Task may reuse an existing managed workspace.
+- **Resume in new Run** — `POST /hecate/v1/tasks/{id}/runs/{run_id}/resume`. Use the selected Run’s saved conversation when available and reuse its workspace path when recorded. Files are in their current state, not restored to an earlier revision. Prior spend still counts toward the ceiling. If the Run exhausted its budget, use **Raise ceiling & resume in new Run** to increase the Task ceiling explicitly.
+
+Report-only QA v0 gets a fresh read-only workspace with either choice.
+If the start response is lost, refresh the Task and check its Runs before
+submitting another request.
+
+Two other operations use the resume path:
+
 - **Continue** — `POST /hecate/v1/tasks/{id}/runs/{run_id}/continue` with `{ "prompt": "..." }`. Creates the next run in the same agent conversation, hydrates the source conversation, then appends the new user prompt. This is the ACP/editor-session path.
 - **Retry from model call N** — `POST /hecate/v1/tasks/{id}/runs/{run_id}/retry-from-model-call` with `{ "model_call_index": N, "reason": "..." }`. `model_call_index` is 1-based within the selected source Run and must be in `[1, source_run.model_call_count]`. Hecate preserves inherited conversation context, truncates immediately before that Run-local response, and re-issues the call in a new Run. To branch from an inherited response, select the older Run that produced it. The new Run's model-call and Step indices restart at 1; cumulative cost picks up from `source.PriorCost + source.Total`.
 

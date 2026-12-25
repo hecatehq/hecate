@@ -647,13 +647,14 @@ Task, or admission completes and deletion reports the active-Run conflict.
 
 ### Resume semantics
 
-- resume is allowed when the source run is terminal (`completed`, `failed`, or `cancelled`)
+- the HTTP resume endpoint accepts `failed` and `cancelled` source runs; retry also accepts `completed` source runs
 - resume creates a new run attempt (new `run_id`) rather than mutating the original run
 - the new run reuses the prior run workspace when available, so file state carries forward; the report-only `workflow_mode="qa"` contract is the exception: retry, resume, and retry-from-model-call create a fresh Hecate-managed workspace for the new run
 - optional payload: `{"reason":"..."}` to annotate the resume request
 - resumed executions include checkpoint context (source run id, last completed step, last event sequence) in step input so executors/tools can continue from the prior boundary
-- for `agent_loop` runs, the saved `agent_conversation` artifact is hydrated as the starting message history — the loop continues from where it left off rather than repeating prior model calls
+- for `agent_loop` runs, the saved `agent_conversation` artifact supplies starting message history when available. Without a saved conversation, the loop can start fresh. Resume is not a filesystem rollback or a guarantee against repeated actions
 - the new run inherits the chain's cumulative cost via `PriorCostMicrosUSD`, so the per-task ceiling holds across the full chain
+- ordinary retry starts a new conversation and cost chain under the same Task ceiling. It follows the Task’s workspace policy, so in-place and reused Chat workspaces can retain edits. Both operations remain subject to approvals. See [Retry and resume](agent-runtime.md#retry-and-resume) for operator guidance
 
 ### Live guidance
 

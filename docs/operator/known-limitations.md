@@ -60,6 +60,11 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 
 ## Task Runtime And Sandbox
 
+- [Retry and Resume](../runtime/agent-runtime.md#retry-and-resume) create new
+  Runs, not file rollbacks. For agent Tasks, Retry starts a fresh conversation
+  and cost total; Resume uses saved history when available and carries prior
+  spend forward. Repeated actions can have effects on existing files. When a
+  start cannot be confirmed, refresh the Task before choosing again.
 - `agent_loop` and MCP integration are alpha. They are useful for controlled
   workflows, but the behavior surface is still expanding.
 - `agent_loop` tasks can omit both `requested_provider` and

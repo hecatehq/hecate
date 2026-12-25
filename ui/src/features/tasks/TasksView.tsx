@@ -283,10 +283,19 @@ export function TasksView({
   const streamCursorRef = useRef(0);
   const selectedRunStatusRef = useRef("");
   const taskLoadGenerationRef = useRef(0);
+  const recoveryGenerationRef = useRef(0);
   const scheduleMutationGenerationRef = useRef(0);
   const scheduleHistoryGenerationRef = useRef(0);
   const selectedTaskRunRef = useRef<TaskSelection>({ taskID: "", runID: "" });
   const taskIndexHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  // Leaving Tasks or addressing a different Task must not let a late
+  // recovery response navigate the operator back into the old view.
+  useLayoutEffect(() => {
+    return () => {
+      recoveryGenerationRef.current += 1;
+    };
+  }, [activeProjectID, focusRequest?.nonce]);
 
   const selectedTask = useMemo(
     () => tasks.find((t) => t.id === selectedTaskID) ?? null,
@@ -820,6 +829,7 @@ export function TasksView({
   }, [loadTaskDetail, selectedRunID, selectedTaskID]);
 
   async function handleSelectTask(taskID: string) {
+    recoveryGenerationRef.current += 1;
     setTaskIndexOpen(false);
     selectTaskRun(taskID, "");
     setNotice(null);
@@ -854,6 +864,7 @@ export function TasksView({
 
   async function handleSelectRun(runID: string) {
     if (!selectedTaskID || runID === selectedRunID) return;
+    recoveryGenerationRef.current += 1;
     selectTaskRun(selectedTaskID, runID);
     onSelectionChange?.(selectedTaskID, runID);
     setNotice(null);
@@ -901,31 +912,42 @@ export function TasksView({
     }
   }
 
-  async function handleRetryRun() {
+  async function handleRunRecovery(action: "retry" | "resume") {
     if (!selectedTaskID || !selectedRunID) return;
-    setBusyAction("retry");
+    const recover = action === "retry" ? retryTaskRun : resumeTaskRun;
+    const generation = ++recoveryGenerationRef.current;
+    const stillSelected = (runID: string) =>
+      generation === recoveryGenerationRef.current &&
+      selectedTaskRunRef.current.taskID === selectedTaskID &&
+      selectedTaskRunRef.current.runID === runID;
+    setBusyAction(action);
+    setNotice(null);
     try {
-      const res = await retryTaskRun(selectedTaskID, selectedRunID);
-      await loadTasks(selectedTaskID, res.data.id);
-      onSelectionChange?.(selectedTaskID, res.data.id);
-    } catch {
-      /* ignore */
+      const { data } = await recover(selectedTaskID, selectedRunID);
+      if (!stillSelected(selectedRunID)) return;
+      const loaded = await loadTasks(selectedTaskID, data.id);
+      if (!stillSelected(data.id) && !stillSelected(selectedRunID)) return;
+      if (loaded?.runID !== data.id) {
+        setNotice({
+          tone: "error",
+          message: `Run #${data.number} started. Refresh the task to see its current status.`,
+        });
+      }
+      if (stillSelected(data.id)) onSelectionChange?.(selectedTaskID, data.id);
+    } catch (error) {
+      if (!stillSelected(selectedRunID)) return;
+      // An interrupted response may follow a committed start. Don't recommend
+      // another mutation or expose the raw transport/proxy response.
+      const label = action === "retry" ? "Retry" : "Resume";
+      setNotice({
+        tone: "error",
+        message:
+          error instanceof ApiError && error.status === 409
+            ? `${label} is unavailable. Refresh the task to check for another active Run or a change to the source.`
+            : `${label} could not be confirmed. Refresh the task to check whether a new Run started before trying again.`,
+      });
     } finally {
-      setBusyAction("");
-    }
-  }
-
-  async function handleResumeRun() {
-    if (!selectedTaskID || !selectedRunID) return;
-    setBusyAction("resume");
-    try {
-      const res = await resumeTaskRun(selectedTaskID, selectedRunID);
-      await loadTasks(selectedTaskID, res.data.id);
-      onSelectionChange?.(selectedTaskID, res.data.id);
-    } catch {
-      /* ignore */
-    } finally {
-      setBusyAction("");
+      setBusyAction((current) => (current === action ? "" : current));
     }
   }
 
@@ -1402,8 +1424,8 @@ export function TasksView({
           onResolveApproval={(approval, decision) => void handleResolveApproval(approval, decision)}
           onCancelRun={() => void handleCancelRun()}
           onStartRun={() => void handleStartRun()}
-          onRetryRun={() => void handleRetryRun()}
-          onResumeRun={() => void handleResumeRun()}
+          onRetryRun={() => void handleRunRecovery("retry")}
+          onResumeRun={() => void handleRunRecovery("resume")}
           onRefresh={() => void loadTasks(selectedTaskID, selectedRunID)}
           onRetryFromModelCall={(modelCall, reason) =>
             void handleRetryFromModelCall(modelCall, reason)
