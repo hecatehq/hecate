@@ -139,6 +139,37 @@ operating-system deep link. Copy/share entry is therefore a browser workflow;
 use Hecate's browser address on the target runtime when a restorable link is
 needed.
 
+## Teammates and project rosters
+
+Use **Project roster** in the project header to see who covers each
+responsibility. A teammate has one name and description across this Hecate
+runtime. For example, Athena can be the Architect on one project and a
+reviewer on another. You can also work without a roster.
+
+1. Choose **Add teammate**. Pick an existing teammate or **Create new
+   teammate** and enter a name and optional description.
+2. Choose a **Project responsibility** or leave **No responsibility**.
+   Several teammates can share a responsibility. Each teammate has at most
+   one responsibility per project.
+3. Choose **Create and add** or **Add to project**. Use **Change
+   responsibility** to update just this project, including when a previous
+   responsibility is no longer available.
+
+When you **Assign work**, names under the selected responsibility are a
+reminder. You still choose who does the work. Adding a teammate does not
+create a login, grant access, send instructions to a model, or start an agent.
+
+**Edit** changes the shared identity everywhere on this runtime. **Remove**
+takes the teammate off this roster only. Deleting a project also leaves its
+teammates in the directory. To delete a teammate entirely, remove them from
+all projects, then select them under **Add teammate** and choose **Delete
+from runtime**.
+
+The [directory and rosters](../runtime/runtime-api.md#teammates-and-project-rosters)
+use Hecate's [storage backend](deployment.md#storage-backend). With
+`HECATE_BACKEND=memory`, they reset on restart even though the project and its
+responsibilities persist in Cairnline.
+
 ## Work Flow
 
 For each work item:

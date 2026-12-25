@@ -3437,7 +3437,8 @@ POST /hecate/v1/projects/proj_.../context-sources/discover
 Deletes the project catalog entry, its roots, and chat sessions scoped to that
 project. It also deletes project memory entries, memory candidates, project
 work-coordination rows, and Hecate-owned project runtime overlay rows for
-that project. Project-scoped External Agent chats are deleted through
+that project, including its roster. Shared teammate identities stay in the
+directory. Project-scoped External Agent chats are deleted through
 the normal chat-delete path, so Hecate asks the adapter to delete the native ACP
 session where supported. This does not delete workspace files. Unprojected
 chats and chats scoped to other projects stay untouched. Assignment links to
@@ -3630,6 +3631,57 @@ created memory entry is returned by the normal project memory list/get flows.
 Rejects or dismisses a pending candidate without creating durable memory. The
 optional request body is `{ "reason": "..." }`. Rejecting an already resolved
 candidate returns `409 conflict`.
+
+### Teammates and project rosters
+
+The [teammate directory](../operator/projects.md#teammates-and-project-rosters)
+belongs to the Hecate runtime. Each project roster links to that directory by
+ID. The endpoints below use the `/hecate/v1` prefix and the usual
+`{ "object": "...", "data": ... }` response envelope. They are remote-safe
+after trusted runtime identity is established.
+
+| Method and path                              | Response object                 | Effect                                                                  |
+| -------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
+| `GET /teammates`                             | `teammates`                     | List all identities on this runtime, including unused ones.             |
+| `POST /teammates`                            | `teammate`                      | Create an identity without adding it to a project.                      |
+| `PUT /teammates/{teammate_id}`               | `teammate`                      | Replace the shared name and description.                                |
+| `DELETE /teammates/{teammate_id}`            | `teammate.deleted`              | Delete an unused identity; return `409` while it belongs to any roster. |
+| `GET /projects/{id}/roster`                  | `project_roster`                | List this project's memberships.                                        |
+| `PUT /projects/{id}/roster/{teammate_id}`    | `project_roster_member`         | Add a teammate or replace their project responsibility.                 |
+| `DELETE /projects/{id}/roster/{teammate_id}` | `project_roster_member.deleted` | Remove only this membership.                                            |
+
+To create a teammate, send `POST /hecate/v1/teammates` with a required
+single-line `name` (1–80 characters, no control or bidirectional formatting
+characters) and optional `description` (up to 400 characters, no NUL).
+Hecate trims both fields. Use the same body shape for a replacement:
+
+```json
+{ "name": "Athena", "description": "Architecture and technical review" }
+```
+
+If the project's roles include `architect`, use the returned teammate
+`data.id` as `{teammate_id}` in
+`PUT /hecate/v1/projects/{id}/roster/{teammate_id}`:
+
+```json
+{ "role_id": "architect" }
+```
+
+Choose a `role_id` returned by `GET /projects/{id}/roles` for that project. Send
+`{}` to add or keep a member without a responsibility. Each project and
+teammate pair has one membership; several members can share a role.
+
+Teammate records contain `id`, `name`, optional `description`, `created_at`,
+and `updated_at`. Roster records contain `project_id`, `teammate_id`, optional
+`role_id`, and `updated_at`. Both list endpoints return arrays in `data`;
+both delete responses contain `{ "id": "<teammate_id>", "deleted": true }`
+in `data`.
+
+Roster links are display metadata. If a referenced role is unavailable,
+do not infer another role from its name or position. Membership does not
+grant access, select a driver or Work policy, supply model context, or
+create an assignment. If another Cairnline client deletes a project outside
+Hecate, the exact roster-member DELETE still removes a leftover local link.
 
 ### Project Work Coordination
 

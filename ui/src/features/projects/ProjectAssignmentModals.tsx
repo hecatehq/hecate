@@ -34,6 +34,7 @@ type NewAssignmentModalProps = {
   project: ProjectRecord;
   workItem: ProjectWorkItemRecord | null;
   roles: ProjectWorkRoleRecord[];
+  rosterByRole?: ReadonlyMap<string, string[]>;
   onClose: () => void;
   onCreate: (form: NewAssignmentForm) => void | Promise<void>;
 };
@@ -44,6 +45,7 @@ export function NewAssignmentModal({
   project,
   workItem,
   roles,
+  rosterByRole,
   onClose,
   onCreate,
 }: NewAssignmentModalProps) {
@@ -63,6 +65,7 @@ export function NewAssignmentModal({
   });
   const valid = form.roleID.trim().length > 0;
   const selectedRole = roles.find((role) => role.id === form.roleID) ?? null;
+  const teammates = selectedRole && rosterByRole?.get(selectedRole.id);
   const selectedRoot = project.roots.find((root) => root.id === form.rootID) ?? null;
   const busy = pending || submitting;
   const humanDestination = form.driverKind === "manual";
@@ -158,6 +161,7 @@ export function NewAssignmentModal({
           <span style={projectWorkFieldLabelStyle}>Responsibility</span>
           <select
             ref={responsibilitySelectRef}
+            aria-describedby={teammates?.length ? "assignment-roster" : undefined}
             className="input"
             disabled={busy}
             name="assignment-responsibility"
@@ -179,6 +183,15 @@ export function NewAssignmentModal({
             ))}
           </select>
         </label>
+        {teammates && teammates.length > 0 && (
+          <div
+            id="assignment-roster"
+            style={{ ...projectWorkSubtleTextStyle, overflowWrap: "anywhere" }}
+          >
+            On the roster: {teammates.join(", ")}. This assignment targets the responsibility, not
+            individual teammates.
+          </div>
+        )}
         <label style={projectWorkFieldStyle}>
           <span style={projectWorkFieldLabelStyle}>Work done by</span>
           <select

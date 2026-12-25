@@ -85,6 +85,7 @@ describe("ProjectAssignmentModals", () => {
         pending={false}
         project={project()}
         workItem={workItem()}
+        rosterByRole={new Map([["researcher", ["Athena", "Hermes"]]])}
         roles={[
           role(),
           role({
@@ -103,10 +104,14 @@ describe("ProjectAssignmentModals", () => {
     expect(within(plan).getByText("Ready to add")).toBeTruthy();
     expect(within(plan).getByText("Software developer")).toBeTruthy();
     expect(within(plan).getByText("Uses the work item's workspace")).toBeTruthy();
+    expect(screen.queryByText(/On the roster/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Responsibility"), {
       target: { value: "researcher" },
     });
     expect(screen.getByLabelText("Work done by")).toHaveValue("external_agent");
+    expect(screen.getByLabelText("Responsibility")).toHaveAccessibleDescription(
+      /On the roster: Athena, Hermes/,
+    );
     expect(within(plan).getByText("Researcher")).toBeTruthy();
     expect(within(plan).getByText("External Agent")).toBeTruthy();
     expect(within(plan).queryByText("external_agent")).toBeNull();

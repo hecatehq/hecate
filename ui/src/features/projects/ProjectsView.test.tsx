@@ -62,6 +62,9 @@ import {
   getProjectWorkItemReadiness,
   getProjectWorkItems,
   getProjectWorkRoles,
+  getProjectRoster,
+  getTeammates,
+  putProjectRosterMember,
   draftProjectAssistant,
   promoteProjectMemoryCandidate,
   rejectProjectMemoryCandidate,
@@ -419,6 +422,9 @@ vi.mock("../../lib/api", async (importOriginal) => {
       object: "project_roles",
       data: [],
     })),
+    getProjectRoster: vi.fn(async () => ({ object: "project_roster", data: [] })),
+    getTeammates: vi.fn(async () => ({ object: "teammates", data: [] })),
+    putProjectRosterMember: vi.fn(),
     getProjectWorkItems: vi.fn(async () => ({
       object: "project_work_items",
       data: [],
@@ -1623,6 +1629,9 @@ afterEach(() => {
   vi.mocked(getProjectOperationsBrief).mockReset();
   vi.mocked(getProjectSetupReadiness).mockReset();
   vi.mocked(getProjectWorkRoles).mockReset();
+  vi.mocked(getTeammates).mockReset();
+  vi.mocked(getProjectRoster).mockReset();
+  vi.mocked(putProjectRosterMember).mockReset();
   vi.mocked(getProjectWorkItems).mockReset();
   vi.mocked(getProjectWorkItem).mockReset();
   vi.mocked(getProjectWorkItemReadiness).mockReset();
@@ -2213,6 +2222,46 @@ describe("ProjectsView index", () => {
     expect(createProjectWorkItem).not.toHaveBeenCalled();
   });
 
+  it("manages the selected project roster on demand and shows responsibility hints without assigning a teammate", async () => {
+    resetProjectWorkMocks();
+    window.localStorage.setItem("hecate.project", project.id);
+    const now = "2026-06-01T10:00:00Z";
+    const teammate = { id: "athena", name: "Athena", created_at: now, updated_at: now };
+    const member = {
+      project_id: project.id,
+      teammate_id: teammate.id,
+      role_id: role.id,
+      updated_at: now,
+    };
+    vi.mocked(getTeammates).mockResolvedValue({ object: "teammates", data: [teammate] });
+    vi.mocked(getProjectRoster)
+      .mockResolvedValueOnce({ object: "project_roster", data: [] })
+      .mockResolvedValue({ object: "project_roster", data: [member] });
+    vi.mocked(putProjectRosterMember).mockResolvedValue({
+      object: "project_roster_member",
+      data: member,
+    });
+    render(<WorkProjects />, { wrapper: directWrapper({ projects: [project] }) });
+    const addAssignment = await screen.findByRole("button", { name: "Add assignment" });
+    const trigger = screen.getByRole("button", { name: "Project roster" });
+    expect(getTeammates).not.toHaveBeenCalled();
+    const user = userEvent.setup();
+    await user.click(trigger);
+    const roster = within(await screen.findByRole("dialog", { name: "Project roster" }));
+    await roster.findByText(/No teammates yet/);
+    expect(getProjectRoster).toHaveBeenCalledWith(project.id, expect.any(AbortSignal));
+    await user.click(roster.getByRole("button", { name: "Add teammate" }));
+    await user.selectOptions(roster.getByLabelText("Project responsibility"), role.id);
+    await user.click(roster.getByRole("button", { name: "Add to project" }));
+    expect(putProjectRosterMember).toHaveBeenCalledWith(project.id, teammate.id, role.id);
+    expect(await roster.findByText("Athena")).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
+    await user.click(addAssignment);
+    expect(await screen.findByText(/On the roster: Athena/)).toBeVisible();
+    expect(createProjectAssignment).not.toHaveBeenCalled();
+  });
+
   it("keeps cockpit controls and work coordination in stable regions when work items exist", async () => {
     resetProjectWorkMocks();
     window.localStorage.setItem("hecate.project", project.id);
@@ -2242,6 +2291,7 @@ describe("ProjectsView index", () => {
       .map((button) => button.getAttribute("aria-label") ?? "");
     expect(actionLabels[0]).toMatch(/^Project attention/);
     expect(actionLabels.slice(1)).toEqual([
+      "Project roster",
       "Roles",
       "Work policies",
       "Project settings",

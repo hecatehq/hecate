@@ -451,7 +451,8 @@ history, Work policies (stored/API field: `agent_preset`), chat sessions,
 external-agent action approvals and grants, External Agent executable identity
 approvals,
 chat attachment bodies, Tasks, the task queue, Task Schedules and their
-occurrence ledger, and Hecate's project-runtime overlays.
+occurrence ledger, the teammate directory, project rosters, and Hecate's
+other project-runtime overlays.
 
 Portable Projects coordination is stored by embedded
 [Cairnline](https://github.com/hecatehq/cairnline) in

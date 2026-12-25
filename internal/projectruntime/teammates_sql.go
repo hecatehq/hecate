@@ -1,0 +1,183 @@
+package projectruntime
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/hecatehq/hecate/internal/storage"
+)
+
+func (s *SQLiteStore) migrateTeammates(ctx context.Context) error {
+	ts := storage.TimestampColumn(s.client)
+	if _, err := s.client.DB().ExecContext(ctx, fmt.Sprintf(`
+CREATE TABLE IF NOT EXISTS %s (
+	id TEXT PRIMARY KEY NOT NULL,
+	name TEXT NOT NULL,
+	description TEXT NOT NULL,
+	created_at %s NOT NULL,
+	updated_at %s NOT NULL
+)`, s.teammatesTable, ts, ts)); err != nil {
+		return err
+	}
+	// The FK arbitrates concurrent directory deletion and roster additions.
+	// Project and role IDs instead refer to the separate Cairnline authority.
+	if _, err := s.client.DB().ExecContext(ctx, fmt.Sprintf(`
+CREATE TABLE IF NOT EXISTS %s (
+	project_id TEXT NOT NULL,
+	teammate_id TEXT NOT NULL REFERENCES %s(id),
+	role_id TEXT NOT NULL,
+	updated_at %s NOT NULL,
+	PRIMARY KEY (project_id, teammate_id)
+)`, s.rosterTable, s.teammatesTable, ts)); err != nil {
+		return err
+	}
+	_, err := s.client.DB().ExecContext(ctx, fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %s ON %s(teammate_id)`, s.client.QualifiedTable("project_roster_teammate_idx"), s.rosterTable))
+	return err
+}
+
+const teammateColumns = "id, name, description, created_at, updated_at"
+const rosterColumns = "project_id, teammate_id, role_id, updated_at"
+
+func scanTeammate(row scanner) (Teammate, error) {
+	var t Teammate
+	var created, updated any
+	if err := row.Scan(&t.ID, &t.Name, &t.Description, &created, &updated); err != nil {
+		return Teammate{}, err
+	}
+	var err error
+	if t.CreatedAt, err = parseRuntimeTime(created); err != nil {
+		return Teammate{}, err
+	}
+	t.UpdatedAt, err = parseRuntimeTime(updated)
+	return t, err
+}
+
+func scanMember(row scanner) (RosterMember, error) {
+	var m RosterMember
+	var updated any
+	if err := row.Scan(&m.ProjectID, &m.TeammateID, &m.RoleID, &updated); err != nil {
+		return RosterMember{}, err
+	}
+	var err error
+	m.UpdatedAt, err = parseRuntimeTime(updated)
+	return m, err
+}
+
+func (s *SQLiteStore) ListTeammates(ctx context.Context) ([]Teammate, error) {
+	rows, err := s.client.DB().QueryContext(ctx, "SELECT "+teammateColumns+" FROM "+s.teammatesTable)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Teammate{}
+	for rows.Next() {
+		t, err := scanTeammate(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, t)
+	}
+	sortTeammates(items)
+	return items, rows.Err()
+}
+
+func (s *SQLiteStore) CreateTeammate(ctx context.Context, t Teammate) (Teammate, error) {
+	t, err := normalizeTeammate(t)
+	if err != nil {
+		return Teammate{}, err
+	}
+	row := s.client.DB().QueryRowContext(ctx, `INSERT INTO `+s.teammatesTable+` (`+teammateColumns+`)
+		VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING `+teammateColumns,
+		t.ID, t.Name, t.Description, storage.TimestampValue(s.client, t.CreatedAt), storage.TimestampValue(s.client, t.UpdatedAt))
+	stored, err := scanTeammate(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Teammate{}, ErrInvalid
+	}
+	return stored, err
+}
+
+func (s *SQLiteStore) UpdateTeammate(ctx context.Context, t Teammate) (Teammate, error) {
+	t, err := normalizeTeammate(t)
+	if err != nil {
+		return Teammate{}, err
+	}
+	row := s.client.DB().QueryRowContext(ctx, `UPDATE `+s.teammatesTable+`
+		SET name = ?, description = ?, updated_at = ? WHERE id = ? RETURNING `+teammateColumns,
+		t.Name, t.Description, storage.TimestampValue(s.client, t.UpdatedAt), t.ID)
+	stored, err := scanTeammate(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Teammate{}, ErrNotFound
+	}
+	return stored, err
+}
+
+func (s *SQLiteStore) DeleteTeammate(ctx context.Context, id string) error {
+	res, err := s.client.DB().ExecContext(ctx, "DELETE FROM "+s.teammatesTable+" WHERE id = ?", strings.TrimSpace(id))
+	if err != nil {
+		if rosterForeignKeyViolation(err) {
+			return ErrTeammateInUse
+		}
+		return err
+	}
+	return checkDeleted(res)
+}
+
+func (s *SQLiteStore) ListRoster(ctx context.Context, projectID string) ([]RosterMember, error) {
+	rows, err := s.client.DB().QueryContext(ctx, "SELECT "+rosterColumns+" FROM "+s.rosterTable+" WHERE project_id = ?", strings.TrimSpace(projectID))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	members := []RosterMember{}
+	for rows.Next() {
+		m, err := scanMember(rows)
+		if err != nil {
+			return nil, err
+		}
+		members = append(members, m)
+	}
+	sortRoster(members)
+	return members, rows.Err()
+}
+
+func (s *SQLiteStore) UpsertRosterMember(ctx context.Context, m RosterMember) (RosterMember, error) {
+	m, err := normalizeMember(m)
+	if err != nil {
+		return RosterMember{}, err
+	}
+	row := s.client.DB().QueryRowContext(ctx, `INSERT INTO `+s.rosterTable+` (`+rosterColumns+`) VALUES (?, ?, ?, ?)
+		ON CONFLICT(project_id, teammate_id) DO UPDATE SET role_id = excluded.role_id, updated_at = excluded.updated_at
+		RETURNING `+rosterColumns, m.ProjectID, m.TeammateID, m.RoleID, storage.TimestampValue(s.client, m.UpdatedAt))
+	stored, err := scanMember(row)
+	if rosterForeignKeyViolation(err) {
+		return RosterMember{}, ErrNotFound
+	}
+	return stored, err
+}
+
+func (s *SQLiteStore) DeleteRosterMember(ctx context.Context, projectID, teammateID string) error {
+	res, err := s.client.DB().ExecContext(ctx, "DELETE FROM "+s.rosterTable+" WHERE project_id = ? AND teammate_id = ?",
+		strings.TrimSpace(projectID), strings.TrimSpace(teammateID))
+	if err != nil {
+		return err
+	}
+	return checkDeleted(res)
+}
+
+func checkDeleted(res sql.Result) error {
+	count, err := res.RowsAffected()
+	if err == nil && count == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+func rosterForeignKeyViolation(err error) bool {
+	var pg interface{ SQLState() string }
+	var sqlite interface{ Code() int }
+	return errors.As(err, &pg) && pg.SQLState() == "23503" ||
+		errors.As(err, &sqlite) && sqlite.Code() == 787 // SQLITE_CONSTRAINT_FOREIGNKEY
+}

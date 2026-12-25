@@ -48,6 +48,7 @@ type RoleDefaults struct {
 }
 
 type Store interface {
+	TeammateStore
 	Backend() string
 	Get(ctx context.Context, projectID, assignmentID string) (AssignmentRuntime, bool, error)
 	Upsert(ctx context.Context, runtime AssignmentRuntime) (AssignmentRuntime, error)
@@ -67,6 +68,8 @@ type MemoryStore struct {
 	runtimes        map[string]AssignmentRuntime
 	projectDefaults map[string]ProjectDefaults
 	roleDefaults    map[string]RoleDefaults
+	teammates       map[string]Teammate
+	roster          map[rosterKey]RosterMember
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -74,6 +77,8 @@ func NewMemoryStore() *MemoryStore {
 		runtimes:        make(map[string]AssignmentRuntime),
 		projectDefaults: make(map[string]ProjectDefaults),
 		roleDefaults:    make(map[string]RoleDefaults),
+		teammates:       make(map[string]Teammate),
+		roster:          make(map[rosterKey]RosterMember),
 	}
 }
 
@@ -167,8 +172,18 @@ func (s *MemoryStore) UpsertRoleDefaults(_ context.Context, defaults RoleDefault
 func (s *MemoryStore) DeleteRoleDefaults(_ context.Context, projectID, roleID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	projectID, roleID = strings.TrimSpace(projectID), strings.TrimSpace(roleID)
 	key := roleDefaultsKey(projectID, roleID)
-	if _, ok := s.roleDefaults[key]; !ok {
+	_, found := s.roleDefaults[key]
+	for k, member := range s.roster {
+		if member.ProjectID == projectID && roleID != "" && member.RoleID == roleID {
+			member.RoleID = ""
+			member.UpdatedAt = time.Now().UTC()
+			s.roster[k] = member
+			found = true
+		}
+	}
+	if !found {
 		return ErrNotFound
 	}
 	delete(s.roleDefaults, key)
@@ -198,16 +213,24 @@ func (s *MemoryStore) DeleteProject(_ context.Context, projectID string) (int, e
 		delete(s.roleDefaults, key)
 		deleted++
 	}
+	for key := range s.roster {
+		if key.projectID == projectID {
+			delete(s.roster, key)
+			deleted++
+		}
+	}
 	return deleted, nil
 }
 
 func (s *MemoryStore) Clear(context.Context) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	deleted := len(s.runtimes) + len(s.projectDefaults) + len(s.roleDefaults)
+	deleted := len(s.runtimes) + len(s.projectDefaults) + len(s.roleDefaults) + len(s.teammates) + len(s.roster)
 	s.runtimes = make(map[string]AssignmentRuntime)
 	s.projectDefaults = make(map[string]ProjectDefaults)
 	s.roleDefaults = make(map[string]RoleDefaults)
+	clear(s.roster)
+	clear(s.teammates)
 	return deleted, nil
 }
 

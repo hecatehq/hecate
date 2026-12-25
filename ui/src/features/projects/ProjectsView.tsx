@@ -109,6 +109,8 @@ import {
 import { AgentPresetsModal } from "./AgentPresetsModal";
 import { EditWorkItemModal, NewWorkItemModal } from "./ProjectWorkItemModals";
 import { RolesModal } from "./RolesModal";
+import { ProjectRosterModal } from "./ProjectRosterModal";
+import { useProjectRoster } from "./useProjectRoster";
 import { useProjectAssistantController } from "./useProjectAssistantController";
 import {
   useProjectPassiveRefresh,
@@ -377,6 +379,7 @@ export function ProjectsView({
   const [createWorktreePending, setCreateWorktreePending] = useState(false);
   const [createWorktreeError, setCreateWorktreeError] = useState("");
   const [rolesModalIntent, setRolesModalIntent] = useState<RolesModalIntent | null>(null);
+  const [rosterOpen, setRosterOpen] = useState(false);
   const [rolesPending, setRolesPending] = useState(false);
   const [rolesError, setRolesError] = useState("");
   const [newWorkModalOpen, setNewWorkModalOpen] = useState(false);
@@ -583,6 +586,7 @@ export function ProjectsView({
     discoveringRoots ||
     createWorktreeOpen ||
     createWorktreePending ||
+    rosterOpen ||
     rolesModalIntent ||
     rolesPending ||
     newWorkModalOpen ||
@@ -656,6 +660,9 @@ export function ProjectsView({
     routeProjectID && controllerSelectedProject?.id !== routeProjectID
       ? null
       : controllerSelectedProject;
+  const roster = useProjectRoster(
+    rosterOpen || newAssignmentModalOpen ? selectedProject?.id : undefined,
+  );
 
   useEffect(() => {
     setProjectIndexOpen(!selectedProjectID);
@@ -852,6 +859,7 @@ export function ProjectsView({
     setCreateWorktreeOpen(false);
     setCreateWorktreePending(false);
     setCreateWorktreeError("");
+    setRosterOpen(false);
     setRolesModalIntent(null);
     setRolesPending(false);
     setRolesError("");
@@ -3816,6 +3824,7 @@ export function ProjectsView({
 
       <div className="projects-cockpit-main" style={projectMainStyle}>
         <ProjectHeader
+          onManageRoster={() => setRosterOpen(true)}
           attentionItems={projectHealth?.attention ?? []}
           omittedAttentionCount={projectHealth?.summary?.omitted_attention_count ?? 0}
           healthSummary={projectHealth?.summary}
@@ -4123,6 +4132,16 @@ export function ProjectsView({
           )}
         </div>
 
+        {selectedProject && rosterOpen && (
+          <ProjectRosterModal
+            key={selectedProject.id}
+            projectName={selectedProject.name}
+            roles={loadedProjectID === selectedProject.id ? roles : []}
+            roster={roster}
+            onClose={() => setRosterOpen(false)}
+          />
+        )}
+
         {selectedProject && rolesModalIntent && (
           <RolesModal
             agentPresets={agentPresets}
@@ -4174,6 +4193,7 @@ export function ProjectsView({
 
         {selectedProject && currentSelectedWorkItem && newAssignmentModalOpen && (
           <NewAssignmentModal
+            rosterByRole={roster.byRole}
             error={newAssignmentError}
             pending={newAssignmentPending}
             project={selectedProject}
@@ -4582,6 +4602,7 @@ function ProjectHeader({
   onAttentionWorkItem,
   onEditDefaults,
   onManagePresets,
+  onManageRoster,
   onManageRoles,
   onOpenProjectIndex,
   onRefresh,
@@ -4607,6 +4628,7 @@ function ProjectHeader({
   onAttentionWorkItem: (workItemID: string) => void;
   onEditDefaults: () => void;
   onManagePresets: () => void;
+  onManageRoster: () => void;
   onManageRoles: () => void;
   onOpenProjectIndex?: () => void;
   onRefresh: () => void;
@@ -4669,6 +4691,17 @@ function ProjectHeader({
             onAttentionWorkItem={onAttentionWorkItem}
             triggerStyle={projectHeaderActionButtonStyle}
           />
+          <button
+            className="btn btn-ghost btn-sm"
+            type="button"
+            aria-label="Project roster"
+            aria-haspopup="dialog"
+            title="Project roster"
+            onClick={onManageRoster}
+            style={projectHeaderActionButtonStyle}
+          >
+            <Icon d={Icons.users} size={15} />
+          </button>
           <button
             className="btn btn-ghost btn-sm"
             type="button"

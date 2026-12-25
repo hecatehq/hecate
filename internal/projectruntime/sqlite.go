@@ -19,6 +19,8 @@ type SQLiteStore struct {
 	table                string
 	projectDefaultsTable string
 	roleDefaultsTable    string
+	teammatesTable       string
+	rosterTable          string
 }
 
 func NewSQLiteStore(ctx context.Context, client *storage.SQLiteClient) (*SQLiteStore, error) {
@@ -39,6 +41,8 @@ func newSQLStore(ctx context.Context, client storage.SQLClient) (*SQLiteStore, e
 		table:                client.QualifiedTable("project_assignment_runtime"),
 		projectDefaultsTable: client.QualifiedTable("project_runtime_defaults"),
 		roleDefaultsTable:    client.QualifiedTable("project_role_runtime_defaults"),
+		teammatesTable:       client.QualifiedTable("teammates"),
+		rosterTable:          client.QualifiedTable("project_roster"),
 	}
 	if err := store.migrate(ctx); err != nil {
 		return nil, err
@@ -77,7 +81,7 @@ CREATE TABLE IF NOT EXISTS %s (
 )`, s.projectDefaultsTable, timestampColumn)); err != nil {
 		return err
 	}
-	_, err := s.client.DB().ExecContext(ctx, fmt.Sprintf(`
+	if _, err := s.client.DB().ExecContext(ctx, fmt.Sprintf(`
 CREATE TABLE IF NOT EXISTS %s (
 	project_id TEXT NOT NULL,
 	role_id TEXT NOT NULL,
@@ -86,8 +90,10 @@ CREATE TABLE IF NOT EXISTS %s (
 	default_agent_profile TEXT NOT NULL DEFAULT '',
 	updated_at %s,
 	PRIMARY KEY(project_id, role_id)
-)`, s.roleDefaultsTable, timestampColumn))
-	return err
+)`, s.roleDefaultsTable, timestampColumn)); err != nil {
+		return err
+	}
+	return s.migrateTeammates(ctx)
 }
 
 func (s *SQLiteStore) Get(ctx context.Context, projectID, assignmentID string) (AssignmentRuntime, bool, error) {
@@ -273,7 +279,16 @@ ON CONFLICT(project_id, role_id) DO UPDATE SET
 }
 
 func (s *SQLiteStore) DeleteRoleDefaults(ctx context.Context, projectID, roleID string) error {
-	res, err := s.client.DB().ExecContext(ctx, `DELETE FROM `+s.roleDefaultsTable+` WHERE project_id = ? AND role_id = ?`, strings.TrimSpace(projectID), strings.TrimSpace(roleID))
+	projectID, roleID = strings.TrimSpace(projectID), strings.TrimSpace(roleID)
+	if roleID == "" {
+		return ErrNotFound
+	}
+	tx, err := s.client.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `DELETE FROM `+s.roleDefaultsTable+` WHERE project_id = ? AND role_id = ?`, projectID, roleID)
 	if err != nil {
 		return err
 	}
@@ -281,74 +296,60 @@ func (s *SQLiteStore) DeleteRoleDefaults(ctx context.Context, projectID, roleID 
 	if err != nil {
 		return err
 	}
-	if deleted == 0 {
+	// A role can have roster members even if no launch defaults were set.
+	res, err = tx.ExecContext(ctx, `UPDATE `+s.rosterTable+` SET role_id = '', updated_at = ? WHERE project_id = ? AND role_id = ?`, storage.TimestampValue(s.client, time.Now()), projectID, roleID)
+	if err != nil {
+		return err
+	}
+	cleared, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if deleted == 0 && cleared == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *SQLiteStore) DeleteProject(ctx context.Context, projectID string) (int, error) {
 	projectID = strings.TrimSpace(projectID)
-	deleted := 0
-	res, err := s.client.DB().ExecContext(ctx, `DELETE FROM `+s.table+` WHERE project_id = ?`, projectID)
-	if err != nil {
-		return 0, err
-	}
-	count, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	deleted += int(count)
-	res, err = s.client.DB().ExecContext(ctx, `DELETE FROM `+s.projectDefaultsTable+` WHERE project_id = ?`, projectID)
-	if err != nil {
-		return 0, err
-	}
-	count, err = res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	deleted += int(count)
-	res, err = s.client.DB().ExecContext(ctx, `DELETE FROM `+s.roleDefaultsTable+` WHERE project_id = ?`, projectID)
-	if err != nil {
-		return 0, err
-	}
-	count, err = res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	deleted += int(count)
-	return deleted, nil
+	return s.deleteRuntimeData(ctx, &projectID)
 }
 
 func (s *SQLiteStore) Clear(ctx context.Context) (int, error) {
-	res, err := s.client.DB().ExecContext(ctx, `DELETE FROM `+s.table)
+	return s.deleteRuntimeData(ctx, nil)
+}
+
+func (s *SQLiteStore) deleteRuntimeData(ctx context.Context, projectID *string) (int, error) {
+	tx, err := s.client.DB().BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
+	}
+	defer tx.Rollback()
+	tables := []string{s.table, s.projectDefaultsTable, s.roleDefaultsTable, s.rosterTable}
+	var where string
+	var args []any
+	if projectID == nil {
+		tables = append(tables, s.teammatesTable)
+	} else {
+		where = " WHERE project_id = ?"
+		args = []any{*projectID}
 	}
 	deleted := 0
-	count, err := res.RowsAffected()
-	if err != nil {
+	for _, table := range tables {
+		res, err := tx.ExecContext(ctx, "DELETE FROM "+table+where, args...)
+		if err != nil {
+			return 0, err
+		}
+		count, err := res.RowsAffected()
+		if err != nil {
+			return 0, err
+		}
+		deleted += int(count)
+	}
+	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	deleted += int(count)
-	res, err = s.client.DB().ExecContext(ctx, `DELETE FROM `+s.projectDefaultsTable)
-	if err != nil {
-		return 0, err
-	}
-	count, err = res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	deleted += int(count)
-	res, err = s.client.DB().ExecContext(ctx, `DELETE FROM `+s.roleDefaultsTable)
-	if err != nil {
-		return 0, err
-	}
-	count, err = res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	deleted += int(count)
 	return deleted, nil
 }
 

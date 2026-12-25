@@ -1,0 +1,150 @@
+package projectruntime
+
+import (
+	"errors"
+	"slices"
+	"testing"
+)
+
+func TestStoreConformance_Teammates(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		new  func(*testing.T) Store
+	}{
+		{"memory", func(*testing.T) Store { return NewMemoryStore() }},
+		{"sqlite", newSQLiteTestStore},
+		{"postgres", newPostgresTestStore},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store := tc.new(t)
+			t.Run("directory and membership", func(t *testing.T) { testRosterLifecycle(t, store) })
+			t.Run("concurrent add and delete", func(t *testing.T) { testRosterDeletionRace(t, store) })
+		})
+	}
+}
+
+func testRosterLifecycle(t *testing.T, s Store) {
+	t.Helper()
+	ctx := t.Context()
+	assertRoster := func(project string, want ...RosterMember) {
+		t.Helper()
+		got, err := s.ListRoster(ctx, project)
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("ListRoster(%q) = %+v, %v; want %+v", project, got, err, want)
+		}
+	}
+	add := func(project, id, role string) RosterMember {
+		t.Helper()
+		m, err := s.UpsertRosterMember(ctx, RosterMember{ProjectID: project, TeammateID: id, RoleID: role})
+		if err != nil || m.ProjectID != project || m.TeammateID != id || m.RoleID != role || m.UpdatedAt.IsZero() {
+			t.Fatalf("UpsertRosterMember = %+v, %v", m, err)
+		}
+		return m
+	}
+
+	if _, err := s.CreateTeammate(ctx, Teammate{ID: "one", Name: " "}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("blank name: %v", err)
+	}
+	if _, err := s.UpsertRosterMember(ctx, RosterMember{TeammateID: "one"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("missing project ID: %v", err)
+	}
+	if _, err := s.UpsertRosterMember(ctx, RosterMember{TeammateID: "one", ProjectID: "alpha"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing teammate: %v", err)
+	}
+	first, err := s.CreateTeammate(ctx, Teammate{ID: "one", Name: " Iris ", Description: " Review "})
+	if err != nil || first.Name != "Iris" || first.Description != "Review" || first.CreatedAt.IsZero() || !first.CreatedAt.Equal(first.UpdatedAt) {
+		t.Fatalf("CreateTeammate = %+v, %v", first, err)
+	}
+	if _, err := s.CreateTeammate(ctx, Teammate{ID: first.ID, Name: "Overwrite"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("duplicate ID: %v", err)
+	}
+	second, err := s.CreateTeammate(ctx, Teammate{ID: "two", Name: "Ada"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	add("alpha", first.ID, "")
+	one := add("alpha", first.ID, "qa")
+	two := add("alpha", second.ID, "dev")
+	other := add("beta", first.ID, "qa")
+	assertRoster("alpha", one, two)
+	assertRoster("beta", other)
+	if err := s.DeleteTeammate(ctx, first.ID); !errors.Is(err, ErrTeammateInUse) {
+		t.Fatalf("delete active teammate: %v", err)
+	}
+	renamed, err := s.UpdateTeammate(ctx, Teammate{ID: first.ID, Name: "Ivy"})
+	if err != nil || renamed.Name != "Ivy" || renamed.Description != "" || !renamed.CreatedAt.Equal(first.CreatedAt) || renamed.UpdatedAt.Before(first.UpdatedAt) {
+		t.Fatalf("UpdateTeammate = %+v, %v", renamed, err)
+	}
+	all, err := s.ListTeammates(ctx)
+	if err != nil || !slices.Equal(all, []Teammate{second, renamed}) {
+		t.Fatalf("ListTeammates = %+v, %v", all, err)
+	}
+	// The role may never have had Hecate launch defaults.
+	if err := s.DeleteRoleDefaults(ctx, "alpha", "qa"); err != nil {
+		t.Fatal(err)
+	}
+	members, err := s.ListRoster(ctx, "alpha")
+	if err != nil || len(members) != 2 || members[0].RoleID != "" || members[0].TeammateID != first.ID || members[1] != two {
+		t.Fatalf("role deletion affected wrong members: %+v, %v", members, err)
+	}
+	assertRoster("beta", other)
+	if count, err := s.DeleteProject(ctx, "alpha"); err != nil || count != 2 {
+		t.Fatalf("DeleteProject = %d, %v", count, err)
+	}
+	assertRoster("alpha")
+	assertRoster("beta", other)
+	if err := s.DeleteTeammate(ctx, first.ID); !errors.Is(err, ErrTeammateInUse) {
+		t.Fatalf("delete teammate still on beta: %v", err)
+	}
+	if err := s.DeleteRosterMember(ctx, "beta", first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteRosterMember(ctx, "beta", first.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("remove missing member: %v", err)
+	}
+	if err := s.DeleteTeammate(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTeammate(ctx, first); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("update deleted teammate: %v", err)
+	}
+	if err := s.DeleteTeammate(ctx, first.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delete missing teammate: %v", err)
+	}
+	add("beta", second.ID, "")
+	if count, err := s.Clear(ctx); err != nil || count != 2 {
+		t.Fatalf("Clear = %d, %v", count, err)
+	}
+	assertRoster("beta")
+	if got, err := s.ListTeammates(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("ListTeammates after Clear = %+v, %v", got, err)
+	}
+}
+
+func testRosterDeletionRace(t *testing.T, s Store) {
+	t.Helper()
+	ctx := t.Context()
+	for range 10 {
+		teammate, err := s.CreateTeammate(ctx, Teammate{ID: "racing", Name: "Ada"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := make(chan struct{})
+		deleted := make(chan error, 1)
+		go func() {
+			<-start
+			deleted <- s.DeleteTeammate(ctx, teammate.ID)
+		}()
+		close(start)
+		_, addErr := s.UpsertRosterMember(ctx, RosterMember{ProjectID: "project", TeammateID: teammate.ID})
+		deleteErr := <-deleted
+		if !(addErr == nil && errors.Is(deleteErr, ErrTeammateInUse) || errors.Is(addErr, ErrNotFound) && deleteErr == nil) {
+			t.Fatalf("concurrent add = %v, delete = %v; expected exactly one winner", addErr, deleteErr)
+		}
+		if _, err := s.Clear(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
