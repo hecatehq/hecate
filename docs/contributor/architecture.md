@@ -481,6 +481,9 @@ flowchart TD
     McpServers --> RunEvents
 
     State --> Snapshot["Run state payload<br/>(includes approvals)"]
+    State -->|"Pending decisions on paused Runs"| Inbox["Read-only approval inbox"]
+    ACPWaiters["Live External Agent permission requests"] --> Inbox
+    Inbox -->|"Open original Task or Chat"| Review["Owner rechecks decision"]
     RunEvents --> Snapshot
     Snapshot --> Stream["GET /runs/{id}/stream<br/>(SSE, resumable via<br/>after_sequence / Last-Event-ID)"]
     RunEvents --> PublicEvents["GET /hecate/v1/events<br/>GET /hecate/v1/events/stream<br/>(cross-run feed)"]

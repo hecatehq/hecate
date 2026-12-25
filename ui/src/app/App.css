@@ -231,6 +231,69 @@ html[data-tauri-os="macos"] .hecate-shell {
   min-width: 0;
 }
 
+.approval-inbox-trigger {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  padding: 3px 4px;
+  flex: none;
+  white-space: nowrap;
+}
+.approval-inbox-trigger[data-waiting="true"] {
+  background: var(--bg1);
+  color: var(--amber);
+  font-weight: 600;
+}
+.approval-inbox-trigger:hover {
+  text-decoration: underline;
+}
+.approval-inbox-trigger:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.approval-inbox-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.approval-inbox-note {
+  color: var(--t1);
+  margin: 0 0 12px;
+}
+.approval-inbox-list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 6px;
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border);
+  color: var(--t0);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.approval-inbox-list button:hover,
+.approval-inbox-list button:focus-visible {
+  background: var(--teal-bg);
+}
+.approval-inbox-list small,
+.approval-inbox-list time {
+  display: block;
+  color: var(--t1);
+  font: 12px var(--font-mono);
+  margin-top: 4px;
+}
+.approval-inbox-list button > span:last-child {
+  font-size: 20px;
+  color: var(--teal);
+}
+
 .hecate-statusbar__brand {
   font-weight: 600;
 }

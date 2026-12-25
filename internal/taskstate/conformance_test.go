@@ -41,6 +41,9 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreListTasksFilterAndLimit(t, factory(t))
 	})
+	t.Run(name+"/WaitingApprovals", func(t *testing.T) {
+		runStoreWaitingApprovals(t, factory(t))
+	})
 	t.Run(name+"/ApprovalRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		runStoreApprovalRoundTrip(t, factory(t))

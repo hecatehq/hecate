@@ -72,7 +72,8 @@ type ApprovalCoordinator struct {
 // holding the coordinator lock; the receive in the prompt-mode select
 // races against the timeout timer and ctx.Done().
 type approvalWaiter struct {
-	ch chan acp.RequestPermissionResponse
+	ch      chan acp.RequestPermissionResponse
+	waiting WaitingApproval
 }
 
 // NewApprovalCoordinator constructs a coordinator with the given options.
@@ -225,7 +226,7 @@ func (c *ApprovalCoordinator) RequestPermission(ctx context.Context, recCtx Reco
 		// cancelled. The waiter is process-local; on Hecate restart
 		// any pending row in storage is unrecoverable for live
 		// blocking — SQL-backed stores mark them timed_out at startup.
-		w := c.registerWaiter(created.ID)
+		w := c.registerWaiter(created, err == nil)
 		defer c.unregisterWaiter(created.ID)
 		if c.opts.Hooks.OnRequested != nil {
 			c.opts.Hooks.OnRequested(created)
@@ -443,14 +444,21 @@ func defaultScopeChoices() []ApprovalScope {
 // waiter doesn't deadlock anything (wake is a no-op when no receiver
 // is reading) but it keeps the entry in the map until the next
 // register replaces it.
-func (c *ApprovalCoordinator) registerWaiter(id string) *approvalWaiter {
+func (c *ApprovalCoordinator) registerWaiter(created Approval, persisted bool) *approvalWaiter {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.waiters == nil {
 		c.waiters = make(map[string]*approvalWaiter)
 	}
 	w := &approvalWaiter{ch: make(chan acp.RequestPermissionResponse, 1)}
-	c.waiters[id] = w
+	// A failed insert has no addressable approval to review or resolve.
+	if persisted {
+		w.waiting = WaitingApproval{
+			ID: created.ID, SessionID: created.SessionID, AdapterID: created.AdapterID,
+			Kind: created.ToolKind, CreatedAt: created.CreatedAt, ExpiresAt: created.ExpiresAt,
+		}
+	}
+	c.waiters[created.ID] = w
 	return w
 }
 

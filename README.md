@@ -463,6 +463,15 @@ See [Chat sessions](docs/runtime/chat-sessions.md), [Agent runtime](docs/runtime
 and [External Agents](docs/runtime/external-agents.md)
 for the deeper contracts.
 
+### Review pending approvals
+
+While working across chats and Tasks, use **Approvals** in the status bar.
+**Waiting for you** shows the pending count. Open it to see the oldest requests
+and their wait times, then select a row to review the actual decision in its
+Task or External Agent chat. The list refreshes while the app is visible;
+**Refresh** checks again without approving anything. A request may have
+expired or been handled elsewhere before you open it.
+
 ### Use Hecate as an ACP agent
 
 `hecate acp serve` is the opposite direction from External Agent supervision:

@@ -7,6 +7,7 @@ import type {
 } from "../types/runtime";
 import type { ModelResponse, ModelToolCapabilityProbeResponse } from "../types/model";
 import type { ContextPacketResponse } from "../types/context";
+import type { PendingApprovalsResponse } from "../types/approval-inbox";
 import type { BrowserSettingsResponse } from "../types/browser";
 import type { GitHubConnectionResponse, GitHubPullRequestResponse } from "../types/github";
 import type {
@@ -1612,6 +1613,10 @@ export async function getRetentionRuns(limit = 10): Promise<RetentionRunsRespons
   return fetchJSON<RetentionRunsResponse>(
     `${HECATE_API}/system/retention/runs?limit=${encodeURIComponent(String(limit))}`,
   );
+}
+
+export function getPendingApprovals(signal: AbortSignal): Promise<PendingApprovalsResponse> {
+  return fetchJSON(`${HECATE_API}/approvals/pending`, { signal });
 }
 
 export async function getTasks(limit = 20, projectID?: string | null): Promise<TasksResponse> {
