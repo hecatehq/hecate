@@ -172,15 +172,8 @@ func (p *claimedRunProcessor) startClaimedRun(ctx context.Context) bool {
 }
 
 func (p *claimedRunProcessor) settleUnavailableOriginClaim(ctx context.Context) {
-	message := "run cancelled: task origin is unavailable"
-	result, err := p.runner.applyTerminalRunTransition(ctx, cancelRunTerminalTransition(
-		p.task,
-		p.run,
-		message,
-		p.requestID,
-		p.trace.TraceID,
-		p.trace,
-		time.Now().UTC(),
+	result, err := p.runner.applyTerminalRunTransition(ctx, unavailableOriginTransition(
+		p.task, p.run, p.requestID, p.trace.TraceID, p.trace,
 	))
 	if err == nil && (result.Skipped || result.Run.Status == "cancelled") {
 		p.ackClaim()

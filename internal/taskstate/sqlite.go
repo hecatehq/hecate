@@ -699,6 +699,9 @@ func (s *SQLiteStore) ApplyRunTerminalTransition(ctx context.Context, tr Termina
 	if err != nil {
 		return TerminalRunTransitionResult{}, err
 	}
+	if tr.ExpectedRunStatus != "" && storedRun.Status != tr.ExpectedRunStatus {
+		return TerminalRunTransitionResult{Task: storedTask, Run: storedRun}, nil
+	}
 	storedResolutionApproval := types.TaskApproval{}
 	if tr.ApprovalResolution != nil {
 		storedResolutionApproval, err = s.sqliteGetApprovalTx(ctx, tx, tr.Task.ID, tr.Run.ID, tr.ApprovalResolution.ApprovalID)
@@ -796,7 +799,7 @@ func (s *SQLiteStore) ApplyRunTerminalTransition(ctx context.Context, tr Termina
 		}
 	}
 	if !terminalReplay {
-		applied, err := s.sqliteUpdateRunIfNonTerminalTx(ctx, tx, run)
+		applied, err := s.sqliteUpdateRunIfNonTerminalTx(ctx, tx, run, tr.ExpectedRunStatus)
 		if err != nil {
 			return TerminalRunTransitionResult{}, err
 		}
@@ -809,7 +812,7 @@ func (s *SQLiteStore) ApplyRunTerminalTransition(ctx context.Context, tr Termina
 			if getErr != nil {
 				return TerminalRunTransitionResult{}, getErr
 			}
-			if !types.IsTerminalTaskRunStatus(currentRun.Status) {
+			if tr.ExpectedRunStatus != "" || !types.IsTerminalTaskRunStatus(currentRun.Status) {
 				return TerminalRunTransitionResult{Task: currentTask, Run: currentRun}, nil
 			}
 			if tr.ApprovalResolution != nil {
@@ -1194,7 +1197,7 @@ func (s *SQLiteStore) sqliteUpdateRunTx(ctx context.Context, tx storage.Tx, run 
 	return sqliteRequireRowsAffected(res, "run", run.ID)
 }
 
-func (s *SQLiteStore) sqliteUpdateRunIfNonTerminalTx(ctx context.Context, tx storage.Tx, run types.TaskRun) (bool, error) {
+func (s *SQLiteStore) sqliteUpdateRunIfNonTerminalTx(ctx context.Context, tx storage.Tx, run types.TaskRun, expectedStatus string) (bool, error) {
 	payload, err := json.Marshal(run)
 	if err != nil {
 		return false, err
@@ -1204,7 +1207,8 @@ func (s *SQLiteStore) sqliteUpdateRunIfNonTerminalTx(ctx context.Context, tx sto
 		SET status = ?, started_at = ?, workspace_path = ?, payload = ?
 		WHERE id = ? AND task_id = ?
 		  AND status NOT IN ('completed', 'failed', 'cancelled')
-	`, s.runsTable), run.Status, run.StartedAt, run.WorkspacePath, string(payload), run.ID, run.TaskID)
+		  AND (? = '' OR status = ?)
+	`, s.runsTable), run.Status, run.StartedAt, run.WorkspacePath, string(payload), run.ID, run.TaskID, expectedStatus, expectedStatus)
 	if err != nil {
 		return false, err
 	}

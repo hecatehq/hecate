@@ -20,6 +20,14 @@ type executionResultTerminalTransitionInput struct {
 	FinishedAt         time.Time
 }
 
+// A rejected claimant or recovery worker only owns the state it observed.
+// Never cancel a run that another worker has since started or advanced.
+func unavailableOriginTransition(task types.Task, run types.TaskRun, requestID, traceID string, trace *profiler.Trace) terminalRunTransition {
+	tr := cancelRunTerminalTransition(task, run, "run cancelled: task origin is unavailable", requestID, traceID, trace, time.Now().UTC())
+	tr.ExpectedRunStatus = run.Status
+	return tr
+}
+
 func cancelRunTerminalTransition(task types.Task, run types.TaskRun, message, requestID, traceID string, trace *profiler.Trace, now time.Time) terminalRunTransition {
 	return terminalRunTransition{
 		Task:                     task,

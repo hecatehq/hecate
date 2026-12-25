@@ -300,6 +300,36 @@ func TestClaimedRunProcessor_DoesNotAckWhenStartTransitionPersistFails(t *testin
 func TestClaimedRunProcessor_OriginAdmissionClassifiesClaims(t *testing.T) {
 	t.Parallel()
 
+	t.Run("revoked teammate cannot cancel a different claimant's running work", func(t *testing.T) {
+		ctx := t.Context()
+		store := taskstate.NewMemoryStore()
+		queue := &recordingQueue{}
+		runner := newClaimedRunProcessorTestRunner(store, queue)
+		task, run := seedQueuedOriginClaim(t, ctx, store, "revoked")
+		task.Teammate = types.TaskTeammate{TeammateID: "reviewer", MembershipRevision: "old"}
+		if _, err := store.UpdateTask(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+		gate := taskruncoord.NewOriginGate()
+		gate.SetTeammateValidator(func(context.Context, string, types.TaskTeammate) error {
+			// A second claimant won after this worker read the queued snapshot.
+			task.Status, run.Status = "running", "running"
+			result, err := store.ApplyRunStateTransition(ctx, taskstate.RunStateTransition{
+				Task: task, Run: run, ExpectedRunStatuses: []string{"queued"},
+			})
+			if err != nil || !result.Applied {
+				t.Fatalf("concurrent start: applied=%v err=%v", result.Applied, err)
+			}
+			return taskruncoord.ErrOriginNotFound
+		})
+		runner.SetOriginRunGate(gate)
+		runner.queueCoordinator.processQueuedRun(QueueClaim{ClaimID: "stale", Job: QueueJob{TaskID: task.ID, RunID: run.ID}})
+		stored, found, err := store.GetRun(ctx, task.ID, run.ID)
+		if err != nil || !found || stored.Status != "running" || len(queue.acked) != 1 {
+			t.Fatalf("status=%s found=%t err=%v acked=%v; want running and stale claim acknowledged", stored.Status, found, err, queue.acked)
+		}
+	})
+
 	t.Run("confirmed missing owner is cancelled and acknowledged", func(t *testing.T) {
 		ctx := t.Context()
 		store := taskstate.NewMemoryStore()

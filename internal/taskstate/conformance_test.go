@@ -477,12 +477,35 @@ func runStoreApplyRunStateTransitionCompareAndSwap(t *testing.T, store Store) {
 	cancelledRun := runningRun
 	cancelledRun.Status = "cancelled"
 	cancelledRun.FinishedAt = now.Add(time.Second)
+	step, err := store.AppendStep(ctx, types.TaskStep{
+		ID: "step-state-cas", TaskID: task.ID, RunID: run.ID, Index: 1, Status: "running", StartedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("AppendStep: %v", err)
+	}
+	assertStaleClaim := func(wantStatus string) {
+		t.Helper()
+		result, err := store.ApplyRunTerminalTransition(ctx, TerminalRunTransition{
+			Task: cancelledTask, Run: cancelledRun, ExpectedRunStatus: "queued",
+			CancelActiveSteps: true,
+			TerminalEvent:     &RunEventSpec{EventType: "gap.should_not_exist", CreatedAt: now},
+		})
+		if err != nil || result.Applied || result.Run.Status != wantStatus || result.Task.Status != wantStatus || len(result.Events) != 0 {
+			t.Fatalf("stale claim = (%+v, %v), want unapplied %s winner without events", result, err, wantStatus)
+		}
+		stored, found, err := store.GetStep(ctx, run.ID, step.ID)
+		if err != nil || !found || stored.Status != "running" {
+			t.Fatalf("step after stale claim = (%+v, %t, %v), want running", stored, found, err)
+		}
+	}
+	assertStaleClaim("running")
 	cancelled, err := store.ApplyRunTerminalTransition(ctx, TerminalRunTransition{
-		Task: cancelledTask, Run: cancelledRun, FinishedAt: cancelledRun.FinishedAt,
+		Task: cancelledTask, Run: cancelledRun, FinishedAt: cancelledRun.FinishedAt, ExpectedRunStatus: "running",
 	})
 	if err != nil || !cancelled.Applied {
 		t.Fatalf("ApplyRunTerminalTransition(cancel) applied=%t err=%v", cancelled.Applied, err)
 	}
+	assertStaleClaim("cancelled")
 
 	staleRun := runningRun
 	staleRun.Status = "queued"

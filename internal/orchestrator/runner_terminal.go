@@ -12,14 +12,15 @@ import (
 )
 
 type terminalRunTransition struct {
-	Task      types.Task
-	Run       types.TaskRun
-	Status    string
-	Message   string
-	RequestID string
-	TraceID   string
-	Trace     *profiler.Trace
-	Now       time.Time
+	ExpectedRunStatus string
+	Task              types.Task
+	Run               types.TaskRun
+	Status            string
+	Message           string
+	RequestID         string
+	TraceID           string
+	Trace             *profiler.Trace
+	Now               time.Time
 
 	CancelActiveSteps              bool
 	CancelStreamingArtifacts       bool
@@ -133,6 +134,7 @@ func (r *Runner) applyTerminalRunTransition(ctx context.Context, tr terminalRunT
 		}
 	}
 	result, err := r.store.ApplyRunTerminalTransition(ctx, taskstate.TerminalRunTransition{
+		ExpectedRunStatus:              tr.ExpectedRunStatus,
 		Task:                           task,
 		Run:                            run,
 		FinishedAt:                     tr.Now,

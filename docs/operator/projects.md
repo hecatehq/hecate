@@ -171,11 +171,12 @@ tasks tied to that membership. Adding them back does not revive old tasks.
 Work already running is not stopped automatically. You can still cancel it
 or reject a pending approval. Start a new assignment to change owners.
 
-**Edit** changes the shared identity everywhere on this runtime. **Remove**
-takes the teammate off this roster only. Deleting a project also leaves its
-teammates in the directory. To delete a teammate entirely, remove them from
-all projects, then select them under **Add teammate** and choose **Delete
-from runtime**.
+**Edit** updates the directory entry across this runtime. **Remove** takes
+the teammate off this roster only. Deleting a project also leaves its
+teammates in the directory. To delete a directory entry, remove the teammate
+from all projects, then select them under **Add teammate** and choose
+**Delete from runtime**. Existing tasks retain the teammate's ID and name
+at launch.
 
 The [directory and rosters](../runtime/runtime-api.md#teammates-and-project-rosters)
 use Hecate's [storage backend](deployment.md#storage-backend). With

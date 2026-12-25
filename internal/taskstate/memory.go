@@ -548,6 +548,9 @@ func (s *MemoryStore) ApplyRunTerminalTransition(_ context.Context, tr TerminalR
 	if storedRun.TaskID != tr.Task.ID {
 		return TerminalRunTransitionResult{}, fmt.Errorf("run %q does not belong to task %q", tr.Run.ID, tr.Task.ID)
 	}
+	if tr.ExpectedRunStatus != "" && storedRun.Status != tr.ExpectedRunStatus {
+		return TerminalRunTransitionResult{Task: cloneTask(storedTask), Run: storedRun}, nil
+	}
 	storedResolutionApproval := types.TaskApproval{}
 	if tr.ApprovalResolution != nil {
 		var found bool
