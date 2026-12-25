@@ -37,6 +37,22 @@ const version = {
 const lesson: TeammateLesson = { id: "l", status: "saved", versions: [version] };
 const button = (name: string) => screen.getByRole("button", { name });
 const name = "Private memory for Athena";
+const peers = [{ id: "b", label: "Artemis", revision: "m2" }];
+const grant = {
+  id: "g",
+  lesson_id: lesson.id,
+  version: 1,
+  recipient_id: "b",
+  recipient_membership_revision: "m2",
+};
+const received = {
+  id: "incoming",
+  source_id: "b",
+  source_membership_revision: "m2",
+  version: 1,
+  text: "Peer wording",
+};
+const roster = { target: project, label: "Athena", projectName: "Research", peers };
 
 const suggestion = {
   id: "proposal",
@@ -89,6 +105,174 @@ function setup(
 describe("Teammate private memory", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+  });
+
+  it.each([
+    { revision: "changed" },
+    { shares: [] },
+    { shares: [{ ...grant, version: 2 }] },
+    { shares: [{ ...grant, recipient_id: "a" }] },
+    { shares: [{ ...grant, recipient_membership_revision: "old" }] },
+    { lessons: [{ ...lesson, versions: [{ ...version, text: "Substituted" }] }] },
+  ])("rejects a mismatched sharing preview %# before confirmation", async (change) => {
+    const user = userEvent.setup();
+    const original = book(project, [lesson]);
+    vi.mocked(getTeammateMemory).mockResolvedValue(original);
+    vi.mocked(previewTeammateMemory).mockResolvedValue({
+      ...original,
+      data: { ...original.data, shares: [grant], preview_digest: "digest", ...change },
+    });
+    render(<TeammateMemory {...roster} />);
+    await user.click(button(name));
+    await user.click(button("Share lesson 1"));
+    await user.selectOptions(screen.getByRole("combobox"), "b");
+    await user.click(button("Review sharing"));
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.queryByText("Substituted")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirm sharing" })).toBeNull();
+    expect(confirmTeammateMemory).not.toHaveBeenCalled();
+  });
+
+  it("drops incoming lessons and pending reviews when a peer changes membership", async () => {
+    const user = userEvent.setup();
+    const original = book(project, [lesson]);
+    vi.mocked(getTeammateMemory).mockResolvedValue({
+      ...original,
+      data: { ...original.data, received: [received] },
+    });
+    vi.mocked(previewTeammateMemory).mockResolvedValue({
+      ...original,
+      data: { ...original.data, shares: [grant], preview_digest: "digest" },
+    });
+    const view = render(<TeammateMemory {...roster} />);
+    await user.click(button(name));
+    expect(screen.getByText(received.text)).toBeVisible();
+    await user.click(button("Share lesson 1"));
+    await user.selectOptions(screen.getByRole("combobox"), "b");
+    await user.click(button("Review sharing"));
+    expect(button("Confirm sharing")).toBeEnabled();
+    view.rerender(<TeammateMemory {...roster} peers={[{ ...peers[0], revision: "new" }]} />);
+    expect(button(name)).toHaveAttribute("aria-expanded", "false");
+    await user.click(button(name));
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.queryByText(received.text)).toBeNull();
+    expect(confirmTeammateMemory).not.toHaveBeenCalled();
+  });
+
+  it("warns before pausing a shared lesson and never offers to share unsaved versions", async () => {
+    const user = userEvent.setup();
+    const paused = { ...lesson, status: "paused" as const };
+    const original = book(project, [lesson, { ...paused, id: "p" }]);
+    vi.mocked(getTeammateMemory).mockResolvedValue({
+      ...original,
+      data: { ...original.data, shares: [grant] },
+    });
+    vi.mocked(previewTeammateMemory).mockResolvedValue(book(project, [paused], "digest"));
+    render(<TeammateMemory {...roster} />);
+    await user.click(button(name));
+    expect(screen.queryByRole("button", { name: /^Share lesson/ })).toBeNull();
+    await user.click(button("Pause lesson 1"));
+    expect(screen.getByText(/permanently ends sharing/)).toBeVisible();
+    await user.click(button("Cancel"));
+    expect(button("Stop sharing lesson 1 with Artemis")).toBeEnabled();
+    expect(confirmTeammateMemory).not.toHaveBeenCalled();
+  });
+
+  it("never exposes incoming lessons in personal memory", async () => {
+    const original = book(personal, [lesson]);
+    vi.mocked(getTeammateMemory).mockResolvedValue({
+      ...original,
+      data: { ...original.data, received: [received] },
+    });
+    render(<TeammateMemory {...roster} target={personal} />);
+    await userEvent.click(button(name));
+    expect(screen.queryByText(received.text)).toBeNull();
+    expect(screen.queryByRole("button", { name: /shar/i })).toBeNull();
+  });
+
+  it("keeps withdrawals available when the outgoing share limit is reached", async () => {
+    const original = book(project, [lesson]);
+    const others = Array.from({ length: 20 }, (_, i) => ({
+      id: "p" + i,
+      label: "Peer " + i,
+      revision: "m2",
+    }));
+    const shares = others.map(({ id }) => ({ ...grant, id: "g" + id, recipient_id: id }));
+    vi.mocked(getTeammateMemory).mockResolvedValue({
+      ...original,
+      data: { ...original.data, shares },
+    });
+    render(<TeammateMemory {...roster} peers={[...others, ...peers]} />);
+    await userEvent.click(button(name));
+    expect(screen.getByText(/20 active shares/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Share lesson 1" })).toBeNull();
+    expect(button("Stop sharing lesson 1 with Peer 0")).toBeEnabled();
+  });
+
+  it("withdraws incoming text and sharing choices at expiry", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(suggestion.observed_at));
+      const original = book(project, [{ ...lesson, versions: [learned] }]);
+      vi.mocked(getTeammateMemory).mockResolvedValue({
+        ...original,
+        data: { ...original.data, received: [{ ...received, expires_at: learned.expires_at }] },
+      });
+      render(<TeammateMemory {...roster} />);
+      await act(async () => {
+        fireEvent.click(button(name));
+      });
+      expect(button("Share this learned lesson? Lesson 1")).toBeEnabled();
+      expect(screen.getByText(received.text)).toBeVisible();
+      act(() => {
+        vi.advanceTimersByTime(30 * 24 * 60 * 60 * 1000);
+      });
+      expect(screen.queryByRole("button", { name: /Share this learned lesson/ })).toBeNull();
+      expect(screen.queryByText(received.text)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("allows withdrawal when the client clock is ahead of the runtime", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2100-01-01T00:00:00Z"));
+      const current = { ...lesson, versions: [learned] };
+      const original = book(project, [current]);
+      vi.mocked(getTeammateMemory).mockResolvedValue({
+        ...original,
+        data: { ...original.data, shares: [grant] },
+      });
+      vi.mocked(previewTeammateMemory).mockResolvedValue(book(project, [current], "digest"));
+      vi.mocked(confirmTeammateMemory).mockResolvedValue(original);
+      render(
+        <TeammateMemory
+          {...roster}
+          peers={[...peers, { id: "c", label: "Apollo", revision: "m3" }]}
+        />,
+      );
+      await act(async () => {
+        fireEvent.click(button(name));
+      });
+      expect(screen.queryByRole("button", { name: /^Share/ })).toBeNull();
+      expect(screen.getByText("Shared with Artemis")).toBeVisible();
+      await act(async () => {
+        fireEvent.click(button("Stop sharing lesson 1 with Artemis"));
+      });
+      expect(button("Confirm stop sharing")).toBeEnabled();
+      await act(async () => {
+        fireEvent.click(button("Confirm stop sharing"));
+      });
+      expect(confirmTeammateMemory).toHaveBeenCalledExactlyOnceWith(
+        project,
+        { action: "retire", expected_revision: "r1", share_id: grant.id, preview_digest: "digest" },
+        expect.any(AbortSignal),
+      );
+      expect(screen.queryByText("Shared with Artemis")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reviews an edited project suggestion before accepting it", async () => {
@@ -231,10 +415,10 @@ describe("Teammate private memory", () => {
     }
   });
 
-  it("does not offer project suggestions during a conversational correction", async () => {
+  it("does not show incoming lessons or sharing controls during a conversational correction", async () => {
     vi.mocked(getTeammateMemory).mockResolvedValue({
       ...offered,
-      data: { ...offered.data, lessons: [lesson] },
+      data: { ...offered.data, lessons: [lesson], received: [received], shares: [grant] },
     });
     setup(project, {
       request: { action: "correct", text: "New text" },
@@ -242,6 +426,8 @@ describe("Teammate private memory", () => {
       onSaved: vi.fn(),
     });
     expect(await screen.findByRole("button", { name: "Correct lesson 1" })).toBeVisible();
+    expect(screen.queryByText(received.text)).toBeNull();
+    expect(screen.queryByRole("button", { name: /shar/i })).toBeNull();
     expect(screen.queryByText(suggestion.text)).toBeNull();
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
   });

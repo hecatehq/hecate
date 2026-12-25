@@ -3796,9 +3796,39 @@ Use the revision in the confirmed response for the next preview.
   with `learned: true`, `package_directory` and the fixed evidence expiry on
   its first version. Later contrary evidence can set `needs_review` and
   invalidate recall tokens. A manual correction drops the dependency.
+- Project-only `share` and `retire` follow the same preview/confirm flow on
+  the **source member's** notebook. A share names one other active member
+  of that same project and the current saved version (one-based). It takes
+  no replacement text. To withdraw it, send `action: "retire"`,
+  `expected_revision` and `share_id`. Each confirmation changes the source
+  revision. A recipient's incoming shares can change without a revision
+  change in their own notebook. Refresh both views after a decision.
 - Invalid changes return `400`. Mismatched confirmation, stale revisions
   and elapsed expiry during review return `409`. Reload and review again.
   Never blindly retry a confirmation.
+
+For example, preview [sharing](chat-sessions.md#sharing-a-project-lesson)
+with `POST /teammates/athena/memory/preview?scope=project&project_id=alpha&expected_membership_revision=athena-rev`:
+
+```json
+{
+  "action": "share",
+  "expected_revision": "notebook-rev",
+  "lesson_id": "lesson-id",
+  "version": 2,
+  "recipient_id": "apollo",
+  "recipient_membership_revision": "apollo-rev"
+}
+```
+
+In project scope, optional `data.shares[]` lists outgoing shares with
+`id`, `lesson_id`, `version`, `recipient_id` and `recipient_membership_revision`.
+Optional `data.received[]` lists read-only `id`, `source_id`,
+`source_membership_revision`, `version`, `text` and optional `expires_at`.
+The ID in each list identifies the share, not the private lesson. Each
+membership allows up to 20 active shares in each direction. Sharing never
+copies evidence or grants access to version history. Neither unaccepted
+suggestions nor received advice can be shared.
 
 **Private lesson recall** is separate from changing the notebook.
 POST to `/teammates/{teammate_id}/memory/recall` with that same scope
@@ -3810,7 +3840,9 @@ query and an explicit destination (no Auto):
 
 The private, no-store response includes the scope, canonical provider,
 model and `data.lessons[]` with `id`, `scope`, `version`, `selected`,
-`reason` and, only for selected lessons, `text`. Present the selection
+`reason` and, only for selected lessons, `text`. A received lesson has
+`scope: "shared"`, the share ID and, when selected, `reason: "shared"`.
+Benchmarks exclude received lessons. Present the selection
 and destination for approval. Never save the preview or queue it.
 If there is a selection, pass `data.review_token` as
 `teammate_recall_token` on a native teammate message or named

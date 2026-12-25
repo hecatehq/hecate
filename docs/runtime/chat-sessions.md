@@ -192,7 +192,7 @@ enter a short instruction, optionally choose an expiry in local time, then
 preview and confirm. Closing the preview without confirming saves nothing.
 This saves a private notebook on the connected runtime. Saving or previewing
 a lesson does not send it to a model. Hecate never adopts a suggestion
-automatically or shares private lessons with other teammates or External Agents.
+or shares a lesson automatically. External Agents do not receive these lessons.
 
 - A personal lesson belongs to this teammate, not just this conversation.
   Leave cross-project reuse off for private details. To approve a general
@@ -253,6 +253,28 @@ ambiguous declaration or lockfile removes the suggestion and suspends
 affected lessons. They won't resume automatically. This is not a file
 watcher: changes Hecate hasn't observed don't invalidate advice.
 
+### Sharing a project lesson
+
+Suppose Athena learned “Use Bun in ui/.” and Apollo needs it too.
+Open Athena's **Private memory** on the project roster. If it's still a
+suggestion, review and save it first. Hecate asks **Share this learned
+lesson?** when another teammate is available. For a manually saved lesson,
+choose **Share**. Select Apollo, then **Review sharing**. Check the recipient,
+version, wording and expiry before choosing **Confirm sharing**.
+
+Apollo can now review that version in the same project. It's read-only:
+no other versions, supporting evidence or personal notes come with it.
+Apollo can't forward it. This doesn't publish project guidance, send a
+message or include the lesson in a benchmark. Sending it to a model still
+requires [task review](#using-lessons-on-a-task).
+
+Use **Stop sharing** next to Apollo and confirm to withdraw just that share.
+Sharing ends if you correct, pause or forget the lesson, if it expires, if
+Athena observes conflicting evidence, or if either member changes roles or
+leaves. Resuming a lesson or rejoining the project doesn't restore a share.
+Review again to share a new version.
+Withdrawal blocks future use, not requests already sent or their outputs.
+
 ### Using lessons on a task
 
 Choose a specific provider and model in a teammate conversation. Select
@@ -262,8 +284,9 @@ the cloud. The model can repeat what it sees in replies, tools or files.
 Pausing or forgetting a lesson cannot undo an earlier disclosure.
 
 This starts a new task in the same workspace. Follow-ups and retries on
-that task reuse only the reviewed selection. Project lessons come first,
-then reusable personal lessons. Hecate sends at most four whole lessons
+that task reuse only the reviewed selection. The teammate's own project
+lessons come first, then shared project lessons, then reusable personal
+lessons. Hecate sends at most four whole lessons
 and may withhold more to respect existing context limits. The advice
 doesn't grant tools, permissions or approval.
 

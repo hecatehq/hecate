@@ -5,9 +5,9 @@ import type { TeammateMemoryChange, TeammateSuggestion } from "../../types/teamm
 
 // Keep an open review honest across long-lived desktop sessions. The server
 // still rechecks the evidence and membership when confirming.
-export function useSuggestionExpired(suggestion?: TeammateSuggestion) {
+export function useMemoryExpired(item?: { expires_at?: string }) {
   const [expiredAt, setExpiredAt] = useState<number>();
-  const until = suggestion ? Date.parse(suggestion.expires_at) : undefined;
+  const until = item?.expires_at == null ? undefined : Date.parse(item.expires_at);
   useLayoutEffect(() => {
     if (until == null || !Number.isFinite(until)) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -49,7 +49,7 @@ export function SuggestionRow({
   onEdit: (item: TeammateSuggestion) => void;
   onPreview: (change: TeammateMemoryChange) => void;
 }) {
-  const expired = useSuggestionExpired(item);
+  const expired = useMemoryExpired(item);
   const target = { expected_revision: revision, suggestion_id: item.id };
   return (
     <div

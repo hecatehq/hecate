@@ -202,6 +202,14 @@ reserve budget with a placeholder, substitute advisory text only in the
 provider-bound request, and keep receipts on TaskRun, not public events.
 Preserve the fresh-start history boundary and never queue a recall grant.
 
+Project sharing is a reviewed, revocable reference to one saved version
+for one other current roster member. Bind both membership revisions, the
+source revision and version digest. Never copy a notebook, forward received
+advice or expose source IDs in Task receipts. Use only a fresh share ID
+for each approval. Revalidate on dispatch, excluding expired or withdrawn
+grants. A shared version still needs the operator's destination review.
+Keep received advice out of benchmarks, External Agents and Cairnline.
+
 Only project-scoped native first attempts with a known original workspace
 can contribute package observations. Use `projectlearning` on authorized,
 complete reads, not transcript text, shell output or replayed outcomes.

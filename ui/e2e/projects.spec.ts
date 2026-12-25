@@ -122,14 +122,26 @@ test("Project roster reuses one identity with independent responsibilities", asy
   expect(state.assignments).toHaveLength(0);
 });
 
-test("Project roster reviews observed package choices before saving a private lesson", async ({
+test("Project roster reviews observed package choices before saving and sharing a lesson", async ({
   page,
 }) => {
   const state = await mockProjectJourneyAPIs(page);
   const { project } = seedNavigationProject(state);
-  state.teammates = [{ id: "tm", name: "Athena", created_at: NOW, updated_at: NOW }];
+  state.teammates = [
+    { id: "tm", name: "Athena", created_at: NOW, updated_at: NOW },
+    { id: "peer", name: "Artemis", created_at: NOW, updated_at: NOW },
+  ];
   const target = { project_id: project.id, teammate_id: "tm", membership_revision: "m7" };
-  state.members = [{ ...target, updated_at: NOW }];
+  state.members = [
+    { ...target, updated_at: NOW },
+    { ...target, teammate_id: "peer", membership_revision: "m8", updated_at: NOW },
+  ];
+  const grant = {
+    lesson_id: "lesson",
+    version: 1,
+    recipient_id: "peer",
+    recipient_membership_revision: "m8",
+  };
   const calls: unknown[] = [];
   const suggestion = {
     id: "s1",
@@ -159,15 +171,18 @@ test("Project roster reviews observed package choices before saving a private le
     });
     const preview = pathname.endsWith("/preview");
     const confirm = pathname.endsWith("/confirm");
-    if (preview || confirm) calls.push(request.postDataJSON());
+    const body = preview || confirm ? request.postDataJSON() : undefined;
+    if (body) calls.push(body);
+    const sharing = body?.action === "share";
     await route.fulfill({
       json: {
         object: "teammate_memory",
         data: {
           ...target,
           scope: "project",
-          revision: confirm ? "r2" : "r1",
-          preview_digest: preview ? "review" : undefined,
+          revision: sharing ? (confirm ? "r3" : "r2") : confirm ? "r2" : "r1",
+          preview_digest: preview ? (sharing ? "review-grant" : "review") : undefined,
+          shares: sharing ? [{ ...grant, id: preview ? "proposed" : "issued" }] : undefined,
           lessons:
             preview || confirm ? [{ id: "lesson", status: "saved", versions: [learned] }] : [],
           suggestions: preview || confirm ? [] : [suggestion],
@@ -199,6 +214,27 @@ test("Project roster reviews observed package choices before saving a private le
   await expect(roster).toContainText("Lesson 1 · Saved");
   await expect(roster).not.toContainText("Suggested from project work");
   expect(calls).toEqual([body, { ...body, preview_digest: "review" }]);
+  await roster.getByRole("button", { name: "Share this learned lesson? Lesson 1" }).press("Enter");
+  const select = roster.getByRole("combobox", { name: "Share with" });
+  await expect(select).toBeFocused();
+  await expect(select).toHaveValue("");
+  await expect(roster.getByRole("button", { name: "Review sharing" })).toBeDisabled();
+  await select.selectOption("peer");
+  expect(calls).toHaveLength(2);
+  expect(
+    await roster.locator(".dialog-body").evaluate((body) => body.scrollWidth <= body.clientWidth),
+  ).toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(roster.getByRole("button", { name: "Review sharing" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(roster.getByRole("heading", { name: "Share with Artemis?" })).toBeFocused();
+  await expect(roster).toContainText(suggestion.text);
+  const share = { action: "share", expected_revision: "r2", ...grant };
+  expect(calls.slice(2)).toEqual([share]);
+  await roster.getByRole("button", { name: "Confirm sharing" }).press("Enter");
+  await expect(toggle).toBeFocused();
+  await expect(roster).toContainText("Shared with Artemis");
+  expect(calls.slice(2)).toEqual([share, { ...share, preview_digest: "review-grant" }]);
 });
 
 test("Project roster reviews active tasks before deferring removal or stopping now", async ({

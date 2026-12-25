@@ -242,6 +242,29 @@ not manifest or lockfile bodies. Expiry is evaluated at use; stale slots are
 replaced on new evidence, not by a background deletion worker. Removing the
 membership deletes its notebook. No observation is a Cairnline record.
 
+### Sharing a project lesson
+
+```mermaid
+flowchart LR
+    Book["Source project notebook"] -->|saved version| Decision["Operator reviews wording and recipient"]
+    Decision -->|confirm both memberships and source revision| Grant["projectruntime · revocable reference"]
+    Grant -->|resolve current source version| View["Recipient · read-only lesson"]
+    View -->|separate route and selection review| Task["Native Task · share ID only"]
+    Task -->|recheck grant and source on dispatch| Provider["Provider-bound advisory"]
+```
+
+The source notebook remains authoritative. Each grant binds one version,
+both current roster memberships and a digest. The source revision and grant
+change atomically; the recipient notebook doesn't change. Each membership
+has at most 20 active incoming and 20 outgoing grants. Corrections, pauses,
+stale evidence and deletion invalidate references with the notebook change.
+Role changes and removal invalidate membership checks. Expiry is checked
+on read. A new share gets a new ID, even for the same wording.
+
+Dispatch resolves only selected grants and verifies they remain active after
+reading the source notebooks. Recipients cannot forward a reference.
+Benchmarks, External Agents and Cairnline never resolve these grants.
+
 ### Teammate outcome baseline
 
 The runner marks native teammate attempts at admission. Task state owns

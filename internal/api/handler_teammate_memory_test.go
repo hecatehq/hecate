@@ -128,6 +128,33 @@ func TestTeammateMemory_RejectAmbiguousInput(t *testing.T) {
 	c.mustRequestStatus(400, "POST", path+"/confirm?scope=personal", prefix+`"expected_revision":""}`)
 }
 
+func TestTeammateMemory_ShareScopeAndInputs(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	s := prepareLessonShare(t, c)
+	path := s.sourcePath + "/preview"
+	c.mustRequestStatus(400, "POST", path+"?scope=personal", projectJourneyJSON(t, s.command))
+	for _, field := range []string{"recipient_id", "recipient_membership_revision", "lesson_id", "version", "expected_revision"} {
+		value := s.command[field]
+		delete(s.command, field)
+		c.mustRequestStatus(400, "POST", path+s.sourceQuery, projectJourneyJSON(t, s.command))
+		s.command[field] = value
+	}
+	for field, value := range map[string]any{"text": "replacement", "reusable": false, "share_id": "id", "suggestion_id": "id", "expires_at": "2099-01-01T00:00:00Z"} {
+		s.command[field] = value
+		c.mustRequestStatus(400, "POST", path+s.sourceQuery, projectJourneyJSON(t, s.command))
+		delete(s.command, field)
+	}
+	s.command["version"] = 1
+	c.mustRequestStatus(409, "POST", path+s.sourceQuery, projectJourneyJSON(t, s.command))
+	s.command["action"], s.command["share_id"] = "retire", "id"
+	c.mustRequestStatus(400, "POST", path+s.sourceQuery, projectJourneyJSON(t, s.command))
+	s.command["action"] = "pause"
+	c.mustRequestStatus(400, "POST", path+s.sourceQuery, projectJourneyJSON(t, s.command))
+	if provider.CallCount() != 0 {
+		t.Fatal("invalid review contacted a provider")
+	}
+}
+
 func TestTeammateMemory_SuggestionScopeAndInputs(t *testing.T) {
 	c, provider := newTeammateChatClient(t)
 	project := createProjectForWorkTest(t, c.handler).Data.ID

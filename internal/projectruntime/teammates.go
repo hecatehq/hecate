@@ -59,6 +59,10 @@ type RosterRunRef struct {
 
 type TeammateStore interface {
 	TeammateMemoryStore
+	// Shares reference a single version, between exact active project memberships.
+	ListLessonShares(ctx context.Context, owner RosterMember, incoming bool) ([]LessonShare, error)
+	// Both sharing and withdrawing rotate only the source notebook's revision.
+	CompareAndSetLessonShare(ctx context.Context, share LessonShare, expectedRevision, nextRevision string, retire bool) error
 	GetTeammate(ctx context.Context, id string) (Teammate, bool, error)
 	ListTeammates(ctx context.Context) ([]Teammate, error)
 	CreateTeammate(ctx context.Context, teammate Teammate) (Teammate, error)
@@ -303,6 +307,9 @@ func (s *MemoryStore) DeleteRosterMember(_ context.Context, projectID, teammateI
 }
 
 func (s *MemoryStore) deleteRosterMemberLocked(key rosterKey) {
+	for id := range s.shareIDs[key] {
+		s.deleteShareLocked(id)
+	}
 	delete(s.roster, key)
 	delete(s.notebooks, key)
 }

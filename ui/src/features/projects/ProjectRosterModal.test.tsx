@@ -131,6 +131,202 @@ describe("Project roster", () => {
     vi.mocked(getProjectRoster).mockResolvedValue({ object: "project_roster", data: [] });
   });
 
+  it("shares only a reviewed version with a chosen active peer and retires it from open notebooks", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: [
+        athena,
+        { ...athena, id: "b" },
+        { ...athena, id: "c", name: "Leaving" },
+        { ...athena, id: "d", name: "Elsewhere" },
+      ],
+    });
+    vi.mocked(getProjectRoster).mockResolvedValue({
+      object: "project_roster",
+      data: [
+        member,
+        { ...member, teammate_id: "b", membership_revision: "m2" },
+        { ...member, teammate_id: "c", membership_revision: "m3", removal_mode: "finish" },
+      ],
+    });
+    const target = {
+      scope: "project",
+      project_id: "first",
+      teammate_id: "a",
+      membership_revision: "m1",
+    } as const;
+    const version = {
+      text: "Use Bun.",
+      source: "operator",
+      created_at: now,
+      reusable: false,
+    } as const;
+    const lesson = {
+      id: "l",
+      status: "saved" as const,
+      versions: [{ ...version, text: "Old text" }, version],
+    };
+    const data = { ...target, revision: "r1", lessons: [lesson] };
+    const object = "teammate_memory" as const;
+    const peer = {
+      ...target,
+      teammate_id: "b",
+      membership_revision: "m2",
+      lessons: [],
+      revision: "",
+    };
+    const grant = {
+      recipient_id: "b",
+      recipient_membership_revision: "m2",
+      lesson_id: "l",
+      version: 2,
+    };
+    const shared = { ...data, revision: "r2", shares: [{ ...grant, id: "issued" }] };
+    const received = {
+      id: "issued",
+      source_id: "a",
+      source_membership_revision: "m1",
+      version: 2,
+      text: "Use Bun.",
+    };
+    const late = deferred<Awaited<ReturnType<typeof getTeammateMemory>>>();
+    vi.mocked(getTeammateMemory)
+      .mockResolvedValueOnce({ object, data })
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce({ object, data: { ...peer, received: [received] } });
+    vi.mocked(previewTeammateMemory)
+      .mockResolvedValueOnce({
+        object,
+        data: { ...data, preview_digest: "share", shares: [{ ...grant, id: "temporary" }] },
+      })
+      .mockResolvedValueOnce({ object, data: { ...data, revision: "r2", preview_digest: "stop" } });
+    vi.mocked(confirmTeammateMemory)
+      .mockResolvedValueOnce({ object, data: shared })
+      .mockResolvedValueOnce({ object, data: { ...data, revision: "r3" } });
+
+    render(<Harness />);
+    const owner = await screen.findByRole("button", { name: "Private memory for Athena · a" });
+    const other = () => button("Private memory for Athena · b");
+    await user.click(owner);
+    await user.click(other());
+    await user.click(button("Share lesson 1"));
+    const select = screen.getByRole("combobox", { name: "Share with" });
+    expect(select).toHaveFocus();
+    expect(select).toHaveValue("");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((item) => item.textContent),
+    ).toEqual(["Choose a project teammate", "Athena · b"]);
+    expect(button("Review sharing")).toBeDisabled();
+    await user.selectOptions(select, "b");
+    expect(previewTeammateMemory).not.toHaveBeenCalled();
+    await user.click(button("Review sharing"));
+    const share = { action: "share", expected_revision: "r1", ...grant };
+    expect(previewTeammateMemory).toHaveBeenCalledExactlyOnceWith(
+      target,
+      share,
+      expect.any(AbortSignal),
+    );
+    expect(screen.getByRole("heading", { name: "Share with Athena · b?" })).toHaveFocus();
+    expect(screen.getByText("Use Bun.")).toBeVisible();
+    expect(screen.queryByText("Old text")).toBeNull();
+    expect(confirmTeammateMemory).not.toHaveBeenCalled();
+    await user.click(button("Confirm sharing"));
+    expect(confirmTeammateMemory).toHaveBeenCalledExactlyOnceWith(
+      target,
+      { ...share, preview_digest: "share" },
+      expect.any(AbortSignal),
+    );
+    expect(owner).toHaveFocus();
+    await act(async () => late.resolve({ object, data: peer }));
+    expect(other()).toHaveAttribute("aria-expanded", "false");
+    await user.click(other());
+    const incoming = within(screen.getByRole("region", { name: "Private memory for Athena · b" }));
+    expect(incoming.getByText("Shared by Athena · a · v2")).toBeVisible();
+    expect(incoming.getByText("Use Bun.")).toBeVisible();
+    expect(incoming.queryByRole("button", { name: /Share|Pause|Correct|Forget/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Share lesson 1" })).toBeNull();
+    await user.click(button("Stop sharing lesson 1 with Athena · b"));
+    const stop = { action: "retire", expected_revision: "r2", share_id: "issued" };
+    expect(previewTeammateMemory).toHaveBeenLastCalledWith(target, stop, expect.any(AbortSignal));
+    expect(screen.getByRole("heading", { name: "Stop sharing with Athena · b?" })).toHaveFocus();
+    expect(confirmTeammateMemory).toHaveBeenCalledTimes(1);
+    await user.click(button("Confirm stop sharing"));
+    expect(confirmTeammateMemory).toHaveBeenLastCalledWith(
+      target,
+      { ...stop, preview_digest: "stop" },
+      expect.any(AbortSignal),
+    );
+    expect(other()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByText(/Shared by/)).toBeNull();
+    expect(incoming.getByText(/Shared lessons may have changed/)).toBeVisible();
+    expect(button("Share lesson 1")).toBeEnabled();
+  });
+
+  it.each(["succeeds", "fails"])(
+    "keeps a second member's draft when a peer's save %s",
+    async (outcome) => {
+      const user = userEvent.setup();
+      vi.mocked(getTeammates).mockResolvedValue({
+        object: "teammates",
+        data: [athena, { ...athena, id: "b", name: "Artemis" }],
+      });
+      vi.mocked(getProjectRoster).mockResolvedValue({
+        object: "project_roster",
+        data: [member, { ...member, teammate_id: "b", membership_revision: "m2" }],
+      });
+      const object = "teammate_memory" as const;
+      const owner = {
+        scope: "project",
+        project_id: "first",
+        teammate_id: "a",
+        membership_revision: "m1",
+        revision: "",
+      } as const;
+      const peer = { ...owner, teammate_id: "b", membership_revision: "m2" };
+      const version = {
+        text: "Athena note",
+        source: "operator",
+        created_at: now,
+        reusable: false,
+      } as const;
+      const lesson = { id: "l", status: "saved" as const, versions: [version] };
+      vi.mocked(getTeammateMemory)
+        .mockResolvedValueOnce({ object, data: { ...peer, lessons: [] } })
+        .mockResolvedValueOnce({ object, data: { ...owner, lessons: [] } });
+      vi.mocked(previewTeammateMemory).mockResolvedValue({
+        object,
+        data: { ...owner, lessons: [lesson], preview_digest: "digest" },
+      });
+      if (outcome === "fails")
+        vi.mocked(confirmTeammateMemory).mockRejectedValue(new Error("lost reply"));
+      else
+        vi.mocked(confirmTeammateMemory).mockResolvedValue({
+          object,
+          data: { ...owner, revision: "r1", lessons: [lesson] },
+        });
+
+      render(<Harness />);
+      await user.click(await screen.findByRole("button", { name: "Private memory for Artemis" }));
+      await user.click(button("Add lesson"));
+      const draft = screen.getByRole("textbox", { name: "Lesson text" });
+      await user.type(draft, "Keep this draft");
+      await user.click(button("Private memory for Athena"));
+      const notebook = within(screen.getByRole("region", { name: "Private memory for Athena" }));
+      await user.click(notebook.getByRole("button", { name: "Add lesson" }));
+      await user.type(notebook.getByRole("textbox", { name: "Lesson text" }), version.text);
+      await user.click(notebook.getByRole("button", { name: "Preview change" }));
+      await user.click(button("Confirm add"));
+      expect(confirmTeammateMemory).toHaveBeenCalledTimes(1);
+      expect(draft).toBeVisible();
+      expect(draft).toHaveValue("Keep this draft");
+      expect(draft).toBeEnabled();
+      expect(getTeammateMemory).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("loads work history for the selected membership only and retires it on project switch", async () => {
     const user = userEvent.setup();
     vi.mocked(getProjectRoster).mockResolvedValueOnce({ object: "project_roster", data: [member] });

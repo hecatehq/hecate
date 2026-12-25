@@ -18,9 +18,13 @@ func appendLessonReceipts(packet *chat.ContextPacket, grant *types.TeammateRecal
 		if lesson.Selected {
 			status = "selected"
 		}
+		title := "Private " + lesson.Scope + " lesson"
+		if lesson.Scope == "shared" {
+			title = "Shared project lesson"
+		}
 		packet.Items = append(packet.Items, chat.ContextItem{
 			Section: "teammate_memory", Kind: "teammate_lesson", TrustLevel: contextTrustOperatorMemory,
-			Origin: "teammate_memory", Title: "Private " + lesson.Scope + " lesson", Included: lesson.Selected, InclusionReason: lesson.Reason,
+			Origin: "teammate_memory", Title: title, Included: lesson.Selected, InclusionReason: lesson.Reason,
 			Metadata: map[string]string{
 				"lesson_id": lesson.ID, "version": strconv.Itoa(lesson.Version), "scope": lesson.Scope, "reason": lesson.Reason,
 				"provider": grant.Provider, "model": grant.Model, "status": status,

@@ -344,7 +344,7 @@ func newPostgresTestStore(t *testing.T) Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		for _, name := range []string{"project_assignment_runtime", "project_runtime_defaults", "project_role_runtime_defaults", "project_roster", "teammates", "personal_teammate_memory"} {
+		for _, name := range []string{"project_assignment_runtime", "project_runtime_defaults", "project_role_runtime_defaults", "teammate_lesson_shares", "project_roster", "teammates", "personal_teammate_memory"} {
 			if _, err := client.DB().ExecContext(context.Background(), "DROP TABLE IF EXISTS "+client.QualifiedTable(name)); err != nil {
 				t.Errorf("drop %s: %v", name, err)
 			}

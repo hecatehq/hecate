@@ -9,11 +9,17 @@ import { useTeammateRecall } from "./useTeammateRecall";
 
 vi.mock("../../lib/api", () => ({ previewTeammateRecall: vi.fn() }));
 
-const target = { scope: "personal", teammate_id: "tm_1" } as const;
+const personal = { scope: "personal", teammate_id: "tm_1" } as const;
+const project = {
+  ...personal,
+  scope: "project",
+  project_id: "p",
+  membership_revision: "m",
+} as const;
 const reviewed: TeammateRecallResponse = {
   object: "teammate_recall",
   data: {
-    ...target,
+    ...personal,
     provider: "cloud",
     model: "small",
     review_token: "opaque-token",
@@ -30,11 +36,17 @@ const reviewed: TeammateRecallResponse = {
   },
 };
 
-function Controls({ provider = "cloud", model = "small", owner = "chat_1", active = false }) {
+function Controls({
+  provider = "cloud",
+  model = "small",
+  owner = "chat_1",
+  active = false,
+  inProject = false,
+}) {
   const [freshFor, setFreshFor] = useState<string>();
   const { controls, token, fresh } = useTeammateRecall({
     owner,
-    target,
+    target: inProject ? project : personal,
     provider,
     model,
     chat: {
@@ -54,6 +66,40 @@ function Controls({ provider = "cloud", model = "small", owner = "chat_1", activ
 }
 
 describe("private lesson review", () => {
+  const shared = {
+    ...reviewed.data.lessons[0],
+    scope: "shared" as const,
+    reason: "shared",
+    id: "grant",
+  };
+
+  it("labels a shared project lesson and still requires opt-in", async () => {
+    vi.mocked(previewTeammateRecall).mockResolvedValueOnce({
+      ...reviewed,
+      data: { ...reviewed.data, ...project, lessons: [shared] },
+    });
+    render(<Controls inProject />);
+    await userEvent.click(screen.getByRole("button", { name: "Preview private lessons" }));
+    expect(screen.getByText("Project · v1 · Shared by a project teammate")).toBeVisible();
+    expect(screen.getByText("Operator note")).toBeVisible();
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(screen.queryByText("Opted in")).toBeNull();
+  });
+
+  it.each([
+    { target: personal, lesson: shared },
+    { target: project, lesson: { ...shared, reason: "saved" } },
+    { target: project, lesson: { ...shared, scope: "project" as const } },
+  ])("rejects a mismatched shared scope or reason: %j", async ({ target, lesson }) => {
+    vi.mocked(previewTeammateRecall).mockResolvedValueOnce({
+      object: "teammate_recall",
+      data: { ...target, provider: "cloud", model: "small", review_token: "r", lessons: [lesson] },
+    });
+    render(<Controls inProject={target.scope === "project"} />);
+    await userEvent.click(screen.getByRole("button", { name: "Preview private lessons" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not verify");
+    expect(screen.queryByText("Operator note")).toBeNull();
+  });
   it.each([{ provider: "auto" }, { model: "" }])("requires an explicit route: %j", (props) => {
     render(<Controls {...props} />);
     expect(screen.queryByRole("button", { name: "Preview private lessons" })).toBeNull();
@@ -108,7 +154,7 @@ describe("private lesson review", () => {
     vi.mocked(previewTeammateRecall).mockResolvedValueOnce({
       object: "teammate_recall",
       data: {
-        ...target,
+        ...personal,
         provider: "cloud",
         model: "small",
         lessons: [{ ...reviewed.data.lessons[0], reason: "paused", selected: false }],
