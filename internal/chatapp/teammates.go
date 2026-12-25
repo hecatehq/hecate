@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/hecatehq/hecate/internal/chat"
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 // PersonalTeammateID names the built-in personal contact. It is not a
@@ -46,9 +47,15 @@ func (app *Application) resolveTeammate(ctx context.Context, id string) (*chat.T
 
 // ValidateTeammateScope can run before resolving a project, probing a
 // supplied directory or preparing an external adapter.
-func ValidateTeammateScope(external bool, projectID, workspace string) error {
-	if external || projectID != "" {
-		return Validation(errors.New("teammate conversations require native Hecate outside a project"))
+func ValidateTeammateScope(external bool, projectID, workspace string, selection ProjectRecipient) error {
+	if external {
+		return Validation(errors.New("teammate conversations require native Hecate"))
+	}
+	if projectID != "" {
+		return selection.Validate(true)
+	}
+	if selection.ID == nil || selection.ExpectedMembershipRevision != nil {
+		return Validation(errors.New("expected_membership_revision is only valid for a project teammate"))
 	}
 	if workspace != "" {
 		return Validation(ErrTeammateWorkspace)
@@ -58,7 +65,8 @@ func ValidateTeammateScope(external bool, projectID, workspace string) error {
 
 func (app *Application) bindTeammate(ctx context.Context, cmd *CreateSessionCommand) error {
 	session := &cmd.Session
-	if err := ValidateTeammateScope(cmd.PrepareExternal || isExternalSession(*session), session.ProjectID, session.Workspace); err != nil {
+	selection := ProjectRecipient{ID: cmd.TeammateID, ExpectedMembershipRevision: cmd.ExpectedMembershipRevision}
+	if err := ValidateTeammateScope(cmd.PrepareExternal || isExternalSession(*session), session.ProjectID, session.Workspace, selection); err != nil {
 		return err
 	}
 	if len(cmd.WorkspaceSkills) != 0 ||
@@ -68,7 +76,13 @@ func (app *Application) bindTeammate(ctx context.Context, cmd *CreateSessionComm
 	if session.AgentPreset != nil && !session.AgentPreset.ToolsEnabled {
 		return Validation(ErrTeammateTools)
 	}
-	snapshot, err := app.resolveTeammate(ctx, *cmd.TeammateID)
+	var snapshot *chat.TeammateSnapshot
+	var err error
+	if session.ProjectID != "" {
+		snapshot, err = app.resolveProjectRecipient(ctx, session.ProjectID, selection)
+	} else {
+		snapshot, err = app.resolveTeammate(ctx, *cmd.TeammateID)
+	}
 	if err != nil {
 		return err
 	}
@@ -86,6 +100,10 @@ func (app *Application) admitTeammateTurn(ctx context.Context, cmd AdmitMessageC
 	if cmd.Workspace != "" || cmd.Session.WorkspaceMode != chat.WorkspaceModePersistent {
 		return Validation(ErrTeammateWorkspace)
 	}
+	if cmd.Session.ProjectID != "" {
+		// Check the addressed member under the roster lease before commit.
+		return nil
+	}
 	err := app.CheckSessionTeammate(ctx, cmd.Session)
 	if errors.Is(err, ErrTeammateRemoved) {
 		return Conflict(ErrTeammateRemoved)
@@ -93,19 +111,24 @@ func (app *Application) admitTeammateTurn(ctx context.Context, cmd AdmitMessageC
 	if err != nil || cmd.Session.TaskID == "" {
 		return err
 	}
+	_, err = app.teammateBackingTask(ctx, cmd.Session)
+	return err
+}
+
+func (app *Application) teammateBackingTask(ctx context.Context, session chat.Session) (types.Task, error) {
 	// A completed backing task can be deleted separately. Never silently
 	// reprovision its workspace or append a turn that cannot continue.
 	if app.taskStore == nil {
-		return ErrStoreNotConfigured
+		return types.Task{}, ErrStoreNotConfigured
 	}
-	task, found, err := app.taskStore.GetTask(ctx, cmd.Session.TaskID)
+	task, found, err := app.taskStore.GetTask(ctx, session.TaskID)
 	if err != nil {
-		return err
+		return types.Task{}, err
 	}
-	if !found || task.OriginKind != "chat" || task.OriginID != cmd.Session.ID {
-		return Conflict(errors.New("this conversation's backing task is unavailable; start a new teammate conversation"))
+	if !found || task.OriginKind != "chat" || task.OriginID != session.ID || task.ProjectID != session.ProjectID {
+		return types.Task{}, Conflict(errors.New("this conversation's backing task is unavailable; start a new teammate conversation"))
 	}
-	return nil
+	return task, nil
 }
 
 // CheckTeammateLink runs after exclusive live-turn registration. A different
@@ -128,7 +151,9 @@ func (app *Application) CheckTeammateLink(ctx context.Context, expected chat.Ses
 // CheckSessionTeammate applies to both new messages and new attempts on
 // the backing task. Already admitted runs keep their original identity.
 func (app *Application) CheckSessionTeammate(ctx context.Context, session chat.Session) error {
-	if session.Teammate == nil {
+	// Each project task has its own recipient checked by the runner. The
+	// thread's original contact may no longer be on the roster.
+	if session.Teammate == nil || session.ProjectID != "" {
 		return nil
 	}
 	_, err := app.resolveTeammate(ctx, session.Teammate.ID)

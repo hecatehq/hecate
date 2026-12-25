@@ -11,6 +11,7 @@ import type {
   ChatActivityRecord,
   ChatContextPacketRecord,
   ChatMCPAppRecord,
+  ChatTeammateRecord,
   ChatTimingRecord,
   ChatUsageRecord,
 } from "../../types/chat";
@@ -50,6 +51,7 @@ const VISUALLY_HIDDEN_STYLE = {
 export function TranscriptMessageRow({
   id,
   role,
+  teammate,
   model,
   brand,
   content,
@@ -83,6 +85,7 @@ export function TranscriptMessageRow({
 }: {
   id: string;
   role: "user" | "assistant";
+  teammate?: ChatTeammateRecord;
   model?: string;
   brand?: string;
   content: string;
@@ -222,12 +225,32 @@ export function TranscriptMessageRow({
               marginBottom: 5,
             }}
           >
+            {teammate && isAssistant && (
+              <strong style={{ color: "var(--t1)", fontSize: 12, overflowWrap: "anywhere" }}>
+                <bdi title={teammate.id}>{teammate.name}</bdi>
+              </strong>
+            )}
             {isAssistant ? (
               <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--teal)" }}>
                 {model || "hecate"}
               </span>
             ) : (
-              <span style={{ fontSize: 11, color: "var(--t2)", fontWeight: 500 }}>You</span>
+              <span
+                style={{
+                  fontSize: 11,
+                  color: "var(--t2)",
+                  fontWeight: 500,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                You
+                {teammate && (
+                  <>
+                    {" "}
+                    to <bdi title={teammate.id}>@{teammate.name}</bdi>
+                  </>
+                )}
+              </span>
             )}
             <span style={{ fontSize: 10, color: "var(--t3)", fontFamily: "var(--font-mono)" }}>
               {time}

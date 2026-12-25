@@ -1572,6 +1572,8 @@ function submittingFenceMatches(stored: QueuedChatMessage, queued: QueuedChatMes
     stored.id === queued.id &&
     stored.session_id === queued.session_id &&
     stored.project_id === queued.project_id &&
+    stored.teammate_id === queued.teammate_id &&
+    stored.expected_membership_revision === queued.expected_membership_revision &&
     stored.delivery_storage_epoch === queued.delivery_storage_epoch &&
     stored.content === queued.content &&
     stored.delivery_state === "submitting" &&

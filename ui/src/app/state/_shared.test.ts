@@ -28,6 +28,28 @@ describe("parseQueuedChatMessageList", () => {
     expect(parseQueuedChatMessageList([validQueuedMessage])).toEqual([validQueuedMessage]);
   });
 
+  it("never drops just the address of a malformed project teammate turn", () => {
+    const addressed = {
+      ...validQueuedMessage,
+      project_id: "proj",
+      teammate_id: "tm_1",
+      expected_membership_revision: "rev",
+      tools_enabled: true,
+    };
+    expect(
+      parseQueuedChatMessageList([
+        addressed,
+        { ...addressed, project_id: "" },
+        { ...addressed, teammate_id: "personal" },
+        { ...addressed, teammate_id: undefined },
+        { ...addressed, expected_membership_revision: " rev" },
+        { ...addressed, expected_membership_revision: undefined },
+        { ...addressed, execution_mode: "external_agent" },
+        { ...addressed, tools_enabled: false },
+      ]),
+    ).toEqual([addressed]);
+  });
+
   it("loads stored submitting attempts as reconciliation-required with a sanitized baseline", () => {
     expect(
       parseQueuedChatMessageList([

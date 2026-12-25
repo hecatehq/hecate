@@ -152,6 +152,34 @@ managed Chat workspace and task lifecycle. New attempts, including direct
 Task continuations, recheck the directory; an existing run may finish.
 This path uses neither project membership nor Cairnline coordination.
 
+## Project teammate conversations
+
+```mermaid
+sequenceDiagram
+    participant UI as Chat composer
+    participant App as Hecate chatapp
+    participant Roster as Project runtime roster
+    participant Task as Task runner
+    UI->>App: Select one member ID and revision per message
+    App->>Roster: Verify current membership under read lock
+    Roster-->>App: Active member, optional responsibility
+    App->>App: Record recipient on both messages
+    alt Same member and segment
+        App->>Task: Continue the linked Task
+    else New recipient or segment
+        App->>Task: Start Task with bounded conversation history
+    end
+    Task->>Roster: Check membership at admission
+    Task-->>App: Link Task and Run to managed workspace
+    App-->>UI: Attributed transcript and supervised activity
+```
+
+The project thread owns the workspace. Its first contact is historical
+attribution, not an authorization check for future recipients. Each Task
+owns one membership snapshot and participates in the same reviewed removal
+and approval lifecycle as assignment work. Handoffs neither change project
+coordination records nor transfer role instructions or permissions.
+
 ## Chat attachment flow
 
 Chat attachments deliberately split durable file-body storage from durable

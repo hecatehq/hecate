@@ -8,7 +8,19 @@ import type {
 
 export type ChatWorkspaceMode = "persistent" | "ephemeral" | "in_place";
 
-export type ChatTeammateRecord = { id: string; name: string };
+export type ChatTeammateRecord = {
+  id: string;
+  name: string;
+  project_id?: string;
+  role_id?: string;
+  membership_revision?: string;
+};
+
+export type ProjectChatRecipient = {
+  sessionID: string;
+  teammateID: string;
+  expectedMembershipRevision: string;
+};
 
 // AgentPresetSnapshotRecord is frozen with a Hecate Chat session at creation.
 // It is not a live reference to an editable Project or External Agent profile.
@@ -101,6 +113,7 @@ export type ChatAttachmentRecord = {
 
 export type ChatMessageRecord = {
   id: string;
+  teammate?: ChatTeammateRecord;
   // turn_id identifies the Chat turn shared by its user and assistant
   // messages. run_id is reserved for the backing Task Run on hecate_task
   // turns and is not a fallback Chat-turn identity.

@@ -710,6 +710,12 @@ export function TaskDetail({
   const previewPatch = artifacts.find((a) => a.id === previewPatchID && a.kind === "patch") ?? null;
   const pendingApprovals = approvals.filter((a) => a.status === "pending");
   const taskHasRun = Boolean(task.latest_run_id || runs.length > 0);
+  const isProjectTeammateChat = Boolean(
+    task.origin_kind === "chat" && task.project_id?.trim() && task.teammate,
+  );
+  const teammateChatGuidance = "To continue, send a new message in the project conversation.";
+  const runIsTerminal =
+    run?.status === "completed" || run?.status === "failed" || run?.status === "cancelled";
   const source = taskSource(task);
   const sourceChat = taskChatSourceRef(task, run);
   const requestedAutoProvider = run?.provider?.toLowerCase() === "auto";
@@ -963,7 +969,7 @@ export function TaskDetail({
           />
         )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
-          {!taskHasRun && onStartRun && (
+          {!taskHasRun && !isProjectTeammateChat && onStartRun && (
             <button
               className="btn btn-primary btn-sm"
               disabled={busyAction !== ""}
@@ -1116,7 +1122,12 @@ export function TaskDetail({
       )}
 
       <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column" }}>
-        {(run?.status === "failed" || run?.status === "cancelled") && (
+        {isProjectTeammateChat && runIsTerminal && (
+          <p style={{ margin: "12px 16px", fontSize: 12, color: "var(--t1)" }}>
+            {teammateChatGuidance}
+          </p>
+        )}
+        {!isProjectTeammateChat && (run?.status === "failed" || run?.status === "cancelled") && (
           <TaskRunRecovery
             task={task}
             run={run}
@@ -1148,11 +1159,13 @@ export function TaskDetail({
                 maxWidth: 460,
               }}
             >
-              {task.origin_kind === "chat"
-                ? "This Task comes from a Chat and has no execution history yet. Start the first Run from the header."
-                : schedule
-                  ? "This Task has a Schedule but has not started a Run yet. You can inspect the Schedule or start the first Run from the header."
-                  : "This Task is not running and has no execution history. Add a Schedule or start the first Run from the header."}
+              {isProjectTeammateChat
+                ? teammateChatGuidance
+                : task.origin_kind === "chat"
+                  ? "This Task comes from a Chat and has no execution history yet. Start the first Run from the header."
+                  : schedule
+                    ? "This Task has a Schedule but has not started a Run yet. You can inspect the Schedule or start the first Run from the header."
+                    : "This Task is not running and has no execution history. Add a Schedule or start the first Run from the header."}
             </p>
           </div>
         )}
@@ -1489,14 +1502,16 @@ export function TaskDetail({
             specifically because of the per-task budget. Lets the
             operator raise the ceiling and resume in one click rather
             than calling two endpoints. */}
-        {run && run.status === "failed" && run.otel_status_message === "cost_ceiling_exceeded" && (
-          <CostCeilingBanner
-            run={run}
-            task={task}
-            busy={busyAction !== ""}
-            onResumeRaisingCeiling={onResumeRaisingCeiling}
-          />
-        )}
+        {!isProjectTeammateChat &&
+          run?.status === "failed" &&
+          run.otel_status_message === "cost_ceiling_exceeded" && (
+            <CostCeilingBanner
+              run={run}
+              task={task}
+              busy={busyAction !== ""}
+              onResumeRaisingCeiling={onResumeRaisingCeiling}
+            />
+          )}
 
         {steps.length > 0 && (
           <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
@@ -1646,23 +1661,12 @@ export function TaskDetail({
             // worker. The button is also disabled while another
             // action is in flight (e.g. cancel) to avoid stacking.
             canRetryFromModelCall={
-              run
-                ? run.model_call_count > 0 &&
-                  (run.status === "completed" ||
-                    run.status === "failed" ||
-                    run.status === "cancelled")
-                : false
+              !isProjectTeammateChat && runIsTerminal && run.model_call_count > 0
             }
             busy={busyAction !== ""}
             onRetryFromModelCall={onRetryFromModelCall}
             runModelCallCount={run?.model_call_count ?? 0}
-            runActive={
-              run
-                ? run.status !== "completed" &&
-                  run.status !== "failed" &&
-                  run.status !== "cancelled"
-                : false
-            }
+            runActive={!!run && !runIsTerminal}
             // Pass model-kind steps so each assistant bubble can show
             // the LLM cost for its Run-local model call.
             steps={steps}

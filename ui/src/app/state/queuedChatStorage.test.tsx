@@ -707,6 +707,38 @@ describe("queued chat per-item storage", () => {
     expect(a.result.current.messages.map((item) => item.id)).toEqual(["second"]);
   });
 
+  it("binds the persisted submitting fence to the exact teammate membership", () => {
+    const pending = {
+      ...queued("addressed"),
+      project_id: "proj",
+      tools_enabled: true,
+      teammate_id: "tm_1",
+      expected_membership_revision: "rev_a",
+    };
+    persistQueuedRevision(pending, "revision-ready");
+    const owner = renderHook(() => useQueuedChatMessageStore([]));
+    const submitting = {
+      ...pending,
+      delivery_state: "submitting" as const,
+      delivery_idempotency_keyed: true,
+    };
+    act(() => owner.result.current.setMessages([submitting]));
+    expect(owner.result.current.hasDurableSubmittingFence(submitting)).toBe(true);
+    expect(
+      owner.result.current.hasDurableSubmittingFence({ ...submitting, teammate_id: "tm_2" }),
+    ).toBe(false);
+    expect(
+      owner.result.current.hasDurableSubmittingFence({
+        ...submitting,
+        expected_membership_revision: "rev_b",
+      }),
+    ).toBe(false);
+    const reloaded = renderHook(() => useQueuedChatMessageStore([]));
+    expect(reloaded.result.current.messages).toEqual([
+      expect.objectContaining({ ...pending, delivery_state: "reconcile_required" }),
+    ]);
+  });
+
   it("projects another tab's live fence without rewriting it and propagates owner removal", () => {
     window.localStorage.setItem(queuedChatMessagesV2MarkerStorageKey, "1");
     const pending = queued("shared");

@@ -256,7 +256,7 @@ func (s *SQLiteStore) CommitMessageRequest(ctx context.Context, lease MessageReq
 	if state != messageRequestStatePending {
 		return Session{}, ErrMessageRequestLeaseInvalid
 	}
-	if err := s.appendMessageTx(ctx, tx, lease.SessionID, message); err != nil {
+	if err := s.appendMessageTx(ctx, tx, session, message); err != nil {
 		return Session{}, err
 	}
 	result, err := tx.ExecContext(

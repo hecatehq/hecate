@@ -36,6 +36,39 @@ draft a checklist in `release.md`, then reopen that thread to revise it.
   permissions from the directory. It can't be moved into a project.
   There is no automatic sharing or memory between conversations.
 
+## Project teammate conversations
+
+1. Select a project in **Chats**. Under **Project teammates**, choose **New**
+   and pick a [roster member](../operator/projects.md#teammates-and-project-rosters).
+   No responsibility is required. Check the source folder shown in the picker.
+2. Choose a tool-capable model and send the first message. For example, ask
+   Athena to save a release plan in `release.md`.
+3. Use **@** in the composer to select Hermes and ask for a review. Only
+   Hermes receives that turn. Typing a name in the message does not route
+   it. Check the picker before sending or queueing another message.
+
+The conversation keeps one transcript and one managed workspace. Hecate makes
+a copy of the selected project root on first use, or starts empty if there's
+no root. Workspace review is available after the first task is linked. A
+different conversation has separate files, even for the same project.
+
+Switching recipients starts a new native Task. The next responder gets the
+current request and up to four recent completed exchanges (8 KiB of encoded
+history). Earlier attachments, tool logs and private directory notes aren't
+copied into this history. Text in a previous reply and files written to the
+workspace can still contain sensitive information. A handoff is not a private
+message. It grants no new access and doesn't create a project assignment.
+Tools stay on; the normal project context, sandbox and approvals apply.
+
+Queued messages keep their selected recipient and membership revision.
+If someone leaves, changes responsibility, or rejoins, use **Refresh project
+roster** and choose a current member. Hecate never silently redirects a
+queued turn. Old replies keep their original names. Removing the first
+member does not prevent other members from continuing the thread.
+To try again, send a new message in the conversation. Starting or retrying
+individual Tasks outside it is blocked so two teammates can't change the
+same workspace at once. You can still approve or stop an active run.
+
 ## Other Chat sessions
 
 The Chats workspace has one shell and an agent picker. **Hecate** is always

@@ -582,6 +582,7 @@ export function useRuntimeConsole() {
     state: {
       activeChatSession,
       activeChatSessionID,
+      projectChatRecipient: chat.state.projectChatRecipient,
       workspaceModeMutation,
       recoverableComposerDraft,
       activeRecoverableComposerDraftID,
@@ -674,6 +675,7 @@ export function useRuntimeConsole() {
       setAgentWorkspace: chatActions.updateAgentWorkspace,
       setChatTarget: chatActions.setChatTarget,
       setChatToolsEnabled: chatActions.setChatToolsEnabled,
+      setProjectChatRecipient: chat.actions.setProjectChatRecipient,
       setMessage,
       setPendingChatAttachments,
       removeQueuedChatMessage,

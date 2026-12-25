@@ -3515,6 +3515,13 @@ describe("useRuntimeConsole", () => {
       await result.current.actions.createChatSession({
         teammateID: teammate.id,
         projectID: "previous",
+      });
+    });
+    expect(createBody).toBeUndefined();
+    expect(result.current.state.message).toBe("Previous draft");
+    await act(async () => {
+      await result.current.actions.createChatSession({
+        teammateID: teammate.id,
         agentPresetID: "previous",
         workspaceSkills: [{ path: "SKILL.md", sha256: "a".repeat(64) }],
       });
@@ -11590,6 +11597,70 @@ describe("useRuntimeConsole", () => {
       await waitFor(() => expect(result.current.state.queuedChatMessages).toEqual([]));
       expect(postedContents).toEqual(["after this", "after this, corrected"]);
       expect(postedClientRequestIDs).toEqual(["queued_retry", "queued_retry"]);
+    });
+
+    it("delivers a queued project handoff to the saved membership, not the current recipient", async () => {
+      persistQueuedPrompt();
+      const key = "hecate.queuedChatMessages";
+      const [saved] = JSON.parse(window.localStorage.getItem(key) ?? "[]");
+      window.localStorage.setItem(
+        key,
+        JSON.stringify([
+          {
+            ...saved,
+            project_id: "proj",
+            tools_enabled: true,
+            teammate_id: "reviewer",
+            expected_membership_revision: "original",
+          },
+        ]),
+      );
+      const session = {
+        ...queuedPromptSession().data,
+        project_id: "proj",
+        workspace_mode: "persistent",
+        teammate: {
+          id: "author",
+          name: "Author",
+          project_id: "proj",
+          membership_revision: "other",
+        },
+      };
+      const sent: unknown[] = [];
+      fetchMock.mockImplementation(
+        defaultBackendMock({
+          "/hecate/v1/chat/sessions": () =>
+            jsonResponse({ object: "chat_sessions", data: [{ ...session, message_count: 0 }] }),
+          "/hecate/v1/chat/sessions/a1": () =>
+            jsonResponse({ object: "chat_session", data: session }),
+          "/hecate/v1/chat/sessions/a1/stream": () => emptyStreamResponse(),
+          "/hecate/v1/chat/sessions/a1/messages": (init) => {
+            sent.push(JSON.parse(String(init?.body)));
+            return jsonResponse({
+              object: "chat_session",
+              data: {
+                ...session,
+                messages: queuedPromptSession([
+                  { id: "u", role: "user", content: "after this" },
+                  { id: "a", role: "assistant", content: "Reviewed", status: "completed" },
+                ]).data.messages,
+              },
+              message_request: { replay: false, committed_message_id: "u" },
+            });
+          },
+        }),
+      );
+      const { result } = renderRuntimeConsoleHook();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).toMatchObject({
+        teammate_id: "reviewer",
+        expected_membership_revision: "original",
+        client_request_id: "queued_retry",
+        tools_enabled: true,
+      });
+      expect(sent[0]).not.toHaveProperty("workspace");
+      expect(sent[0]).not.toHaveProperty("system_prompt");
+      await waitFor(() => expect(result.current.state.queuedChatMessages).toEqual([]));
     });
 
     it.each(["basic", "none"] as const)(

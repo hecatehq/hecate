@@ -38,6 +38,7 @@ import {
   LockedHecateModelSnapshot,
 } from "./ChatAgentControls";
 import { ChatDictationControl } from "./ChatDictationControl";
+import { ProjectRecipientPicker, useProjectRecipient } from "./ProjectRecipientPicker";
 import { ChatNoticeInline } from "./ChatNotice";
 import {
   appendPreparedChatFiles,
@@ -279,7 +280,7 @@ export function ChatComposer(props: ChatComposerProps) {
     suppressChatError = false,
     messageControlsVisible,
     messageSendBlocked,
-    sendDisabled,
+    sendDisabled: setupSendDisabled,
     agentBusy,
     activeTurnCancellationAvailable,
     attachmentTurnInFlight,
@@ -317,6 +318,8 @@ export function ChatComposer(props: ChatComposerProps) {
     onOpenChatSettings,
     onOpenLinkedProject,
   } = props;
+  const recipient = useProjectRecipient();
+  const sendDisabled = setupSendDisabled || Boolean(recipient && !recipient.selected);
   const chatCancelling =
     rawChatCancelling && chat.state.chatCancellingSessionID === activeSessionID;
   const [steeringSending, setSteeringSending] = useState(false);
@@ -962,7 +965,7 @@ export function ChatComposer(props: ChatComposerProps) {
           />
         </div>
       )}
-      {messageControlsVisible && (
+      {(messageControlsVisible || recipient) && (
         <fieldset
           aria-label={
             isExternalAgentChat ? "External agent message controls" : "Hecate message controls"
@@ -980,7 +983,18 @@ export function ChatComposer(props: ChatComposerProps) {
             padding: 0,
           }}
         >
-          {isExternalAgentChat ? (
+          {recipient && (
+            <ProjectRecipientPicker
+              key={recipient.sessionID}
+              recipient={recipient}
+              disabled={
+                composerRouteControlsDisabled ||
+                attachmentTurnInFlight ||
+                chat.state.chatOwnershipMutationInFlight
+              }
+            />
+          )}
+          {!messageControlsVisible ? null : isExternalAgentChat ? (
             <>
               <ExternalAgentConfigControls
                 session={externalConfigSession}
@@ -1128,6 +1142,16 @@ export function ChatComposer(props: ChatComposerProps) {
                     style={{ color: "var(--teal)", fontFamily: "var(--font-mono)", fontSize: 10 }}
                   >
                     #{index + 1}
+                    {queued.teammate_id && (
+                      <span style={{ display: "block", maxWidth: 100, overflowWrap: "anywhere" }}>
+                        @
+                        {recipient?.choices.find(
+                          (item) =>
+                            item.value === queued.teammate_id &&
+                            item.revision === queued.expected_membership_revision,
+                        )?.label ?? queued.teammate_id.slice(-8)}
+                      </span>
+                    )}
                   </span>
                   <textarea
                     aria-label={`Queued message ${index + 1}`}
@@ -1479,9 +1503,11 @@ export function ChatComposer(props: ChatComposerProps) {
           </div>
           {isHecateChat && activeHecateTaskID && queueingMessage && (
             <p style={{ maxWidth: 820, margin: "6px auto 0", color: "var(--t2)", fontSize: 11 }}>
-              {liveSteeringAvailable
-                ? "Send now adds text guidance after the current operation. Queue message starts a follow-up after this run."
-                : "Live guidance is unavailable while approval is pending. Resolve the approval or queue a follow-up."}
+              {recipient
+                ? "The selected teammate will receive this message after the current run."
+                : liveSteeringAvailable
+                  ? "Send now adds text guidance after the current operation. Queue message starts a follow-up after this run."
+                  : "Live guidance is unavailable while approval is pending. Resolve the approval or queue a follow-up."}
             </p>
           )}
           {composerNoticeVisible && (

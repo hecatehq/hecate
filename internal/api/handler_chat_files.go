@@ -1411,6 +1411,12 @@ func (h *Handler) chatWorkspaceLinkReady(ctx context.Context, w http.ResponseWri
 	if !isHecateChatSession(session) || strings.TrimSpace(session.TaskID) != "" {
 		return true
 	}
+	// A project thread initially stores the source for the managed copy.
+	// Never expose that folder as the conversation's editable workspace.
+	if session.Teammate != nil && session.ProjectID != "" {
+		WriteError(w, http.StatusConflict, errCodeConflict, "send a message to provision this conversation's managed workspace first")
+		return false
+	}
 	_, taskExists, err := h.hecateChatOriginTask(ctx, session.ID)
 	if err != nil {
 		h.logger.ErrorContext(context.WithoutCancel(ctx), "chat.workspace.origin_task_lookup_failed", "session_id", session.ID, "error", err)

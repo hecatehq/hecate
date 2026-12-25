@@ -125,7 +125,7 @@ Keep the directory and project roster links in Hecate's `projectruntime` store.
 Key a membership by project and teammate IDs. Its optional responsibility
 references an existing project role by ID; never copy the role, guess a
 replacement, or infer assignment ownership, execution settings, prompt
-context, or permissions from membership. Within projects, only native assignment launch can
+context, or permissions from membership. Native assignment launch can
 select a matching teammate explicitly. Use the ID and membership revision
 from launch readiness, validate them again before claim, and keep the
 snapshot on the Task. Do not copy it into Cairnline, context packets or
@@ -149,6 +149,18 @@ sessions to a project, or reuse assignment bindings on their backing Tasks.
 Require tools and a persistent managed workspace per conversation. Do not
 downgrade to direct-model turns or inherit a source folder.
 Never use a roster refresh to replay a stop or a departure to revoke grants.
+
+Project teammate conversations use an immutable project and initial contact
+on the Chat session. Bind each user/assistant pair to the explicitly selected
+member and revision. Never parse names or text as routing authority, retarget
+a queued turn, or infer permission from a role. Only native supervised tools
+and persistent managed workspaces are allowed. Validate any source against
+current project roots and never expose the source as an editable workspace.
+Use the roster read lease through task admission and the existing Task
+membership gate on later attempts. Members without roles are valid here.
+New recipients start separate Tasks with bounded completed exchanges as
+untrusted user context, never system instructions or private tool logs.
+Keep this runtime attribution and transcript out of Cairnline.
 
 Hecate still owns execution concerns: stable runtime host identity and remote
 supervision posture, Agent Presets, provider/model defaults,

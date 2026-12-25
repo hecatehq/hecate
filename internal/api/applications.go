@@ -107,6 +107,9 @@ func (h *Handler) validateTaskRunOrigin(ctx context.Context, origin taskruncoord
 		return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, chatapp.ErrSessionNotFound)
 	}
 	if runID == "" && session.Teammate != nil {
+		if session.ProjectID != "" && ctx.Value(projectChatTurnKey{}) != session.ID {
+			return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, chatapp.ErrProjectConversationTurnRequired)
+		}
 		err := h.chatApplication().CheckSessionTeammate(ctx, session)
 		if errors.Is(err, chatapp.ErrTeammateRemoved) {
 			return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, err)
@@ -121,7 +124,8 @@ func (h *Handler) chatApplication() *chatapp.Application {
 		return chatapp.New(chatapp.Options{})
 	}
 	return chatapp.New(chatapp.Options{
-		Store: h.agentChat,
+		ProjectRoster: h.projectRuntime,
+		Store:         h.agentChat,
 		TeammateLookup: func(ctx context.Context, id string) (string, bool, error) {
 			if h.projectRuntime == nil {
 				return "", false, chatapp.ErrStoreNotConfigured

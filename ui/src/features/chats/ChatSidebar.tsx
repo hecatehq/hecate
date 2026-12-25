@@ -68,6 +68,7 @@ type Props = {
     agentPresetID?: string,
     workspaceSkills?: WorkspaceSkillSelection[],
     teammateID?: string,
+    expectedMembershipRevision?: string,
   ) => void;
   onChooseWorkspace: () => void;
   onClose?: () => void;
@@ -174,12 +175,10 @@ export function ChatSidebar({
   const groupedSessions = groupSidebarSessions(
     filteredSessions.filter((session) => !session.teammate),
   );
-  if (!projects.activeProjectID) {
-    groupedSessions.unshift({
-      label: "Teammates",
-      sessions: filteredSessions.filter((session) => session.teammate),
-    });
-  }
+  groupedSessions.unshift({
+    label: "Teammates",
+    sessions: filteredSessions.filter((session) => session.teammate),
+  });
   const activeSessionID = activeChatSessionID;
   const activeProject =
     projects.activeProjectID === ""
@@ -557,8 +556,11 @@ export function ChatSidebar({
             <div key={group.label}>
               {group.label === "Teammates" ? (
                 <ChatTeammatePicker
-                  disabled={createDisabled}
-                  onCreate={(teammateID) => {
+                  key={projects.activeProjectID}
+                  projectID={projects.activeProjectID}
+                  workspace={selectedProjectWorkspace}
+                  disabled={createDisabled || Boolean(projects.activeProjectID && !activeProject)}
+                  onCreate={(teammateID, revision) => {
                     if (reportWorkspaceMutationBlock() || chat.actions.isChatCreationActive())
                       return;
                     if (chat.state.pendingChatAttachments.length > 0) {
@@ -570,7 +572,18 @@ export function ChatSidebar({
                     }
                     setSidebarQuery("");
                     void onSelectSession("");
-                    onCreateChat("hecate", "", undefined, undefined, teammateID);
+                    if (projects.activeProjectID) {
+                      onCreateChat(
+                        "hecate",
+                        projects.activeProjectID,
+                        undefined,
+                        undefined,
+                        teammateID,
+                        revision,
+                      );
+                    } else {
+                      onCreateChat("hecate", "", undefined, undefined, teammateID);
+                    }
                   }}
                 />
               ) : (

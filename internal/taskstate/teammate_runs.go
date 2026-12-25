@@ -16,8 +16,10 @@ type ActiveTeammateRun struct {
 }
 
 func hasTeammateScope(projectID string, teammate types.TaskTeammate) bool {
+	// A member can join a project chat without a role. Empty is still an
+	// exact role match, not a wildcard for that teammate's other work.
 	return strings.TrimSpace(projectID) != "" && strings.TrimSpace(teammate.TeammateID) != "" &&
-		strings.TrimSpace(teammate.RoleID) != "" && strings.TrimSpace(teammate.MembershipRevision) != ""
+		(teammate.RoleID == "" || strings.TrimSpace(teammate.RoleID) != "") && strings.TrimSpace(teammate.MembershipRevision) != ""
 }
 
 func (s *MemoryStore) ListActiveTeammateRuns(ctx context.Context, projectID string, teammate types.TaskTeammate) ([]ActiveTeammateRun, error) {
