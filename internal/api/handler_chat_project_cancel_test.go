@@ -89,6 +89,15 @@ func testProjectChatCancellation(t *testing.T, stopFromChat bool) {
 	}
 
 	// The watcher has released the Chat turn, but its executor still owns the workspace.
+	// An exhausted link write leaves only the durable chat origin for recovery.
+	unlinked, found, err := h.agentChat.Get(t.Context(), session.ID)
+	if err != nil || !found {
+		t.Fatalf("load session: found=%v err=%v", found, err)
+	}
+	unlinked.TaskID, unlinked.LatestRunID = "", ""
+	if busy, _ := h.hecateAgentSessionBusy(t.Context(), unlinked); !busy {
+		t.Fatal("terminal but undrained unlinked task no longer fenced the workspace")
+	}
 	handoff := post(path+"/messages", projectTeammateTurnBody(t, b, "review", "handoff"))
 	conflict := waitForStateMutationRecorder(t, handoff, "handoff during drain")
 	if conflict.Code != http.StatusConflict || !strings.Contains(conflict.Body.String(), wantConflict) {
@@ -104,6 +113,9 @@ func testProjectChatCancellation(t *testing.T, stopFromChat bool) {
 	}
 
 	// Even the original recipient needs a fresh task after an interrupted turn.
+	if busy, _ := h.hecateAgentSessionBusy(t.Context(), unlinked); busy {
+		t.Fatal("unlinked task kept the workspace busy after the executor exited")
+	}
 	next := mustRequestJSON[ChatSessionResponse](c, "POST", path+"/messages", projectTeammateTurnBody(t, a, "try again", "next")).Data
 	if next.Status != "completed" || next.TaskID == "" || next.TaskID == first.TaskID || next.Workspace != first.Workspace ||
 		len(next.Messages) != 4 || provider.CallCount() != 2 {

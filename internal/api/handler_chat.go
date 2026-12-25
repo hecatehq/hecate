@@ -1155,7 +1155,12 @@ func (h *Handler) activeHecateChatTaskRun(ctx context.Context, session chat.Sess
 		if err != nil {
 			return types.Task{}, types.TaskRun{}, false, err
 		}
-		if found && !types.IsTerminalTaskRunStatus(candidateRun.Status) {
+		// If a handoff's atomic link failed, the previous task can still
+		// be the session's latest link. Its successor may own these files
+		// even after cancellation has become durable.
+		unlinkedWorker := found && candidateRunID != runID && session.Teammate != nil &&
+			session.ProjectID != "" && h.taskRunner != nil && h.taskRunner.RunExecutorActive(candidateRunID)
+		if found && (!types.IsTerminalTaskRunStatus(candidateRun.Status) || unlinkedWorker) {
 			return candidate, candidateRun, true, nil
 		}
 	}

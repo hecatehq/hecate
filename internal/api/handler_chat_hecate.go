@@ -182,11 +182,6 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	if busy, runStatus := h.hecateAgentSessionBusy(r.Context(), session); busy {
-		writeHecateAgentBusy(w, session, runStatus)
-		return
-	}
-
 	turnID := newChatID("turn")
 	assistantID := newChatID("msg")
 	startedAt := time.Now().UTC()
@@ -219,6 +214,13 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
 			return
 		}
+	}
+
+	// Recheck all origin tasks after exclusive registration. A previous
+	// handoff can have failed to link while this turn was being prepared.
+	if busy, runStatus := h.hecateAgentSessionBusy(r.Context(), session); busy {
+		writeHecateAgentBusy(w, session, runStatus)
+		return
 	}
 
 	userID := newChatID("msg")
