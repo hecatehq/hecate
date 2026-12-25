@@ -12,7 +12,7 @@ accounts. The React operator UI is embedded via `//go:embed ui/dist`.
 
 This file is the orientation entry — the codebase map, the runtime
 invariants, and the gotchas that bite often. It is what an agent
-(Claude Code, Codex, Cursor, or human) reaches for when starting work
+(Claude Code, Codex, Grok Build, or human) reaches for when starting work
 on this repo. Conventions, workflow, verification, and longer-form
 guidance live in [`docs-ai/`](docs-ai/README.md).
 
@@ -86,7 +86,8 @@ internal/
   taskruncoord/         process-scoped origin-run admission and deletion fence
   workspacecoord/       process-scoped canonical workspace writer admission
                           and overlapping-root destructive-mutation closure
-  agentadapters/        ACP/process adapters for Codex, Claude Code, Cursor
+  agentadapters/        ACP/process adapters for Codex, Claude Code, Grok Build,
+                          and legacy Cursor Agent
   eventprotocol/        agent-runtime event protocol v1 envelopes (API-facing shape)
   chat/                 chat transcript persistence (memory / sqlite / postgres)
   chatattachments/      session-scoped attachment bodies kept outside transcript JSON
@@ -286,7 +287,7 @@ Full ladder: [`docs-ai/core/verification.md`](docs-ai/core/verification.md).
 | [`docs/operator/security.md`](docs/operator/security.md)               | Local-first threat model, workspace safety, approvals, secrets, advisories                     |
 | [`docs/operator/providers.md`](docs/operator/providers.md)             | Provider catalog, configuration                                                                |
 | [`docs/runtime/mcp.md`](docs/runtime/mcp.md)                           | MCP server: tools, transport, configure                                                        |
-| [`docs/runtime/external-agents.md`](docs/runtime/external-agents.md)   | External Agents: Hecate supervises Codex, Claude Code, Cursor Agent, and Grok Build from Chats |
+| [`docs/runtime/external-agents.md`](docs/runtime/external-agents.md)   | External Agents: supervising Codex, Claude Code, Grok Build, and Cursor Agent (legacy) in Chat |
 | [`docs/operator/deployment.md`](docs/operator/deployment.md)           | Compose profiles, image pinning, lost-token recovery                                           |
 | [`docs/contributor/development.md`](docs/contributor/development.md)   | Local build, testing, screenshot tooling, `[skip ci]` convention                               |
 | [`docs/operator/desktop-app.md`](docs/operator/desktop-app.md)         | Native Tauri 2.x app: distribution, current state, roadmap, footguns                           |

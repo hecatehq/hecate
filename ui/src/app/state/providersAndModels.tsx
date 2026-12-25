@@ -179,6 +179,7 @@ function applyAgentAdapterDiagnostic(
     // disposable process result must not replace the passive catalog fields
     // that control and disclose a later launch. Chat creation resolves these
     // fields again and performs the authoritative ACP handshake.
+    alias_of: current.alias_of,
     available: current.available,
     status: current.status,
     path: current.path,

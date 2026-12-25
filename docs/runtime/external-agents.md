@@ -1,13 +1,14 @@
 # External Agents
 
 Hecate can supervise external coding-agent CLIs from **Teammates → Conversations**. Today that means
-Codex, Claude Code, Cursor Agent, and Grok Build through ACP sessions launched
-next to the Hecate runtime.
+Codex, Claude Code, and Grok Build through ACP sessions launched next to the
+Hecate runtime. Existing Cursor Agent installations remain available as legacy
+integrations.
 
 External agents are not Hecate model providers. Hecate embeds its owned Codex
 and Claude Code ACP adapters as Go libraries; those adapters still launch the
-vendor CLI as the operator's OS user. Cursor and Grok expose ACP directly and
-remain supervised child processes. Hecate sends prompts over one typed ACP
+vendor CLI as the operator's OS user. Grok Build and the legacy Cursor CLI
+expose ACP directly and remain supervised child processes. Hecate sends prompts over one typed ACP
 client contract, records transcript/diagnostics, handles approvals, and shows
 Git diffs. The model gateway path is not involved; `/v1` provider routing and
 Hecate model credentials stay separate.
@@ -246,12 +247,35 @@ non-blocking future work.
 
 ## Supported External Agents
 
-| External agent | How Hecate starts it             | Local auth mode                                            | Remote-safe auth mode                            |
-| -------------- | -------------------------------- | ---------------------------------------------------------- | ------------------------------------------------ |
-| Codex          | Built-in adapter -> `codex` CLI  | Operator-owned Codex CLI auth visible to the adapter       | `OPENAI_API_KEY` or `CODEX_API_KEY`              |
-| Claude Code    | Built-in adapter -> `claude` CLI | Operator-owned Claude Code login visible to Claude Code    | `ANTHROPIC_API_KEY`                              |
-| Cursor Agent   | `cursor-agent acp`               | Operator-owned Cursor Agent auth visible to `cursor-agent` | `CURSOR_API_KEY`                                 |
-| Grok Build     | `grok agent ... stdio`           | Operator-owned Grok login visible to `grok`                | `XAI_API_KEY` or Hecate's `PROVIDER_XAI_API_KEY` |
+| External agent        | How Hecate starts it                | Local auth mode                                            | Remote-safe auth mode                            |
+| --------------------- | ----------------------------------- | ---------------------------------------------------------- | ------------------------------------------------ |
+| Codex                 | Built-in adapter -> `codex` CLI     | Operator-owned Codex CLI auth visible to the adapter       | `OPENAI_API_KEY` or `CODEX_API_KEY`              |
+| Claude Code           | Built-in adapter -> `claude` CLI    | Operator-owned Claude Code login visible to Claude Code    | `ANTHROPIC_API_KEY`                              |
+| Grok Build            | `grok --no-auto-update agent stdio` | Operator-owned Grok login visible to `grok`                | `XAI_API_KEY` or Hecate's `PROVIDER_XAI_API_KEY` |
+| Cursor Agent (legacy) | `cursor-agent acp`                  | Operator-owned Cursor Agent auth visible to `cursor-agent` | `CURSOR_API_KEY`                                 |
+
+### Grok Build and legacy Cursor Agent
+
+[Cursor is now Grok Build](https://grok.com/news/cursor-is-now-grok-build).
+For a new installation, use the [Grok Build CLI](https://docs.grok.com/build/overview)
+on the runtime host. For an existing installation, see the vendor's
+[upgrade guide](https://docs.grok.com/build/whats-new). On a trusted install,
+`grok --version` reports a `2.x` version for the unified CLI. Sign in with
+`grok login`, refresh **Connections**, and review the executable before
+approving it. Start a new **Grok Build** chat to use
+[its ACP mode](https://docs.grok.com/build/cli/headless-scripting#acp).
+
+Hecate passes `--no-auto-update` when starting Grok Build over ACP so the CLI
+doesn't update itself during a managed launch. Update it separately, then
+review and approve the new executable identity in **Connections**.
+
+A separate `cursor-agent` installation can still appear as **Cursor Agent
+(legacy)**. If both commands resolve to the same Grok executable, Hecate offers
+Grok Build once in the default picker. A shared launcher such as Volta is not
+enough to infer an alias. Existing chats and presets keep their
+original adapter ID. Hecate does not move credentials, permissions, native
+session IDs or executable approvals from `cursor_agent` to `grok_build`.
+A saved transcript does not guarantee that the old CLI can still resume it.
 
 ## Install and discovery
 
@@ -264,12 +288,12 @@ complete runtime image.
 Catalog discovery first resolves the provider command from the Hecate process's
 `PATH`, then checks a small allowlist of standard installer locations:
 
-| External agent | Additional locations Hecate recognizes                                                                                                                                                       |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Codex          | `CODEX_INSTALL_DIR`, `~/.local/bin`, Homebrew/Linuxbrew, Volta, Unix npm/pnpm, and the Codex/ChatGPT macOS app bundles; on Windows, the native installer directory and standard WinGet links |
-| Claude Code    | `~/.local/bin`, legacy `~/.claude/local`, Homebrew/Linuxbrew, Volta, and Unix npm/pnpm locations; on Windows, the native installer directory and standard WinGet links                       |
-| Cursor Agent   | `~/.local/bin`; arbitrary versioned locations remain available through `PATH`                                                                                                                |
-| Grok Build     | `GROK_BIN_DIR`, `~/.grok/bin`, `~/.local/bin`, `/usr/local/bin`, and the system or per-user macOS Grok Build app bundle                                                                      |
+| External agent        | Additional locations Hecate recognizes                                                                                                                                                       |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex                 | `CODEX_INSTALL_DIR`, `~/.local/bin`, Homebrew/Linuxbrew, Volta, Unix npm/pnpm, and the Codex/ChatGPT macOS app bundles; on Windows, the native installer directory and standard WinGet links |
+| Claude Code           | `~/.local/bin`, legacy `~/.claude/local`, Homebrew/Linuxbrew, Volta, and Unix npm/pnpm locations; on Windows, the native installer directory and standard WinGet links                       |
+| Grok Build            | `GROK_BIN_DIR`, `$GROK_HOME/bin`, `~/.grok/bin`, `~/.local/bin`, `/usr/local/bin`, and the system or per-user macOS Grok Build app bundle                                                    |
+| Cursor Agent (legacy) | `~/.local/bin`; arbitrary versioned locations remain available through `PATH`                                                                                                                |
 
 Package managers and version managers with arbitrary per-version directories
 remain supported when their active command is on `PATH`. Hecate deliberately
@@ -286,10 +310,9 @@ Windows external agents currently require a native `.exe`. Hecate rejects
 `.cmd`, `.bat`, `.ps1`, and other launcher forms because direct ACP launch does
 not invoke a command shell or accept an unmeasured wrapper/interpreter layer.
 Native direct peers are started suspended and assigned to Hecate's kill-on-close
-Job Object before provider code runs. The current Cursor Agent Windows installer
-exposes only a `.cmd` wrapper, so Cursor Agent is not yet supported by Hecate on
-Windows. Other agents remain available when their vendor supplies a native
-Windows executable.
+Job Object before provider code runs. Legacy Cursor installations
+that provide only a `.cmd` wrapper are unsupported on Windows. This limitation
+does not apply to a native Grok Build `.exe`.
 
 `GET /hecate/v1/agent-adapters` and the compatibility `GET
 /hecate/v1/agent-adapters/{id}/health` only resolve and inspect these paths.
@@ -402,8 +425,7 @@ their separate fail-closed credential and process-environment policy.
 
 The selected external agent owns its model/runtime/account relationship:
 
-- Hecate does not call Claude Code SDK/API, Codex SDK/API, Cursor Agent APIs,
-  or Grok/xAI APIs directly for External Agent sessions.
+- Hecate does not call vendor SDKs or model APIs directly for External Agent sessions.
 - Hecate does not proxy, pool, resell, or bypass external-agent credentials,
   accounts, credits, or vendor policy.
 - Hecate does not store External Agent credentials. The local agent process reads the
@@ -424,8 +446,8 @@ browser login state sufficient for remote mode by default. Runtime-local CLI
 login state is ignored for this decision unless the personal remote opt-in below
 is enabled. The runtime accepts API-key style
 credentials for Codex (`OPENAI_API_KEY` / `CODEX_API_KEY`), Claude Code
-(`ANTHROPIC_API_KEY`), Cursor (`CURSOR_API_KEY`), and Grok Build (`XAI_API_KEY`,
-or `PROVIDER_XAI_API_KEY` bridged to `XAI_API_KEY` only for Grok). Auth-token env
+(`ANTHROPIC_API_KEY`), Grok Build (`XAI_API_KEY`, or `PROVIDER_XAI_API_KEY`
+bridged to `XAI_API_KEY` only for Grok), and legacy Cursor (`CURSOR_API_KEY`). Auth-token env
 vars that represent local CLI login state, such as `CODEX_AUTH_TOKEN` or
 `ANTHROPIC_AUTH_TOKEN`, are local-only for this policy. Remote-mode provider CLI
 processes also get an ephemeral `HOME` / XDG config directory instead of the
@@ -454,8 +476,7 @@ agent runtime, while authentication and billing stay with the provider.
 
 1. Start Hecate and open **Connections**. Refresh passive discovery if needed,
    review the app's canonical path and fingerprint, and click **Approve app**.
-2. Open **Teammates → Conversations** and pick **Codex**, **Claude Code**,
-   **Cursor Agent**, or **Grok Build** from the agent picker.
+2. Open **Teammates → Conversations** and pick the approved External Agent, such as **Grok Build**.
 3. Choose the workspace directory the external agent is allowed to work in.
 4. If model, reasoning, or mode controls appear above the message composer,
    choose the values you want. Some controls are launch-time choices and some
@@ -549,9 +570,8 @@ External Agent controls have two sources:
   model changes with ACP `session/set_model`. Chat settings are reserved for
   session details and agent-provided text/instruction settings.
 
-The controls are agent-defined: Codex / Claude Code / Cursor Agent / Grok
-Build decide which model, mode, or reasoning selectors exist and what the labels
-mean. The selected external agent is fixed for that chat; start another chat to use a
+Each agent decides which model, mode, or reasoning selectors exist and what
+the labels mean. The selected external agent is fixed for that chat; start another chat to use a
 different agent. Hecate stores the latest reported control state with the chat
 session and sends ACP-owned changes back with ACP `session/set_config_option`;
 it does not translate those controls into Hecate provider/model settings.
@@ -613,12 +633,12 @@ executable version as the agent version when available.
 
 Manual setup stays in the upstream CLIs:
 
-| External agent | Sign-in command      |
-| -------------- | -------------------- |
-| Codex          | `codex login`        |
-| Claude Code    | `claude /login`      |
-| Cursor Agent   | `cursor-agent login` |
-| Grok Build     | `grok login`         |
+| External agent        | Sign-in command      |
+| --------------------- | -------------------- |
+| Codex                 | `codex login`        |
+| Claude Code           | `claude /login`      |
+| Grok Build            | `grok login`         |
+| Cursor Agent (legacy) | `cursor-agent login` |
 
 If chat creation, the first message, or an explicit Connections check reports
 an auth failure, run the matching command in Terminal, then use **Check again**
@@ -657,8 +677,8 @@ the managed local `authenticate` action allows a longer native sign-in flow
 because Codex and Claude Code may open a browser or terminal login.
 
 Codex and Claude Code use Go ACP adapter libraries compiled into Hecate and
-backed by the operator's local vendor CLI. Cursor and Grok ship ACP mode inside
-the vendor CLI itself. Only the selected vendor CLI must be installed in a
+backed by the operator's local vendor CLI. Grok Build and the legacy Cursor CLI
+expose ACP directly. Only the selected vendor CLI must be installed in a
 recognized standard location or visible on `PATH`. Hecate does not pin an
 external-agent model by default. When
 an ACP agent reports model state, the agent-provided model list and current
@@ -681,9 +701,11 @@ best-effort and an explicit empty catalog is valid; command-catalog discovery
 inside that explicit prepared session uses Claude Code's safe bare/minimal
 startup boundary, not an unrestricted workspace/plugin inventory.
 
-For the direct ACP implementations exposed by Cursor and Grok, operators can
-run `just test-acp-real-direct` (or pass one adapter id as its argument). The
-opt-in smoke starts the installed vendor CLI, checks Hecate's live probe and
+To test Grok Build without sending a prompt, run the
+[ACP handshake check](../contributor/development.md#grok-build-acp-checks).
+For a full test, run `just test-acp-real-direct grok_build`. To check a separate
+legacy installation, pass `cursor_agent` instead. The full test starts the
+installed vendor CLI, checks Hecate's live probe and
 session preparation, sends a minimal text turn, then verifies that the same
 prepared native session can read a privately staged text-file input. It uses
 local vendor authentication and may consume provider quota.
@@ -756,11 +778,17 @@ compiled into Hecate. No separate adapter executable is required.
 ### Direct CLI adapters
 
 ```sh
+command -v grok
+grok --no-auto-update agent stdio --help
+grok login
+```
+
+Only for a separate legacy Cursor installation:
+
+```sh
 command -v cursor-agent
 cursor-agent acp --help
 cursor-agent login
-command -v grok
-grok login
 ```
 
 Headless and hosted environments can authenticate through vendor-supported API keys:
@@ -774,7 +802,9 @@ export XAI_API_KEY=...
 
 In local mode, Hecate passes only the matching credential family to each vendor
 CLI process: Codex receives `CODEX_` / `OPENAI_`, Claude Code receives `CLAUDE_`
-/ `ANTHROPIC_`, Cursor Agent receives `CURSOR_`, and Grok Build receives `XAI_`.
+/ `ANTHROPIC_`, Grok Build receives `XAI_`, and legacy Cursor receives `CURSOR_`.
+For Grok Build, an absolute `GROK_HOME` also selects the CLI profile in local
+and opted-in personal local-login mode. Hosted API-key sessions do not inherit it.
 Provider or gateway-scoped secrets are not shared across adapters. In remote
 runtime mode this narrows further to the declared remote-safe env keys plus
 runtime essentials such as `PATH`, locale, temp, and certificate variables.
@@ -798,10 +828,9 @@ environment that starts Hecate.
    just dev
    ```
 
-2. Open **Teammates → Conversations** and choose Codex, Claude Code,
-   Cursor Agent, or Grok Build from the agent picker.
+2. Open **Teammates → Conversations** and expand the agent picker.
 
-3. Choose an available external agent.
+3. Choose an available External Agent, such as **Grok Build**.
 
 4. Choose a workspace directory from the folder button. If the native folder
    dialog is not available, Hecate falls back to a manual path entry. Hecate
@@ -1005,8 +1034,7 @@ rejected once that queue is sealed. If settlement misses the bounded drain
 window, the operation reports that the chat is still stopping and leaves the
 transcript and lifecycle fence intact until the worker exits; Hecate does not
 publish a deleted transcript from a stale callback.
-This keeps app quit / restart from leaving Codex, Claude Code, Cursor Agent, or
-Grok Build processes behind. If an ACP peer does not implement `session/close`,
+This keeps app quit / restart from leaving external processes behind. If an ACP peer does not implement `session/close`,
 Hecate treats that as an optional shutdown method and still terminates the owned
 process group.
 Operators can also close an External Agent chat session manually to release the
@@ -1139,7 +1167,7 @@ the sweeper has closed the stale session, the request returns HTTP 422 with
 ## Stable alpha scope
 
 External agents are stable enough for alpha use when the operator
-accepts the trusted-subprocess model: Codex, Claude Code, Cursor Agent, and Grok Build run as
+accepts the trusted-subprocess model: external agents run as
 their own runtimes in the selected workspace while Hecate supervises lifecycle,
 approvals, output capture, diagnostics, observability, guardrails, captured
 turn diffs, current staged/working-tree/untracked workspace review, and bounded
@@ -1156,10 +1184,10 @@ adapter exposing a provider-specific diff shape.
   authorize selected-path discard. Side-by-side hunks, staging/unstaging,
   untracked-file deletion, conflict resolution, richer batch actions, and
   artifact history remain future work.
-- Adapter-specific ACP mappers can make Codex, Claude Code, Cursor Agent, and Grok Build progress
+- Adapter-specific ACP mappers can make External Agent progress
   updates prettier over time. The current generic mapper plus raw diagnostics is
   sufficient for alpha stability.
 - External Agent chat is a lightweight API around opaque external runtimes.
   Future work may reuse more task-runtime primitives for artifacts, event
   history, retention, and trace correlation, but Hecate should not pretend it
-  owns the Codex / Claude Code / Cursor Agent / Grok Build runtime loop.
+  owns the external agent's runtime loop.

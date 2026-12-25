@@ -162,6 +162,37 @@ describe("useEnsureProviderPresetsLoaded", () => {
 });
 
 describe("probeAgentAdapter", () => {
+  it("keeps the catalog alias and path together until a fresh passive read", async () => {
+    const legacy = {
+      id: "cursor_agent",
+      name: "Cursor Agent (legacy)",
+      kind: "acp",
+      command: "cursor-agent",
+      available: true,
+      status: "available",
+      supports_authenticate: false,
+      supports_logout: false,
+    };
+    const { result } = renderHook(() => useProvidersAndModels(), { wrapper: Wrapper });
+    getAgentAdaptersMock.mockResolvedValueOnce({ data: [{ ...legacy, alias_of: "grok_build" }] });
+    probeAgentAdapterMock.mockResolvedValueOnce({
+      data: { adapter: legacy, health: { adapter_id: legacy.id, status: "ready" } },
+    });
+    await act(async () => {
+      await result.current.actions.refreshAgentAdapters();
+    });
+    await act(async () => {
+      await result.current.actions.probeAgentAdapter(legacy.id, { refreshCatalog: false });
+    });
+    expect(result.current.state.agentAdapters[0]?.alias_of).toBe("grok_build");
+
+    getAgentAdaptersMock.mockResolvedValueOnce({ data: [legacy] });
+    await act(async () => {
+      await result.current.actions.refreshAgentAdapters();
+    });
+    expect(result.current.state.agentAdapters[0]).toMatchObject(legacy);
+    expect(result.current.state.agentAdapters[0]?.alias_of).toBeUndefined();
+  });
   it("keeps catalog executable trust authoritative over a stale probe payload", async () => {
     const unapprovedTrust = {
       schema_version: "hecate.external-agent-executable.v1",

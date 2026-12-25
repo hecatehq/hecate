@@ -457,9 +457,9 @@ describe("NewChatAgentButton", () => {
         value="hecate"
         adapters={[
           makeAdapter({
-            id: "cursor_agent",
-            name: "Cursor Agent",
-            command: "cursor-agent",
+            id: "grok_build",
+            name: "Grok Build",
+            command: "grok",
             available: false,
             status: "missing",
           }),
@@ -467,13 +467,13 @@ describe("NewChatAgentButton", () => {
         healthByID={
           new Map([
             [
-              "cursor_agent",
+              "grok_build",
               {
-                adapter_id: "cursor_agent",
+                adapter_id: "grok_build",
                 status: "error",
                 stage: "ready",
                 error: "forced app CLI missing by HECATE_AGENT_ADAPTER_DEV_OVERRIDES",
-                hint: "Install Cursor with Agent support, then sign in with Cursor Agent.",
+                hint: "Install the Grok Build CLI.",
                 duration_ms: 0,
               },
             ],
@@ -488,17 +488,17 @@ describe("NewChatAgentButton", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Choose agent for new chat" }));
-    const cursor = screen.getByRole("option", { name: /Cursor Agent/ });
-    expect(cursor).not.toHaveAttribute("aria-disabled");
-    expect(cursor).toHaveAttribute(
+    const grok = screen.getByRole("option", { name: /Grok Build/ });
+    expect(grok).not.toHaveAttribute("aria-disabled");
+    expect(grok).toHaveAttribute(
       "title",
-      expect.stringContaining("Open Connections to set up Cursor Agent"),
+      expect.stringContaining("Open Connections to set up Grok Build"),
     );
-    expect(cursor.getAttribute("title")).not.toContain("HECATE_AGENT_ADAPTER_DEV_OVERRIDES");
-    expect(cursor.getAttribute("title")).not.toContain("forced");
+    expect(grok.getAttribute("title")).not.toContain("HECATE_AGENT_ADAPTER_DEV_OVERRIDES");
+    expect(grok.getAttribute("title")).not.toContain("forced");
 
-    await user.click(cursor);
-    expect(onSetupAgent).toHaveBeenCalledWith("cursor_agent");
+    await user.click(grok);
+    expect(onSetupAgent).toHaveBeenCalledWith("grok_build");
   });
 
   it("falls back to Hecate and opens setup for an unapproved discovered app", async () => {
@@ -559,6 +559,37 @@ describe("NewChatAgentButton", () => {
     expect(onChange).toHaveBeenCalledWith("codex");
   });
 
+  it("drops a remembered alias without silently selecting the new agent", async () => {
+    const onChange = vi.fn();
+    const onCreate = vi.fn();
+    render(
+      <NewChatAgentButton
+        value="cursor_agent"
+        adapters={[
+          makeAdapter({ id: "grok_build", name: "Grok Build", command: "grok" }),
+          makeAdapter({
+            id: "cursor_agent",
+            name: "Cursor Agent (legacy)",
+            command: "cursor-agent",
+            alias_of: "grok_build",
+          }),
+        ]}
+        healthByID={new Map()}
+        disableUnavailable
+        onChange={onChange}
+        onCreate={onCreate}
+      />,
+    );
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("hecate");
+    expect(screen.getByRole("button", { name: "New Hecate chat" })).toBeVisible();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Choose agent for new chat" }));
+    expect(screen.queryByRole("option", { name: /Cursor Agent/ })).toBeNull();
+    await user.click(screen.getByRole("option", { name: /Grok Build/ }));
+    expect(onChange).toHaveBeenLastCalledWith("grok_build");
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
   it("builds external-agent options from the agent catalog", async () => {
     const onChange = vi.fn();
     render(
@@ -571,6 +602,11 @@ describe("NewChatAgentButton", () => {
             name: "Grok Build",
             command: "grok",
           }),
+          makeAdapter({
+            id: "cursor_agent",
+            name: "Cursor Agent (legacy)",
+            command: "cursor-agent",
+          }),
         ]}
         healthByID={new Map()}
         onChange={onChange}
@@ -581,6 +617,7 @@ describe("NewChatAgentButton", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Choose agent for new chat" }));
     expect(screen.getByRole("option", { name: /Grok Build/ })).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Cursor Agent \(legacy\)/ })).toBeTruthy();
 
     await user.click(screen.getByRole("option", { name: /Grok Build/ }));
     expect(onChange).toHaveBeenCalledWith("grok_build");

@@ -43,8 +43,7 @@ policy keeps local-only operations unavailable.
 ## Starting chats
 
 A Hecate project is optional. Direct Hecate chats can start without a folder
-when Tools are off. Coding agents such as Codex, Claude Code, Cursor Agent, and
-Grok Build need a real folder on the selected runtime because the agent may
+when Tools are off. Coding agents such as Codex, Claude Code, and Grok Build need a real folder on the selected runtime because the agent may
 read or edit files there; Hecate chats with Tools enabled need one for the same
 reason.
 

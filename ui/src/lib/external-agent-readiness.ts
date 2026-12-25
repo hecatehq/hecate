@@ -1,5 +1,15 @@
 import type { AgentAdapterHealthRecord, AgentAdapterRecord } from "../types/agent-adapter";
 
+// Only the runtime can identify two commands as the same executable. Keep
+// the full catalog for existing chats and approval/credential management;
+// this filter only controls which agents to offer for new work.
+export function isExternalAgentChoice(adapter: AgentAdapterRecord): boolean {
+  if (adapter.alias_of) return false;
+  return (
+    adapter.id !== "cursor_agent" || adapter.available || adapter.remote_credential_ok === false
+  );
+}
+
 export type ExternalAgentReadinessKind =
   | "ready"
   | "unverified"
@@ -303,10 +313,10 @@ export function externalAgentSetupHint(adapter: AgentAdapterRecord): string {
     return "Install Claude Code separately, then run claude /login. Hecate checks standard install locations and PATH; the ACP adapter is built in.";
   }
   if (adapter.id === "cursor_agent") {
-    return "Install Cursor's command-line agent separately, then run cursor-agent login. Hecate checks its standard Unix location and PATH. The current Windows .cmd-only launcher is not yet supported.";
+    return "For new chats, set up Grok Build. Existing Cursor Agent chats need the legacy cursor-agent CLI and its own sign-in.";
   }
   if (adapter.id === "grok_build") {
-    return "Install the Grok CLI separately, then run grok login. Hecate checks standard CLI locations, the macOS Grok Build app, and PATH. Grok Build also needs a model selected before send.";
+    return "Install the Grok Build CLI separately, then run grok login. Hecate checks standard CLI locations, the macOS Grok Build app, and PATH.";
   }
   if (adapter.docs_url) {
     return `Install ${adapter.name} separately. Hecate checks standard install locations and PATH. Setup docs: ${adapter.docs_url}`;

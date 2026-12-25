@@ -10,6 +10,36 @@ import (
 	"time"
 )
 
+// This protocol-only smoke uses a blank home, never sends a prompt, and
+// deliberately distinguishes an auth challenge from a ready session. Use
+// TestRealACPCLIsSmoke for authenticated prompt and file round trips.
+func TestGrokBuildACPHandshake(t *testing.T) {
+	if os.Getenv("HECATE_GROK_ACP_HANDSHAKE") != "1" {
+		t.Skip("set HECATE_GROK_ACP_HANDSHAKE=1 with the Grok Build CLI on PATH")
+	}
+	home := isolatedAuthHome(t)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("GROK_HOME", "")
+	t.Setenv("GROK_BIN_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_DATA_HOME", home)
+	t.Setenv("XDG_CACHE_HOME", home)
+	t.Setenv(adapterDevOverrideEnv, "")
+	t.Setenv(adapterDiscoveryOverrideEnv, "")
+	probe := Probe(t.Context(), "grok_build")
+	if !probe.CapabilitiesKnown {
+		t.Fatalf("Grok Build did not initialize ACP: %s at %s", probe.Status, probe.Stage)
+	}
+	if probe.Status == ProbeStatusAuthRequired && probe.Stage == ProbeStageNewSession {
+		t.Log("ACP initialized; session/new requested authentication (no prompt sent)")
+		return
+	}
+	if probe.Status != ProbeStatusReady || probe.Stage != ProbeStageReady {
+		t.Fatalf("unexpected Grok Build session result: %s at %s", probe.Status, probe.Stage)
+	}
+	t.Log("ACP initialized; session/new succeeded (no prompt sent)")
+}
+
 // This opt-in smoke reaches both Hecate's built-in adapters and direct ACP modes
 // through vendor CLIs. The default suite stays hermetic; run it only with
 // disposable prompts and operator-owned authentication because turns consume quota.

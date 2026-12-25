@@ -1,9 +1,11 @@
 import { type CSSProperties, useEffect, useState } from "react";
 
 import { type ChatSetupRepairState } from "../../lib/chat-setup-readiness";
+import { isExternalAgentChoice } from "../../lib/external-agent-readiness";
 import type { SelectedModelIssue } from "../../lib/provider-issues";
 import type { AgentAdapterRecord } from "../../types/agent-adapter";
 import type { LocalProviderDiscoveryRecord, ProviderPresetRecord } from "../../types/provider";
+import { AgentSetupDocsLink } from "../shared/AgentSetupDocsLink";
 import { BrandAvatar, Icon, Icons, InlineError } from "../shared/ui";
 
 import { SelectedModelReadinessNotice, repairActionIcon } from "./ChatComposer";
@@ -148,7 +150,7 @@ export function ChatEmptyState({
                 : readyDetail;
   const emptyRepairAction = setupRepair;
   const startGuideItems = buildStartGuideItems({
-    agentAdapters,
+    agentAdapters: agentAdapters.filter(isExternalAgentChoice),
     hasConfiguredProviders,
     isRemoteRuntime,
     modelRouteUnavailable,
@@ -361,7 +363,7 @@ function buildStartGuideItems({
         ? personalRemoteAgentLogin
           ? "Use this Mac's configured CLI sign-ins; credentials stay on the Mac."
           : "Configure a remote-safe agent credential in Connections."
-        : "Use Codex, Claude Code, Cursor, or Grok Build once ready.",
+        : "Use Codex, Claude Code, or Grok Build once ready.",
       icon: Icons.terminal,
       label: "Agents",
       status: agentFound ? "Found" : agentAdapters.length > 0 ? "Setup" : "Unavailable",
@@ -406,12 +408,14 @@ function AgentSetupHints({
   adapters: AgentAdapterRecord[];
   selectedID?: string;
 }) {
-  const ordered = adapters.slice().sort((a, b) => {
-    if (a.id === selectedID) return -1;
-    if (b.id === selectedID) return 1;
-    if (a.available !== b.available) return a.available ? 1 : -1;
-    return a.name.localeCompare(b.name);
-  });
+  const ordered = adapters
+    .filter((adapter) => adapter.id === selectedID || isExternalAgentChoice(adapter))
+    .sort((a, b) => {
+      if (a.id === selectedID) return -1;
+      if (b.id === selectedID) return 1;
+      if (a.available !== b.available) return a.available ? 1 : -1;
+      return a.name.localeCompare(b.name);
+    });
 
   if (ordered.length === 0) {
     return (
@@ -543,21 +547,7 @@ function ExternalAgentSetupSummary({
           </div>
         )}
         {hint.note && <div style={{ marginTop: 5, color: "var(--t3)" }}>{hint.note}</div>}
-        {adapter.docs_url && (
-          <a
-            href={adapter.docs_url}
-            target="_blank"
-            rel="noreferrer"
-            style={{
-              display: "inline-flex",
-              marginTop: 5,
-              color: "var(--teal)",
-              textDecoration: "none",
-            }}
-          >
-            setup docs
-          </a>
-        )}
+        <AgentSetupDocsLink adapter={adapter} />
       </div>
     </>
   );
@@ -618,15 +608,15 @@ function agentSetupHint(adapter: AgentAdapterRecord): {
       };
     case "cursor_agent":
       return {
-        label: "Cursor Agent",
-        action: "Install the Cursor Agent CLI, then sign in with Cursor Agent.",
+        label: "Cursor Agent (legacy)",
+        action: "For new chats, set up Grok Build.",
         commands: [{ label: "Auth", command: "cursor-agent login" }],
-        note: "Hecate does not install Cursor Agent. Use Cursor's CLI installation instructions. The current Windows .cmd-only launcher is not supported because Hecate requires a directly launchable native executable.",
+        note: "Existing Cursor Agent chats use the legacy CLI and keep their own sign-in and app approval.",
       };
     case "grok_build":
       return {
         label: "Grok Build",
-        action: "Install Grok Build, then sign in with Grok.",
+        action: "Install the Grok Build CLI, then sign in with Grok.",
         commands: [{ label: "Auth", command: "grok login" }],
         note: "Hecate does not install Grok Build. Use xAI's CLI installation instructions; headless environments can set XAI_API_KEY instead of using browser sign-in.",
       };

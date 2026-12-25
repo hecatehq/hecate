@@ -46,6 +46,7 @@ func TestDetectAuthStatusCursorUsesEnv(t *testing.T) {
 
 func TestDetectAuthStatusGrokBuild(t *testing.T) {
 	home := isolatedAuthHome(t)
+	t.Setenv("GROK_HOME", "")
 
 	status, hint := DetectAuthStatus(Adapter{ID: "grok_build"})
 	if status != AuthStatusUnauthenticated {
@@ -69,12 +70,18 @@ func TestDetectAuthStatusGrokBuild(t *testing.T) {
 	}
 
 	t.Setenv("PROVIDER_XAI_API_KEY", "")
+	t.Setenv("GROK_HOME", t.TempDir())
+	status, hint = DetectAuthStatus(Adapter{ID: "grok_build"})
+	if status != AuthStatusUnknown || hint == "" {
+		t.Fatalf("custom profile without a bin directory = %q/%q, want unknown with guidance", status, hint)
+	}
+	t.Setenv("GROK_HOME", "")
 	if err := os.MkdirAll(filepath.Join(home, ".grok"), 0o700); err != nil {
 		t.Fatalf("mkdir grok config: %v", err)
 	}
 	status, hint = DetectAuthStatus(Adapter{ID: "grok_build"})
-	if status != AuthStatusOK || hint != "" {
-		t.Fatalf("status/hint with config = %q/%q, want ok/empty", status, hint)
+	if status != AuthStatusUnknown || hint == "" {
+		t.Fatalf("status/hint with only an installation directory = %q/%q, want unknown with guidance", status, hint)
 	}
 }
 

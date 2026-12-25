@@ -2,14 +2,14 @@
 
 Hecate participates in MCP (Model Context Protocol) on both sides:
 
-1. **Hecate as MCP server** — exposes Hecate's task, chat-session, and observability surfaces to MCP-aware clients (Claude Desktop, Cursor, Zed). Operators control the agent runtime from inside their editor.
+1. **Hecate as MCP server** — exposes Hecate's task, chat-session, and observability surfaces to MCP-aware clients (Claude Desktop, Grok Build, Zed). Operators control the agent runtime from inside their editor.
 2. **Hecate as MCP client** — `agent_loop` tasks can configure external MCP servers whose tools become callable to the LLM alongside Hecate's built-ins. Lets an agent use, say, the GitHub MCP server (to open PRs) or the filesystem MCP server (typed file access) without baking those into Hecate itself.
 
 Both sides speak [MCP spec](https://modelcontextprotocol.io/) `2025-11-25`.
 
 ## Contents
 
-- [Hecate as MCP server](#hecate-as-mcp-server) — expose Hecate to Claude Desktop / Cursor / Zed
+- [Hecate as MCP server](#hecate-as-mcp-server) — expose Hecate to Claude Desktop / Grok Build / Zed
   - [What's available](#whats-available)
   - [Resources](#resources)
   - [Prompts](#prompts)
@@ -149,9 +149,9 @@ Edit `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) o
 
 Restart Claude Desktop. The connector should appear in the tools menu; mention `@hecate` in a conversation to invoke a tool.
 
-#### Cursor / Zed / other MCP clients
+#### Grok Build / Zed / other MCP clients
 
-Same shape. Cursor's `~/.cursor/mcp.json` and Zed's MCP settings both accept the `command` / `args` / `env` format above.
+[Grok Build](https://docs.grok.com/build/agents-window/mcp) still reads `~/.cursor/mcp.json`. That file and Zed's MCP settings both accept the `command` / `args` / `env` format above.
 
 ### Verify it locally
 

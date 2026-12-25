@@ -51,8 +51,12 @@ func detectAuthStatus(ctx context.Context, adapter Adapter) (string, string) {
 		}
 		return AuthStatusUnauthenticated, "Run cursor-agent login, or set CURSOR_API_KEY for the adapter environment."
 	case "grok_build":
-		if envAny("XAI_API_KEY", "PROVIDER_XAI_API_KEY") || fileAny("${HOME}/.grok") {
+		if envAny("XAI_API_KEY", "PROVIDER_XAI_API_KEY") {
 			return AuthStatusOK, ""
+		}
+		// The installer itself creates the home directory, even when signed out.
+		if fileAny("${GROK_HOME}/", "${HOME}/.grok") {
+			return AuthStatusUnknown, "Grok Build is installed. The CLI verifies sign-in when starting a session."
 		}
 		return AuthStatusUnauthenticated, "Run grok login, or set XAI_API_KEY for the adapter environment."
 	default:
@@ -82,7 +86,7 @@ func adapterAppMissingHint(adapter Adapter) string {
 	case "claude_code":
 		return "Install Claude Code, then sign in with Claude Code."
 	case "cursor_agent":
-		return "Install Cursor with Agent support, then sign in with Cursor Agent."
+		return "Cursor Agent (legacy) requires the separate cursor-agent CLI. Use Grok Build for new setups."
 	case "grok_build":
 		return "Install Grok Build, then sign in with Grok."
 	default:

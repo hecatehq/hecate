@@ -14,6 +14,7 @@ import {
 import {
   AnthropicIcon,
   CursorIcon,
+  GrokIcon,
   Groq,
   LmStudioIcon,
   MetaIcon,
@@ -52,7 +53,7 @@ const BRAND_ICONS: Record<string, BrandIconSpec> = {
   deepseek: { component: Deepseek },
   fireworks: { component: Fireworks },
   gemini: { component: GoogleGeminiIcon },
-  grok_build: { component: Xai, monochrome: true },
+  grok_build: { component: GrokIcon, monochrome: true },
   groq: { component: Groq, monochrome: true },
   hecate: { image: hecateMarkURL, monochrome: true },
   huggingface: { component: HuggingFaceIcon },

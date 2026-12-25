@@ -2,6 +2,8 @@ import type { ChatConfigOptionRecord } from "./chat";
 
 export type AgentAdapterRecord = {
   id: string;
+  // Runtime-reported duplicate discovery. Never an alternate ID for requests.
+  alias_of?: string;
   name: string;
   kind: string;
   command: string;

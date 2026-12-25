@@ -10,6 +10,7 @@ import type { KeyboardEvent } from "react";
 import type { AgentAdapterHealthRecord, AgentAdapterRecord } from "../../types/agent-adapter";
 import {
   externalAgentExecutableTrustApproved,
+  isExternalAgentChoice,
   resolveExternalAgentReadiness,
 } from "../../lib/external-agent-readiness";
 import { Icon, Icons } from "./Icons";
@@ -231,7 +232,8 @@ export function AgentAdapterPicker({
 
   const selected = adapters.find((adapter) => adapter.id === value);
   const label = selected?.name ?? "select agent";
-  const isEmpty = adapters.length === 0;
+  const choices = adapters.filter(isExternalAgentChoice);
+  const isEmpty = choices.length === 0;
   const locked = disabled || isEmpty;
 
   return (
@@ -281,7 +283,7 @@ export function AgentAdapterPicker({
           onKeyDown={onMenuKeyDown}
           style={{ ...floatingStyle, minWidth: 220 }}
         >
-          {adapters.map((adapter) => {
+          {choices.map((adapter) => {
             const health = healthByID?.get(adapter.id);
             const disabled = resolveExternalAgentReadiness(adapter, health ?? null).launchBlocked;
             const diag = adapterPickerCheck(adapter, health);

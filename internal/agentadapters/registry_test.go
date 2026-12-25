@@ -111,7 +111,7 @@ func TestBuiltInsIncludeInitialExternalAgents(t *testing.T) {
 	if got := found["grok_build"]; got.SupportsAuthenticate {
 		t.Fatalf("grok_build supports authenticate = true, want false until the adapter advertises ACP authenticate")
 	}
-	if got := found["grok_build"]; strings.Join(got.Args, " ") != "agent stdio" || len(got.LaunchSuffixArgs) != 0 {
+	if got := found["grok_build"]; strings.Join(got.Args, " ") != "--no-auto-update agent stdio" || len(got.LaunchSuffixArgs) != 0 {
 		t.Fatalf("grok_build adapter args = %#v", got.Args)
 	}
 	if got := found["grok_build"]; got.LaunchModel.ConfigID != "" || len(got.LaunchModel.ListArgs) != 0 || len(got.LaunchModel.ArgTemplate) != 0 {
@@ -323,6 +323,8 @@ func TestBuiltInsIncludeDocumentedVendorInstallPaths(t *testing.T) {
 		},
 		"grok_build": {
 			"${GROK_BIN_DIR}/grok",
+			"${GROK_HOME}/bin/grok",
+			"${GROK_HOME}/bin/grok.exe",
 			"${HOME}/.grok/bin/grok",
 			"${HOME}/Applications/Grok Build.app/Contents/Resources/bin/grok",
 			"${USERPROFILE}/.grok/bin/grok.exe",
@@ -419,6 +421,134 @@ func TestRemoteRuntimeCredentialsRejectLocalLoginFiles(t *testing.T) {
 	}
 	if mode.ID != CredentialModeAPIKey {
 		t.Fatalf("credential mode = %#v, want API key", mode)
+	}
+}
+
+func TestGrokHomeDiscoveryAndCredentialBoundaries(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GROK_HOME", dir)
+	t.Setenv("GROK_BIN_DIR", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	name := "grok"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(dir, "bin", name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("fixture"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	grok, _ := BuiltInByID("grok_build")
+	if got, err := resolveAdapterPeerExecutable(t.Context(), grok, nil); err != nil || got != path {
+		t.Fatalf("local executable = %q, %v; want %q", got, err, path)
+	}
+	t.Setenv(personalRemoteExternalAgentLoginsEnv, "")
+	if got, err := resolveAdapterPeerExecutable(remoteIdentityContext(), grok, nil); err == nil {
+		t.Fatalf("hosted discovery used a local path: %q", got)
+	}
+	custom := "GROK_HOME=" + dir
+	env := []string{custom, "GROK_CLI_BASE_URL=https://example.invalid", "CURSOR_API_KEY=legacy"}
+	if got := sanitizedEnvForAdapter(grok.ID, env); len(got) != 1 || got[0] != custom {
+		t.Fatalf("unexpected Grok environment: %v", got)
+	}
+	if got := sanitizedEnvForAdapter("cursor_agent", env); len(got) != 1 || got[0] != "CURSOR_API_KEY=legacy" {
+		t.Fatalf("unexpected legacy environment: %v", got)
+	}
+	if got := sanitizedEnvForAdapter(grok.ID, []string{"GROK_HOME=relative"}); len(got) != 0 {
+		t.Fatalf("accepted relative GROK_HOME: %v", got)
+	}
+	local := CredentialMode{ID: CredentialModeLocalLogin}
+	if got := remoteRuntimeLocalLoginAdapterEnv(grok, local, env, dir); envValue(got, "GROK_HOME") != dir || envContainsKey(got, "GROK_CLI_BASE_URL") {
+		t.Fatalf("incorrect personal Grok profile: %v", got)
+	}
+	if got := remoteRuntimeLocalLoginAdapterEnv(Adapter{ID: "cursor_agent"}, local, env, dir); envContainsKey(got, "GROK_HOME") {
+		t.Fatal("Grok profile leaked to personal Cursor login")
+	}
+	hosted := CredentialMode{ID: CredentialModeAPIKey, EnvKeys: []string{"XAI_API_KEY"}}
+	if got := remoteRuntimeAdapterEnv(grok, hosted, env, t.TempDir()); envContainsKey(got, "GROK_HOME") {
+		t.Fatal("Grok profile leaked to hosted runtime")
+	}
+}
+
+func TestGrokAliasUsesFileIdentityAndPreservesLegacyLaunch(t *testing.T) {
+	t.Setenv(adapterDevOverrideEnv, "")
+	t.Setenv(adapterDiscoveryOverrideEnv, "")
+	dir := t.TempDir()
+	grok := filepath.Join(dir, "grok")
+	cursor := filepath.Join(dir, "cursor-agent")
+	if runtime.GOOS == "windows" {
+		grok += ".exe"
+		cursor += ".exe"
+	}
+	data := []byte("same content, not necessarily the same install")
+	if err := os.WriteFile(grok, data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(grok, cursor); err != nil {
+		t.Fatal(err)
+	}
+	lookup := func(name string) (string, error) {
+		switch name {
+		case "grok":
+			return grok, nil
+		case "cursor-agent":
+			return cursor, nil
+		default:
+			return "", exec.ErrNotFound
+		}
+	}
+	check := func(want string) {
+		t.Helper()
+		status, ok := CatalogStatusForAdapter(t.Context(), "cursor_agent", lookup)
+		if !ok || status.AliasOf != want || status.Path != cursor || status.Command != "cursor-agent" || strings.Join(status.Args, " ") != "acp" {
+			t.Fatalf("legacy status = %+v, want alias %q and original launch contract", status, want)
+		}
+		seen := false
+		for _, item := range ListCatalogWithLookup(t.Context(), lookup) {
+			switch item.ID {
+			case "grok_build":
+				seen = item.Available && item.Path == grok && item.AliasOf == ""
+			case "cursor_agent":
+				if !seen || item.AliasOf != want || item.Name != "Cursor Agent (legacy)" {
+					t.Fatalf("grok seen=%v, unexpected legacy item %+v", seen, item)
+				}
+				return
+			}
+		}
+		t.Fatal("legacy record disappeared")
+	}
+	check("grok_build")
+	if err := os.Remove(cursor); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cursor, data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+	if runtime.GOOS == "windows" {
+		return // Unix installer symlinks.
+	}
+	for _, target := range []string{"volta-shim", "agent-host-2.0.25-macos-aarch64"} {
+		if err := os.WriteFile(filepath.Join(dir, target), data, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{grok, cursor} {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if target == "volta-shim" {
+			check("")
+		} else {
+			check("grok_build")
+		}
 	}
 }
 

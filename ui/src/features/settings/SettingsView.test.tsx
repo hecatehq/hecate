@@ -23,6 +23,9 @@ import {
 import { withRuntimeConsole } from "../../test/runtime-console-render";
 
 const tauriInvokeMock = vi.hoisted(() => vi.fn());
+const openURLMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: openURLMock }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (cmd: string, args?: unknown) => tauriInvokeMock(cmd, args),
@@ -61,6 +64,7 @@ beforeEach(() => {
   Reflect.deleteProperty(window, "__TAURI__");
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   tauriInvokeMock.mockReset();
+  openURLMock.mockReset();
   vi.mocked(getDictationOptions).mockReset();
   vi.mocked(getDictationOptions).mockResolvedValue({ object: "dictation_options", data: [] });
   vi.mocked(getPlugins).mockReset();
@@ -1994,6 +1998,114 @@ describe("Connections external-agent panel", () => {
       const { state, actions } = setup({ agentAdapters: [] });
       render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
       expect(screen.queryByTestId("external-agents-adapters")).toBeNull();
+    });
+
+    const grok = {
+      id: "grok_build",
+      name: "Grok Build",
+      command: "grok",
+      kind: "acp",
+      available: true,
+      status: "available",
+      docs_url: "https://docs.grok.com/build/overview",
+    };
+    const legacy = {
+      id: "cursor_agent",
+      name: "Cursor Agent (legacy)",
+      command: "cursor-agent",
+      kind: "acp",
+      available: true,
+      status: "available",
+    };
+
+    it("offers Grok Build setup instead of the missing local legacy agent", async () => {
+      const { state, actions } = setup({
+        agentAdapters: [grok, legacy].map((item) => ({
+          ...item,
+          available: false,
+          status: "missing",
+        })),
+      });
+      render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
+      const row = await screen.findByTestId("external-agents-adapter-grok_build");
+      expect(row).toHaveTextContent("grok login");
+      expect(within(row).getByRole("link", { name: "Grok Build setup docs" })).toHaveAttribute(
+        "href",
+        grok.docs_url,
+      );
+      expect(screen.queryByTestId("external-agents-adapter-cursor_agent")).toBeNull();
+      expect(screen.queryByText("Legacy agents")).toBeNull();
+    });
+
+    it("only opens HTTPS setup docs on an explicit desktop click", async () => {
+      Reflect.set(window, "__TAURI_INTERNALS__", {});
+      const { state, actions, user } = setup({
+        agentAdapters: [
+          { ...grok, available: false, status: "missing" },
+          {
+            ...legacy,
+            docs_url: "file:///tmp/unsafe",
+            available: false,
+            status: "missing",
+            remote_credential_ok: false,
+          },
+        ],
+      });
+      render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
+      const legacyRow = await screen.findByTestId("external-agents-adapter-cursor_agent");
+      expect(within(legacyRow).queryByRole("link")).toBeNull();
+      expect(openURLMock).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("link", { name: "Grok Build setup docs" }));
+      await waitFor(() => expect(openURLMock).toHaveBeenCalledExactlyOnceWith(grok.docs_url));
+    });
+
+    it("keeps an alias out of primary setup but allows revoking its own approval", async () => {
+      const revokeAgentAdapterExecutable = vi.fn(async () => true);
+      const { state, actions, user } = setup(
+        {
+          agentAdapters: [
+            grok,
+            {
+              ...legacy,
+              alias_of: "grok_build",
+              executable_trust: {
+                schema_version: "hecate.external-agent-executable.v1",
+                state: "approved",
+                current: currentExecutableIdentity,
+                approved: currentExecutableIdentity,
+              },
+            },
+          ],
+        },
+        { revokeAgentAdapterExecutable },
+      );
+      render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
+      expect(await screen.findByTestId("external-agents-adapter-grok_build")).toBeVisible();
+      const row = screen.getByTestId("external-agents-adapter-cursor_agent");
+      expect(row).not.toBeVisible();
+      await user.click(screen.getByText("Legacy agents"));
+      expect(row).toBeVisible();
+      await user.click(
+        within(row).getByRole("button", { name: "Revoke approval for Cursor Agent (legacy)" }),
+      );
+      expect(revokeAgentAdapterExecutable).toHaveBeenCalledExactlyOnceWith("cursor_agent");
+    });
+
+    it("reveals the exact missing legacy row requested by an old chat", async () => {
+      const probeAgentAdapter = vi.fn(async () => null);
+      const { state, actions } = setup(
+        {
+          agentAdapters: [grok, { ...legacy, available: false, status: "missing" }],
+        },
+        { probeAgentAdapter },
+      );
+      sessionStorage.setItem("hecate.connectionsFocus", "external-agents-adapter-cursor_agent");
+      render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
+      const row = await screen.findByTestId("external-agents-adapter-cursor_agent");
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(row).toBeVisible();
+      expect(sessionStorage.getItem("hecate.connectionsFocus")).toBeNull();
+      expect(probeAgentAdapter).not.toHaveBeenCalled();
     });
 
     it("renders one row per adapter with a retryable session check", async () => {

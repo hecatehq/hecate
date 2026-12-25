@@ -370,8 +370,9 @@ environment.
 | `HECATE_CHAT_IDLE_TIMEOUT`          | `0s`    | Background idle auto-close sweeper                   |
 
 Codex and Claude Code use Hecate's built-in Go ACP adapter libraries, which
-launch their vendor CLIs as supervised child processes. Cursor Agent and Grok
-Build expose ACP modes directly in their vendor CLIs.
+launch their vendor CLIs as supervised child processes. Grok Build and the legacy Cursor
+CLI expose ACP directly. See [Grok Build and legacy Cursor Agent](../runtime/external-agents.md#grok-build-and-legacy-cursor-agent)
+for installation and upgrade guidance.
 Opening Connections performs passive path discovery and identity measurement
 without executing the app. The operator must review and approve the exact
 identity in Connections. Only an explicit **Check** calls

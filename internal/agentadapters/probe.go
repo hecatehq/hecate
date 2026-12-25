@@ -401,6 +401,9 @@ func matchesAny(haystack string, needles ...string) bool {
 // lookupHint is the human-friendly suggestion attached to a "binary
 // not on PATH" failure.
 func lookupHint(adapter Adapter) string {
+	if adapter.ID == "cursor_agent" {
+		return adapterAppMissingHint(adapter)
+	}
 	if adapter.DocsURL != "" {
 		return fmt.Sprintf("Install %s and ensure it's on PATH. Setup docs: %s", adapter.Name, adapter.DocsURL)
 	}

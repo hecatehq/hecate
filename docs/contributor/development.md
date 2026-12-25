@@ -425,7 +425,7 @@ pkg/types/              # public types shared with external Go code
 Internal packages (each `internal/<name>/` is a single Go package):
 
 ```
-agentadapters           # external coding-agent adapter framework (Codex, Claude Code, Cursor Agent, Grok Build)
+agentadapters           # external coding-agent adapter framework (Codex, Claude Code, Grok Build, legacy Cursor Agent)
 api                     # HTTP handlers — chat, messages, tasks, settings, telemetry
 bootstrap               # first-run secret-key generation and persistence
 catalog                 # provider/model discovery and registration
@@ -456,7 +456,7 @@ version                 # build-time version metadata
 ## External-agent adapter smoke states
 
 External-agent onboarding depends on vendor CLIs (`codex`, `claude`,
-`cursor-agent`, `grok`) and their local authentication. The Codex and Claude
+`grok`, legacy `cursor-agent`) and their local authentication. The Codex and Claude
 ACP adapters are Go libraries compiled into Hecate. For manual UI smoke
 tests and Playwright fixtures, you can force the visual state without
 uninstalling anything. These
@@ -490,6 +490,14 @@ This is visual-only: it changes Connections and Chats readiness UI and fake
 probe results, but it does not start adapter runtimes or make a chat send
 succeed.
 
+There is also a narrower discovery-only fixture env var,
+`HECATE_AGENT_ADAPTER_DISCOVERY_OVERRIDES`, used by backend tests that only
+need catalog states (`all=missing`, `codex=available`). Prefer
+`just dev-agent-adapters` for UI work because it keeps catalog and probe visuals
+aligned.
+
+### Built-in ACP adapter checks
+
 The built-in Go ACP adapters can be checked against authenticated local vendor
 CLIs:
 
@@ -509,25 +517,27 @@ workspace/plugin inventory. Hermetic
 integration coverage uses strict fake vendor CLIs and includes private
 image/file links and environment isolation.
 
-Cursor and Grok expose ACP directly from their vendor CLIs. To verify Hecate's
-live probe, session creation, prompt, and prepared-session reuse against both
-installed CLIs, run:
+### Grok Build ACP checks
+
+With a trusted `grok` on `PATH`, test the ACP handshake without sending a
+prompt:
 
 ```bash
-just test-acp-real-direct
+HECATE_GROK_ACP_HANDSHAKE=1 go test -tags real_cli -run '^TestGrokBuildACPHandshake$' -count=1 -v ./internal/agentadapters
 ```
 
-Pass `cursor_agent` or `grok_build` as the optional argument to select one.
+To verify Hecate's live probe, session creation, prompt, and prepared-session
+reuse with the installed Grok Build CLI, run:
+
+```bash
+just test-acp-real-direct grok_build
+```
+
+Pass `cursor_agent` instead to test a separate legacy installation.
 This smoke uses the operator's local CLI authentication and sends a minimal text
 turn followed by a privately staged text-file turn on the same native session
 for each selected adapter, so it may consume provider quota and remains outside
 the default verification ladder.
-
-There is also a narrower discovery-only fixture env var,
-`HECATE_AGENT_ADAPTER_DISCOVERY_OVERRIDES`, used by backend tests that only
-need catalog states (`all=missing`, `codex=available`). Prefer
-`just dev-agent-adapters` for UI work because it keeps catalog and probe visuals
-aligned.
 
 ## Capturing documentation screenshots
 

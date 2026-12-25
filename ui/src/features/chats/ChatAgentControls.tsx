@@ -10,6 +10,7 @@ import type {
 } from "../../types/provider";
 import {
   externalAgentExecutableTrustApproved,
+  isExternalAgentChoice,
   resolveExternalAgentReadiness,
 } from "../../lib/external-agent-readiness";
 import { providerDisplayName } from "../../lib/provider-utils";
@@ -76,7 +77,9 @@ export function NewChatAgentButton({
   const selectedHealth = selected.id === "hecate" ? undefined : healthByID.get(selected.id);
   const selectedStatus = chatAgentOptionStatus(selected.id, selectedAdapter, selectedHealth);
   const options = chatAgentPickerOptions(adapters, healthByID, disableUnavailable, 17);
-  const selectedDisabled = disableUnavailable && !selectedStatus.ready;
+  const selectedDisabled =
+    (selectedAdapter && !isExternalAgentChoice(selectedAdapter)) ||
+    (disableUnavailable && !selectedStatus.ready);
   const effectiveSelected = selectedDisabled ? chatAgentOption("hecate", adapters) : selected;
   const effectiveAdapter =
     effectiveSelected.id === "hecate"
@@ -381,7 +384,9 @@ function chatAgentPickerOptions(
 ): DropdownPickerOption<ChatAgentOptionID>[] {
   const options = [
     HECATE_CHAT_AGENT_OPTION,
-    ...adapters.map((adapter) => ({ id: adapter.id, label: adapter.name || adapter.id })),
+    ...adapters
+      .filter(isExternalAgentChoice)
+      .map((adapter) => ({ id: adapter.id, label: adapter.name || adapter.id })),
   ];
   return options.map((option) => {
     const adapter =
@@ -634,6 +639,7 @@ function adapterLoginCommand(optionID: ChatAgentOptionID): string {
 }
 
 function adapterDisplayName(optionID: ChatAgentOptionID, adapter?: AgentAdapterRecord): string {
+  if (optionID === "cursor_agent" && !adapter?.name) return "Cursor Agent (legacy)";
   return (
     adapter?.name ||
     (optionID === "hecate" ? HECATE_CHAT_AGENT_OPTION.label : humanizeAgentID(optionID)) ||
