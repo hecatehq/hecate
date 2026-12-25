@@ -69,6 +69,8 @@ export type TeammateOutcomeRecord = {
   provider: string | null;
   model: string | null;
   execution_profile: string;
+  tool_group: number | null;
+  lesson_delivery: "none" | "sent" | "uncertain" | "withheld";
   cost_micros_usd: number | null;
   total_tokens: number | null;
   reattempts: number;
@@ -117,6 +119,29 @@ export type TeammateRecallResponse = {
       reason: string;
       text?: string;
     }[];
+  };
+};
+
+export type TeammateBenchmarkInput = {
+  provider: string;
+  model: string;
+  cases: { question: string; expected: string }[];
+};
+
+export type TeammateBenchmarkPreview = {
+  object: "teammate_benchmark_preview";
+  data: TeammateRecallResponse["data"];
+};
+
+export type TeammateBenchmarkCheck = "pass" | "fail" | "inconclusive" | "not_run";
+
+export type TeammateBenchmarkResponse = {
+  object: "teammate_benchmark";
+  data: TeammateOutcomeTarget & {
+    provider: string;
+    model: string;
+    results: { without: TeammateBenchmarkCheck; with: TeammateBenchmarkCheck }[];
+    stop_reason?: "changed" | "unavailable" | "limit";
   };
 };
 

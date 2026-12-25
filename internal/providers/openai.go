@@ -990,7 +990,7 @@ func (p *OpenAICompatibleProvider) chatUpstream(ctx context.Context, req types.C
 	}
 
 	var wireResp openAIChatCompletionResponse
-	if err := json.NewDecoder(resp.Body).Decode(&wireResp); err != nil {
+	if err := decodeChatReply(ctx, resp.Body, &wireResp); err != nil {
 		return nil, fmt.Errorf("decode upstream response: %w", err)
 	}
 

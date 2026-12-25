@@ -28,14 +28,24 @@ export function verifiedRecall(
   provider: string,
   model: string,
 ) {
+  if (object !== "teammate_recall") throw new Error("Unverified lesson preview");
+  return verifiedRecallData(data, target, provider, model);
+}
+
+export function verifiedRecallData(
+  data: TeammateRecallResponse["data"],
+  target: TeammateOutcomeTarget,
+  provider: string,
+  model: string,
+) {
   if (
-    object !== "teammate_recall" ||
     data.teammate_id !== target.teammate_id ||
     data.scope !== target.scope ||
     data.project_id !== target.project_id ||
     data.membership_revision !== target.membership_revision ||
     data.provider !== provider ||
     data.model !== model ||
+    (data.review_token !== undefined && !data.review_token.trim()) ||
     !Array.isArray(data.lessons) ||
     data.lessons.some(
       (item) =>

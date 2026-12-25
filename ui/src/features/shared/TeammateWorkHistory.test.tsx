@@ -35,6 +35,8 @@ const run: TeammateOutcomeRecord = {
   cost_micros_usd: null,
   total_tokens: null,
   reattempts: 2,
+  lesson_delivery: "none",
+  tool_group: 1,
 };
 const name = "Work history for Athena";
 
@@ -100,6 +102,32 @@ describe("Teammate work history", () => {
     for (const value of ["local", "small", "review", "0ms", "$0.003", "47"]) {
       expect(history.getByText(value)).toBeVisible();
     }
+    expect(getTeammateOutcomes).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls attention to higher failure counts and reports unknown usage without blaming lessons", async () => {
+    const rows = Array.from({ length: 6 }, (_, i): TeammateOutcomeRecord => ({
+      ...run,
+      task_id: "task_" + i,
+      run_id: "run_" + i,
+      provider: "lab",
+      model: "small",
+      execution_profile: "review",
+      status: i < 2 ? "failed" : "completed",
+      cost_micros_usd: i === 0 ? 2345 : null,
+      lesson_delivery: i === 0 ? "uncertain" : i < 3 ? "sent" : "none",
+      reattempts: i === 2 ? 3 : 0,
+    }));
+    vi.mocked(getTeammateOutcomes).mockResolvedValue(response(target, ...rows));
+    const { user, toggle } = setup();
+    await user.click(toggle());
+    await user.click(screen.getByText("More first-run failures · 0/3 → 2/3 failed"));
+    const table = within(screen.getByRole("table"));
+    expect(table.getByRole("row", { name: "Retried or resumed 0 1" })).toBeVisible();
+    expect(table.getByRole("row", { name: "Lessons sent 0 2" })).toBeVisible();
+    expect(table.getByRole("row", { name: "Median cost Unknown $0.002 (1/3)" })).toBeVisible();
+    await user.click(screen.getAllByText(/Conversation · failed/)[0]);
+    expect(screen.getByText("Delivery uncertain")).toBeVisible();
     expect(getTeammateOutcomes).toHaveBeenCalledTimes(1);
   });
 

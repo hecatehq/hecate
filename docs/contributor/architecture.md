@@ -223,6 +223,30 @@ exact scope before limiting the sample. Follow-up prompts don't turn a
 completed Task into a retry. This read path cannot write memory, trigger
 inference or change a Cairnline record.
 
+Work history compares equal windows within one response. It uses
+response-local tool groups, not a durable policy fingerprint. The separate
+benchmark is an explicit operator diagnostic with no execution workspace,
+Task, learning write, transcript or outcome attribution.
+
+```mermaid
+flowchart LR
+    Runs["Task state · first runs"] -->|scoped sample| History["Work history · trends"]
+    History -->|operator enters cases| Preview["Review benchmark"]
+    Book["projectapp · scoped recall"] --> Preview
+    Preview -->|single-use confirmation| Compare["projectapp · paired checks"]
+    Compare -->|revalidate each arm| Book
+    Compare -->|exact route · no tools| Gateway["Gateway · local provider only"]
+    Gateway -->|transient answer| Grade["Exact match in Hecate"]
+    Grade -->|scores only| UI["Temporary comparison"]
+```
+
+Only the selected arm receives advisory text, substituted at dispatch.
+The answer key stays out of the model request. The runtime keeps only a
+bounded set of expiring confirmation digests between requests. One active
+comparison per handler can issue up to six calls without gateway retries,
+failover or redirects. The provider kind is configuration, not proof of
+physical locality or price.
+
 ## Chat attachment flow
 
 Chat attachments deliberately split durable file-body storage from durable

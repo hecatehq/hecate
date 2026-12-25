@@ -64,6 +64,8 @@ import {
   getTeammateMemory,
   getTeammateOutcomes,
   getTeammates,
+  previewTeammateBenchmark,
+  runTeammateBenchmark,
   previewTeammateMemory,
   previewTeammateRecall,
   putProjectRosterMember,
@@ -538,6 +540,39 @@ describe("api client", () => {
         base + "/confirm" + query,
         expect.objectContaining({ ...opts, method: "POST", body: JSON.stringify(confirm) }),
       ],
+    ]);
+  });
+
+  it("keeps benchmark input and consent in separate uncached scoped POST bodies", async () => {
+    const { signal } = new AbortController();
+    const target = {
+      scope: "project",
+      project_id: "p/2",
+      membership_revision: "m&2",
+      teammate_id: "tm+1",
+    } as const;
+    const route = { provider: "local", model: "small" };
+    const input = { ...route, cases: [{ question: "Which test runner?", expected: "Vitest" }] };
+    const run = { ...input, review_token: "benchmark-only" };
+    const preview = {
+      object: "teammate_benchmark_preview",
+      data: { ...target, ...route, lessons: [] },
+    };
+    const result = {
+      object: "teammate_benchmark",
+      data: { ...target, ...route, results: [{ without: "fail", with: "pass" }] },
+    };
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(preview))
+      .mockResolvedValueOnce(jsonResponse(result));
+    expect(await previewTeammateBenchmark(target, input, signal)).toEqual(preview);
+    expect(await runTeammateBenchmark(target, run, signal)).toEqual(result);
+    const url = "/hecate/v1/teammates/tm%2B1/benchmark/";
+    const query = "?scope=project&project_id=p%2F2&expected_membership_revision=m%262";
+    const opts = { cache: "no-store", redirect: "error", signal, method: "POST" };
+    expect(fetchMock.mock.calls).toEqual([
+      [url + "preview" + query, expect.objectContaining({ ...opts, body: JSON.stringify(input) })],
+      [url + "run" + query, expect.objectContaining({ ...opts, body: JSON.stringify(run) })],
     ]);
   });
 

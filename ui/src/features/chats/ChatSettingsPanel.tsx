@@ -10,8 +10,7 @@ import type {
   ChatWorkspaceMode,
 } from "../../types/chat";
 import type { BrowserEvidenceRuntimeReadiness } from "../../types/provider";
-import { TeammateMemory } from "../shared/TeammateMemory";
-import { TeammateWorkHistory } from "../shared/TeammateWorkHistory";
+import { TeammateExperience } from "../shared/TeammateWorkHistory";
 import { Icon, Icons } from "../shared/ui";
 import { ExternalAgentSettingsControls } from "./ChatAgentControls";
 import { ChatBrowserPolicySummary } from "./ChatBrowserPolicySummary";
@@ -169,13 +168,9 @@ export function ChatSettingsPanel({
             {teammate && !isProjectTeammate && (
               <ChatSettingsSection title="Teammate">
                 <ChatSettingsField label="Name" value={teammate.label} />
-                <TeammateWorkHistory
+                <TeammateExperience
                   key={teammate.sessionID}
-                  label={teammate.label}
-                  target={{ scope: "personal", teammate_id: teammate.id }}
-                />
-                <TeammateMemory
-                  key={`memory:${teammate.sessionID}:${teammate.notebookGeneration}`}
+                  notebookGeneration={teammate.notebookGeneration}
                   label={teammate.label}
                   target={{ scope: "personal", teammate_id: teammate.id }}
                 />

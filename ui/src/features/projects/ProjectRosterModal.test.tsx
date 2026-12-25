@@ -10,6 +10,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ProvidersAndModelsProvider } from "../../app/state/providersAndModels";
 import {
   ApiError,
   createTeammate,
@@ -18,6 +19,7 @@ import {
   getProjectRoster,
   getTeammateOutcomes,
   getTeammateMemory,
+  previewTeammateBenchmark,
   previewTeammateMemory,
   confirmTeammateMemory,
   getTeammates,
@@ -38,6 +40,7 @@ vi.mock("../../lib/api", async (importOriginal) => ({
   getProjectRoster: vi.fn(),
   getTeammateOutcomes: vi.fn(),
   getTeammateMemory: vi.fn(),
+  previewTeammateBenchmark: vi.fn(),
   previewTeammateMemory: vi.fn(),
   confirmTeammateMemory: vi.fn(),
   getTeammates: vi.fn(),
@@ -367,7 +370,7 @@ describe("Project roster", () => {
     expect(putProjectRosterMember).toHaveBeenCalledWith("first", "a", "");
   });
 
-  it("keeps the roster open during a reviewed forget even if a lesson expired since loading", async () => {
+  it("clears benchmark consent and keeps the roster open during a reviewed forget of an expired lesson", async () => {
     const user = userEvent.setup();
     const late = deferred<void>();
     const book = {
@@ -406,11 +409,54 @@ describe("Project roster", () => {
       await late.promise;
       return { object: "teammate_memory", data: { ...book, revision: "r2", lessons: [] } };
     });
-    render(<Harness />);
-    await user.click(await screen.findByRole("button", { name: "Private memory for Athena" }));
+    vi.mocked(getTeammateOutcomes).mockResolvedValue({
+      object: "teammate_outcomes",
+      data: { ...book, sample_limit: 20, outcomes: [] },
+    });
+    vi.mocked(previewTeammateBenchmark).mockResolvedValue({
+      object: "teammate_benchmark_preview",
+      data: {
+        ...book,
+        provider: "lab",
+        model: "small",
+        review_token: "review",
+        lessons: [
+          {
+            id: "lesson",
+            scope: "project",
+            selected: true,
+            reason: "saved",
+            text: "Check dependencies",
+            version: 1,
+          },
+        ],
+      },
+    });
+    const models = [
+      { id: "small", owned_by: "lab", metadata: { provider: "lab", provider_kind: "local" } },
+    ];
+    render(
+      <ProvidersAndModelsProvider initialState={{ models }}>
+        <Harness />
+      </ProvidersAndModelsProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Work history for Athena" }));
+    await user.click(button("Benchmark lessons"));
+    await user.click(button("Benchmark model"));
+    await user.click(await screen.findByRole("option", { name: "lab · small" }));
+    fireEvent.change(screen.getByLabelText("Question 1"), { target: { value: "What to check?" } });
+    fireEvent.change(screen.getByLabelText("Expected answer 1"), {
+      target: { value: "Dependencies" },
+    });
+    await user.click(button("Review benchmark"));
+    const benchmark = within(screen.getByRole("region", { name: "Benchmark lessons for Athena" }));
+    expect(benchmark.getByText(/Check dependencies/)).toBeVisible();
+    await user.click(button("Private memory for Athena"));
     await user.click(button("Forget lesson 1"));
     expect(screen.getByText(/Current · Expired/)).toBeVisible();
     await user.click(button("Confirm forget"));
+    expect(benchmark.queryByText(/Check dependencies|Run benchmark/)).toBeNull();
+    expect(button("Review benchmark")).toBeDisabled();
     for (const action of ["Close", "Edit Athena", "Remove Athena from project", "Add teammate"]) {
       expect(button(action)).toBeDisabled();
     }
@@ -419,6 +465,7 @@ describe("Project roster", () => {
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => late.resolve());
     expect(await screen.findByText("No saved lessons yet.")).toBeVisible();
+    expect(button("Review benchmark")).toBeEnabled();
     expect(button("Private memory for Athena")).toHaveFocus();
     expect(button("Close")).toBeEnabled();
   });

@@ -48,9 +48,37 @@ func TestTeammateRecallNeverFollowsRedirects(t *testing.T) {
 			if err := p.ChatStream(ctx, req, io.Discard); err == nil {
 				t.Fatal("unexpected stream success")
 			}
-			if calls != 2 {
-				t.Fatalf("expected one initial request per method, got %d", calls)
+			// A benchmark baseline has no recall grant to prevent replay.
+			baseline := providerdispatch.WithTeammateBenchmark(t.Context(), func(context.Context) error { return nil })
+			if _, err := p.Chat(baseline, req); err == nil {
+				t.Fatal("baseline followed a redirect")
+			}
+			if calls != 3 {
+				t.Fatalf("expected one initial request per call, got %d", calls)
 			}
 		})
+	}
+}
+
+func TestProviders_BenchmarkResponseLimit(t *testing.T) {
+	const limit = 64 << 10
+	size := limit
+	p := newOpenAITestProvider(t, func(req *http.Request) (*http.Response, error) {
+		// Oversize responses can start with a complete, otherwise valid answer.
+		const answer = `{"choices":[{"message":{"role":"assistant","content":"answer"},"finish_reason":"stop"}]}`
+		body := answer + strings.Repeat(" ", size-len(answer))
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+	})
+	baseline := providerdispatch.WithTeammateBenchmark(t.Context(), func(context.Context) error { return nil })
+	req := types.ChatRequest{Model: p.DefaultModel(), Messages: []types.Message{{Role: "user", Content: "question"}}}
+	if _, err := p.Chat(baseline, req); err != nil {
+		t.Fatal(err)
+	}
+	size++
+	if _, err := p.Chat(baseline, req); err == nil {
+		t.Fatal("accepted oversize benchmark reply")
+	}
+	if _, err := p.Chat(t.Context(), req); err != nil {
+		t.Fatalf("ordinary chat changed: %v", err)
 	}
 }

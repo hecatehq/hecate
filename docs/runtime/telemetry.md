@@ -304,6 +304,15 @@ Normalized results are:
 
 ## Traces
 
+### Teammate benchmarks
+
+`teammates.benchmark.preview` and `teammates.benchmark.run` are operator
+request spans. Each diagnostic call uses `teammates.benchmark.check`
+with provider kind and fixed failure classification only. These calls
+don't produce normal Chat usage events, Task steps or replayable prompts.
+Don't put questions, answer keys, responses, review tokens, notebook
+content or exact teammate and project identifiers in span attributes.
+
 ### Gateway Spans
 
 Gateway traces are centered around a small set of runtime stages. Each stage maps to a child span under the root `gateway.request` span:

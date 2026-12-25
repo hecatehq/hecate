@@ -178,6 +178,16 @@ native work. Keep personal contact IDs distinct from project membership.
 Check the current membership and revision; never revive a departed scope.
 Separate retries/resumes from follow-up prompts, leave unmeasured usage
 unknown and never copy transcript or task bodies into history or telemetry.
+Group comparable first attempts only within one scoped sample. Keep tool
+group numbers response-local and confirmed lesson delivery distinct from
+uncertainty. A trend is not evidence that memory caused a change.
+
+Benchmarking is opt-in. Keep single-use reviews separate from Task recall,
+pin the local-kind model generation and recheck scope and lessons for
+each arm. Check answers independently inside Hecate. No tools, workspace,
+automatic retries, redirects, durable scores, learning or normal work
+attribution. Do not retain prompts, keys, private wording or model output
+in diagnostics or browser storage.
 
 Private teammate lessons are separate operator-owned records. Resolve an
 explicit personal or exact current membership scope in `projectapp`; guard
