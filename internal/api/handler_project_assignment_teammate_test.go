@@ -79,6 +79,11 @@ func TestProjectWorkAPI_AssignmentTeammateSurvivesRenameAndRetry(t *testing.T) {
 	c.mustRequestStatus(200, "PUT", teammatePath+"/"+athena.TeammateID, `{"name":"Renamed"}`)
 	retry := mustRequestJSON[TaskRunResponse](c, "POST", taskPath+"/runs/"+ref.RunID+"/retry", `{}`).Data
 	waitForRunStatus(t, server, ref.TaskID, retry.ID, "failed", "completed")
+	history := mustRequestJSON[teammateEnvelope[teammateOutcomesResponse]](c, "GET",
+		teammatePath+"/"+athena.TeammateID+"/outcomes?scope=project&project_id="+project.ID+"&expected_membership_revision="+athena.MembershipRevision, "").Data
+	if len(history.Outcomes) != 1 || history.Outcomes[0].Kind != "assignment" || history.Outcomes[0].RunID != ref.RunID || history.Outcomes[0].Reattempts != 1 {
+		t.Fatalf("expected one assignment outcome with a retry: %+v", history)
+	}
 	task := mustRequestJSON[TaskResponse](c, "GET", taskPath, "").Data
 	if retry.ID == ref.RunID || task.LatestRunID != retry.ID || task.Teammate == nil || *task.Teammate != athena {
 		t.Fatalf("retried task run %q, teammate = %+v, want original reviewer", task.LatestRunID, task.Teammate)

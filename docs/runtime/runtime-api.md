@@ -3644,6 +3644,7 @@ after trusted runtime identity is established.
 | Method and path                              | Response object                 | Effect                                                                  |
 | -------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
 | `GET /teammates`                             | `teammates`                     | List all identities on this runtime, including unused ones.             |
+| `GET /teammates/{teammate_id}/outcomes`      | `teammate_outcomes`             | Read a scoped sample of first attempts.                                 |
 | `POST /teammates`                            | `teammate`                      | Create an identity without adding it to a project.                      |
 | `PUT /teammates/{teammate_id}`               | `teammate`                      | Replace name and description; optionally change the Chat profile.       |
 | `DELETE /teammates/{teammate_id}`            | `teammate.deleted`              | Delete an unused identity; return `409` while it belongs to any roster. |
@@ -3678,6 +3679,41 @@ including instructions, so an edit can change it without changing the ID.
 An ID without a preview and revision means the profile is unavailable,
 not that the teammate has no profile. This link applies only to native
 teammate conversations, never to assignment launches or External Agents.
+
+For [work history](chat-sessions.md#teammate-work-history), supply exactly
+`?scope=personal` (including for the built-in `personal` contact) or
+`?scope=project&project_id=…&expected_membership_revision=…`. Unknown,
+duplicate or incomplete selections return `400`. A missing identity in
+personal scope or missing project returns `404`. A missing, changed or
+departing membership returns `409`. Refresh the roster before trying again.
+
+`data` echoes `teammate_id`, `scope` and, for projects, `project_id` and
+`membership_revision`. It includes `sample_limit` (20) and `outcomes` ordered
+by first-run start time, newest first. Example entry:
+
+```json
+{
+  "task_id": "task_example",
+  "run_id": "run_example",
+  "kind": "conversation",
+  "status": "failed",
+  "started_at": "2026-07-14T09:00:00Z",
+  "elapsed_ms": 3400,
+  "execution_profile": "review",
+  "provider": "openai",
+  "model": "gpt-4o-mini",
+  "total_tokens": 710,
+  "cost_micros_usd": null,
+  "reattempts": 1
+}
+```
+
+Only newly attributed native `conversation` and `assignment` Tasks with
+a terminal first run (`completed`, `failed` or `cancelled`) qualify.
+`reattempts` counts subsequent attempts on the Task, including retries
+and resumes but not new user prompts. Other fields describe the first
+run only. Unmeasured duration, route, token total or unattributed cost
+is `null`. The response is private and not cacheable.
 
 If the project's roles include `architect`, use the returned teammate
 `data.id` as `{teammate_id}` in

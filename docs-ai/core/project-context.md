@@ -172,6 +172,13 @@ or execution revision starts a separate Task with bounded completed exchanges as
 untrusted user context, never system instructions or private tool logs.
 Keep this runtime attribution and transcript out of Cairnline.
 
+Work history is a read-only baseline, not verified evidence. Derive a
+bounded first-run sample from task state only for explicitly attributed
+native work. Keep personal contact IDs distinct from project membership.
+Check the current membership and revision; never revive a departed scope.
+Separate retries/resumes from follow-up prompts, leave unmeasured usage
+unknown and never copy transcript or task bodies into history or telemetry.
+
 Hecate still owns execution concerns: stable runtime host identity and remote
 supervision posture, Agent Presets, provider/model defaults,
 task and External Agent dispatch, approvals, sandbox and workspace operations,

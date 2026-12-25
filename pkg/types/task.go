@@ -19,6 +19,9 @@ const (
 	WorkflowModeQA WorkflowMode = "qa"
 )
 
+// PersonalTeammateID is a runtime-owned contact with no directory or roster row.
+const PersonalTeammateID = "personal"
+
 // TaskTeammate is attribution at launch. It carries no instructions or grants.
 // The task owns its project scope and remains the same across run attempts.
 type TaskTeammate struct {
@@ -42,6 +45,9 @@ type Task struct {
 	WorkItemID   string
 	AssignmentID string
 	Teammate     TaskTeammate `json:",omitzero"`
+	// PersonalTeammateID is private outcome attribution for a native personal
+	// Chat. It must not activate project membership checks or grants.
+	PersonalTeammateID string `json:",omitempty"`
 	// AgentPresetID identifies the Hecate-owned preset resolved for a project
 	// assignment or standalone task, or copied from a Hecate Chat's frozen
 	// session snapshot when its backing task was created. The effective launch
@@ -149,6 +155,36 @@ type Task struct {
 	// Empty for non-agent_loop tasks and for agent_loop tasks that
 	// don't need external tools.
 	MCPServers []MCPServerConfig
+}
+
+// OutcomeTeammateID uses only frozen attribution on native work. In
+// particular, an ordinary project Task does not acquire a recipient from
+// its role, policy or the project's current roster.
+func (t Task) OutcomeTeammateID() string {
+	if t.ExecutionKind != "agent_loop" || t.WorkflowMode != "" || strings.TrimSpace(t.OriginID) == "" {
+		return ""
+	}
+	switch t.OriginKind {
+	case "chat":
+		if t.WorkItemID != "" || t.AssignmentID != "" {
+			return ""
+		}
+		if t.ProjectID == "" && t.Teammate == (TaskTeammate{}) {
+			return strings.TrimSpace(t.PersonalTeammateID)
+		}
+	case "project_work_item":
+		if t.WorkItemID != t.OriginID || strings.TrimSpace(t.AssignmentID) == "" || strings.TrimSpace(t.Teammate.RoleID) == "" {
+			return ""
+		}
+	default:
+		return ""
+	}
+	id := strings.TrimSpace(t.Teammate.TeammateID)
+	if strings.TrimSpace(t.ProjectID) == "" || t.PersonalTeammateID != "" || id == PersonalTeammateID ||
+		strings.TrimSpace(t.Teammate.MembershipRevision) == "" || (t.Teammate.RoleID != "" && strings.TrimSpace(t.Teammate.RoleID) == "") {
+		return ""
+	}
+	return id
 }
 
 // TaskStatusNotStarted is the canonical projection for a Task that has no Run.
@@ -305,6 +341,14 @@ func (fence ToolCallingVerificationFence) ToolCallingRequirements() ChatRequestR
 	}
 }
 
+// A new prompt is a follow-up, not evidence that the earlier work needed
+// another attempt. Empty means the run has no attributable attempt metadata.
+const (
+	TeammateAttemptFirst     = "first"
+	TeammateAttemptReattempt = "reattempt"
+	TeammateAttemptFollowup  = "followup"
+)
+
 type TaskRun struct {
 	ID     string
 	TaskID string
@@ -333,6 +377,10 @@ type TaskRun struct {
 	ApprovalCount      int
 	ArtifactCount      int
 	TotalCostMicrosUSD int64
+	// Private outcome metadata. Zero tokens means complete usage was not
+	// available for the first attempt, not that it was free.
+	TeammateAttempt string `json:",omitempty"`
+	TeammateTokens  int64  `json:",omitempty"`
 	// PriorCostMicrosUSD is the cumulative LLM spend of every prior
 	// run in this run's resume chain (excluding this run itself).
 	// Fresh runs are zero; resumed/retry-from-model-call runs inherit the
@@ -412,6 +460,9 @@ type TaskStep struct {
 	TraceID       string
 	SpanID        string
 	ParentSpanID  string
+	// Private per-call usage, kept off the public OutputSummary. A typed
+	// integer survives a SQL JSON round trip without float64 conversion.
+	TeammateTokens int64 `json:",omitempty"`
 }
 
 type TaskApproval struct {

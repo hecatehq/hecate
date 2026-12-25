@@ -60,6 +60,7 @@ import {
   getProjectWorkItems,
   getProjectWorkRoles,
   getProjectRoster,
+  getTeammateOutcomes,
   getTeammates,
   putProjectRosterMember,
   getUsageEvents,
@@ -471,6 +472,33 @@ describe("api client", () => {
     expect(result.data.request_id).toBe("req-123");
     expect(result.data.spans).toHaveLength(1);
     expect(result.data.spans?.[0]?.events).toHaveLength(2);
+  });
+
+  it("reads only the requested teammate's personal or revision-bound project history", async () => {
+    const { signal } = new AbortController();
+    const personal = { scope: "personal", teammate_id: "personal" } as const;
+    const project = {
+      scope: "project",
+      teammate_id: "id/1",
+      project_id: "p/2",
+      membership_revision: "m+1&2",
+    } as const;
+    for (const target of [personal, project]) {
+      const payload = {
+        object: "teammate_outcomes",
+        data: { ...target, sample_limit: 20, outcomes: [] },
+      };
+      fetchMock.mockResolvedValueOnce(jsonResponse(payload));
+      expect(await getTeammateOutcomes(target, signal)).toEqual(payload);
+    }
+    const get = expect.objectContaining({ method: "GET", signal });
+    expect(fetchMock.mock.calls).toEqual([
+      ["/hecate/v1/teammates/personal/outcomes?scope=personal", get],
+      [
+        "/hecate/v1/teammates/id%2F1/outcomes?scope=project&project_id=p%2F2&expected_membership_revision=m%2B1%262",
+        get,
+      ],
+    ]);
   });
 
   it("keeps teammate edits global and roster changes on the encoded project path", async () => {

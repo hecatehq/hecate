@@ -214,6 +214,9 @@ type ExecutionResult struct {
 	// recovery checkpoint. It is explicit because len(ModelCallCosts) only
 	// covers calls made by the current executor invocation.
 	ModelCallCount int
+	// A failed dispatch has no completed model step. Do not report the
+	// preceding calls' usage as a complete total for that Run.
+	modelUsageIncomplete bool
 }
 
 // ModelCallCostRecord captures a single agent_loop model call's LLM-cost

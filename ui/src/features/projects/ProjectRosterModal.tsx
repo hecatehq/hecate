@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { ProjectWorkRoleRecord } from "../../types/project";
 import type { RosterRemovalMode, RosterRemovalReview, TeammateRecord } from "../../types/teammate";
+import { TeammateWorkHistory } from "../shared/TeammateWorkHistory";
 import { InlineError, Modal } from "../shared/ui";
 import { TeammateProfileField, TeammateProfileLabel } from "./TeammateProfileField";
 import { workStatusLabel } from "./projectDisplay";
@@ -242,7 +243,7 @@ export function ProjectRosterModal({
               const membership = memberships.get(item.id)!;
               const role = membership.role_id;
               const removing = membership.removal_mode;
-              const label = roster.labels.get(item.id);
+              const label = roster.labels.get(item.id) ?? item.name;
               return (
                 <div
                   key={item.id}
@@ -264,6 +265,16 @@ export function ProjectRosterModal({
                     <div style={projectWorkSubtleTextStyle}>{item.description}</div>
                   )}
                   <TeammateProfileLabel teammate={item} />
+                  <TeammateWorkHistory
+                    label={label}
+                    target={{
+                      scope: "project",
+                      teammate_id: item.id,
+                      project_id: membership.project_id,
+                      membership_revision: membership.membership_revision,
+                    }}
+                    disabled={!!removing}
+                  />
                   {removing && (
                     <div role="status">
                       {removing === "finish"

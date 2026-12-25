@@ -143,6 +143,8 @@ import type {
   ProjectRosterMemberResponse,
   ProjectRosterResponse,
   RosterRemovalPayload,
+  TeammateOutcomeTarget,
+  TeammateOutcomesResponse,
   TeammatePayload,
   TeammateResponse,
   TeammatesResponse,
@@ -797,6 +799,21 @@ export async function getProjectSetupReadiness(
 
 export function getTeammates(signal?: AbortSignal): Promise<TeammatesResponse> {
   return fetchJSON(`${HECATE_API}/teammates`, { signal });
+}
+
+export function getTeammateOutcomes(
+  target: TeammateOutcomeTarget,
+  signal?: AbortSignal,
+): Promise<TeammateOutcomesResponse> {
+  const query = new URLSearchParams({ scope: target.scope });
+  if (target.scope === "project") {
+    query.set("project_id", target.project_id);
+    query.set("expected_membership_revision", target.membership_revision);
+  }
+  return fetchJSON(
+    `${HECATE_API}/teammates/${encodeURIComponent(target.teammate_id)}/outcomes?${query}`,
+    { signal },
+  );
 }
 
 export function createTeammate(payload: TeammatePayload): Promise<TeammateResponse> {

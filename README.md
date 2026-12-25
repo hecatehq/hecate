@@ -314,6 +314,10 @@ under **Project roster → Edit → Chat profile**. A personal thread keeps the
 profile it starts with. A project thread uses the selected teammate's profile
 for each turn. Project responsibilities and assignments are separate.
 
+Open **Work history** in personal Chat settings or beside a project roster
+member to see how recent native tasks went on the first attempt. Retries
+and resumes are counted separately. [What counts as an outcome](docs/runtime/chat-sessions.md#teammate-work-history).
+
 For a shared thread, select a project in **Chats**, then **Project teammates → New**.
 Choose someone on the roster. Use the **@** picker to hand the next turn to a
 different teammate. They get the same managed files and recent conversation,

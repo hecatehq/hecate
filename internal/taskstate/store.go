@@ -368,6 +368,7 @@ type TerminalRunSupplementalMetadata struct {
 	ModelCallCount                 int
 	ArtifactCount                  int
 	TotalCostMicrosUSD             int64
+	TeammateTokens                 int64
 }
 
 // TerminalRunTransition atomically settles a run and its parent projection.
@@ -438,6 +439,7 @@ type Store interface {
 	ListRuns(ctx context.Context, taskID string) ([]types.TaskRun, error)
 	ListRunsByFilter(ctx context.Context, filter RunFilter) ([]types.TaskRun, error)
 	ListActiveTeammateRuns(ctx context.Context, projectID string, teammate types.TaskTeammate) ([]ActiveTeammateRun, error)
+	ListTeammateOutcomes(ctx context.Context, scope TeammateOutcomeScope, limit int) ([]TeammateOutcome, error)
 	// ListWorkspaceOwnerSummaries returns a bounded, ID-ordered page without
 	// hydrating TaskRun payloads. Only exact known terminal statuses are
 	// excluded; empty or future statuses remain candidates so coordination

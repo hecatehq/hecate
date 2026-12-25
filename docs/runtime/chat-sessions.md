@@ -85,6 +85,25 @@ same workspace at once. You can still approve or stop an active run.
 After a failure or cancellation, wait for the teammate to stop. A new
 message starts a fresh task with the same files, even for the same teammate.
 
+## Teammate work history
+
+Open **Chat settings → Work history** in a personal teammate conversation,
+or **Project roster → Work history** beside a project member. Personal
+history spans that teammate's personal conversations on this runtime.
+Project history includes named native conversations and assignments for
+the current membership only.
+
+The sample shows up to 20 recent Tasks whose first run ended. A failure
+followed by a successful retry still shows one failed first attempt and
+one reattempt. A follow-up question on the same Task isn't a retry.
+A handoff starts a separate Task. Older runs without attribution aren't
+backfilled, and deleting a Task removes it from the sample.
+
+Compare similar work, models and profiles. Elapsed time can include queue
+and approval waits. Unknown usage isn't zero cost. A completed run doesn't
+prove that a change was correct. Opening history makes no model calls,
+doesn't teach a lesson and never sends results to a teammate.
+
 ## Other Chat sessions
 
 The Chats workspace has one shell and an agent picker. **Hecate** is always

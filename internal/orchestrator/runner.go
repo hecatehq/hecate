@@ -1078,6 +1078,20 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 			return nil, err
 		}
 	}
+	// Derive the purpose from the admission operation, not a caller's
+	// initializer, free-form resume reason or the previous Run's status.
+	run.TeammateAttempt = ""
+	run.TeammateTokens = 0
+	if task.OutcomeTeammateID() != "" && run.WorkflowMode == "" && options.Schedule == nil && run.ScheduleID == "" {
+		switch {
+		case options.AppendPrompt != "":
+			run.TeammateAttempt = types.TeammateAttemptFollowup
+		case sameInputSource != nil || len(runs) > 0:
+			run.TeammateAttempt = types.TeammateAttemptReattempt
+		default:
+			run.TeammateAttempt = types.TeammateAttemptFirst
+		}
+	}
 	task.LatestRunID = run.ID
 	task.Status = run.Status
 	if task.StartedAt.IsZero() {

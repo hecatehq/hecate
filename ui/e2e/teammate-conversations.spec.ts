@@ -85,6 +85,65 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
   expect(gateway.chatMessagePayloads[1]).not.toHaveProperty("system_prompt");
 });
 
+test("inspect private teammate work history without sending a message", async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const member = { id: "tm_history", name: "Athena" };
+  const gateway = await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    projects: [],
+    teammates: [member],
+  });
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.fulfill({ json: { object: "teammates", data: [member] } }),
+  );
+  const reads: string[] = [];
+  await page.route("**/teammates/tm_history/outcomes?*", (route) => {
+    reads.push(new URL(route.request().url()).search);
+    return route.fulfill({
+      json: {
+        object: "teammate_outcomes",
+        data: {
+          teammate_id: member.id,
+          scope: "personal",
+          sample_limit: 20,
+          outcomes: [
+            {
+              task_id: "task_history",
+              run_id: "run_history",
+              kind: "conversation",
+              status: "failed",
+              started_at: "2026-03-01T10:00:00Z",
+              elapsed_ms: 5100,
+              provider: "openai",
+              model: "review-model",
+              execution_profile: "review",
+              cost_micros_usd: null,
+              total_tokens: null,
+              reattempts: 1,
+            },
+          ],
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New teammate conversation" }).click();
+  await page.getByRole("button", { name: "Athena", exact: true }).click();
+  await expect(page.getByText("Personal teammate · Athena · Tools on")).toBeVisible();
+  await page.getByRole("button", { name: "Chat settings" }).click();
+  const toggle = page.getByRole("button", { name: "Work history for Athena" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(reads).toEqual([]);
+  await toggle.press("Enter");
+  const history = page.getByRole("region", { name: "Work history for Athena" });
+  await expect(history).toContainText("1 failed");
+  await expect(history).toContainText("Retries and resumes: 1");
+  await history.getByText(/Conversation · failed/).click();
+  await expect(history.getByText(/review-model/)).toBeVisible();
+  expect(reads).toEqual(["?scope=personal"]);
+  expect(gateway.chatMessagePayloads).toHaveLength(0);
+});
+
 const reviewer = {
   id: "inspect",
   name: "Release review",
