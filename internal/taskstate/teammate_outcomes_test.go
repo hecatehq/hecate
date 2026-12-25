@@ -116,6 +116,7 @@ func runStoreListTeammateOutcomes(t *testing.T, store Store) {
 	retargeted := first
 	retargeted.ID, retargeted.TaskID = "retargeted", "task-another"
 	addRun(retargeted)
+	addRun(retargeted) // repeating the invalid payload must not restore attribution
 	otherScope, otherRun := scope, done
 	otherScope.TeammateID = "two"
 	otherRun.TaskID, otherRun.RunID = "task-another", "another"
