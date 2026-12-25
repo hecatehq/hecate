@@ -148,9 +148,11 @@ flowchart LR
     Run --> Workspace["Persistent conversation workspace"]
     Run -->|attempt metadata| History["Task state"]
     History -->|first attempts only| Outcomes["Scoped work history"]
-    Operator["Operator · Private memory"] -->|preview / confirm| Lessons["projectapp · scope and version"]
+    Composer["Operator · teammate composer"] -->|private request| Editor["Notebook editor"]
+    Operator["Operator · profile"] --> Editor
+    Editor -->|preview / confirm| Lessons["projectapp · scope and version"]
     Lessons -->|read or compare-and-set| Notebook["projectruntime · private notebook"]
-    Operator -->|review route and selection| Review["projectapp · bounded recall"]
+    Composer -->|separate route and selection review| Review["projectapp · bounded recall"]
     Review -->|references only| Task
     Notebook --> Review
     Run -->|revalidate grant per dispatch| Review

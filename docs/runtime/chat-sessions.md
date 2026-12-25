@@ -106,6 +106,36 @@ doesn't teach a lesson and never sends results to a teammate.
 
 ## Private teammate memory
 
+In a personal or project teammate conversation, type a request in **Message**.
+Look for **Review memory** in place of Send before submitting. For example:
+
+- `Remember that we use Bun instead of npm.` opens an editable lesson.
+- `Actually, correct that — we switched to pnpm.` proposes replacement
+  wording. Select the exact lesson first, even if there's only one.
+- `Forget the previous deployment instructions.` opens a search. If there's
+  no exact match, refine the search or choose from the full notebook.
+
+These are shortcuts, not a model guessing your intent. Use `/remember`,
+`/correct` or `/forget` for unambiguous requests in any language. Other
+wording, such as “Remember to run the tests”, is an ordinary message.
+External Agent chats don't interpret these shortcuts as Hecate memory.
+
+Check the name and scope. In project chats the **@** picker selects the
+member's **project** notebook, never their personal lessons or shared
+project guidance. Preview the change and confirm it separately. The
+request doesn't become a message, queued follow-up, live instruction or
+proposal. Attached files stay in the composer. Private drafts are temporary:
+closing the editor or leaving the conversation discards unsaved changes.
+Opening the editor clears any pending lesson selection for your next message.
+It doesn't revoke an active task's earlier disclosures or edit separate copies.
+
+Use **Message**, not the queue editor. If a browser restores an older queued
+memory request, Hecate blocks delivery, edits and replay. Remove it if
+available. If delivery is uncertain, check the original tab and the transcript:
+an earlier attempt may already have reached the provider.
+
+### Managing lessons from a profile
+
 Open **Chat settings → Private memory** in a personal teammate conversation,
 or **Private memory** next to one project roster member. Pick **Add lesson**,
 enter a short instruction, optionally choose an expiry in local time, then
@@ -975,7 +1005,8 @@ composer starts with `/`; choosing a hint only inserts the slash command text.
 Hecate-owned chat commands are separate local shortcuts and must still route
 through Hecate's proposal, validation, and operator-apply boundaries.
 The composer picker labels command provenance as **External Agent** for
-ACP-advertised external commands, **Project** for Hecate-owned project proposal
+ACP-advertised external commands, **Private memory** for teammate notebooks,
+**Project** for Hecate-owned project proposal
 shortcuts, and **Hecate** for local navigation/runtime shortcuts.
 
 ### Hecate-owned chat commands
@@ -997,6 +1028,9 @@ agent-owned and does not receive this Hecate prelude.
 
 | Command               | Available when                          | Behavior                                                                    |
 | --------------------- | --------------------------------------- | --------------------------------------------------------------------------- |
+| `/remember [text]`    | Native teammate conversation            | Opens the private lesson editor.                                            |
+| `/correct [text]`     | Native teammate conversation            | Pick a lesson and review replacement wording.                               |
+| `/forget [search]`    | Native teammate conversation            | Pick a lesson and review deletion of all its versions.                      |
 | `/proposal <request>` | Hecate Chat is linked to a project      | Drafts a Project Assistant proposal from the request.                       |
 | `/plan <request>`     | Hecate Chat is linked to a project      | Drafts a Project Assistant plan proposal from the request.                  |
 | `/work <request>`     | Hecate Chat is linked to a project      | Drafts a project-work proposal from the request.                            |

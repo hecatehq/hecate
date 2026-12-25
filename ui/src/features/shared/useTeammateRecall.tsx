@@ -48,15 +48,17 @@ export function useTeammateRecall({
   const token =
     current?.useLessons && typeof preview === "object" ? preview.review_token : undefined;
   const explicit = isExplicitRoute(provider) && isExplicitRoute(model);
-  const submitted = () => {
+  const clearPreview = () => {
     request.current?.abort();
     setState(undefined);
+  };
+  const submitted = () => {
+    clearPreview();
     if (token && chat?.active) chat.setFresh(true);
   };
   async function togglePreview() {
     if (preview) {
-      request.current?.abort();
-      setState(undefined);
+      clearPreview();
       return;
     }
     if (!target || !explicit || disabled) return;
@@ -97,8 +99,7 @@ export function useTeammateRecall({
             className="btn btn-ghost btn-sm"
             disabled={disabled}
             onClick={() => {
-              request.current?.abort();
-              setState(undefined);
+              clearPreview();
               chat?.setFresh(!fresh);
             }}
           >
@@ -146,7 +147,7 @@ export function useTeammateRecall({
       )}
     </div>
   );
-  return { controls, submitted, token, fresh, mustStartFresh };
+  return { controls, clearPreview, submitted, token, fresh, mustStartFresh };
 }
 
 function LessonReview({

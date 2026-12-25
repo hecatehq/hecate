@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 
 import {
   ApiError,
@@ -7,6 +8,7 @@ import {
   previewTeammateMemory,
 } from "../../lib/api";
 import { formatAbsoluteTime } from "../../lib/format";
+import type { TeammateMemoryRequest } from "../../lib/teammate-memory-request";
 import type {
   TeammateLesson,
   TeammateLessonVersion,
@@ -15,6 +17,7 @@ import type {
   TeammateOutcomeTarget,
 } from "../../types/teammate";
 import { Icon, Icons } from "./Icons";
+import { Modal } from "./Overlays";
 
 type Props = {
   target: TeammateOutcomeTarget;
@@ -22,6 +25,12 @@ type Props = {
   projectName?: string;
   disabled?: boolean;
   onConfirming?: (pending: boolean) => void;
+  conversation?: {
+    request: TeammateMemoryRequest;
+    onClose: () => void;
+    onSaved: () => void;
+    returnFocusRef?: RefObject<HTMLElement | null>;
+  };
 };
 type Notebook = TeammateMemoryResponse["data"];
 type Review = {
@@ -93,13 +102,22 @@ export function TeammateMemory(props: Props) {
     project_id,
     membership_revision,
     props.disabled,
-    props.label,
-    props.projectName,
+    // The project catalog can resolve a display name mid-confirmation.
+    // Leave the dialog bound to the reviewed identity, not its label.
+    props.conversation ? undefined : props.label,
+    props.conversation ? undefined : props.projectName,
   ]);
   return <MemoryDisclosure key={key} {...props} />;
 }
 
-function MemoryDisclosure({ label, projectName, target, disabled, onConfirming }: Props) {
+function MemoryDisclosure({
+  label,
+  projectName,
+  target,
+  disabled,
+  onConfirming,
+  conversation,
+}: Props) {
   const id = useId();
   const [book, setBook] = useState<Notebook>();
   const [editor, setEditor] = useState<"add" | TeammateLesson>();
@@ -112,13 +130,24 @@ function MemoryDisclosure({ label, projectName, target, disabled, onConfirming }
   const open = !!(book || pending || error);
   const name = `Private memory for ${label}`;
   const confirming = useRef(false);
-  useLayoutEffect(
-    () => () => {
+  const loadConversation = useEffectEvent(() => void send({ kind: "load" }));
+  const cancelConfirmation = useEffectEvent(() => onConfirming?.(false));
+  const autoLoad = !!conversation && !disabled;
+  useLayoutEffect(() => {
+    // Strict Mode can immediately retire the first mount. Only open a
+    // private notebook for a dialog that still owns the request.
+    let active = true;
+    if (autoLoad)
+      queueMicrotask(() => {
+        if (active) loadConversation();
+      });
+    return () => {
+      active = false;
       request.current?.abort();
-      if (confirming.current) onConfirming?.(false);
-    },
-    [onConfirming],
-  );
+      request.current = null;
+      if (confirming.current) cancelConfirmation();
+    };
+  }, [autoLoad]);
   useLayoutEffect(() => {
     if (!pending && returnFocus.current) {
       trigger.current?.focus();
@@ -170,7 +199,12 @@ function MemoryDisclosure({ label, projectName, target, disabled, onConfirming }
       } else {
         if (data.preview_digest) throw new Error("Unexpected preview");
         setBook(data);
-        if (operation.kind === "confirm") reset();
+        if (operation.kind === "confirm") {
+          reset();
+          conversation?.onSaved();
+        } else if (conversation?.request.action === "add" && data.lessons.length < 20) {
+          setEditor("add");
+        }
       }
     } catch (cause) {
       if (signal.aborted) return;
@@ -203,6 +237,103 @@ function MemoryDisclosure({ label, projectName, target, disabled, onConfirming }
     }
   }
 
+  const content = open && (
+    <section
+      id={id}
+      aria-label={name}
+      style={{
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        gap: 8,
+        padding: "4px 8px",
+        overflowWrap: "anywhere",
+        lineHeight: 1.5,
+      }}
+    >
+      {pending && (
+        <div role="status">
+          {pending === "load"
+            ? "Loading private memory…"
+            : pending === "preview"
+              ? "Preparing preview…"
+              : "Saving change…"}
+        </div>
+      )}
+      {error && <div role="alert">{error}</div>}
+      {book && (
+        <>
+          <div>
+            <strong>
+              {label} ·{" "}
+              {target.scope === "personal"
+                ? "Personal"
+                : `Project: ${projectName} · current membership`}
+            </strong>
+            {conversation ? (
+              <div>Visible to operators on this runtime.</div>
+            ) : (
+              <div>
+                Visible to operators on this runtime. Saving does not send lessons to a model.
+                Review them separately before using them in a Chat or assignment.
+              </div>
+            )}
+            {target.scope === "project" && (
+              <div>
+                Changing responsibility suspends lessons until corrected. Removing this teammate
+                deletes these lessons.
+              </div>
+            )}
+          </div>
+          {review ? (
+            <ReviewChange
+              review={review}
+              pending={!!pending}
+              onCancel={conversation?.onClose ?? reset}
+              onConfirm={() => void send({ kind: "confirm", review })}
+            />
+          ) : editor ? (
+            <LessonEditor
+              book={book}
+              lesson={editor === "add" ? undefined : editor}
+              initialText={conversation?.request.text}
+              pending={!!pending}
+              onCancel={conversation?.onClose ?? reset}
+              onPreview={(change) => void send({ kind: "preview", change })}
+            />
+          ) : (
+            <LessonList
+              book={book}
+              request={conversation?.request}
+              pending={!!pending}
+              onEdit={setEditor}
+              onPreview={(change) => void send({ kind: "preview", change })}
+            />
+          )}
+        </>
+      )}
+    </section>
+  );
+  if (conversation) {
+    return createPortal(
+      <Modal
+        title="Private memory"
+        ariaLabel={name}
+        onClose={conversation.onClose}
+        returnFocusRef={conversation.returnFocusRef}
+        dismissible={pending !== "confirm"}
+        footer={
+          <span style={{ fontSize: 12, color: "var(--t1)" }}>
+            Saving does not send lessons to a model.
+            {conversation.request.action !== "add" &&
+              " Separate copies and previous disclosures are not changed."}
+          </span>
+        }
+      >
+        {content}
+      </Modal>,
+      document.body,
+    );
+  }
   return (
     <div style={{ minWidth: 0, overflowWrap: "anywhere", color: "var(--t1)", fontSize: 12 }}>
       <button
@@ -217,75 +348,7 @@ function MemoryDisclosure({ label, projectName, target, disabled, onConfirming }
       >
         <Icon d={open ? Icons.chevD : Icons.chevR} size={12} /> Private memory
       </button>
-      {open && (
-        <section
-          id={id}
-          aria-label={name}
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 1fr)",
-            gap: 8,
-            padding: "4px 8px",
-            lineHeight: 1.5,
-          }}
-        >
-          {pending && (
-            <div role="status">
-              {pending === "load"
-                ? "Loading private memory…"
-                : pending === "preview"
-                  ? "Preparing preview…"
-                  : "Saving change…"}
-            </div>
-          )}
-          {error && <div role="alert">{error}</div>}
-          {book && (
-            <>
-              <div>
-                <strong>
-                  {label} ·{" "}
-                  {target.scope === "personal"
-                    ? "Personal"
-                    : `Project: ${projectName} · current membership`}
-                </strong>
-                <div>
-                  Visible to operators on this runtime. Saving does not send lessons to a model.
-                  Review them separately before using them in a Chat or assignment.
-                </div>
-                {target.scope === "project" && (
-                  <div>
-                    Changing responsibility suspends lessons until corrected. Removing this teammate
-                    deletes these lessons.
-                  </div>
-                )}
-              </div>
-              {review ? (
-                <ReviewChange
-                  review={review}
-                  pending={!!pending}
-                  onCancel={reset}
-                  onConfirm={() => void send({ kind: "confirm", review })}
-                />
-              ) : editor ? (
-                <LessonEditor
-                  book={book}
-                  lesson={editor === "add" ? undefined : editor}
-                  pending={!!pending}
-                  onCancel={reset}
-                  onPreview={(change) => void send({ kind: "preview", change })}
-                />
-              ) : (
-                <LessonList
-                  book={book}
-                  pending={!!pending}
-                  onEdit={setEditor}
-                  onPreview={(change) => void send({ kind: "preview", change })}
-                />
-              )}
-            </>
-          )}
-        </section>
-      )}
+      {content}
     </div>
   );
 }
@@ -313,16 +376,46 @@ type ChangeProps = {
 
 function LessonList({
   book,
+  request,
   pending,
   onEdit,
   onPreview,
 }: ChangeProps & {
+  request?: TeammateMemoryRequest;
   onEdit: (lesson: TeammateLesson | "add") => void;
 }) {
+  const [filter, setFilter] = useState(request?.action === "forget" ? request.text : "");
+  const query = filter.trim().toLowerCase();
+  const matches = book.lessons.map(
+    (lesson) => !query || lesson.versions.at(-1)?.text.toLowerCase().includes(query),
+  );
+  const hasMatch = matches.includes(true);
+  if (request?.action === "add")
+    return <div>20 lesson limit reached. Forget a lesson to add another.</div>;
   return (
     <>
       {!book.lessons.length && <div role="status">No saved lessons yet.</div>}
-      {book.lessons.length >= 20 ? (
+      {request ? (
+        book.lessons.length > 0 && (
+          <>
+            <strong>Choose the exact lesson to {request.action}.</strong>
+            <label>
+              Find a lesson
+              <input
+                type="search"
+                className="input"
+                spellCheck={false}
+                style={{ width: "100%" }}
+                value={filter}
+                autoComplete="off"
+                disabled={pending}
+                onChange={(event) => setFilter(event.target.value)}
+              />
+            </label>
+            {!hasMatch && <div role="status">No exact matches. Showing all lessons.</div>}
+          </>
+        )
+      ) : book.lessons.length >= 20 ? (
         <div>20 lesson limit reached. Forget a lesson to add another.</div>
       ) : (
         <button
@@ -336,6 +429,7 @@ function LessonList({
         </button>
       )}
       {book.lessons.map((lesson, i) => {
+        if (!matches[i] && hasMatch) return null;
         const { versions, status, id } = lesson;
         const action = status === "saved" ? "pause" : status === "paused" ? "resume" : undefined;
         const preview = (action: "pause" | "resume" | "forget") =>
@@ -361,16 +455,18 @@ function LessonList({
             )}
             {versions.length >= 10 && <div>10 version limit reached.</div>}
             <div style={actions}>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                aria-label={`Correct lesson ${i + 1}`}
-                disabled={pending || versions.length >= 10}
-                onClick={() => onEdit(lesson)}
-              >
-                Correct
-              </button>
-              {action && (
+              {request?.action !== "forget" && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  aria-label={`Correct lesson ${i + 1}`}
+                  disabled={pending || versions.length >= 10}
+                  onClick={() => onEdit(lesson)}
+                >
+                  Correct
+                </button>
+              )}
+              {!request && action && (
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
@@ -381,15 +477,17 @@ function LessonList({
                   {action === "pause" ? "Pause" : "Resume"}
                 </button>
               )}
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                aria-label={`Forget lesson ${i + 1}`}
-                disabled={pending}
-                onClick={() => preview("forget")}
-              >
-                Forget
-              </button>
+              {request?.action !== "correct" && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  aria-label={`Forget lesson ${i + 1}`}
+                  disabled={pending}
+                  onClick={() => preview("forget")}
+                >
+                  Forget
+                </button>
+              )}
             </div>
           </div>
         );
@@ -408,15 +506,17 @@ function localExpiry(value?: string) {
 function LessonEditor({
   book,
   lesson,
+  initialText,
   pending,
   onCancel,
   onPreview,
 }: ChangeProps & {
   lesson?: TeammateLesson;
+  initialText?: string;
   onCancel: () => void;
 }) {
   const current = lesson?.versions.at(-1);
-  const [text, setText] = useState(current?.text ?? "");
+  const [text, setText] = useState(initialText || current?.text || "");
   const [expires, setExpires] = useState(localExpiry(current?.expires_at));
   const [reusable, setReusable] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -440,6 +540,7 @@ function LessonEditor({
   return (
     <>
       <strong>{lesson ? "Correct lesson" : "Add lesson"}</strong>
+      {current && initialText && <div>Current: {current.text}</div>}
       <label>
         Lesson text
         <textarea

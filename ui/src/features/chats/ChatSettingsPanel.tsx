@@ -59,7 +59,7 @@ export function ChatSettingsPanel({
   onCopyCommand,
 }: {
   showHecateControls: boolean;
-  teammate?: { id: string; label: string; sessionID: string };
+  teammate?: { id: string; label: string; sessionID: string; notebookGeneration?: number };
   isProjectTeammate?: boolean;
   toolsEnabled: boolean;
   toolsDisabledForModel: boolean;
@@ -175,7 +175,7 @@ export function ChatSettingsPanel({
                   target={{ scope: "personal", teammate_id: teammate.id }}
                 />
                 <TeammateMemory
-                  key={`memory:${teammate.sessionID}`}
+                  key={`memory:${teammate.sessionID}:${teammate.notebookGeneration}`}
                   label={teammate.label}
                   target={{ scope: "personal", teammate_id: teammate.id }}
                 />

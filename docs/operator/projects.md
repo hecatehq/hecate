@@ -174,7 +174,9 @@ responsibility or leaving and rejoining starts a separate sample. A rename
 doesn't. [How to read the results](../runtime/chat-sessions.md#teammate-work-history).
 
 **Private memory** beside that member is for [operator-written lessons](../runtime/chat-sessions.md#private-teammate-memory)
-specific to this membership. It is not Cairnline project guidance. Changing
+specific to this membership. In a project conversation, choose the member
+with **@**, then use `/remember`, `/correct` or `/forget` to review changes to
+that same notebook. It is not Cairnline project guidance. Changing
 roles suspends applicability until you review and correct the lesson. A
 departing member's notebook becomes inaccessible; completing removal or
 deleting the project deletes it, even if the same teammate rejoins later.

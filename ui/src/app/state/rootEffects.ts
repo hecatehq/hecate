@@ -39,6 +39,7 @@ import {
 } from "./externalAgentObserver";
 import { ApiError, streamChatSession } from "../../lib/api";
 import { taskUsesLessons } from "../../lib/teammate-recall";
+import { teammateMemoryRequest } from "../../lib/teammate-memory-request";
 import type { ConfiguredStateResponse } from "../../types/provider";
 import { configuredProviderForKey, configuredProviderMatches } from "../../lib/provider-utils";
 
@@ -665,7 +666,11 @@ export function RootEffects() {
       setQueuedChatMessages((current) => current.filter((item) => item.id !== next.id));
       return;
     }
-    if (next.delivery_state || activeRecall) {
+    if (
+      next.delivery_state ||
+      activeRecall ||
+      (activeChatSession.teammate && teammateMemoryRequest(next.content))
+    ) {
       queuedMessageAttemptSignatureRef.current = "";
       return;
     }
@@ -720,6 +725,7 @@ export function RootEffects() {
     activeChatSession?.id,
     activeChatSession?.latest_run_id,
     activeChatSession?.status,
+    activeChatSession?.teammate,
     activeChatSession?.updated_at,
     activeRecall,
     activeChatSessionID,

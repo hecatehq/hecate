@@ -319,7 +319,10 @@ member to see how recent native tasks went on the first attempt. Retries
 and resumes are counted separately. [What counts as an outcome](docs/runtime/chat-sessions.md#teammate-work-history).
 
 Use **Private memory** alongside it to save, correct, pause or forget a
-lesson. [Private lessons](docs/runtime/chat-sessions.md#private-teammate-memory)
+lesson. In a teammate conversation, try `Remember that we use Bun.` When
+**Review memory** replaces Send, check the teammate and scope, preview the
+wording and confirm. Use `/correct` or `/forget` to choose an existing lesson.
+[Private lessons](docs/runtime/chat-sessions.md#private-teammate-memory)
 stay out of model requests by default. Choose a provider and model, then
 **Preview private lessons** to review the wording and destination before
 using them on a native teammate task.

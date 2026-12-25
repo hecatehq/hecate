@@ -192,6 +192,16 @@ reserve budget with a placeholder, substitute advisory text only in the
 provider-bound request, and keep receipts on TaskRun, not public events.
 Preserve the fresh-start history boundary and never queue a recall grant.
 
+Only recognize private memory requests in the operator's native teammate
+composer. Keep recognized drafts ephemeral and out of message dispatch,
+attachment recovery, live guidance, queues and Project Assistant. Bind the
+shared profile editor to the personal owner or selected project membership;
+never infer a target from lesson text or an assistant/tool result. Require
+explicit lesson choice for corrections and deletion, then preview and
+confirm against the same revision. Editing does not opt into recall.
+Do not drain or replay a restored teammate memory request, even through
+a keyed delivery check. Keep ambiguous cross-tab submission fences intact.
+
 Hecate still owns execution concerns: stable runtime host identity and remote
 supervision posture, Agent Presets, provider/model defaults,
 task and External Agent dispatch, approvals, sandbox and workspace operations,

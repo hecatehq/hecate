@@ -68,6 +68,7 @@ import {
 } from "../../../lib/project-workspace";
 import { resolveProjectChatRecipient } from "../../../lib/project-chat-recipient";
 import { taskUsesLessons } from "../../../lib/teammate-recall";
+import { teammateMemoryRequest } from "../../../lib/teammate-memory-request";
 import type { ChatRecallSelection } from "../../../types/teammate";
 import {
   toChatMessageViewModel,
@@ -1492,6 +1493,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       segment.latest_run_id !== runID ||
       (segment.status !== "queued" && segment.status !== "running") ||
       !snapshot.content.trim() ||
+      (activeChatSession?.teammate && teammateMemoryRequest(snapshot.content)) ||
       hasPendingChatAttachments() ||
       hasChatAttachmentTurn() ||
       hasChatCancellationOwner() ||
@@ -1806,6 +1808,14 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
   async function reconcileQueuedChatMessage(id: string): Promise<boolean> {
     const queued = currentQueuedChatMessage(id);
     if (!queued || queued.delivery_state !== "reconcile_required") return false;
+    // Keyed delivery checks replay a POST. Never claim an older tab's
+    // uncertain submission if it could disclose a private notebook request.
+    if (
+      queued.execution_mode === "hecate_task" &&
+      (activeChatSession?.id !== queued.session_id || activeChatSession.teammate) &&
+      teammateMemoryRequest(queued.content)
+    )
+      return false;
     if (blockWhileChatOwnershipMutationRuns("checking queued delivery")) return false;
     if (blockWhileChatCancellationOwnsSession(queued.session_id, "checking this queued message")) {
       return false;
@@ -1947,6 +1957,13 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const submittedMessageSnapshot = getMessageSnapshot();
     const composerContentSnapshot = queued?.content ?? submittedMessageSnapshot.content;
     const content = composerContentSnapshot.trim();
+    if (
+      !queued &&
+      activeChatSessionID &&
+      (activeChatSession?.id !== activeChatSessionID || activeChatSession.teammate) &&
+      teammateMemoryRequest(content)
+    )
+      return;
     const attachmentDrafts = queued ? [] : pendingChatAttachments;
     if (!content && attachmentDrafts.length === 0) return;
     const currentRenderGeneration = coordinatorRenderGenerationRef.current;

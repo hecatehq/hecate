@@ -49,9 +49,19 @@ function book(
   };
 }
 
-function setup(target: TeammateOutcomeTarget = personal) {
+function setup(
+  target: TeammateOutcomeTarget = personal,
+  conversation?: React.ComponentProps<typeof TeammateMemory>["conversation"],
+) {
   const user = userEvent.setup();
-  const view = render(<TeammateMemory label="Athena" projectName="Research" target={target} />);
+  const view = render(
+    <TeammateMemory
+      label="Athena"
+      projectName="Research"
+      target={target}
+      conversation={conversation}
+    />,
+  );
   return { user, view };
 }
 
@@ -193,6 +203,110 @@ describe("Teammate private memory", () => {
       expect(screen.queryAllByText(version.text)).toHaveLength(after.length);
     },
   );
+
+  it("uses a conversation correction as editable wording only after choosing a project lesson", async () => {
+    const request = { action: "correct", text: "Use Bun" } as const;
+    const onSaved = vi.fn();
+    const second = { ...lesson, id: "other", versions: [{ ...version, text: "Use npm" }] };
+    const text = "Use Bun for tests";
+    const updated = { ...second, versions: [...second.versions, { ...version, text }] };
+    vi.mocked(getTeammateMemory).mockResolvedValue(book(project, [lesson, second]));
+    vi.mocked(previewTeammateMemory).mockResolvedValue(book(project, [lesson, updated], "d"));
+    vi.mocked(confirmTeammateMemory).mockResolvedValue(book(project, [lesson, updated]));
+    const conversation = { request, onClose: vi.fn(), onSaved };
+    const { user, view } = setup(project, conversation);
+
+    expect(await screen.findByRole("button", { name: "Correct lesson 1" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Forget|Pause|Add lesson/ })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Lesson text" })).toBeNull();
+    await user.click(button("Correct lesson 2"));
+    const editor = screen.getByRole("textbox", { name: "Lesson text" });
+    expect(editor).toHaveValue(request.text);
+    await user.type(editor, " for tests");
+    view.rerender(
+      <TeammateMemory
+        target={project}
+        label="Athena"
+        projectName="Research team"
+        conversation={conversation}
+      />,
+    );
+    expect(editor).toHaveValue(text);
+    expect(getTeammateMemory).toHaveBeenCalledTimes(1);
+    expect(previewTeammateMemory).not.toHaveBeenCalled();
+    await user.click(button("Preview change"));
+    const change = { expected_revision: "r1", action: "correct", lesson_id: second.id, text };
+    expect(previewTeammateMemory).toHaveBeenCalledExactlyOnceWith(
+      project,
+      change,
+      expect.any(AbortSignal),
+    );
+    expect(screen.getByText(second.versions[0].text)).toBeVisible();
+    expect(screen.getByText(text)).toBeVisible();
+    expect(confirmTeammateMemory).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    await user.click(button("Confirm correction"));
+    expect(confirmTeammateMemory).toHaveBeenCalledExactlyOnceWith(
+      project,
+      { ...change, preview_digest: "d" },
+      expect.any(AbortSignal),
+    );
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("locks a chosen forget request until a stale confirmation settles without retry", async () => {
+    const request = { action: "forget", text: "release" } as const;
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+    const first = { ...lesson, id: "a", versions: [{ ...version, text: "Tag the release" }] };
+    const second = { ...lesson, id: "b", versions: [{ ...version, text: "Sign the release" }] };
+    vi.mocked(getTeammateMemory).mockResolvedValue(book(personal, [lesson, first, second]));
+    vi.mocked(previewTeammateMemory).mockResolvedValue(book(personal, [lesson, first], "d"));
+    let rejectConfirm!: (error: Error) => void;
+    vi.mocked(confirmTeammateMemory).mockReturnValue(
+      new Promise<TeammateMemoryResponse>((_, reject) => {
+        rejectConfirm = reject;
+      }),
+    );
+    const { user } = setup(personal, { request, onClose, onSaved });
+    const dialog = screen.getByRole("dialog", { name: /Private memory/ });
+    expect(await screen.findByRole("button", { name: "Forget lesson 2" })).toBeVisible();
+    expect(screen.getByRole("searchbox", { name: "Find a lesson" })).toHaveValue(request.text);
+    expect(screen.queryByRole("button", { name: "Forget lesson 1" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Correct|Pause|Add lesson/ })).toBeNull();
+    expect(previewTeammateMemory).not.toHaveBeenCalled();
+    await user.click(button("Forget lesson 3"));
+    const change = { expected_revision: "r1", action: "forget", lesson_id: second.id };
+    expect(previewTeammateMemory).toHaveBeenCalledExactlyOnceWith(
+      personal,
+      change,
+      expect.any(AbortSignal),
+    );
+    expect(screen.getByText(second.versions[0].text)).toBeVisible();
+    expect(screen.queryByText(first.versions[0].text)).toBeNull();
+    expect(dialog).toHaveTextContent(/separate copies/i);
+    expect(confirmTeammateMemory).not.toHaveBeenCalled();
+    await user.click(button("Confirm forget"));
+    expect(button("Confirm forget")).toBeDisabled();
+    expect(button("Cancel")).toBeDisabled();
+    expect(button("Close")).toBeDisabled();
+    await user.keyboard("{Escape}");
+    fireEvent.click(dialog.parentElement as HTMLElement);
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => rejectConfirm(new ApiError("raw runtime details", 409)));
+    expect(screen.getByRole("alert")).toHaveTextContent(/review again/i);
+    expect(dialog).not.toHaveTextContent(second.versions[0].text);
+    expect(screen.queryByRole("button", { name: "Confirm forget" })).toBeNull();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(confirmTeammateMemory).toHaveBeenCalledExactlyOnceWith(
+      personal,
+      { ...change, preview_digest: "d" },
+      expect.any(AbortSignal),
+    );
+    expect(getTeammateMemory).toHaveBeenCalledExactlyOnceWith(personal, expect.any(AbortSignal));
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 
   it.each([404, 409, 500])(
     "clears private text on HTTP %i with no retry or error echo",
