@@ -290,7 +290,8 @@ func (s *MemoryStore) UpdateRun(_ context.Context, run types.TaskRun) (types.Tas
 func (s *MemoryStore) storeRunLocked(run types.TaskRun) {
 	// SQL indexes retain the original task and number on upsert. A
 	// conflicting payload must not become evidence for either owner.
-	if prev, ok := s.runs[run.ID]; ok && (prev.TaskID != run.TaskID || prev.Number != run.Number) {
+	// Attribution is fixed at admission. A second upsert cannot restore it.
+	if prev, ok := s.runs[run.ID]; ok && (prev.TaskID != run.TaskID || prev.Number != run.Number || prev.TeammateAttempt != run.TeammateAttempt) {
 		run.TeammateAttempt = ""
 		run.TeammateTokens = 0
 	}

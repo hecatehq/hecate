@@ -86,7 +86,11 @@ function HistoryDisclosure({ label, target, disabled }: Props) {
           {history === "loading" ? (
             <div role="status">Loading work history…</div>
           ) : history === "unavailable" ? (
-            <div role="alert">This teammate is no longer available.</div>
+            <div role="alert">
+              {target.scope === "project"
+                ? "This project is no longer available."
+                : "This teammate is no longer available."}
+            </div>
           ) : history === "error" ? (
             <div role="alert">
               Could not load work history.{" "}
