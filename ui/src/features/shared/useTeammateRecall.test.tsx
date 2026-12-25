@@ -1,5 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { previewTeammateRecall } from "../../lib/api";
@@ -30,12 +31,18 @@ const reviewed: TeammateRecallResponse = {
 };
 
 function Controls({ provider = "cloud", model = "small", owner = "chat_1", active = false }) {
+  const [freshFor, setFreshFor] = useState<string>();
   const { controls, token, fresh } = useTeammateRecall({
     owner,
     target,
     provider,
     model,
-    chat: { active, stale: false },
+    chat: {
+      active,
+      stale: false,
+      fresh: freshFor === owner,
+      setFresh: (enabled) => setFreshFor(enabled ? owner : undefined),
+    },
   });
   return (
     <>

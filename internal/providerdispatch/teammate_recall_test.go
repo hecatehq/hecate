@@ -23,7 +23,7 @@ func TestTeammateRecall_RequiresIntactDestinationAndReservation(t *testing.T) {
 	if err := ReserveTeammateRecall(&req, grant); err != nil {
 		t.Fatal(err)
 	}
-	ctx := WithTeammateRecall(t.Context(), grant, func(context.Context) (string, error) {
+	ctx := WithTeammateRecall(t.Context(), grant, nil, func(context.Context) (string, error) {
 		t.Fatal("resolved body despite changed destination or invalid reservation")
 		return "", nil
 	})
@@ -39,7 +39,7 @@ func TestTeammateRecall_RequiresIntactDestinationAndReservation(t *testing.T) {
 			t.Fatalf("allowed changed route: %+v", route)
 		}
 	}
-	if _, err := PrepareTeammateRecall(WithTeammateRecall(ctx, grant, nil), bound, req); err == nil {
+	if _, err := PrepareTeammateRecall(WithTeammateRecall(ctx, grant, nil, nil), bound, req); err == nil {
 		t.Fatal("missing admission callback")
 	}
 	cancelled, cancel := context.WithCancel(ctx)

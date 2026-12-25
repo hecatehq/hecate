@@ -10,7 +10,7 @@ type Props = {
   resolvedProvider?: string;
   model?: string;
   disabled?: boolean;
-  chat?: { active: boolean; stale: boolean };
+  chat?: { active: boolean; stale: boolean; fresh: boolean; setFresh: (fresh: boolean) => void };
 };
 
 type Review = TeammateRecallResponse["data"];
@@ -35,12 +35,7 @@ export function useTeammateRecall({
   chat,
 }: Props) {
   const id = useId();
-  // A recovered draft must not silently resume the old Task. Keep this local
-  // choice across failed submissions, route changes and transient errors.
-  const freshKey = JSON.stringify([owner, target?.teammate_id]);
-  const [freshFor, setFreshFor] = useState<string>();
-  const fresh = freshFor === freshKey;
-  useLayoutEffect(() => setFreshFor(undefined), [freshKey]);
+  const fresh = chat?.fresh ?? false;
   const key = JSON.stringify([owner, target, provider, resolvedProvider, model, chat?.stale]);
   const [state, setState] = useState<State>();
   const request = useRef<AbortController | null>(null);
@@ -56,7 +51,7 @@ export function useTeammateRecall({
   const submitted = () => {
     request.current?.abort();
     setState(undefined);
-    if (token && chat?.active) setFreshFor(freshKey);
+    if (token && chat?.active) chat.setFresh(true);
   };
   async function togglePreview() {
     if (preview) {
@@ -104,7 +99,7 @@ export function useTeammateRecall({
             onClick={() => {
               request.current?.abort();
               setState(undefined);
-              setFreshFor(fresh ? undefined : freshKey);
+              chat?.setFresh(!fresh);
             }}
           >
             {fresh ? "Cancel fresh start" : "Start fresh"}

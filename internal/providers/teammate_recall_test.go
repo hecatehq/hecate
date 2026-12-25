@@ -40,7 +40,7 @@ func TestTeammateRecallNeverFollowsRedirects(t *testing.T) {
 			} else {
 				p = newOpenAITestProvider(t, transport)
 			}
-			ctx := providerdispatch.WithTeammateRecall(t.Context(), types.TeammateRecall{}, nil)
+			ctx := providerdispatch.WithTeammateRecall(t.Context(), types.TeammateRecall{}, nil, nil)
 			req := types.ChatRequest{Model: p.DefaultModel(), Messages: []types.Message{{Role: "user", Content: "test lesson"}}}
 			if _, err := p.Chat(ctx, req); err == nil {
 				t.Fatal("unexpected success")

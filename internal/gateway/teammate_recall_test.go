@@ -79,7 +79,7 @@ func TestGateway_TeammateRecallOnlyAtBoundDispatch(t *testing.T) {
 				t.Fatal(err)
 			}
 			var checks int
-			ctx := providerdispatch.WithTeammateRecall(t.Context(), grant, func(context.Context) (string, error) {
+			ctx := providerdispatch.WithTeammateRecall(t.Context(), grant, nil, func(context.Context) (string, error) {
 				checks++
 				if mode == "revoked on retry" && checks > 1 {
 					return "", errors.New(recallSecret)
@@ -175,7 +175,8 @@ func TestGateway_TeammateRecallRechecksProofAfterReceipt(t *testing.T) {
 		if err := providerdispatch.ReserveTeammateRecall(&req, grant); err != nil {
 			t.Fatal(err)
 		}
-		ctx := providerdispatch.WithTeammateRecall(t.Context(), grant, func(context.Context) (string, error) {
+		withdrawn := false
+		ctx := providerdispatch.WithTeammateRecall(t.Context(), grant, func() { withdrawn = true }, func(context.Context) (string, error) {
 			now = now.Add(time.Minute)
 			return recallSecret, nil
 		})
@@ -185,7 +186,7 @@ func TestGateway_TeammateRecallRechecksProofAfterReceipt(t *testing.T) {
 		} else {
 			_, err = service.HandleChat(ctx, req)
 		}
-		if err == nil || !strings.Contains(err.Error(), "expired before dispatch") || len(p.requests) != 0 {
+		if !withdrawn || err == nil || !strings.Contains(err.Error(), "expired before dispatch") || len(p.requests) != 0 {
 			t.Fatalf("stream=%v err=%v requests=%d", stream, err, len(p.requests))
 		}
 	}

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ChatView } from "./ChatView";
@@ -1589,8 +1590,19 @@ describe("ChatView input", () => {
   });
 
   it.each(["project", "personal"])(
-    "binds a direct %s private lesson continuation to the visible Task",
+    "binds a direct %s private lesson continuation and retains opt-out through refresh and remount",
     async (scope) => {
+      function ChatRoute() {
+        const [inChat, setInChat] = useState(true);
+        return (
+          <>
+            <button type="button" onClick={() => setInChat(!inChat)}>
+              {inChat ? "Repair provider" : "Return to draft"}
+            </button>
+            {inChat && <ChatView />}
+          </>
+        );
+      }
       const { state, initial } = projectTeammateFixture();
       const teammate = scope === "project" ? initial : { id: "personal", name: "Hecate" };
       vi.mocked(createChatMessage)
@@ -1600,7 +1612,7 @@ describe("ChatView input", () => {
       render(
         withRuntimeConsole(
           <CoordinatorOverridesProvider value={null}>
-            <ChatView />
+            <ChatRoute />
           </CoordinatorOverridesProvider>,
           setup({
             ...state,
@@ -1644,14 +1656,25 @@ describe("ChatView input", () => {
       expect(followUp).not.toHaveProperty("start_fresh");
       expect(followUp).not.toHaveProperty("teammate_recall_token");
       await user.click(screen.getByRole("button", { name: "Start fresh" }));
-      for (const index of [1, 2]) {
-        await user.click(send);
+      async function sendFresh(index: number) {
+        await user.click(screen.getByRole("button", { name: "Send message" }));
         await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(index + 1));
         const payload = vi.mocked(createChatMessage).mock.calls[index][1];
         expect(payload).toMatchObject({ start_fresh: true, content: state.message });
         expect(payload).not.toHaveProperty("expected_recall_task_id");
         expect(payload).not.toHaveProperty("teammate_recall_token");
       }
+      await sendFresh(1);
+      if (scope === "project") {
+        await user.click(screen.getByRole("button", { name: "Refresh project roster" }));
+      }
+      expect(await screen.findByRole("button", { name: "Cancel fresh start" })).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Repair provider" }));
+      expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Return to draft" }));
+      expect(await screen.findByRole("button", { name: "Cancel fresh start" })).toBeVisible();
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(state.message);
+      await sendFresh(2);
     },
   );
 

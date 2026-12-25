@@ -13,14 +13,23 @@ import (
 type recallKey struct{}
 
 type recallDispatch struct {
-	grant types.TeammateRecall
-	begin func(context.Context) (string, error)
+	grant    types.TeammateRecall
+	withdraw func()
+	begin    func(context.Context) (string, error)
 }
 
 // WithTeammateRecall carries a body-free grant and a per-attempt admission
 // callback. No public request field can opt into this capability.
-func WithTeammateRecall(ctx context.Context, grant types.TeammateRecall, begin func(context.Context) (string, error)) context.Context {
-	return context.WithValue(ctx, recallKey{}, &recallDispatch{grant: grant, begin: begin})
+func WithTeammateRecall(ctx context.Context, grant types.TeammateRecall, withdraw func(), begin func(context.Context) (string, error)) context.Context {
+	return context.WithValue(ctx, recallKey{}, &recallDispatch{grant: grant, withdraw: withdraw, begin: begin})
+}
+
+// WithdrawTeammateAttempt is only for a final refusal after a successful
+// reservation but before provider I/O. Transport errors are never withdrawals.
+func WithdrawTeammateAttempt(ctx context.Context) {
+	if hook, _ := ctx.Value(recallKey{}).(*recallDispatch); hook != nil && hook.withdraw != nil {
+		hook.withdraw()
+	}
 }
 
 func HasTeammateRecall(ctx context.Context) bool {
@@ -73,9 +82,11 @@ func PrepareTeammateRecall(ctx context.Context, route types.RouteDecision, req t
 	}
 	body, err := hook.begin(ctx)
 	if err != nil || len(body) != g.Bytes || !utf8.ValidString(body) {
+		WithdrawTeammateAttempt(ctx)
 		return types.ChatRequest{}, errors.New("private lesson dispatch could not be verified")
 	}
 	if err := ctx.Err(); err != nil {
+		WithdrawTeammateAttempt(ctx)
 		return types.ChatRequest{}, err
 	}
 	req.Messages = slices.Clone(req.Messages)
