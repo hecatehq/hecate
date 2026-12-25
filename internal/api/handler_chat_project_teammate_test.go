@@ -230,6 +230,8 @@ func TestChatProjectTeammate_SeedsOnlyFromALinkedProjectRoot(t *testing.T) {
 		})
 	}
 	c.mustRequestStatus(400, "POST", teammateChatsPath, create(t.TempDir()))
+	c.mustRequestStatus(201, "POST", project+"/roots", `{"id":"relative","path":".","kind":"local"}`)
+	c.mustRequestStatus(400, "POST", teammateChatsPath, create("."))
 	created := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath, create(root)).Data
 	for _, suffix := range []string{"/workspace-files", "/workspace-diff"} {
 		c.mustRequestStatus(409, "GET", teammateChatsPath+"/"+created.ID+suffix, "")

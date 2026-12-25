@@ -284,7 +284,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		runCtx = context.WithValue(runCtx, projectChatTurnKey{}, session.ID)
 		runCtx = context.WithValue(runCtx, rosterAdmissionReleaseKey{}, releaseRoster)
 	}
-	forceNewTask := projectTurn.ChangeRecipient || shouldStartNewHecateAgentSegment(session, session.Provider, session.Model) || len(mcpServers) > 0
+	forceNewTask := projectTurn.NewSegment || shouldStartNewHecateAgentSegment(session, session.Provider, session.Model) || len(mcpServers) > 0
 	segmentID := hecateAgentSegmentID(session)
 	messageSnapshotSession := session
 	if forceNewTask {
@@ -561,10 +561,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	defer terminalCancel()
 	output := ""
 	if status == "completed" {
-		output = h.finalHecateAgentAnswer(terminalCtx, task.ID, finalRun.ID)
-		if commandOutput := h.finalHecateAgentCommandOutput(terminalCtx, task.ID, finalRun.ID); commandOutput != "" {
-			output = mergeHecateAgentAnswerWithCommandOutput(output, commandOutput)
-		}
+		output = h.hecateChatReply(terminalCtx, session, task.ID, finalRun.ID)
 	}
 	if output == "" {
 		output = hecateAgentFallbackOutput(status, task.ID, finalRun.ID, errorText)
@@ -976,6 +973,16 @@ func (h *Handler) persistHecateAgentInputRouteWithRetry(ctx context.Context, ses
 		}
 	}
 	return lastErr
+}
+
+func (h *Handler) hecateChatReply(ctx context.Context, session chat.Session, taskID, runID string) string {
+	answer := h.finalHecateAgentAnswer(ctx, taskID, runID)
+	// Shared replies become handoff context. Keep command logs available as
+	// task artifacts, never automatically append them to a teammate's reply.
+	if session.Teammate != nil && session.ProjectID != "" {
+		return answer
+	}
+	return mergeHecateAgentAnswerWithCommandOutput(answer, h.finalHecateAgentCommandOutput(ctx, taskID, runID))
 }
 
 func (h *Handler) finalHecateAgentAnswer(ctx context.Context, taskID, runID string) string {

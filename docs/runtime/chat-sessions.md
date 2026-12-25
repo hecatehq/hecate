@@ -48,7 +48,7 @@ draft a checklist in `release.md`, then reopen that thread to revise it.
    it. Check the picker before sending or queueing another message.
 
 The conversation keeps one transcript and one managed workspace. Hecate makes
-a copy of the selected project root on first use, or starts empty if there's
+a copy of the selected absolute project folder on first use, or starts empty if there's
 no root. Workspace review is available after the first task is linked. A
 different conversation has separate files, even for the same project.
 
@@ -68,6 +68,8 @@ member does not prevent other members from continuing the thread.
 To try again, send a new message in the conversation. Starting or retrying
 individual Tasks outside it is blocked so two teammates can't change the
 same workspace at once. You can still approve or stop an active run.
+After a failure or cancellation, wait for the teammate to stop. A new
+message starts a fresh task with the same files, even for the same teammate.
 
 ## Other Chat sessions
 

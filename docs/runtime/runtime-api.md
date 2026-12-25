@@ -5580,7 +5580,7 @@ member's exact `membership_revision` for `expected_membership_revision`:
 ```
 
 These are native Hecate, tools-only sessions. Optionally supply `workspace`
-at creation to seed the managed copy from a linked project root. Other
+at creation to seed the managed copy from an absolute linked project root. Other
 paths, in-place or ephemeral modes, workspace skills, external agents, and
 tools-off presets are rejected. Without a source the managed workspace starts
 empty. Before a task is linked, workspace review is unavailable (`409`).
@@ -5609,9 +5609,10 @@ select again. No message text is parsed to route a turn.
 
 Session and message creation accept one JSON object (up to 32 MiB). Use
 the documented field names, without duplicate or null project or recipient
-selections. Start new attempts in a
-project teammate conversation through Chat, not a backing Task endpoint
-(`409`); pending approvals and cancellation remain available.
+selections. Start new attempts in a project teammate conversation through
+Chat, not a backing Task endpoint (`409`); pending approvals and cancellation
+remain available. After a failed or cancelled run, a new turn starts a fresh
+Task in the managed workspace once the previous executor exits.
 
 Other native Chat creation also accepts explicit `workspace_skills` as described
 above. External Agent sessions reject that field; their native skill loading

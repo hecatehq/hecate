@@ -2459,6 +2459,19 @@ func TestHecateAgentCommandOutputPromotesGitStdout(t *testing.T) {
 	if !strings.Contains(output, "Command output") || !strings.Contains(output, "```diff") || !strings.Contains(output, "+hello") {
 		t.Fatalf("command output not promoted as diff block:\n%s", output)
 	}
+	if _, err := store.CreateArtifact(t.Context(), types.TaskArtifact{
+		ID: "art_answer", TaskID: "task_1", RunID: "run_1", Kind: "summary",
+		Name: "agent-final-answer.txt", ContentText: "Reviewed.", Status: "ready", CreatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	project := chat.Session{ProjectID: "project", Teammate: &chat.TeammateSnapshot{ID: "athena"}}
+	if got := handler.hecateChatReply(t.Context(), project, "task_1", "run_1"); got != "Reviewed." {
+		t.Fatalf("project handoff must not forward command artifacts: %q", got)
+	}
+	if got := handler.hecateChatReply(t.Context(), chat.Session{}, "task_1", "run_1"); !strings.Contains(got, "+hello") {
+		t.Fatalf("ordinary chat lost command output: %q", got)
+	}
 }
 
 func TestHecateAgentFinalAnswerFallsBackToSummaryArtifact(t *testing.T) {
