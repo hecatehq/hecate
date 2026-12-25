@@ -707,13 +707,14 @@ describe("queued chat per-item storage", () => {
     expect(a.result.current.messages.map((item) => item.id)).toEqual(["second"]);
   });
 
-  it("binds the persisted submitting fence to the exact teammate membership", () => {
+  it("binds the persisted submitting fence to the exact teammate membership and profile", () => {
     const pending = {
       ...queued("addressed"),
       project_id: "proj",
       tools_enabled: true,
       teammate_id: "tm_1",
       expected_membership_revision: "rev_a",
+      expected_execution_revision: "profile_a",
     };
     persistQueuedRevision(pending, "revision-ready");
     const owner = renderHook(() => useQueuedChatMessageStore([]));
@@ -731,6 +732,12 @@ describe("queued chat per-item storage", () => {
       owner.result.current.hasDurableSubmittingFence({
         ...submitting,
         expected_membership_revision: "rev_b",
+      }),
+    ).toBe(false);
+    expect(
+      owner.result.current.hasDurableSubmittingFence({
+        ...submitting,
+        expected_execution_revision: "profile_b",
       }),
     ).toBe(false);
     const reloaded = renderHook(() => useQueuedChatMessageStore([]));

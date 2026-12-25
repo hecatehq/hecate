@@ -2252,6 +2252,12 @@ describe("ProjectsView index", () => {
     await roster.findByText(/No teammates yet/);
     expect(getProjectRoster).toHaveBeenCalledWith(project.id, expect.any(AbortSignal));
     await user.click(roster.getByRole("button", { name: "Add teammate" }));
+    await user.selectOptions(roster.getByLabelText("Teammate"), "");
+    expect(roster.getByLabelText("Chat profile")).toHaveAccessibleDescription(
+      /No eligible profiles.*enable tools for Hecate Chat or All Hecate work/,
+    );
+    await user.selectOptions(roster.getByLabelText("Teammate"), teammate.id);
+    expect(roster.queryByLabelText("Chat profile")).toBeNull();
     await user.selectOptions(roster.getByLabelText("Project responsibility"), role.id);
     await user.click(roster.getByRole("button", { name: "Add to project" }));
     expect(putProjectRosterMember).toHaveBeenCalledWith(project.id, teammate.id, role.id);

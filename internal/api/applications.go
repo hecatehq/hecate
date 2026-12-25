@@ -126,12 +126,13 @@ func (h *Handler) chatApplication() *chatapp.Application {
 	return chatapp.New(chatapp.Options{
 		ProjectRoster: h.projectRuntime,
 		Store:         h.agentChat,
-		TeammateLookup: func(ctx context.Context, id string) (string, bool, error) {
+		Presets:       h.agentProfiles,
+		TeammateLookup: func(ctx context.Context, id string) (chatapp.TeammateContact, bool, error) {
 			if h.projectRuntime == nil {
-				return "", false, chatapp.ErrStoreNotConfigured
+				return chatapp.TeammateContact{}, false, chatapp.ErrStoreNotConfigured
 			}
 			t, found, err := h.projectRuntime.GetTeammate(ctx, id)
-			return t.Name, found, err
+			return chatapp.TeammateContact{Name: t.Name, AgentPresetID: t.AgentPresetID}, found, err
 		},
 		Messages:            h.agentChat,
 		Attachments:         h.chatAttachments,

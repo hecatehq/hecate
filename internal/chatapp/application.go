@@ -160,6 +160,7 @@ type AgentRunner interface {
 }
 
 type Application struct {
+	presets                  PresetReader
 	projectRoster            ProjectRoster
 	teammateLookup           TeammateLookup
 	store                    SessionStore
@@ -174,6 +175,7 @@ type Application struct {
 }
 
 type Options struct {
+	Presets                  PresetReader
 	ProjectRoster            ProjectRoster
 	TeammateLookup           TeammateLookup
 	Store                    SessionStore
@@ -187,6 +189,8 @@ type Options struct {
 }
 
 type CreateSessionCommand struct {
+	ExpectedExecutionRevision  *string
+	ResolveCapabilities        func(context.Context, string, string) (types.ModelCapabilities, error)
 	ExpectedMembershipRevision *string
 	TeammateID                 *string
 	Session                    chat.Session
@@ -197,6 +201,10 @@ type CreateSessionCommand struct {
 type CreateSessionResult struct {
 	Session chat.Session
 }
+
+type ModelResolutionError struct{ error }
+
+func (e ModelResolutionError) Unwrap() error { return e.error }
 
 type DeleteSessionCommand struct {
 	SessionID    string
@@ -383,6 +391,7 @@ func New(opts Options) *Application {
 	return &Application{
 		projectRoster:            opts.ProjectRoster,
 		teammateLookup:           opts.TeammateLookup,
+		presets:                  opts.Presets,
 		store:                    opts.Store,
 		messages:                 messages,
 		taskStore:                opts.TaskStore,
@@ -544,10 +553,17 @@ func (app *Application) CreateSession(ctx context.Context, cmd CreateSessionComm
 	if cmd.Session.Teammate != nil {
 		return nil, Validation(errors.New("teammate snapshots must be resolved from teammate_id"))
 	}
-	if cmd.TeammateID != nil || cmd.ExpectedMembershipRevision != nil {
+	if cmd.TeammateID != nil || cmd.ExpectedMembershipRevision != nil || cmd.ExpectedExecutionRevision != nil {
 		if err := app.bindTeammate(ctx, &cmd); err != nil {
 			return nil, err
 		}
+	}
+	if !cmd.PrepareExternal && cmd.Session.Model != "" && cmd.ResolveCapabilities != nil {
+		caps, err := cmd.ResolveCapabilities(ctx, cmd.Session.Provider, cmd.Session.Model)
+		if err != nil {
+			return nil, ModelResolutionError{err}
+		}
+		cmd.Session.Capabilities = caps
 	}
 	if len(cmd.WorkspaceSkills) > 0 && (cmd.PrepareExternal || isExternalSession(cmd.Session)) {
 		return nil, Validation(fmt.Errorf("workspace skills are only supported by native Hecate Chat"))

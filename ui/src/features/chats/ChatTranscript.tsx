@@ -635,7 +635,11 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
       id={m.id}
       role={role}
       teammate={
-        teammateLabel && m.teammate ? { id: m.teammate.id, name: teammateLabel } : undefined
+        teammateLabel && m.teammate
+          ? { ...m.teammate, name: teammateLabel }
+          : m.teammate?.agent_preset_name
+            ? m.teammate
+            : undefined
       }
       model={agentModel}
       brand={messageBrand(m, isHecateAgentChat)}

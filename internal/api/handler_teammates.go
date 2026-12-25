@@ -1,14 +1,17 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/hecatehq/hecate/internal/chatapp"
 	"github.com/hecatehq/hecate/internal/projectapp"
 	"github.com/hecatehq/hecate/internal/projectruntime"
 	"github.com/hecatehq/hecate/pkg/types"
@@ -18,16 +21,33 @@ import (
 )
 
 type teammateRequest struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	AgentPresetID *string `json:"agent_preset_id"`
+	Name          string  `json:"name"`
+	Description   string  `json:"description"`
 }
 
 type teammateResponse struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	AgentPresetID     string                       `json:"agent_preset_id,omitempty"`
+	ExecutionRevision string                       `json:"execution_revision,omitempty"`
+	AgentPreset       *ChatAgentPresetSnapshotItem `json:"agent_preset,omitempty"`
+	ID                string                       `json:"id"`
+	Name              string                       `json:"name"`
+	Description       string                       `json:"description,omitempty"`
+	CreatedAt         time.Time                    `json:"created_at"`
+	UpdatedAt         time.Time                    `json:"updated_at"`
+}
+
+func renderTeammate(item projectruntime.Teammate, execution chatapp.TeammateExecution) teammateResponse {
+	resp := teammateResponse{
+		ID: item.ID, Name: item.Name, Description: item.Description, AgentPresetID: item.AgentPresetID,
+		CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
+	}
+	if item.AgentPresetID != "" && execution.Preset != nil && execution.Preset.ID == item.AgentPresetID {
+		resp.ExecutionRevision = execution.Revision
+		resp.AgentPreset = renderChatAgentPresetSnapshot(execution.Preset)
+		resp.AgentPreset.Instructions = ""
+	}
+	return resp
 }
 
 type rosterMemberResponse struct {
@@ -101,9 +121,10 @@ func writeTeammateError(w http.ResponseWriter, err error) {
 // a request to clear the existing responsibility.
 func decodeTeammateRequest[T any](w http.ResponseWriter, r *http.Request) *T {
 	var body *T
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	raw, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&body); err != nil || body == nil || decoder.Decode(new(any)) != io.EOF {
+	if readErr != nil || !validSelectionKeys(raw) || decoder.Decode(&body) != nil || body == nil || decoder.Decode(new(any)) != io.EOF {
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "expected one valid teammate or roster object")
 		return nil
 	}
@@ -126,29 +147,59 @@ func (h *Handler) HandleTeammates(w http.ResponseWriter, r *http.Request) {
 		writeTeammateError(w, err)
 		return
 	}
+	// A stale binding remains visible and repairable. Never send preset
+	// instructions, unrelated presets or external-agent settings here.
+	profiles := make(map[string]chatapp.TeammateExecution)
+	if h.agentProfiles != nil && slices.ContainsFunc(items, func(t projectruntime.Teammate) bool { return t.AgentPresetID != "" }) {
+		if presets, err := h.agentProfiles.List(ctx); err == nil {
+			for _, p := range presets {
+				profiles[p.ID] = chatapp.TeammateProfile(p)
+			}
+		}
+	}
 	data := make([]teammateResponse, 0, len(items))
 	for _, item := range items {
-		data = append(data, teammateResponse(item))
+		data = append(data, renderTeammate(item, profiles[item.AgentPresetID]))
 	}
 	writeTeammateResponse(w, http.StatusOK, "teammates", data)
 }
 
 func (h *Handler) HandleCreateTeammate(w http.ResponseWriter, r *http.Request) {
-	h.saveTeammate(w, r, newOpaqueTaskResourceID("teammate"), http.StatusCreated, h.projectRuntime.CreateTeammate)
+	h.saveTeammate(w, r, "")
 }
 
 func (h *Handler) HandleUpdateTeammate(w http.ResponseWriter, r *http.Request) {
-	h.saveTeammate(w, r, r.PathValue("teammate_id"), http.StatusOK, h.projectRuntime.UpdateTeammate)
+	h.saveTeammate(w, r, r.PathValue("teammate_id"))
 }
 
-func (h *Handler) saveTeammate(w http.ResponseWriter, r *http.Request, id string, status int, save func(context.Context, projectruntime.Teammate) (projectruntime.Teammate, error)) {
+func (h *Handler) saveTeammate(w http.ResponseWriter, r *http.Request, id string) {
 	ctx, span := h.startTeammateSpan(r, "teammates.save")
 	defer span.End()
 	req := decodeTeammateRequest[teammateRequest](w, r)
 	if req == nil {
 		return
 	}
+	status, save := http.StatusOK, h.projectRuntime.UpdateTeammate
+	if id == "" {
+		id = newOpaqueTaskResourceID("teammate")
+		status, save = http.StatusCreated, h.projectRuntime.CreateTeammate
+	} else if req.AgentPresetID != nil {
+		save = h.projectRuntime.UpdateTeammateWithPreset
+	}
+	var execution chatapp.TeammateExecution
 	item, err := projectapp.NormalizeTeammate(id, req.Name, req.Description)
+	if err == nil && req.AgentPresetID != nil {
+		item.AgentPresetID = *req.AgentPresetID
+		if item.AgentPresetID != strings.TrimSpace(item.AgentPresetID) {
+			writeTeammateError(w, projectruntime.ErrInvalid)
+			return
+		}
+		execution, err = h.chatApplication().TeammateExecution(ctx, item.AgentPresetID)
+		if errors.Is(err, chatapp.ErrTeammatePresetUnavailable) {
+			WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, err.Error())
+			return
+		}
+	}
 	if err == nil {
 		item, err = save(ctx, item)
 	}
@@ -156,7 +207,11 @@ func (h *Handler) saveTeammate(w http.ResponseWriter, r *http.Request, id string
 		writeTeammateError(w, err)
 		return
 	}
-	writeTeammateResponse(w, status, "teammate", teammateResponse(item))
+	if req.AgentPresetID == nil && item.AgentPresetID != "" {
+		// Metadata-only edits preserve even an unavailable binding.
+		execution, _ = h.chatApplication().TeammateExecution(ctx, item.AgentPresetID)
+	}
+	writeTeammateResponse(w, status, "teammate", renderTeammate(item, execution))
 }
 
 func (h *Handler) HandleDeleteTeammate(w http.ResponseWriter, r *http.Request) {

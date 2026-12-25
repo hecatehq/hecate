@@ -61,6 +61,32 @@ func TestSQLiteStore_RejectsCorruptPersonalTeammate(t *testing.T) {
 	}
 }
 
+func TestSQLiteStore_RejectsMissingOrChangedTeammatePolicy(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSQLiteTestStore(t)
+	p := &AgentPresetSnapshot{ID: "review", Name: "Review", ToolsEnabled: true}
+	contact := &TeammateSnapshot{ID: "iris", Name: "Iris", AgentPresetID: p.ID, AgentPresetName: p.Name, ExecutionRevision: p.ExecutionRevision()}
+	if _, err := store.Create(ctx, Session{ID: "personal", WorkspaceMode: WorkspaceModePersistent, Teammate: contact, AgentPreset: p}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.Get(ctx, "personal"); err != nil || !ok {
+		t.Fatalf("read frozen profile: %v", err)
+	}
+	p.WritesAllowed = true
+	for _, raw := range []string{"{}", "not JSON", marshalAgentPresetSnapshot(p)} {
+		if _, err := store.client.DB().ExecContext(ctx, "UPDATE "+store.sessionsTable+" SET agent_preset = ?", raw); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := store.Get(ctx, "personal"); err == nil {
+			t.Error("Get accepted a missing or changed policy")
+		}
+		if _, err := store.List(ctx); err == nil {
+			t.Error("List accepted a missing or changed policy")
+		}
+	}
+}
+
 func TestSQLiteStore_MigratesMessageTeammate(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -82,7 +108,8 @@ func TestSQLiteStore_MigratesMessageTeammate(t *testing.T) {
 	if err != nil || !ok || len(legacy.Messages) != 1 || legacy.Messages[0].Teammate != nil || legacy.Messages[0].Content != "legacy" {
 		t.Fatalf("legacy transcript after migration: %+v, %v", legacy, err)
 	}
-	want := TeammateSnapshot{ID: "iris", Name: "Iris", ProjectID: "alpha", MembershipRevision: "rev"}
+	want := TeammateSnapshot{ID: "iris", Name: "Iris", ProjectID: "alpha", MembershipRevision: "rev",
+		AgentPresetID: "review", AgentPresetName: "Review", ExecutionRevision: "frozen"}
 	if _, err := migrated.Create(ctx, Session{ID: "chat", ProjectID: "alpha", WorkspaceMode: WorkspaceModePersistent, Teammate: &want}); err != nil {
 		t.Fatal(err)
 	}

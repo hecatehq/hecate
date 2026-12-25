@@ -85,6 +85,65 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
   expect(gateway.chatMessagePayloads[1]).not.toHaveProperty("system_prompt");
 });
 
+const reviewer = {
+  id: "inspect",
+  name: "Release review",
+  tools_enabled: true,
+  writes_allowed: false,
+  network_allowed: false,
+  approval_policy: "require",
+  provider_hint: "openai",
+  model_hint: "gpt-4o-mini",
+};
+
+test("start a personal teammate chat using the reviewed profile and route", async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const member = {
+    id: "tm_sam",
+    name: "Sam",
+    agent_preset_id: reviewer.id,
+    agent_preset_name: reviewer.name,
+    execution_revision: "policy-a",
+  };
+  const gateway = await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    projects: [],
+    teammates: [member],
+    teammatePresets: [reviewer],
+    models: MOCK_MODELS.map((model) => ({
+      ...model,
+      metadata: {
+        ...model.metadata,
+        capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
+      },
+    })),
+  });
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.fulfill({ json: { object: "teammates", data: [{ ...member, agent_preset: reviewer }] } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "New teammate conversation" }).click();
+  const choice = page.getByRole("button", { name: /Sam.*Release review/ });
+  await expect(choice).toContainText("Read-only");
+  const request = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
+  );
+  await choice.click();
+  const body = (await request).postDataJSON();
+  expect(body).toMatchObject({ teammate_id: member.id, expected_execution_revision: "policy-a" });
+  for (const key of ["agent_preset_id", "provider", "model", "instructions"])
+    expect(body).not.toHaveProperty(key);
+  await expect(page.getByRole("button", { name: /Model picker:/ })).toContainText("gpt-4o-mini");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Review my release");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("Agent response to: Review my release")).toBeVisible();
+  expect(gateway.chatMessagePayloads[0]).toMatchObject({
+    tools_enabled: true,
+    model: "gpt-4o-mini",
+  });
+  expect(gateway.chatMessagePayloads[0]).not.toHaveProperty("expected_execution_revision");
+});
+
 test("address one project member at a time and reopen a shared conversation", async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const projectID = "proj_e2e";
@@ -93,6 +152,13 @@ test("address one project member at a time and reopen a shared conversation", as
     name,
     membership_revision: "rev_" + name,
     project_id: projectID,
+    ...(name === "Hermes"
+      ? {
+          agent_preset_id: reviewer.id,
+          agent_preset_name: reviewer.name,
+          execution_revision: "policy-review",
+        }
+      : {}),
   }));
   const gateway = await mockGatewayAPIs(page, {
     settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
@@ -107,7 +173,14 @@ test("address one project member at a time and reopen a shared conversation", as
   });
   await page.route("/hecate/v1/teammates", (route) =>
     route.fulfill({
-      json: { object: "teammates", data: [...members, { id: "other", name: "Not on roster" }] },
+      json: {
+        object: "teammates",
+        data: [
+          members[0],
+          { ...members[1], agent_preset: reviewer },
+          { id: "other", name: "Not on roster" },
+        ],
+      },
     }),
   );
   await page.route(`/hecate/v1/projects/${projectID}/roster`, (route) =>
@@ -149,7 +222,13 @@ test("address one project member at a time and reopen a shared conversation", as
   await recipient.click();
   await expect(page.getByRole("option", { name: "Not on roster" })).toHaveCount(0);
   await page.getByRole("option", { name: /Hermes/ }).click();
+  await expect(page.getByText(/Chat profile: Release review.*Read-only/)).toBeVisible();
   await send("Review that plan");
+  expect(gateway.chatMessagePayloads[0]).not.toHaveProperty("expected_execution_revision");
+  expect(gateway.chatMessagePayloads[1]).toMatchObject({
+    expected_execution_revision: "policy-review",
+    model: "claude-sonnet-4-6",
+  });
   expect(gateway.chatMessagePayloads).toMatchObject(
     members.map((member) => ({
       teammate_id: member.id,

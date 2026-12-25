@@ -1,8 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
+import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { ProjectWorkRoleRecord } from "../../types/project";
 import type { RosterRemovalMode, RosterRemovalReview, TeammateRecord } from "../../types/teammate";
 import { InlineError, Modal } from "../shared/ui";
+import { TeammateProfileField, TeammateProfileLabel } from "./TeammateProfileField";
 import { workStatusLabel } from "./projectDisplay";
 import {
   projectWorkFieldLabelStyle,
@@ -13,6 +15,8 @@ import type { RosterChange, useProjectRoster } from "./useProjectRoster";
 
 type Props = {
   projectName: string;
+  agentPresets: AgentPresetRecord[] | undefined;
+  agentPresetsError: string;
   roles: ProjectWorkRoleRecord[];
   roster: ReturnType<typeof useProjectRoster>;
   onClose: () => void;
@@ -21,12 +25,20 @@ type Props = {
 type Mode = "list" | "add" | "edit" | "responsibility" | "remove" | "delete";
 type Review = RosterRemovalReview & { revision: string; changed: boolean };
 
-export function ProjectRosterModal({ projectName, roles, roster, onClose }: Props) {
+export function ProjectRosterModal({
+  projectName,
+  agentPresets,
+  agentPresetsError,
+  roles,
+  roster,
+  onClose,
+}: Props) {
   const [mode, setMode] = useState<Mode>("list");
   const [id, setID] = useState("");
   const [roleID, setRoleID] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [presetID, setPresetID] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [review, setReview] = useState<Review>();
@@ -76,12 +88,17 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
     );
     setName(next === "edit" ? (teammate?.name ?? "") : "");
     setDescription(next === "edit" ? (teammate?.description ?? "") : "");
+    setPresetID(next === "edit" ? (teammate?.agent_preset_id ?? "") : "");
     setError("");
   }
 
   function submit() {
     if (!valid || mode === "list" || mode === "remove") return;
-    const payload = { name: name.trim(), description: description.trim() };
+    const payload = {
+      name: name.trim(),
+      description: description.trim(),
+      ...(presetID !== (selected?.agent_preset_id ?? "") && { agent_preset_id: presetID }),
+    };
     let change: RosterChange;
     if (mode === "edit") change = { kind: "edit", id, payload };
     else if (creating) change = { kind: "create", payload, roleID };
@@ -246,6 +263,7 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
                   {item.description && (
                     <div style={projectWorkSubtleTextStyle}>{item.description}</div>
                   )}
+                  <TeammateProfileLabel teammate={item} />
                   {removing && (
                     <div role="status">
                       {removing === "finish"
@@ -360,6 +378,7 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                     <div style={{ ...projectWorkSubtleTextStyle, flex: "1 1 160px" }}>
                       {selected.description}
+                      <TeammateProfileLabel teammate={selected} />
                     </div>
                     <button
                       className="btn btn-ghost btn-sm"
@@ -411,6 +430,14 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
                     onChange={(event) => setDescription(event.target.value)}
                   />
                 </label>
+                <TeammateProfileField
+                  teammate={selected}
+                  presets={agentPresets}
+                  error={agentPresetsError}
+                  value={presetID}
+                  onChange={setPresetID}
+                  disabled={pending}
+                />
               </>
             )}
             {mode === "responsibility" && <strong>{roster.labels.get(id)}</strong>}

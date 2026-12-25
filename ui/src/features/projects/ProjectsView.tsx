@@ -543,6 +543,7 @@ export function ProjectsView({
   const [discoveringSkills, setDiscoveringSkills] = useState(false);
   const [updatingSkillID, setUpdatingSkillID] = useState("");
   const [agentPresets, setAgentPresets] = useState<AgentPresetRecord[]>([]);
+  const [agentPresetsLoading, setAgentPresetsLoading] = useState(true);
   const [agentPresetsError, setAgentPresetsError] = useState("");
   const [presetsModalOpen, setAgentPresetsModalOpen] = useState(false);
   const [presetsPending, setPresetsPending] = useState(false);
@@ -1070,6 +1071,8 @@ export function ProjectsView({
     } catch (error) {
       if (cancelled?.()) return;
       setAgentPresetsError(errorMessage(error, "Failed to load work policies."));
+    } finally {
+      if (!cancelled?.()) setAgentPresetsLoading(false);
     }
   }, []);
 
@@ -4145,6 +4148,8 @@ export function ProjectsView({
           <ProjectRosterModal
             key={selectedProject.id}
             projectName={selectedProject.name}
+            agentPresets={agentPresetsLoading ? undefined : agentPresets}
+            agentPresetsError={agentPresetsError}
             roles={loadedProjectID === selectedProject.id ? roles : []}
             roster={roster}
             onClose={() => setRosterOpen(false)}

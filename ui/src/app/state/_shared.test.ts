@@ -36,9 +36,15 @@ describe("parseQueuedChatMessageList", () => {
       expected_membership_revision: "rev",
       tools_enabled: true,
     };
+    const profiled = { ...addressed, expected_execution_revision: "profile-v1" };
     expect(
       parseQueuedChatMessageList([
         addressed,
+        profiled,
+        { ...validQueuedMessage, expected_execution_revision: "profile-v1" },
+        { ...addressed, expected_execution_revision: "" },
+        { ...addressed, expected_execution_revision: " padded" },
+        { ...addressed, expected_execution_revision: null },
         { ...addressed, project_id: "" },
         { ...addressed, teammate_id: "personal" },
         { ...addressed, teammate_id: undefined },
@@ -47,7 +53,7 @@ describe("parseQueuedChatMessageList", () => {
         { ...addressed, execution_mode: "external_agent" },
         { ...addressed, tools_enabled: false },
       ]),
-    ).toEqual([addressed]);
+    ).toEqual([addressed, profiled]);
   });
 
   it("loads stored submitting attempts as reconciliation-required with a sanitized baseline", () => {

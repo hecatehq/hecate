@@ -309,6 +309,11 @@ Choose a tool-capable model and send a message. Hecate starts an empty
 workspace for this conversation. Reopen the same thread to keep working
 with its files, approvals and run history. [How teammate conversations work](docs/runtime/chat-sessions.md#personal-teammate-conversations).
 
+To give a teammate instructions and permissions for Chat, choose a Work policy
+under **Project roster → Edit → Chat profile**. A personal thread keeps the
+profile it starts with. A project thread uses the selected teammate's profile
+for each turn. Project responsibilities and assignments are separate.
+
 For a shared thread, select a project in **Chats**, then **Project teammates → New**.
 Choose someone on the roster. Use the **@** picker to hand the next turn to a
 different teammate. They get the same managed files and recent conversation,
@@ -528,7 +533,7 @@ flowchart LR
     Project --> Memory["Project memory<br/>operator-approved entries"]
     Project --> Work["Work items · assignments · handoffs"]
     Project -.-> Roster["Project roster<br/>optional responsibility"]
-    Teammates["Hecate teammates"] --> Roster
+    Teammates["Hecate teammates<br/>optional Chat profile"] --> Roster
     Roster -.->|Select at launch| Owner["Native task attribution"]
     Work --> Owner
 

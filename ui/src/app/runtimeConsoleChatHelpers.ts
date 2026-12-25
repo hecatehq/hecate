@@ -115,6 +115,21 @@ export function buildSyntheticChatResult(
   };
 }
 
+// A model-only teammate profile can intentionally start on Auto. Keep
+// its route (even if stale) visible until the operator changes it.
+export function retainsTeammateRoute(
+  session: ChatSessionRecord | null,
+  provider: string,
+  model: string,
+) {
+  return Boolean(
+    session?.teammate?.execution_revision &&
+    model &&
+    model === session.model &&
+    provider === (session.provider || "auto"),
+  );
+}
+
 export function defaultModelForProvider(
   provider: ProviderFilter,
   models: ModelResponse["data"],

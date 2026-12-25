@@ -111,7 +111,9 @@ describe("ChatSidebar new-chat creation", () => {
     const trigger = screen.getByRole("button", { name: "New teammate conversation" });
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole("button", { name: "Sam · 87654321" }));
-    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, "tm_87654321");
+    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, {
+      teammateID: "tm_87654321",
+    });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(getTeammates).toHaveBeenCalledTimes(1);
   });
@@ -169,7 +171,9 @@ describe("ChatSidebar new-chat creation", () => {
     const named = await screen.findByRole("button", { name: "Personal teammate · 11111111" });
     expect(screen.getByRole("button", { name: "Personal teammate" })).toBeVisible();
     fireEvent.click(named);
-    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, reserved.id);
+    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, {
+      teammateID: reserved.id,
+    });
   });
 
   it("keeps the built-in teammate available when directory loading fails", async () => {
@@ -195,7 +199,9 @@ describe("ChatSidebar new-chat creation", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("button", { name: "Personal teammate" }));
-    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, "personal");
+    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, {
+      teammateID: "personal",
+    });
   });
 
   it("passes only explicitly selected workspace skill fingerprints to new native chat creation", async () => {

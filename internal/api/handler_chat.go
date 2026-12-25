@@ -92,7 +92,7 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 	projectID := strings.TrimSpace(req.ProjectID)
 	isExternalAgent := agentID != chat.DefaultAgentID
 	workspace := strings.TrimSpace(req.Workspace)
-	if req.TeammateID != nil || req.ExpectedMembershipRevision != nil {
+	if req.TeammateID != nil || req.ExpectedMembershipRevision != nil || req.ExpectedExecutionRevision != nil {
 		selection := chatapp.ProjectRecipient{ID: req.TeammateID, ExpectedMembershipRevision: req.ExpectedMembershipRevision}
 		if err := chatapp.ValidateTeammateScope(isExternalAgent, projectID, workspace, selection); err != nil {
 			writeChatAppError(w, err)
@@ -203,20 +203,11 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 				model = agentPreset.ModelHint
 			}
 		}
-		var caps types.ModelCapabilities
-		if model != "" {
-			caps, err = h.resolveModelCapabilities(r.Context(), provider, model)
-			if err != nil {
-				writeAgentChatModelResolutionError(w, err)
-				return
-			}
-		}
 		if session.Title == "" {
 			session.Title = "Hecate Chat"
 		}
 		session.Provider = provider
 		session.Model = model
-		session.Capabilities = caps
 	default:
 		adapter, ok := agentadapters.BuiltInByID(agentID)
 		if !ok {
@@ -250,6 +241,8 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 		}
 	}
 	result, err := h.chatApplication().CreateSession(r.Context(), chatapp.CreateSessionCommand{
+		ResolveCapabilities:        h.resolveModelCapabilities,
+		ExpectedExecutionRevision:  req.ExpectedExecutionRevision,
 		ExpectedMembershipRevision: req.ExpectedMembershipRevision,
 		TeammateID:                 req.TeammateID,
 		Session:                    session,
@@ -257,6 +250,11 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 		WorkspaceSkills:            req.WorkspaceSkills,
 	})
 	if err != nil {
+		var modelErr chatapp.ModelResolutionError
+		if errors.As(err, &modelErr) {
+			writeAgentChatModelResolutionError(w, modelErr.Unwrap())
+			return
+		}
 		var prepareErr chatapp.ExternalPrepareError
 		if errors.As(err, &prepareErr) {
 			writeAgentChatPrepareError(w, externalAdapter.Name, prepareErr.Unwrap())
@@ -272,29 +270,7 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 }
 
 func chatAgentPresetSnapshot(profile agentprofiles.Profile) *chat.AgentPresetSnapshot {
-	approvalPolicy := strings.TrimSpace(profile.ApprovalPolicy)
-	if approvalPolicy == "" {
-		approvalPolicy = agentprofiles.ApprovalInherit
-	}
-	browserAllowed := profile.BrowserAllowed
-	browserInteractionsAllowed := profile.BrowserInteractionsAllowed
-	browserTextEntryAllowed := profile.BrowserTextEntryAllowed
-	return &chat.AgentPresetSnapshot{
-		ID:                         strings.TrimSpace(profile.ID),
-		Name:                       strings.TrimSpace(profile.Name),
-		ProviderHint:               strings.TrimSpace(profile.ProviderHint),
-		ModelHint:                  strings.TrimSpace(profile.ModelHint),
-		Instructions:               strings.TrimSpace(profile.Instructions),
-		ExecutionProfile:           strings.TrimSpace(profile.ExecutionProfile),
-		ToolsEnabled:               profile.ToolsEnabled,
-		WritesAllowed:              profile.WritesAllowed,
-		NetworkAllowed:             profile.NetworkAllowed,
-		BrowserAllowed:             &browserAllowed,
-		BrowserInteractionsAllowed: &browserInteractionsAllowed,
-		BrowserTextEntryAllowed:    &browserTextEntryAllowed,
-		BrowserAllowedOrigins:      append([]string(nil), profile.BrowserAllowedOrigins...),
-		ApprovalPolicy:             approvalPolicy,
-	}
+	return chatapp.AgentPresetSnapshot(profile)
 }
 
 func (h *Handler) chatSessionProjectExists(ctx context.Context, projectID string) (bool, error) {

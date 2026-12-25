@@ -142,9 +142,9 @@ needed.
 ## Teammates and project rosters
 
 Use **Project roster** in the project header to see who covers each
-responsibility. A teammate has one name and description across this Hecate
-runtime. For example, Athena can be the Architect on one project and a
-reviewer on another. You can also work without a roster.
+responsibility. A teammate has one name, description and optional Chat profile
+across this Hecate runtime. For example, Athena can be the Architect on one
+project and a reviewer on another. You can also work without a roster.
 
 1. Choose **Add teammate**. Pick an existing teammate or **Create new
    teammate** and enter a name and optional description.
@@ -154,6 +154,19 @@ reviewer on another. You can also work without a roster.
 3. Choose **Create and add** or **Add to project**. Use **Change
    responsibility** to update just this project, including when a previous
    responsibility is no longer available.
+
+Set **Chat profile** when creating a teammate or choose **Edit** on an
+existing entry. Pick a Work policy with tools enabled for **Hecate Chat**
+or **All Hecate work**. Review the write, network, approval and browser
+settings before saving. Manage these policies in **Settings → Work policies**.
+Choose **No profile** to clear the link. If a profile is unavailable,
+replace or clear it before starting a chat or addressing a new project
+message to that teammate.
+
+The profile applies to new [personal conversations](../runtime/chat-sessions.md#personal-teammate-conversations)
+and to that teammate's turns in **every** project. Existing personal chats
+keep their original policy. A project responsibility grants no permissions,
+and the Chat profile doesn't change assignments or External Agents.
 
 To work together in one thread, select the project in **Chats**, then
 **Project teammates → New**. Choose the first responder. Switch with the
@@ -463,10 +476,10 @@ capabilities will be blocked.
 External Agent CLIs remain trusted local subprocesses. Their preset
 write/network fields are visible launch posture, not a Hecate sandbox around
 the vendor CLI; the preset approval field likewise does not replace ACP
-permission controls. A tools-on Hecate Chat backing Task uses only the explicit
-approval posture in that session's own frozen Chat-safe Work policy snapshot;
-it does not borrow project-assignment or browser posture. Use the adapter's own
-controls for External Agents and review the workspace diff.
+permission controls. A tools-on Hecate Chat backing Task uses the approval
+policy frozen for that chat or, in a project teammate conversation, for the
+selected recipient's turn. It does not borrow project-assignment permissions.
+Use the adapter's own controls for External Agents and review the workspace diff.
 
 For a pristine work item, selected-work detail presents one kickoff action.
 **Add responsibility** appears only when no project role can back an assignment.

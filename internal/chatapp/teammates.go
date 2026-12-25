@@ -21,9 +21,13 @@ var (
 	errTeammateDirectory = errors.New("could not check the teammate directory")
 )
 
-// TeammateLookup deliberately exposes no instructions, project defaults,
-// memberships or permissions. A directory name is display data only.
-type TeammateLookup func(context.Context, string) (name string, found bool, err error)
+// TeammateContact supplies a display name and an optional preset reference.
+// Only the preset store may supply instructions and permissions.
+type TeammateContact struct {
+	Name, AgentPresetID string
+}
+
+type TeammateLookup func(context.Context, string) (TeammateContact, bool, error)
 
 func (app *Application) resolveTeammate(ctx context.Context, id string) (*chat.TeammateSnapshot, error) {
 	if id == PersonalTeammateID {
@@ -35,14 +39,14 @@ func (app *Application) resolveTeammate(ctx context.Context, id string) (*chat.T
 	if app.teammateLookup == nil {
 		return nil, errTeammateDirectory
 	}
-	name, found, err := app.teammateLookup(ctx, id)
+	contact, found, err := app.teammateLookup(ctx, id)
 	if err != nil {
 		return nil, errTeammateDirectory
 	}
 	if !found {
 		return nil, ErrTeammateNotFound
 	}
-	return &chat.TeammateSnapshot{ID: id, Name: name}, nil
+	return &chat.TeammateSnapshot{ID: id, Name: contact.Name, AgentPresetID: contact.AgentPresetID}, nil
 }
 
 // ValidateTeammateScope can run before resolving a project, probing a
@@ -85,6 +89,23 @@ func (app *Application) bindTeammate(ctx context.Context, cmd *CreateSessionComm
 	}
 	if err != nil {
 		return err
+	}
+	preset, err := app.selectTeammateExecution(ctx, *session, snapshot, cmd.ExpectedExecutionRevision)
+	if err != nil {
+		return err
+	}
+	if preset != nil {
+		// Personal sessions keep the frozen policy. A project conversation
+		// must never lend its first recipient's grants to the next one.
+		if session.ProjectID == "" {
+			session.AgentPreset = preset
+		}
+		if session.Provider == "" {
+			session.Provider = preset.ProviderHint
+		}
+		if session.Model == "" {
+			session.Model = preset.ModelHint
+		}
 	}
 	session.Teammate = snapshot
 	session.WorkspaceMode = chat.WorkspaceModePersistent

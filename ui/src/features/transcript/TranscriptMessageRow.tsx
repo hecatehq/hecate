@@ -252,6 +252,11 @@ export function TranscriptMessageRow({
                 )}
               </span>
             )}
+            {teammate?.agent_preset_name && (
+              <span style={{ color: "var(--t2)", fontSize: 11, overflowWrap: "anywhere" }}>
+                Chat profile: <bdi>{teammate.agent_preset_name}</bdi>
+              </span>
+            )}
             <span style={{ fontSize: 10, color: "var(--t3)", fontFamily: "var(--font-mono)" }}>
               {time}
             </span>

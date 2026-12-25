@@ -18,11 +18,12 @@ type ProjectRoster interface {
 // text. A queued send must target the exact membership the operator saw.
 type ProjectRecipient struct {
 	ID, ExpectedMembershipRevision *string
+	ExpectedExecutionRevision      *string
 }
 
 func (r ProjectRecipient) Validate(required bool) error {
 	if !required {
-		if r.ID != nil || r.ExpectedMembershipRevision != nil {
+		if r.ID != nil || r.ExpectedMembershipRevision != nil || r.ExpectedExecutionRevision != nil {
 			return Validation(errors.New("only project teammate conversations accept a recipient"))
 		}
 		return nil
@@ -70,6 +71,7 @@ func (app *Application) resolveProjectRecipient(ctx context.Context, projectID s
 }
 
 type ProjectTurn struct {
+	Preset     *chat.AgentPresetSnapshot
 	Recipient  *chat.TeammateSnapshot
 	NewSegment bool
 }
@@ -94,7 +96,11 @@ func (app *Application) PrepareProjectTurn(ctx context.Context, session chat.Ses
 	if err != nil {
 		return ProjectTurn{}, err
 	}
-	turn := ProjectTurn{Recipient: contact}
+	preset, err := app.selectTeammateExecution(ctx, session, contact, selection.ExpectedExecutionRevision)
+	if err != nil {
+		return ProjectTurn{}, err
+	}
+	turn := ProjectTurn{Recipient: contact, Preset: preset}
 	if session.TaskID == "" {
 		return turn, nil
 	}
@@ -104,6 +110,6 @@ func (app *Application) PrepareProjectTurn(ctx context.Context, session chat.Ses
 	}
 	previous := task.Teammate
 	turn.NewSegment = previous.TeammateID != contact.ID || previous.RoleID != contact.RoleID ||
-		previous.MembershipRevision != contact.MembershipRevision
+		previous.MembershipRevision != contact.MembershipRevision || !linkedProfileMatches(session, contact)
 	return turn, nil
 }

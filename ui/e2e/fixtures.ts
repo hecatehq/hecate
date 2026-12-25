@@ -2,7 +2,11 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 
 import { test as base, type Page, type Request } from "@playwright/test";
-import type { ChatAttachmentRecord } from "../src/types/chat";
+import type {
+  ChatAttachmentRecord,
+  ChatAgentPresetSnapshotRecord,
+  ChatTeammateRecord,
+} from "../src/types/chat";
 import type { ModelRecord } from "../src/types/model";
 import type { ProjectRecord } from "../src/types/project";
 
@@ -496,12 +500,8 @@ export type GatewayMockOptions = {
   settingsConfig?: SettingsConfig;
   projects?: ProjectRecord[];
   models?: ModelRecord[];
-  teammates?: Array<{
-    id: string;
-    name: string;
-    project_id?: string;
-    membership_revision?: string;
-  }>;
+  teammates?: ChatTeammateRecord[];
+  teammatePresets?: ChatAgentPresetSnapshotRecord[];
 };
 
 export type GatewayMockState = {
@@ -726,10 +726,13 @@ export async function mockGatewayAPIs(
         const isExternalAgentID = Boolean(body.agent_id && body.agent_id !== "hecate");
         const adapter = MOCK_AGENT_ADAPTERS.find((item) => item.id === body.agent_id);
         const isExternal = isExternalAgentID;
-        const teammate =
+        const teammate: ChatTeammateRecord | undefined =
           body.teammate_id === "personal"
             ? { id: "personal", name: "Hecate" }
             : opts.teammates?.find((item) => item.id === body.teammate_id);
+        const preset = opts.teammatePresets?.find((item) => item.id === teammate?.agent_preset_id);
+        const provider = body.provider || preset?.provider_hint || "auto";
+        const model = body.model || preset?.model_hint || "";
         const session = {
           id: `chat-e2e-${chatSequence++}`,
           title:
@@ -739,10 +742,11 @@ export async function mockGatewayAPIs(
           agent_name: adapter?.name || "",
           driver_kind: isExternal ? "acp" : "",
           native_session_id: isExternal ? `native-${chatSequence}` : "",
-          provider: body.provider || "auto",
-          model: body.model || "",
+          provider,
+          model,
+          ...(preset && !body.project_id ? { agent_preset: preset } : {}),
           project_id: body.project_id || "",
-          capabilities: modelCapabilities(body.provider || "auto", body.model || ""),
+          capabilities: modelCapabilities(provider, model),
           rtk_enabled: Boolean(body.rtk_enabled),
           ...(teammate ? { teammate, workspace_mode: "persistent" } : {}),
           workspace: body.workspace || (teammate ? "" : "/tmp/hecate-e2e"),
@@ -949,7 +953,8 @@ export async function mockGatewayAPIs(
         ? opts.teammates?.find(
             (item) =>
               item.id === body.teammate_id &&
-              item.membership_revision === body.expected_membership_revision,
+              item.membership_revision === body.expected_membership_revision &&
+              item.execution_revision === body.expected_execution_revision,
           )
         : undefined;
       if (session.teammate && isTaskBacked) {

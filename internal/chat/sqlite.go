@@ -259,11 +259,11 @@ func (s *SQLiteStore) List(ctx context.Context) ([]Session, error) {
 		); err != nil {
 			return nil, fmt.Errorf("scan sqlite agent chat session: %w", err)
 		}
+		session.AgentPreset = unmarshalAgentPresetSnapshot(agentPreset)
 		if err := session.loadTeammate(teammate); err != nil {
 			return nil, err
 		}
 		session.Capabilities = unmarshalModelCapabilities(capabilities)
-		session.AgentPreset = unmarshalAgentPresetSnapshot(agentPreset)
 		var skillsErr error
 		session.WorkspaceSkills, skillsErr = unmarshalWorkspaceSkills(workspaceSkills)
 		if skillsErr != nil {
@@ -1334,6 +1334,7 @@ func (s *SQLiteStore) loadSessionFrom(ctx context.Context, runner queryRunner, i
 		}
 		return Session{}, fmt.Errorf("read sqlite agent chat session: %w", err)
 	}
+	session.AgentPreset = unmarshalAgentPresetSnapshot(agentPreset)
 	if err := session.loadTeammate(teammate); err != nil {
 		return Session{}, err
 	}
@@ -1341,7 +1342,6 @@ func (s *SQLiteStore) loadSessionFrom(ctx context.Context, runner queryRunner, i
 		session.AgentID = DefaultAgentID
 	}
 	session.Capabilities = unmarshalModelCapabilities(capabilities)
-	session.AgentPreset = unmarshalAgentPresetSnapshot(agentPreset)
 	session.WorkspaceSkills, err = unmarshalWorkspaceSkills(workspaceSkills)
 	if err != nil {
 		return Session{}, err

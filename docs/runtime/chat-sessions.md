@@ -19,8 +19,9 @@ not infer a Turn identity from `run_id` when `turn_id` is absent.
 In **Chats**, select **No project**, then **New** beside **Teammates**.
 Choose **Personal teammate** to work with Hecate without setting up a
 project, or pick someone from the [teammate directory](../operator/projects.md#teammates-and-project-rosters).
-Choose a model that supports tools. For example, ask the teammate to
-draft a checklist in `release.md`, then reopen that thread to revise it.
+Check any **Chat profile** shown beside a name and choose a model that
+supports tools. For example, ask a teammate with write access to draft a
+checklist in `release.md`, then reopen that thread to revise it.
 
 - The first message starts a native Hecate Task in an empty managed
   workspace. You don't need to choose a folder. Later turns reuse that
@@ -32,8 +33,13 @@ draft a checklist in `release.md`, then reopen that thread to revise it.
   not rewrite history. Deleting their directory entry blocks new messages
   and task retries without deleting the transcript or interrupting an
   admitted turn. If you delete the backing Task, start a new conversation.
-- A conversation does not inherit a project, role, files, prompt or
-  permissions from the directory. It can't be moved into a project.
+- If the teammate has a Chat profile, Hecate saves its [Work policy](#agent-presets-in-hecate-chat)
+  when the conversation starts, before the first message. Editing, replacing
+  or deleting the policy later won't change that thread. Start a new one
+  to use the latest settings. Provider and model defaults fill only missing
+  choices when starting a conversation.
+- Directory names and descriptions aren't instructions. A personal chat
+  doesn't inherit a project, role or files and can't be moved into a project.
   There is no automatic sharing or memory between conversations.
 
 ## Project teammate conversations
@@ -52,18 +58,26 @@ a copy of the selected absolute project folder on first use, or starts empty if 
 no root. Workspace review is available after the first task is linked. A
 different conversation has separate files, even for the same project.
 
-Switching recipients starts a new native Task. The next responder gets the
+Review the Chat profile in the **@** picker. Each turn uses the selected
+teammate's current instructions and permissions. For example, a read-only
+reviewer can inspect a draft without inheriting the author's write access.
+Someone without a profile won't inherit the reviewer's policy either.
+A handoff doesn't switch the conversation's provider or model.
+
+Changing the recipient, membership or Chat profile starts a new native Task,
+even if only the instructions changed. The next responder gets the
 current request and up to four recent completed exchanges (8 KiB of encoded
 history). Earlier attachments, tool logs and private directory notes aren't
 copied into this history. Text in a previous reply and files written to the
 workspace can still contain sensitive information. A handoff is not a private
-message. It grants no new access and doesn't create a project assignment.
+message. Project roles grant no access and a handoff doesn't create an assignment.
 Tools stay on; the normal project context, sandbox and approvals apply.
 
-Queued messages keep their selected recipient and membership revision.
-If someone leaves, changes responsibility, or rejoins, use **Refresh project
-roster** and choose a current member. Hecate never silently redirects a
-queued turn. Old replies keep their original names. Removing the first
+Queued messages keep the recipient, membership and profile you reviewed.
+If the membership or profile changes, Hecate blocks the queued turn. Use
+**Refresh project roster**, review the permissions and choose a current
+member before sending a new message.
+Old replies keep their original attribution. Removing the first
 member does not prevent other members from continuing the thread.
 To try again, send a new message in the conversation. Starting or retrying
 individual Tasks outside it is blocked so two teammates can't change the
@@ -206,14 +220,21 @@ only meaningful alongside the session that produced them.
 
 ### Agent Presets in Hecate Chat
 
-The selected preset is a Hecate runtime posture, not project coordination
-state. Hecate snapshots its id, name, provider/model hints, instructions,
+An Agent Preset (**Work policy** in the UI) controls native Hecate execution,
+not project coordination. For a session preset or a personal teammate's Chat
+profile, Hecate snapshots its id, name, provider/model hints, instructions,
 execution profile, tool/write/network settings, approval posture, and independent
 browser grants with their exact allowed origins when it
 creates the chat.
 Provider and model hints fill only omitted create-time selections; explicit
 operator choices win. The session response and Chat settings show this frozen
 snapshot so an operator can inspect the posture that shaped the transcript.
+
+In a [project teammate conversation](#project-teammate-conversations), the
+recipient's profile applies to the turn's Task, not to the whole session.
+The first recipient can supply provider and model defaults at creation.
+Hecate rejects a teammate profile combined with a separate session preset,
+even when both refer to the same Work policy.
 
 Preset instructions join the Hecate-owned system-prompt composition after a
 project prelude (when present) and before the per-chat operator instructions.
@@ -226,7 +247,8 @@ send for approval. `inherit` and `allow` add no gate and never weaken stricter
 runtime policy. A tools-disabled snapshot locks Tools off for the entire chat:
 an explicit tools-on message is rejected, and an older client that omits the
 flag is kept on the direct-model path. A tools-enabled snapshot permits, but
-does not force, task-backed turns; normal model capability checks still apply.
+does not force, task-backed turns in ordinary chats. Teammate conversations
+always require tools. Normal model capability checks still apply.
 Direct-model turns execute no tools, so there is nothing to approve.
 
 This Chat slice intentionally does **not** carry project-memory or
@@ -335,7 +357,7 @@ evidence, and cleanup limits.
 
 ```mermaid
 flowchart LR
-    Policy["Selected Chat Work policy"] --> Snapshot["Frozen Chat grants and exact origins"]
+    Policy["Session or teammate Work policy"] --> Snapshot["Frozen Chat grants and exact origins"]
     Snapshot --> Task["Tools-on backing Task snapshot"]
     Task --> Gate["Runtime and origin checks"]
     Setup["Explicit browser selection in Settings<br/>or environment override"] --> Gate

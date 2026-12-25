@@ -283,6 +283,11 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			return
 		}
 		defer releaseRoster()
+		if projectTurn.Preset != nil {
+			// Turn-local only. The task freezes the effective policy; the
+			// project's shared session never inherits a member's preset.
+			session.AgentPreset = projectTurn.Preset
+		}
 		runCtx = context.WithValue(runCtx, projectChatTurnKey{}, session.ID)
 		runCtx = context.WithValue(runCtx, rosterAdmissionReleaseKey{}, releaseRoster)
 	}

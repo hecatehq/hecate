@@ -19,7 +19,10 @@ import (
 type projectChatTurnKey struct{}
 
 func (req CreateChatMessageRequest) projectRecipient() chatapp.ProjectRecipient {
-	return chatapp.ProjectRecipient{ID: req.TeammateID, ExpectedMembershipRevision: req.ExpectedMembershipRevision}
+	return chatapp.ProjectRecipient{
+		ID: req.TeammateID, ExpectedMembershipRevision: req.ExpectedMembershipRevision,
+		ExpectedExecutionRevision: req.ExpectedExecutionRevision,
+	}
 }
 
 // Only an explicitly selected project root may seed a conversation. Check

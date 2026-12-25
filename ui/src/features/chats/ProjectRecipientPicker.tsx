@@ -10,12 +10,18 @@ export function useProjectRecipient() {
   const roster = useChatTeammates(projectID);
   if (!projectID || !session) return null;
   const address = resolveProjectChatRecipient(session, projectChatRecipient);
-  const selected = roster.choices.find(
+  const member = roster.choices.find(
     (choice) =>
       choice.value === address?.teammateID &&
       choice.revision === address.expectedMembershipRevision,
   );
-  return { ...roster, address, selected, sessionID: session.id };
+  const selected =
+    member &&
+    !member.disabled &&
+    member.expectedExecutionRevision === address?.expectedExecutionRevision
+      ? member
+      : undefined;
+  return { ...roster, address, member, selected, sessionID: session.id };
 }
 
 export function ProjectRecipientPicker({
@@ -26,7 +32,7 @@ export function ProjectRecipientPicker({
   disabled: boolean;
 }) {
   const { actions } = useChat();
-  const { sessionID, choices, selected, loading, failed, refresh } = recipient;
+  const { sessionID, choices, member, selected, loading, failed, refresh } = recipient;
   const label = selected?.label ?? "Choose teammate";
   const notice = loading
     ? "Loading project roster…"
@@ -34,9 +40,13 @@ export function ProjectRecipientPicker({
       ? "Could not load the project roster."
       : !choices.length
         ? "Add a teammate to this project’s roster first."
-        : !selected
+        : !member
           ? "Membership changed. Choose a teammate to send."
-          : "";
+          : member.disabled
+            ? member.detail
+            : !selected
+              ? "Chat profile changed. Review and choose a teammate to send."
+              : selected.detail;
 
   return (
     <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 4 }}>
@@ -47,15 +57,17 @@ export function ProjectRecipientPicker({
         placeholder={label}
         triggerPrefix="@"
         triggerMaxWidth={192}
+        menuMinWidth={300}
         placement="up"
         disabled={disabled}
         onChange={(teammateID) => {
           const choice = choices.find((item) => item.value === teammateID);
-          if (!choice || disabled) return;
+          if (!choice || choice.disabled || disabled) return;
           actions.setProjectChatRecipient({
             sessionID,
             teammateID,
             expectedMembershipRevision: choice.revision,
+            expectedExecutionRevision: choice.expectedExecutionRevision,
           });
         }}
       />
@@ -70,7 +82,7 @@ export function ProjectRecipientPicker({
         <Icon d={Icons.refresh} size={12} />
       </button>
       {notice && (
-        <span role="status" style={{ fontSize: 11, color: "var(--t2)" }}>
+        <span role="status" style={{ fontSize: 11, color: "var(--t2)", overflowWrap: "anywhere" }}>
           {notice}
         </span>
       )}

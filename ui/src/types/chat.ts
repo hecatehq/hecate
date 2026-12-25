@@ -14,12 +14,23 @@ export type ChatTeammateRecord = {
   project_id?: string;
   role_id?: string;
   membership_revision?: string;
+  agent_preset_id?: string;
+  agent_preset_name?: string;
+  execution_revision?: string;
 };
 
 export type ProjectChatRecipient = {
   sessionID: string;
   teammateID: string;
   expectedMembershipRevision: string;
+  expectedExecutionRevision?: string;
+};
+
+export type NewTeammateChat = {
+  teammateID: string;
+  expectedMembershipRevision?: string;
+  expectedExecutionRevision?: string;
+  teammatePreset?: Pick<ChatAgentPresetSnapshotRecord, "id" | "provider_hint" | "model_hint">;
 };
 
 // AgentPresetSnapshotRecord is frozen with a Hecate Chat session at creation.

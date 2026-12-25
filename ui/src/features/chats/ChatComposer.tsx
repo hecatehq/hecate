@@ -319,6 +319,27 @@ export function ChatComposer(props: ChatComposerProps) {
     onOpenLinkedProject,
   } = props;
   const recipient = useProjectRecipient();
+  // A later transcript snapshot can have a different last sender, even for
+  // the same teammate. Once composing, keep the exact reviewed address.
+  const draftAddress = recipient?.address;
+  const hasDraft = Boolean(message.trim() || chat.state.pendingChatAttachments.length);
+  const { setProjectChatRecipient } = chat.actions;
+  useEffect(() => {
+    if (
+      hasDraft &&
+      draftAddress &&
+      draftAddress.sessionID === activeSessionID &&
+      chat.state.projectChatRecipient?.sessionID !== activeSessionID
+    ) {
+      setProjectChatRecipient(draftAddress);
+    }
+  }, [
+    activeSessionID,
+    chat.state.projectChatRecipient,
+    draftAddress,
+    hasDraft,
+    setProjectChatRecipient,
+  ]);
   const sendDisabled = setupSendDisabled || Boolean(recipient && !recipient.selected);
   const chatCancelling =
     rawChatCancelling && chat.state.chatCancellingSessionID === activeSessionID;
@@ -412,6 +433,8 @@ export function ChatComposer(props: ChatComposerProps) {
     activeSessionID,
     recipient?.address?.teammateID,
     recipient?.address?.expectedMembershipRevision,
+    recipient?.address?.expectedExecutionRevision,
+    recipient?.selected?.expectedExecutionRevision,
     attachmentAcceptance,
     attachmentsEnabled,
     imageAttachmentsEnabled,
@@ -1150,7 +1173,8 @@ export function ChatComposer(props: ChatComposerProps) {
                         {recipient?.choices.find(
                           (item) =>
                             item.value === queued.teammate_id &&
-                            item.revision === queued.expected_membership_revision,
+                            item.revision === queued.expected_membership_revision &&
+                            item.expectedExecutionRevision === queued.expected_execution_revision,
                         )?.label ?? queued.teammate_id.slice(-8)}
                       </span>
                     )}
