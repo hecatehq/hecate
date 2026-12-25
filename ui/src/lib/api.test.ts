@@ -17,6 +17,7 @@ import {
   createProjectWorktreeRoot,
   createProjectWorkRole,
   createProjectWorkItem,
+  createTeammate,
   createDictationTranscription,
   deleteChatAttachment,
   deleteChatGrant,
@@ -28,6 +29,8 @@ import {
   deleteProjectRoot,
   deleteProjectWorkRole,
   deleteProjectWorkItem,
+  deleteProjectRosterMember,
+  deleteTeammate,
   discoverLocalProviders,
   discoverProjectRoots,
   dispatchChatStreamEvent,
@@ -56,6 +59,9 @@ import {
   getProjectWorkItemReadiness,
   getProjectWorkItems,
   getProjectWorkRoles,
+  getProjectRoster,
+  getTeammates,
+  putProjectRosterMember,
   getUsageEvents,
   getUsageSummary,
   getWorkspaceSkills,
@@ -83,6 +89,7 @@ import {
   upsertPolicyRule,
   updateChatSession,
   updateProject,
+  updateTeammate,
   updateProjectContextSource,
   updateProjectRoot,
   updateProjectAssignment,
@@ -464,6 +471,36 @@ describe("api client", () => {
     expect(result.data.request_id).toBe("req-123");
     expect(result.data.spans).toHaveLength(1);
     expect(result.data.spans?.[0]?.events).toHaveLength(2);
+  });
+
+  it("keeps teammate edits global and roster changes on the encoded project path", async () => {
+    const profile = { name: "Athena", description: "Reviews design" };
+    const requests = [
+      ["/hecate/v1/teammates", "GET"],
+      ["/hecate/v1/teammates", "POST", profile],
+      ["/hecate/v1/teammates/id%2F1", "PUT", profile],
+      ["/hecate/v1/projects/p%2F2/roster", "GET"],
+      ["/hecate/v1/projects/p%2F2/roster/id%2F1", "PUT", { role_id: "reviewer" }],
+      ["/hecate/v1/projects/p%2F2/roster/id%2F1", "PUT", { role_id: "" }],
+      ["/hecate/v1/projects/p%2F2/roster/id%2F1", "DELETE"],
+      ["/hecate/v1/teammates/id%2F1", "DELETE"],
+    ];
+    fetchMock.mockImplementation(async () => jsonResponse({ object: "ok", data: [] }));
+    await getTeammates();
+    await createTeammate(profile);
+    await updateTeammate("id/1", profile);
+    await getProjectRoster("p/2");
+    await putProjectRosterMember("p/2", "id/1", "reviewer");
+    await putProjectRosterMember("p/2", "id/1", "");
+    await deleteProjectRosterMember("p/2", "id/1");
+    await deleteTeammate("id/1");
+    expect(
+      fetchMock.mock.calls.map(([url, options]) =>
+        typeof options?.body === "string"
+          ? [url, options.method, JSON.parse(options.body)]
+          : [url, options?.method],
+      ),
+    ).toEqual(requests);
   });
 
   it("builds project work coordination requests", async () => {

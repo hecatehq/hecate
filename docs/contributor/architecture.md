@@ -752,6 +752,12 @@ overlays such as task/chat references and context snapshots in its configured
 backend. Do not introduce a second Hecate Projects authority or dual-write
 mirror.
 
+The `projectruntime` store also owns the [teammate directory and roster
+links](../runtime/runtime-api.md#teammates-and-project-rosters). One directory
+entry can appear on many rosters. Each link stores the project and teammate
+IDs and an optional project role ID, not a copy of the role or its launch
+defaults. Project deletion removes its links, not the shared identities.
+
 Project facade mutations use a process-local, project-keyed fence in the API
 composition layer. It does not persist coordination state or replace
 Cairnline. Ordinary mutations are shared admissions. A Cairnline-authoritative

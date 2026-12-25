@@ -82,6 +82,7 @@ type Handler struct {
 	chatExternalFileTurnAdmission     chatAttachmentTurnAdmission
 	stateMutationGate                 stateMutationGate
 	projectMutationGate               projectMutationGate
+	rosterRoleMu                      sync.RWMutex // serializes role removal against validating and saving roster references
 	projects                          projects.Store
 	memory                            memory.Store
 	memoryCandidates                  memory.CandidateStore

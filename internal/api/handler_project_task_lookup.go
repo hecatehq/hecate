@@ -11,7 +11,7 @@ import (
 
 func (h *Handler) taskProjectStore() taskapp.ProjectStore {
 	if h != nil && h.config.ProjectsUseCairnlineOnly() {
-		return cairnlineTaskProjectStore{handler: h}
+		return cairnlineProjectLookup{handler: h}
 	}
 	if h == nil {
 		return nil
@@ -19,11 +19,11 @@ func (h *Handler) taskProjectStore() taskapp.ProjectStore {
 	return h.projects
 }
 
-type cairnlineTaskProjectStore struct {
+type cairnlineProjectLookup struct {
 	handler *Handler
 }
 
-func (store cairnlineTaskProjectStore) Get(ctx context.Context, projectID string) (projects.Project, bool, error) {
+func (store cairnlineProjectLookup) Get(ctx context.Context, projectID string) (projects.Project, bool, error) {
 	if store.handler == nil {
 		return projects.Project{}, false, nil
 	}

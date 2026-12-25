@@ -468,6 +468,8 @@ func (h *Handler) HandleUpdateProjectWorkRole(w http.ResponseWriter, r *http.Req
 }
 
 func (h *Handler) HandleDeleteProjectWorkRole(w http.ResponseWriter, r *http.Request) {
+	h.rosterRoleMu.Lock()
+	defer h.rosterRoleMu.Unlock()
 	projectID := r.PathValue("id")
 	usesCairnlineAuthority := h.projectRoleWritesUseCairnlineAuthority()
 	if !usesCairnlineAuthority && !h.requireProject(w, r, projectID) {
@@ -484,6 +486,9 @@ func (h *Handler) HandleDeleteProjectWorkRole(w http.ResponseWriter, r *http.Req
 		}
 		if roleLoaded {
 			h.mirrorProjectRoleDeleteToCairnline(r.Context(), "project_role_delete", role)
+		}
+		if err := h.deleteProjectRoleRuntimeDefaults(r.Context(), projectID, r.PathValue("role_id")); !writeProjectWorkError(w, err) {
+			return
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)

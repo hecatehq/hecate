@@ -120,6 +120,14 @@ proposal records. Hecate keeps the `/hecate/v1/projects*` API and operator UI as
 its facade over that state; do not add a second Hecate-native portable store,
 backend selector, mirror, migration route, or fallback authority.
 
+Teammates are runtime-wide display identities, not accounts or Agent Presets.
+Keep the directory and project roster links in Hecate's `projectruntime` store.
+Key a membership by project and teammate IDs. Its optional responsibility
+references an existing project role by ID; never copy the role, guess a
+replacement, or infer assignment ownership, execution settings, prompt
+context, or permissions from membership. Removing a member affects only that
+roster. Reject deletion of a teammate still on any roster.
+
 Hecate still owns execution concerns: stable runtime host identity and remote
 supervision posture, Agent Presets, provider/model defaults,
 task and External Agent dispatch, approvals, sandbox and workspace operations,

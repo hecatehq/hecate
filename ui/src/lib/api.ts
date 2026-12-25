@@ -138,6 +138,13 @@ import type {
   UpdateProjectWorkRolePayload,
   UpdateProjectWorkItemPayload,
 } from "../types/project";
+import type {
+  ProjectRosterMemberResponse,
+  ProjectRosterResponse,
+  TeammatePayload,
+  TeammateResponse,
+  TeammatesResponse,
+} from "../types/teammate";
 
 type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -778,6 +785,53 @@ export async function getProjectSetupReadiness(
   return fetchJSON<ProjectSetupReadinessResponse>(
     `${HECATE_API}/projects/${encodeURIComponent(projectID)}/setup-readiness`,
   );
+}
+
+export function getTeammates(signal?: AbortSignal): Promise<TeammatesResponse> {
+  return fetchJSON(`${HECATE_API}/teammates`, { signal });
+}
+
+export function createTeammate(payload: TeammatePayload): Promise<TeammateResponse> {
+  return fetchJSON(`${HECATE_API}/teammates`, { method: "POST", body: payload });
+}
+
+export function updateTeammate(id: string, payload: TeammatePayload): Promise<TeammateResponse> {
+  return fetchJSON(`${HECATE_API}/teammates/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function deleteTeammate(id: string): Promise<void> {
+  return fetchJSON(`${HECATE_API}/teammates/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+function projectRosterURL(projectID: string) {
+  return `${HECATE_API}/projects/${encodeURIComponent(projectID)}/roster`;
+}
+
+export function getProjectRoster(
+  projectID: string,
+  signal?: AbortSignal,
+): Promise<ProjectRosterResponse> {
+  return fetchJSON(projectRosterURL(projectID), { signal });
+}
+
+export function putProjectRosterMember(
+  projectID: string,
+  teammateID: string,
+  roleID: string,
+): Promise<ProjectRosterMemberResponse> {
+  return fetchJSON(`${projectRosterURL(projectID)}/${encodeURIComponent(teammateID)}`, {
+    method: "PUT",
+    body: { role_id: roleID },
+  });
+}
+
+export function deleteProjectRosterMember(projectID: string, teammateID: string): Promise<void> {
+  return fetchJSON(`${projectRosterURL(projectID)}/${encodeURIComponent(teammateID)}`, {
+    method: "DELETE",
+  });
 }
 
 export async function getProjectWorkRoles(projectID: string): Promise<ProjectWorkRolesResponse> {

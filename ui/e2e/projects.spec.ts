@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import type { ProjectRosterMemberRecord, TeammateRecord } from "../src/types/teammate";
 import {
   expect,
   mockGatewayAPIs,
@@ -64,6 +65,61 @@ async function returnProjectsToForeground(page: Page) {
     window.dispatchEvent(new Event("focus"));
   });
 }
+
+test("Project roster reuses one identity with independent responsibilities", async ({ page }) => {
+  const state = await mockProjectJourneyAPIs(page);
+  const { project } = seedNavigationProject(state);
+  const roster = page.getByRole("dialog", { name: "Project roster" });
+  const open = async (id: string) => {
+    await page.goto(`/projects?project=${id}`);
+    await page.getByRole("button", { name: "Project roster" }).click();
+    await expect(roster.getByRole("button", { name: "Add teammate" })).toBeEnabled();
+  };
+  await open(project.id);
+  await roster.getByRole("button", { name: "Add teammate" }).click();
+  await roster.getByLabel("Name", { exact: true }).fill("Athena");
+  await roster.getByLabel("Description").fill("Architecture and review");
+  await roster.getByLabel("Project responsibility").selectOption("navigation_operator");
+  await roster.getByRole("button", { name: "Create and add" }).click();
+  await expect(roster.getByText("Athena", { exact: true })).toBeVisible();
+  await expect(roster).toContainText("Navigation operator");
+
+  // The journey fixture serves a single active project at a time.
+  await page.goto("about:blank");
+  state.projects = [{ ...project, id: "proj_docs", name: "Documentation" }];
+  state.roles = [
+    { ...state.roles[0], project_id: "proj_docs", id: "editor", name: "Editor" },
+    { ...state.roles[0], project_id: "proj_docs", id: "long", name: "A".repeat(80) },
+  ];
+  state.teammates.push({ ...state.teammates[0], id: "another", name: "B".repeat(80) });
+  state.workItems = [];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open("proj_docs");
+  await expect(roster).toContainText("No teammates yet");
+  await roster.getByRole("button", { name: "Add teammate" }).click();
+  await roster
+    .getByRole("combobox", { name: "Teammate", exact: true })
+    .selectOption({ label: "Athena" });
+  await roster.getByLabel("Project responsibility").selectOption("editor");
+  expect(
+    await roster.locator(".dialog-body").evaluate((body) => body.scrollWidth <= body.clientWidth),
+  ).toBe(true);
+  await roster.getByRole("button", { name: "Add to project" }).click();
+  await expect(roster).toContainText("Editor");
+  await roster.getByRole("button", { name: "Remove Athena from project" }).click();
+  await roster.getByRole("button", { name: "Remove from project" }).click();
+  await expect(roster).toContainText("No teammates yet");
+  expect(state.teammates.filter((item) => item.name === "Athena")).toHaveLength(1);
+  expect(state.members).toEqual([
+    {
+      project_id: project.id,
+      teammate_id: state.teammates[0].id,
+      role_id: "navigation_operator",
+      updated_at: NOW,
+    },
+  ]);
+  expect(state.assignments).toHaveLength(0);
+});
 
 test("Projects journey: setup, first work, assignment, evidence, closeout", async ({ page }) => {
   const state = await mockProjectJourneyAPIs(page);
@@ -2325,9 +2381,9 @@ test("Projects attention is keyboard-operable and contained at 320px", async ({ 
   const headerIdentityBox = await page.locator(".project-header-identity").boundingBox();
   expect(headerIdentityBox?.width ?? 0).toBeGreaterThan(160);
   const headerButtons = page.locator('.project-header-actions button[type="button"]');
-  await expect(headerButtons).toHaveCount(5);
-  for (let index = 0; index < 5; index += 1) {
-    const button = headerButtons.nth(index);
+  await expect(headerButtons).toHaveCount(6);
+  await expect(page.getByRole("button", { name: "Project roster" })).toBeVisible();
+  for (const button of await headerButtons.all()) {
     await expect(button).toBeInViewport();
     const buttonBox = await button.boundingBox();
     expect(buttonBox?.width ?? 0).toBeGreaterThanOrEqual(44);
@@ -2911,6 +2967,8 @@ test("Projects settings and memory use typed root and source mutations", async (
 
 async function mockProjectJourneyAPIs(page: Page) {
   const state = {
+    teammates: [] as TeammateRecord[],
+    members: [] as ProjectRosterMemberRecord[],
     projects: [] as ProjectRecord[],
     sources: [] as ProjectContextSourceRecord[],
     skills: [] as ProjectSkillRecord[],
@@ -2957,6 +3015,22 @@ async function mockProjectJourneyAPIs(page: Page) {
   await page.route(/\/hecate\/v1\/agent-presets(?:\?.*)?$/, (route) =>
     route.fulfill(ok({ object: "agent_presets", data: [] })),
   );
+
+  await page.route("/hecate/v1/teammates", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill(ok({ object: "teammates", data: state.teammates }));
+      return;
+    }
+    if (route.request().method() !== "POST") failUnexpectedProjectJourneyRequest(route);
+    const data: TeammateRecord = {
+      ...route.request().postDataJSON(),
+      id: `teammate_${state.teammates.length + 1}`,
+      created_at: NOW,
+      updated_at: NOW,
+    };
+    state.teammates.push(data);
+    await route.fulfill(ok({ object: "teammate", data }, 201));
+  });
 
   await page.route("/hecate/v1/workspace-dialog", (route) =>
     route.fulfill(
@@ -3285,6 +3359,39 @@ async function mockProjectJourneyAPIs(page: Page) {
         return;
       }
       failUnexpectedProjectJourneyRequest(route);
+    }
+    if (resource === "roster") {
+      const id = parts[2];
+      if (method === "GET" && !id) {
+        await route.fulfill(
+          ok({
+            object: "project_roster",
+            data: state.members.filter((m) => m.project_id === projectID),
+          }),
+        );
+        return;
+      }
+      if (!id || !state.teammates.some((t) => t.id === id))
+        failUnexpectedProjectJourneyRequest(route);
+      state.members = state.members.filter(
+        (m) => m.project_id !== projectID || m.teammate_id !== id,
+      );
+      if (method === "DELETE") {
+        await route.fulfill(
+          ok({ object: "project_roster_member.deleted", data: { id, deleted: true } }),
+        );
+        return;
+      }
+      if (method !== "PUT") failUnexpectedProjectJourneyRequest(route);
+      const data: ProjectRosterMemberRecord = {
+        project_id: projectID,
+        teammate_id: id,
+        role_id: request.postDataJSON().role_id,
+        updated_at: NOW,
+      };
+      state.members.push(data);
+      await route.fulfill(ok({ object: "project_roster_member", data }));
+      return;
     }
     if (resource === "roles" && parts.length === 2) {
       if (method === "GET") {
