@@ -69,6 +69,7 @@ func (h *Handler) taskRunOriginGate() *taskruncoord.Gate {
 		h.taskOriginRunGate = taskruncoord.NewOriginGate()
 		h.taskOriginRunGate.SetValidator("chat", h.validateTaskRunOrigin)
 		h.taskOriginRunGate.SetTeammateValidator(h.validateTaskTeammate)
+		h.taskOriginRunGate.SetTeammateTerminalHook(h.finishRosterRemoval)
 		if h.taskRunner != nil {
 			h.taskRunner.SetOriginRunGate(h.taskOriginRunGate)
 		}
@@ -80,11 +81,11 @@ func (h *Handler) taskRunOriginGate() *taskruncoord.Gate {
 // attempts always recheck durable membership independently.
 type rosterAdmissionReleaseKey struct{}
 
-func (h *Handler) validateTaskTeammate(ctx context.Context, projectID string, teammate types.TaskTeammate) error {
+func (h *Handler) validateTaskTeammate(ctx context.Context, projectID string, teammate types.TaskTeammate, runID string) error {
 	if release, ok := ctx.Value(rosterAdmissionReleaseKey{}).(func()); ok {
 		defer release()
 	}
-	err := h.projectWorkApplication().CheckTaskTeammate(ctx, projectID, teammate)
+	err := h.projectWorkApplication().CheckTaskTeammate(ctx, projectID, teammate, runID)
 	if errors.Is(err, projectworkapp.ErrTeammateChanged) {
 		return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, err)
 	}

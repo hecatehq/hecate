@@ -160,6 +160,7 @@ func (r *Runner) applyTerminalRunTransition(ctx context.Context, tr terminalRunT
 	if !result.Applied {
 		return terminalRunTransitionResult{Task: result.Task, Run: result.Run, Approval: result.Approval, Skipped: true}, nil
 	}
+	r.originRunGate.Load().TaskTerminal(ctx, result.Task)
 	for _, approval := range result.CancelledApprovals {
 		waitMS := approvalWaitMilliseconds(approval.CreatedAt, approval.ResolvedAt)
 		r.recordApprovalResolved(ctx, tr.Trace, result.Task.ID, result.Run.ID, approval, "cancelled", waitMS)

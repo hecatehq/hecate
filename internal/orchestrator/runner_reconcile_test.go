@@ -306,7 +306,7 @@ func TestReconcilePendingRuns_OriginValidationControlsRecovery(t *testing.T) {
 		}
 		gate := taskruncoord.NewOriginGate()
 		validationErr := errors.New("roster temporarily unavailable")
-		gate.SetTeammateValidator(func(context.Context, string, types.TaskTeammate) error { return validationErr })
+		gate.SetTeammateValidator(func(context.Context, string, types.TaskTeammate, string) error { return validationErr })
 		runner.SetOriginRunGate(gate)
 		if err := runner.ReconcilePendingRuns(ctx); !errors.Is(err, taskruncoord.ErrOriginValidationFailed) {
 			t.Fatalf("boot reconcile: %v, want transient error", err)

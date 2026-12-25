@@ -25,7 +25,7 @@ func (app *Application) SteerRun(ctx context.Context, task types.Task, cmd Steer
 	if !ok {
 		return taskstate.RunSteeringResult{}, taskstate.ErrSteeringUnavailable
 	}
-	lease, err := app.originRunGate.BeginTask(ctx, task)
+	lease, err := app.originRunGate.BeginTask(ctx, task, cmd.RunID)
 	if err != nil {
 		return taskstate.RunSteeringResult{}, err
 	}

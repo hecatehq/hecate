@@ -107,7 +107,6 @@ test("Project roster reuses one identity with independent responsibilities", asy
   await roster.getByRole("button", { name: "Add to project" }).click();
   await expect(roster).toContainText("Editor");
   await roster.getByRole("button", { name: "Remove Athena from project" }).click();
-  await roster.getByRole("button", { name: "Remove from project" }).click();
   await expect(roster).toContainText("No teammates yet");
   expect(state.teammates.filter((item) => item.name === "Athena")).toHaveLength(1);
   expect(state.members).toEqual([
@@ -120,6 +119,72 @@ test("Project roster reuses one identity with independent responsibilities", asy
     },
   ]);
   expect(state.assignments).toHaveLength(0);
+});
+
+test("Project roster reviews active tasks before deferring removal or stopping now", async ({
+  page,
+}) => {
+  const state = await mockProjectJourneyAPIs(page);
+  const { project } = seedNavigationProject(state);
+  state.teammates = [{ id: "tm", name: "Athena", created_at: NOW, updated_at: NOW }];
+  const member: ProjectRosterMemberRecord = {
+    project_id: project.id,
+    teammate_id: "tm",
+    membership_revision: "m7",
+    role_id: state.roles[0].id,
+    updated_at: NOW,
+  };
+  state.members = [member];
+  const requests: unknown[] = [];
+  await page.route(`/hecate/v1/projects/${project.id}/roster/tm`, async (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (!body.mode) {
+      await route.fulfill({
+        status: 409,
+        json: {
+          error: {
+            type: "roster.busy",
+            review_token: member.removal_mode ? "r2" : "r1",
+            removal_mode: member.removal_mode,
+            active_runs: [
+              { task_id: "t1", run_id: "a", title: "Check routes", status: "running" },
+              { task_id: "t2", run_id: "b", title: "Review links", status: "queued" },
+            ],
+          },
+        },
+      });
+    } else if (body.mode === "finish") {
+      member.removal_mode = "finish";
+      await route.fulfill({ status: 202, json: { object: "project_roster_member", data: member } });
+    } else {
+      await route.fallback();
+    }
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/projects?project=${project.id}`);
+  await page.getByRole("button", { name: "Project roster" }).click();
+  const roster = page.getByRole("dialog", { name: "Project roster" });
+  await roster.getByRole("button", { name: "Remove Athena from project" }).click();
+  await expect(roster.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(roster).toContainText("Remove Athena from Navigation operations?");
+  await expect(roster).toContainText("Check routes · running");
+  await expect(roster).toContainText("Review links · queued");
+  expect(await roster.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(roster).toContainText("Finishing current work before removal");
+  await expect(roster.getByRole("button", { name: /Change responsibility/ })).toHaveCount(0);
+  await roster.getByRole("button", { name: "Review removal of Athena" }).click();
+  await roster.getByRole("button", { name: "Stop work and remove now" }).click();
+  await expect(roster).toContainText("No teammates yet");
+  expect(requests).toEqual([
+    { expected_membership_revision: "m7" },
+    { expected_membership_revision: "m7", mode: "finish", review_token: "r1" },
+    { expected_membership_revision: "m7" },
+    { expected_membership_revision: "m7", mode: "stop", review_token: "r2" },
+  ]);
 });
 
 test("native assignment keeps the reviewed teammate visible after launch", async ({ page }) => {

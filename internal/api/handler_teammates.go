@@ -31,6 +31,7 @@ type teammateResponse struct {
 }
 
 type rosterMemberResponse struct {
+	RemovalMode        string    `json:"removal_mode,omitempty"`
 	MembershipRevision string    `json:"membership_revision"`
 	ProjectID          string    `json:"project_id"`
 	TeammateID         string    `json:"teammate_id"`
@@ -49,7 +50,11 @@ type teammateEnvelope[T any] struct {
 }
 
 func renderRosterMember(m projectruntime.RosterMember) rosterMemberResponse {
-	return rosterMemberResponse{ProjectID: m.ProjectID, TeammateID: m.TeammateID, RoleID: m.RoleID, UpdatedAt: m.UpdatedAt, MembershipRevision: m.MembershipRevision}
+	resp := rosterMemberResponse{ProjectID: m.ProjectID, TeammateID: m.TeammateID, RoleID: m.RoleID, UpdatedAt: m.UpdatedAt, MembershipRevision: m.MembershipRevision}
+	if m.Removal != nil {
+		resp.RemovalMode = m.Removal.Mode
+	}
+	return resp
 }
 
 type TaskTeammateResponse struct {
@@ -81,6 +86,10 @@ func writeTeammateError(w http.ResponseWriter, err error) {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "teammate or membership not found")
 	case errors.Is(err, projectruntime.ErrTeammateInUse):
 		WriteError(w, http.StatusConflict, errCodeConflict, "Remove this teammate from every project before deleting them.")
+	case errors.Is(err, projectruntime.ErrRosterChanged):
+		WriteErrorDetails(w, http.StatusConflict, errCodeConflict, err.Error(), ErrorDetails{
+			UserMessage: "This membership changed or is pending removal. Refresh the roster before trying again.",
+		})
 	case errors.Is(err, projectruntime.ErrInvalid):
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "invalid teammate or roster member")
 	default:
@@ -185,6 +194,13 @@ func (h *Handler) HandleProjectRoster(w http.ResponseWriter, r *http.Request) {
 	ctx, span := h.startTeammateSpan(r, "project.roster.list")
 	defer span.End()
 	items, err := h.projectRoster().List(ctx, r.PathValue("id"))
+	if err == nil && slices.ContainsFunc(items, func(m projectruntime.RosterMember) bool {
+		return m.Removal != nil && m.Removal.Mode == projectruntime.RosterRemovalFinish
+	}) {
+		if err = h.rosterDepartures().Reconcile(ctx, r.PathValue("id"), ""); err == nil {
+			items, err = h.projectRuntime.ListRoster(ctx, r.PathValue("id"))
+		}
+	}
 	if err != nil {
 		writeTeammateError(w, err)
 		return
@@ -216,21 +232,4 @@ func (h *Handler) HandleSetRosterMember(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeTeammateResponse(w, http.StatusOK, "project_roster_member", renderRosterMember(member))
-}
-
-func (h *Handler) HandleRemoveRosterMember(w http.ResponseWriter, r *http.Request) {
-	ctx, span := h.startTeammateSpan(r, "project.roster.remove")
-	defer span.End()
-	id := r.PathValue("teammate_id")
-	// Only the exact local link is needed. A project removed through another
-	// Cairnline client must not permanently pin an otherwise unused identity.
-	lock := h.projectMutationGate.rosterLock(r.PathValue("id"))
-	lock.Lock()
-	err := h.projectRuntime.DeleteRosterMember(ctx, r.PathValue("id"), id)
-	lock.Unlock()
-	if err != nil {
-		writeTeammateError(w, err)
-		return
-	}
-	writeTeammateResponse(w, http.StatusOK, "project_roster_member.deleted", teammateDeletion{ID: id, Deleted: true})
 }

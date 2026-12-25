@@ -297,8 +297,9 @@ func (s *SQLiteStore) DeleteRoleDefaults(ctx context.Context, projectID, roleID 
 		return err
 	}
 	// A role can have roster members even if no launch defaults were set.
+	// Preserve the frozen membership of runs already pending removal.
 	res, err = tx.ExecContext(ctx, `UPDATE `+s.rosterTable+` SET role_id = '', membership_revision = `+s.rosterRevisionExpr()+`,
-		updated_at = ? WHERE project_id = ? AND role_id = ?`, storage.TimestampValue(s.client, time.Now()), projectID, roleID)
+		updated_at = ? WHERE project_id = ? AND role_id = ? AND removal = 'null'`, storage.TimestampValue(s.client, time.Now()), projectID, roleID)
 	if err != nil {
 		return err
 	}

@@ -30,7 +30,7 @@ func (r *Runner) requeueDisconnectedRun(ctx context.Context, task types.Task, ru
 	if run.Status == "running" && r.hasInFlightJob(run.ID) {
 		return nil
 	}
-	originLease, err := r.beginOriginRunMutation(ctx, task)
+	originLease, err := r.beginOriginRunMutation(ctx, task, run.ID)
 	if err != nil {
 		if errors.Is(err, taskruncoord.ErrOriginUnavailable) {
 			_, cancelErr := r.applyTerminalRunTransition(ctx, unavailableOriginTransition(task, run, opts.RequestID, opts.TraceID, nil))

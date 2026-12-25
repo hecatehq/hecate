@@ -113,7 +113,7 @@ func (p *claimedRunProcessor) beginJob() (context.Context, func()) {
 }
 
 func (p *claimedRunProcessor) startClaimedRun(ctx context.Context) bool {
-	originLease, err := p.runner.beginOriginRunMutation(ctx, p.task)
+	originLease, err := p.runner.beginOriginRunMutation(ctx, p.task, p.run.ID)
 	if err != nil {
 		if errors.Is(err, taskruncoord.ErrOriginUnavailable) {
 			p.settleUnavailableOriginClaim(ctx)

@@ -537,7 +537,8 @@ Important boundaries:
 - [Teammates](docs/operator/projects.md#teammates-and-project-rosters) can
   have different responsibilities in different projects. Choose a teammate
   when launching a native assignment to see who owns the task across retries.
-  The choice grants no access and stays out of model context.
+  The choice grants no access and stays out of model context. When removing a
+  busy teammate, let their current work finish or stop it immediately.
 - Context packets snapshot what Hecate assembled for a call. They are audit
   evidence, not durable memory by themselves.
 - Project memory is explicit operator-approved context. Hecate does not write

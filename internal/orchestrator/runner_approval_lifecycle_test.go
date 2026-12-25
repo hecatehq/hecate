@@ -502,7 +502,7 @@ func TestRunnerResolveTaskApproval_RevokedTeammateCanOnlyBeRejected(t *testing.T
 	}
 	runner, _ := newApprovalLifecycleRunner(store)
 	gate := taskruncoord.NewOriginGate()
-	gate.SetTeammateValidator(func(context.Context, string, types.TaskTeammate) error {
+	gate.SetTeammateValidator(func(context.Context, string, types.TaskTeammate, string) error {
 		return taskruncoord.ErrOriginNotFound
 	})
 	runner.SetOriginRunGate(gate)

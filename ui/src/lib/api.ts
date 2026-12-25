@@ -142,6 +142,7 @@ import type {
   AssignmentTeammateRecord,
   ProjectRosterMemberResponse,
   ProjectRosterResponse,
+  RosterRemovalPayload,
   TeammatePayload,
   TeammateResponse,
   TeammatesResponse,
@@ -829,9 +830,14 @@ export function putProjectRosterMember(
   });
 }
 
-export function deleteProjectRosterMember(projectID: string, teammateID: string): Promise<void> {
+export function deleteProjectRosterMember(
+  projectID: string,
+  teammateID: string,
+  body: RosterRemovalPayload,
+): Promise<void> {
   return fetchJSON(`${projectRosterURL(projectID)}/${encodeURIComponent(teammateID)}`, {
     method: "DELETE",
+    body,
   });
 }
 

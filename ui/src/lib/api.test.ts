@@ -482,7 +482,16 @@ describe("api client", () => {
       ["/hecate/v1/projects/p%2F2/roster", "GET"],
       ["/hecate/v1/projects/p%2F2/roster/id%2F1", "PUT", { role_id: "reviewer" }],
       ["/hecate/v1/projects/p%2F2/roster/id%2F1", "PUT", { role_id: "" }],
-      ["/hecate/v1/projects/p%2F2/roster/id%2F1", "DELETE"],
+      ["/hecate/v1/projects/p%2F2/roster/id%2F1", "DELETE", { expected_membership_revision: "m1" }],
+      [
+        "/hecate/v1/projects/p%2F2/roster/id%2F1",
+        "DELETE",
+        {
+          expected_membership_revision: "m1",
+          mode: "stop",
+          review_token: "r1",
+        },
+      ],
       ["/hecate/v1/teammates/id%2F1", "DELETE"],
     ];
     fetchMock.mockImplementation(async () => jsonResponse({ object: "ok", data: [] }));
@@ -492,7 +501,12 @@ describe("api client", () => {
     await getProjectRoster("p/2");
     await putProjectRosterMember("p/2", "id/1", "reviewer");
     await putProjectRosterMember("p/2", "id/1", "");
-    await deleteProjectRosterMember("p/2", "id/1");
+    await deleteProjectRosterMember("p/2", "id/1", { expected_membership_revision: "m1" });
+    await deleteProjectRosterMember("p/2", "id/1", {
+      expected_membership_revision: "m1",
+      mode: "stop",
+      review_token: "r1",
+    });
     await deleteTeammate("id/1");
     expect(
       fetchMock.mock.calls.map(([url, options]) =>

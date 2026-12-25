@@ -166,13 +166,24 @@ rename or retry. This is attribution only: it does not change the prompt,
 model, Work policy, approvals or access. If the selection is out of date,
 reopen the launch review and choose again.
 
-Changing the responsibility or removing the teammate blocks new attempts on
-tasks tied to that membership. Adding them back does not revive old tasks.
-Work already running is not stopped automatically. You can still cancel it
-or reject a pending approval. Start a new assignment to change owners.
+**Remove** affects only this project. An idle teammate leaves immediately.
+If the teammate has queued or running tasks, or work waiting for approval,
+Hecate lists the affected tasks and asks you to choose:
 
-**Edit** updates the directory entry across this runtime. **Remove** takes
-the teammate off this roster only. Deleting a project also leaves its
+- **Finish current work, then remove** keeps the listed runs going, including
+  their normal approval steps. The teammate leaves automatically after the
+  last one ends. Use **Review removal** to stop the remaining work sooner.
+- **Stop work and remove now** cancels those runs and their pending approvals.
+  Stopping does not undo actions already taken. If Hecate cannot confirm
+  cancellation, refresh the roster and review the remaining work before retrying.
+- **Cancel** leaves the roster and work as they were.
+
+Both removal choices block new assignments to this teammate and new attempts
+on the old membership. Changing responsibility also blocks new attempts on
+the previous membership. Adding someone back does not revive old tasks.
+Start a new assignment to change owners.
+
+**Edit** updates the directory entry across this runtime. Deleting a project leaves its
 teammates in the directory. To delete a directory entry, remove the teammate
 from all projects, then select them under **Add teammate** and choose
 **Delete from runtime**. Existing tasks retain the teammate's ID and name

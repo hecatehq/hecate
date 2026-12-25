@@ -21,6 +21,8 @@ func TestStoreConformance_Teammates(t *testing.T) {
 			store := tc.new(t)
 			t.Run("directory and membership", func(t *testing.T) { testRosterLifecycle(t, store) })
 			t.Run("concurrent add and delete", func(t *testing.T) { testRosterDeletionRace(t, store) })
+			t.Run("pending removal", func(t *testing.T) { testRosterRemoval(t, store) })
+			t.Run("concurrent removal and role change", func(t *testing.T) { testRosterRemovalRace(t, store) })
 			if sqlStore, ok := store.(*SQLiteStore); ok {
 				t.Run("migration and reopen", func(t *testing.T) { testRosterMigration(t, sqlStore) })
 			}
@@ -144,6 +146,118 @@ func testRosterLifecycle(t *testing.T, s Store) {
 	}
 }
 
+func testRosterRemoval(t *testing.T, s Store) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := s.CreateTeammate(ctx, Teammate{ID: "reviewer", Name: "Reviewer"}); err != nil {
+		t.Fatal(err)
+	}
+	member := RosterMember{ProjectID: "review", TeammateID: "reviewer", RoleID: "qa"}
+	runs := []string{"run-1", "run-2"}
+	finish := &RosterRemoval{Mode: RosterRemovalFinish, RunIDs: slices.Clone(runs)}
+	injected := member
+	injected.Removal = finish
+	if _, err := s.UpsertRosterMember(ctx, injected); !errors.Is(err, ErrRosterChanged) {
+		t.Fatalf("upsert with removal: %v", err)
+	}
+	original, err := s.UpsertRosterMember(ctx, member)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cas := func(from RosterMember, next *RosterRemoval, want error) {
+		t.Helper()
+		if err := s.CompareAndSetRosterRemoval(ctx, from, next); !errors.Is(err, want) {
+			t.Fatalf("removal %+v -> %+v: %v, want %v", from.Removal, next, err, want)
+		}
+	}
+	pending := func(mode string) RosterMember {
+		t.Helper()
+		members, err := s.ListRoster(ctx, member.ProjectID)
+		if err != nil || len(members) != 1 {
+			t.Fatalf("pending roster: %+v, %v", members, err)
+		}
+		got := members[0]
+		if got.MembershipRevision != original.MembershipRevision || got.RoleID != original.RoleID ||
+			got.Removal == nil || got.Removal.Mode != mode || !slices.Equal(got.Removal.RunIDs, runs) {
+			t.Fatalf("membership %+v, removal %+v; want original membership with %s %v", got, got.Removal, mode, runs)
+		}
+		return got
+	}
+
+	for _, invalid := range []*RosterRemoval{
+		{Mode: "other", RunIDs: runs},
+		{Mode: RosterRemovalFinish},
+		{Mode: RosterRemovalFinish, RunIDs: []string{" "}},
+		{Mode: RosterRemovalStop, RunIDs: []string{"same", "same"}},
+	} {
+		cas(original, invalid, ErrInvalid)
+	}
+	cas(original, finish, nil)
+	finish.RunIDs[0] = "changed"
+	finish.Mode = RosterRemovalStop
+	stale := pending(RosterRemovalFinish)
+	stale.Removal.RunIDs[0] = "changed"
+	cas(stale, nil, ErrRosterChanged)
+	cas(original, nil, ErrRosterChanged)
+	if err := s.DeleteTeammate(ctx, member.TeammateID); !errors.Is(err, ErrTeammateInUse) {
+		t.Fatalf("delete departing teammate: %v", err)
+	}
+	for _, role := range []string{"qa", "dev"} {
+		if _, err := s.UpsertRosterMember(ctx, RosterMember{ProjectID: member.ProjectID, TeammateID: member.TeammateID, RoleID: role}); !errors.Is(err, ErrRosterChanged) {
+			t.Fatalf("upsert with role %q while departing: %v", role, err)
+		}
+	}
+	if _, err := s.UpsertRoleDefaults(ctx, RoleDefaults{ProjectID: member.ProjectID, RoleID: member.RoleID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteRoleDefaults(ctx, member.ProjectID, member.RoleID); err != nil {
+		t.Fatal(err)
+	}
+	leaving := pending(RosterRemovalFinish)
+	stop := &RosterRemoval{Mode: RosterRemovalStop, RunIDs: runs}
+	cas(leaving, &RosterRemoval{Mode: RosterRemovalStop, RunIDs: []string{"other"}}, ErrRosterChanged)
+	cas(leaving, stop, nil)
+	cas(leaving, nil, ErrRosterChanged)
+	stopping := pending(RosterRemovalStop)
+	cas(stopping, leaving.Removal, ErrRosterChanged)
+	cas(stopping, nil, nil)
+	cas(stopping, nil, ErrRosterChanged)
+	rejoined, err := s.UpsertRosterMember(ctx, member)
+	if err != nil || rejoined.Removal != nil || rejoined.MembershipRevision == original.MembershipRevision {
+		t.Fatalf("rejoin: %+v, %v", rejoined, err)
+	}
+	cas(original, stop, ErrRosterChanged)
+	cas(rejoined, nil, nil)
+}
+
+func testRosterRemovalRace(t *testing.T, s Store) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := s.CreateTeammate(ctx, Teammate{ID: "changing", Name: "Reviewer"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 10 {
+		member, err := s.UpsertRosterMember(ctx, RosterMember{ProjectID: "review", TeammateID: "changing", RoleID: "qa"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		updated := member
+		updated.RoleID = "dev"
+		removed := make(chan error, 1)
+		go func() {
+			removed <- s.CompareAndSetRosterRemoval(ctx, member, &RosterRemoval{Mode: RosterRemovalFinish, RunIDs: []string{"run"}})
+		}()
+		_, updateErr := s.UpsertRosterMember(ctx, updated)
+		removeErr := <-removed
+		if !(updateErr == nil && errors.Is(removeErr, ErrRosterChanged) || errors.Is(updateErr, ErrRosterChanged) && removeErr == nil) {
+			t.Fatalf("concurrent update = %v, removal = %v; expected exactly one winner", updateErr, removeErr)
+		}
+		if err := s.DeleteRosterMember(ctx, member.ProjectID, member.TeammateID); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func testRosterMigration(t *testing.T, s *SQLiteStore) {
 	ctx := t.Context()
 	for _, id := range []string{"a", "b"} {
@@ -174,8 +288,22 @@ func testRosterMigration(t *testing.T, s *SQLiteStore) {
 	if a, b := members[0].MembershipRevision, members[1].MembershipRevision; a == "" || b == "" || a == b {
 		t.Fatalf("expected distinct backfilled revisions: %+v", members)
 	}
+	if _, err := s.client.DB().ExecContext(ctx, "ALTER TABLE "+s.rosterTable+" DROP COLUMN removal"); err != nil {
+		t.Fatal(err)
+	}
 	if !slices.Equal(members, reopen()) {
-		t.Fatal("reopening the store changed existing membership revisions")
+		t.Fatal("adding removal changed existing memberships")
+	}
+	next := &RosterRemoval{Mode: RosterRemovalStop, RunIDs: []string{"one", "two"}}
+	if err := s.CompareAndSetRosterRemoval(ctx, members[0], next); err != nil {
+		t.Fatal(err)
+	}
+	got := reopen()
+	if got[0].MembershipRevision != members[0].MembershipRevision || !got[0].Removal.equal(next) || got[1] != members[1] {
+		t.Fatalf("roster after pending removal and reopen: %+v, removal %+v", got, got[0].Removal)
+	}
+	if err := s.CompareAndSetRosterRemoval(ctx, got[0], nil); err != nil {
+		t.Fatalf("finalize after reopen: %v", err)
 	}
 }
 

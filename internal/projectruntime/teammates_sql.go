@@ -3,9 +3,11 @@ package projectruntime
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/hecatehq/hecate/internal/storage"
 )
@@ -30,6 +32,7 @@ CREATE TABLE IF NOT EXISTS %s (
 	teammate_id TEXT NOT NULL REFERENCES %s(id),
 	role_id TEXT NOT NULL,
 	membership_revision TEXT NOT NULL,
+	removal TEXT NOT NULL DEFAULT 'null',
 	updated_at %s NOT NULL,
 	PRIMARY KEY (project_id, teammate_id)
 )`, s.rosterTable, s.teammatesTable, ts)); err != nil {
@@ -38,7 +41,16 @@ CREATE TABLE IF NOT EXISTS %s (
 	if err := s.migrateMembershipRevision(ctx); err != nil {
 		return err
 	}
-	_, err := s.client.DB().ExecContext(ctx, fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %s ON %s(teammate_id)`, s.client.QualifiedTable("project_roster_teammate_idx"), s.rosterTable))
+	exists, err := storage.ColumnExists(ctx, s.client, s.client.TableName("project_roster"), "removal")
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if _, err := s.client.DB().ExecContext(ctx, "ALTER TABLE "+s.rosterTable+" ADD COLUMN removal TEXT NOT NULL DEFAULT 'null'"); err != nil {
+			return err
+		}
+	}
+	_, err = s.client.DB().ExecContext(ctx, fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %s ON %s(teammate_id)`, s.client.QualifiedTable("project_roster_teammate_idx"), s.rosterTable))
 	return err
 }
 
@@ -70,7 +82,7 @@ func (s *SQLiteStore) migrateMembershipRevision(ctx context.Context) error {
 }
 
 const teammateColumns = "id, name, description, created_at, updated_at"
-const rosterColumns = "project_id, teammate_id, role_id, membership_revision, updated_at"
+const rosterColumns = "project_id, teammate_id, role_id, membership_revision, updated_at, removal"
 
 func scanTeammate(row scanner) (Teammate, error) {
 	var t Teammate
@@ -89,7 +101,14 @@ func scanTeammate(row scanner) (Teammate, error) {
 func scanMember(row scanner) (RosterMember, error) {
 	var m RosterMember
 	var updated any
-	if err := row.Scan(&m.ProjectID, &m.TeammateID, &m.RoleID, &m.MembershipRevision, &updated); err != nil {
+	var removal string
+	if err := row.Scan(&m.ProjectID, &m.TeammateID, &m.RoleID, &m.MembershipRevision, &updated, &removal); err != nil {
+		return RosterMember{}, err
+	}
+	if err := json.Unmarshal([]byte(removal), &m.Removal); err != nil {
+		return RosterMember{}, err
+	}
+	if err := validateRosterRemoval(nil, m.Removal); err != nil {
 		return RosterMember{}, err
 	}
 	var err error
@@ -179,17 +198,54 @@ func (s *SQLiteStore) UpsertRosterMember(ctx context.Context, m RosterMember) (R
 	if err != nil {
 		return RosterMember{}, err
 	}
-	row := s.client.DB().QueryRowContext(ctx, `INSERT INTO `+s.rosterTable+` (`+rosterColumns+`) VALUES (?, ?, ?, ?, ?)
+	row := s.client.DB().QueryRowContext(ctx, `INSERT INTO `+s.rosterTable+` (`+rosterColumns+`) VALUES (?, ?, ?, ?, ?, 'null')
 		ON CONFLICT(project_id, teammate_id) DO UPDATE SET role_id = excluded.role_id,
 			membership_revision = CASE WHEN `+s.rosterTable+`.role_id = excluded.role_id
 				THEN `+s.rosterTable+`.membership_revision ELSE excluded.membership_revision END,
 			updated_at = excluded.updated_at
+		WHERE `+s.rosterTable+`.removal = 'null'
 		RETURNING `+rosterColumns, m.ProjectID, m.TeammateID, m.RoleID, m.MembershipRevision, storage.TimestampValue(s.client, m.UpdatedAt))
 	stored, err := scanMember(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return RosterMember{}, ErrRosterChanged
+	}
 	if rosterForeignKeyViolation(err) {
 		return RosterMember{}, ErrNotFound
 	}
 	return stored, err
+}
+
+func (s *SQLiteStore) CompareAndSetRosterRemoval(ctx context.Context, m RosterMember, next *RosterRemoval) error {
+	if err := validateRosterRemoval(m.Removal, next); err != nil {
+		return err
+	}
+	// Use the same canonical JSON text on both backends, including JSON null
+	// for a member that has not begun removal.
+	prev, err := json.Marshal(m.Removal)
+	if err != nil {
+		return err
+	}
+	const where = " WHERE project_id = ? AND teammate_id = ? AND membership_revision = ? AND removal = ?"
+	var res sql.Result
+	if next == nil {
+		res, err = s.client.DB().ExecContext(ctx, "DELETE FROM "+s.rosterTable+where,
+			m.ProjectID, m.TeammateID, m.MembershipRevision, string(prev))
+	} else {
+		encoded, encodeErr := json.Marshal(next)
+		if encodeErr != nil {
+			return encodeErr
+		}
+		res, err = s.client.DB().ExecContext(ctx, "UPDATE "+s.rosterTable+" SET removal = ?, updated_at = ?"+where,
+			string(encoded), storage.TimestampValue(s.client, time.Now()), m.ProjectID, m.TeammateID, m.MembershipRevision, string(prev))
+	}
+	if err != nil {
+		return err
+	}
+	count, err := res.RowsAffected()
+	if err == nil && count == 0 {
+		return ErrRosterChanged
+	}
+	return err
 }
 
 func (s *SQLiteStore) DeleteRosterMember(ctx context.Context, projectID, teammateID string) error {

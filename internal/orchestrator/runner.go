@@ -611,11 +611,11 @@ func (r *Runner) validateQAWorkspace(task types.Task, run types.TaskRun) (types.
 	return run, nil
 }
 
-func (r *Runner) beginOriginRunMutation(ctx context.Context, task types.Task) (*taskruncoord.Lease, error) {
+func (r *Runner) beginOriginRunMutation(ctx context.Context, task types.Task, runID string) (*taskruncoord.Lease, error) {
 	if r == nil {
 		return nil, nil
 	}
-	return r.originRunGate.Load().BeginTask(ctx, task)
+	return r.originRunGate.Load().BeginTask(ctx, task, runID)
 }
 
 func (r *Runner) StartTaskWithRunInitializer(ctx context.Context, task types.Task, idgen func(prefix string) string, init func(*types.TaskRun)) (*StartTaskResult, error) {
@@ -769,7 +769,7 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 		return nil, fmt.Errorf("%w: %q", taskstate.ErrTaskNotFound, task.ID)
 	}
 	task = currentTask
-	lease, err := r.beginOriginRunMutation(ctx, task)
+	lease, err := r.beginOriginRunMutation(ctx, task, "")
 	if err != nil {
 		return nil, err
 	}

@@ -1,8 +1,9 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import type { ProjectWorkRoleRecord } from "../../types/project";
-import type { TeammateRecord } from "../../types/teammate";
+import type { RosterRemovalMode, RosterRemovalReview, TeammateRecord } from "../../types/teammate";
 import { InlineError, Modal } from "../shared/ui";
+import { workStatusLabel } from "./projectDisplay";
 import {
   projectWorkFieldLabelStyle,
   projectWorkFieldStyle,
@@ -18,6 +19,7 @@ type Props = {
 };
 
 type Mode = "list" | "add" | "edit" | "responsibility" | "remove" | "delete";
+type Review = RosterRemovalReview & { revision: string; changed: boolean };
 
 export function ProjectRosterModal({ projectName, roles, roster, onClose }: Props) {
   const [mode, setMode] = useState<Mode>("list");
@@ -27,6 +29,7 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
   const [description, setDescription] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [review, setReview] = useState<Review>();
   const inFlight = useRef(false);
   const addRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -41,7 +44,7 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
   const selected = roster.teammates.find((item) => item.id === id);
   const creating = mode === "add" && !id;
   const identity = mode === "edit" || creating;
-  const destructive = mode === "delete" || mode === "remove";
+  const stopping = review?.removal_mode === "stop" || memberships.get(id)?.removal_mode === "stop";
   const missingRole = roleID && !roles.some((item) => item.id === roleID);
   const valid = (!identity || name.trim().length > 0) && !missingRole;
   const initialFocus = {
@@ -56,11 +59,16 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
     add: creating ? "Create and add" : "Add to project",
     edit: "Save teammate",
     responsibility: "Save responsibility",
-    remove: "Remove from project",
     delete: "Delete from runtime",
   };
 
+  const { watchDepartures } = roster;
+  useLayoutEffect(() => {
+    if (mode === "list" && !pending) return watchDepartures();
+  }, [mode, pending, watchDepartures]);
+
   function show(next: Mode, teammate?: TeammateRecord) {
+    setReview(undefined);
     setMode(next);
     setID(teammate?.id ?? "");
     setRoleID(
@@ -71,19 +79,45 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
     setError("");
   }
 
-  async function submit() {
-    if (inFlight.current || !valid || mode === "list") return;
+  function submit() {
+    if (!valid || mode === "list" || mode === "remove") return;
     const payload = { name: name.trim(), description: description.trim() };
     let change: RosterChange;
     if (mode === "edit") change = { kind: "edit", id, payload };
     else if (creating) change = { kind: "create", payload, roleID };
-    else if (mode === "remove" || mode === "delete") change = { kind: mode, id };
+    else if (mode === "delete") change = { kind: mode, id };
     else change = { kind: "assign", id, roleID };
+    void save(change);
+  }
+
+  function confirmRemoval(choice: RosterRemovalMode) {
+    if (!review || (stopping && choice === "finish")) return;
+    void save({
+      kind: "remove",
+      id,
+      payload: {
+        expected_membership_revision: review.revision,
+        mode: choice,
+        review_token: review.review_token,
+      },
+    });
+  }
+
+  async function save(change: RosterChange) {
+    if (inFlight.current) return;
     inFlight.current = true;
     setPending(true);
     setError("");
     try {
       const result = await roster.save(change);
+      if (change.kind === "remove" && result.review) {
+        setReview({
+          ...result.review,
+          revision: change.payload.expected_membership_revision,
+          changed: !!change.payload.mode,
+        });
+        return;
+      }
       if (result.createdID) setID(result.createdID);
       if (result.error) setError(result.error);
       else show("list");
@@ -97,7 +131,7 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
     <Modal
       title="Project roster"
       dismissible={!pending}
-      focusToken={`${mode}:${roster.loading}:${pending}`}
+      focusToken={!pending && review ? review : `${mode}:${roster.loading}:${pending}`}
       initialFocusRef={initialFocus[mode]}
       onClose={onClose}
       footer={
@@ -117,25 +151,59 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
               ref={cancelRef}
               type="button"
               className="btn btn-ghost"
-              onClick={() => show("list")}
+              aria-describedby={review ? formID + "-review" : undefined}
+              onClick={() => {
+                if (
+                  review?.removal_mode &&
+                  review.removal_mode !== memberships.get(id)?.removal_mode
+                ) {
+                  roster.reload();
+                }
+                show("list");
+              }}
               disabled={pending}
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              form={formID}
-              className={destructive ? "btn btn-danger" : "btn btn-primary"}
-              disabled={!valid || pending}
-            >
-              {pending ? "Saving…" : action[mode]}
-            </button>
+            {mode === "remove" ? (
+              review && (
+                <>
+                  {!stopping && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={pending}
+                      onClick={() => confirmRemoval("finish")}
+                    >
+                      Finish current work, then remove
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    disabled={pending}
+                    onClick={() => confirmRemoval("stop")}
+                  >
+                    Stop work and remove now
+                  </button>
+                </>
+              )
+            ) : (
+              <button
+                type="submit"
+                form={formID}
+                className={mode === "delete" ? "btn btn-danger" : "btn btn-primary"}
+                disabled={!valid || pending}
+              >
+                {pending ? "Saving…" : action[mode]}
+              </button>
+            )}
           </div>
         )
       }
     >
       <div style={{ display: "grid", gap: 12, overflowWrap: "anywhere", fontSize: 13 }}>
-        <strong>{projectName}</strong>
+        {!review && <strong>{projectName}</strong>}
         {error && <InlineError message={error} />}
         {roster.loading ? (
           <div role="status">Loading roster…</div>
@@ -143,7 +211,7 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
           <>
             <InlineError message={roster.error} />
             <button type="button" className="btn btn-ghost" onClick={roster.reload}>
-              Retry
+              Refresh roster
             </button>
           </>
         ) : mode === "list" ? (
@@ -153,7 +221,9 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
               Adding a teammate does not grant access or start work.
             </div>
             {members.map((item) => {
-              const role = memberships.get(item.id)?.role_id;
+              const membership = memberships.get(item.id)!;
+              const role = membership.role_id;
+              const removing = membership.removal_mode;
               const label = roster.labels.get(item.id);
               return (
                 <div
@@ -175,15 +245,24 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
                   {item.description && (
                     <div style={projectWorkSubtleTextStyle}>{item.description}</div>
                   )}
+                  {removing && (
+                    <div role="status">
+                      {removing === "finish"
+                        ? "Finishing current work before removal"
+                        : "Stopping work before removal"}
+                    </div>
+                  )}
                   <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      type="button"
-                      aria-label={`Change responsibility for ${label}`}
-                      onClick={() => show("responsibility", item)}
-                    >
-                      Change responsibility
-                    </button>
+                    {!removing && (
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        type="button"
+                        aria-label={`Change responsibility for ${label}`}
+                        onClick={() => show("responsibility", item)}
+                      >
+                        Change responsibility
+                      </button>
+                    )}
                     <button
                       className="btn btn-ghost btn-sm"
                       type="button"
@@ -195,22 +274,58 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
                     <button
                       className="btn btn-ghost btn-sm"
                       type="button"
-                      aria-label={`Remove ${label} from project`}
-                      onClick={() => show("remove", item)}
+                      aria-label={
+                        removing ? `Review removal of ${label}` : `Remove ${label} from project`
+                      }
+                      onClick={() => {
+                        show("remove", item);
+                        void save({
+                          kind: "remove",
+                          id: item.id,
+                          payload: { expected_membership_revision: membership.membership_revision },
+                        });
+                      }}
                     >
-                      Remove
+                      {removing ? "Review removal" : "Remove"}
                     </button>
                   </div>
                 </div>
               );
             })}
           </>
+        ) : mode === "remove" ? (
+          <>
+            {review && (
+              <div id={formID + "-review"} style={{ display: "grid", gap: 10 }}>
+                <div>
+                  Remove <strong>{roster.labels.get(id)}</strong> from {projectName}?
+                </div>
+                {review.changed && (
+                  <div role="alert">Current work changed. Review it again before removing.</div>
+                )}
+                <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
+                  {review.active_runs.map((run) => (
+                    <li key={run.run_id}>
+                      {run.title.trim() || "Untitled task"} · {workStatusLabel(run.status)}
+                    </li>
+                  ))}
+                </ul>
+                <div style={projectWorkSubtleTextStyle}>
+                  {stopping
+                    ? "Stopping has already been requested. You can retry if work is still active."
+                    : "We recommend letting current work finish. Stopping now cancels the listed runs."}{" "}
+                  Removal blocks new runs here but keeps task history and other projects intact.
+                </div>
+              </div>
+            )}
+            {pending && <div role="status">Removing {roster.labels.get(id)}…</div>}
+          </>
         ) : (
           <form
             id={formID}
             onSubmit={(event) => {
               event.preventDefault();
-              void submit();
+              submit();
             }}
             style={{ display: "grid", gap: 12, minWidth: 0 }}
           >
@@ -326,19 +441,12 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
                 </select>
               </div>
             )}
-            {mode === "remove" && (
-              <div>
-                Remove <strong>{roster.labels.get(id)}</strong> from this project? Their profile and
-                other projects will stay unchanged.
+            {currentRole && mode === "responsibility" && currentRole !== roleID && (
+              <div role="status" style={projectWorkSubtleTextStyle}>
+                Existing tasks keep their history. Changing or removing this responsibility blocks
+                further runs of those tasks as this teammate.
               </div>
             )}
-            {currentRole &&
-              (mode === "remove" || (mode === "responsibility" && currentRole !== roleID)) && (
-                <div role="status" style={projectWorkSubtleTextStyle}>
-                  Existing tasks keep their history. Changing or removing this responsibility blocks
-                  further runs of those tasks as this teammate.
-                </div>
-              )}
             {mode === "delete" && (
               <div>
                 Permanently delete <strong>{roster.labels.get(id)}</strong> from this runtime? Only

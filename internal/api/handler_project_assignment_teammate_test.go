@@ -152,7 +152,7 @@ func TestProjectWorkAPI_AssignmentTeammateRevokedAtFirstAdmission(t *testing.T) 
 	seedProjectWorkAssignmentStartTest(t, h, projectWorkAssignmentStartSeed{Workspace: t.TempDir(), Driver: projectwork.AssignmentDriverHecateTask})
 	c := newAPITestClient(t, server)
 	member := addAssignmentTeammate(t, c, teammateTestProject, "role_backend", "Athena")
-	h.taskRunOriginGate().SetTeammateValidator(func(ctx context.Context, projectID string, teammate types.TaskTeammate) error {
+	h.taskRunOriginGate().SetTeammateValidator(func(ctx context.Context, projectID string, teammate types.TaskTeammate, runID string) error {
 		lock := h.projectMutationGate.rosterLock(projectID)
 		if lock.TryLock() {
 			lock.Unlock()
@@ -162,7 +162,7 @@ func TestProjectWorkAPI_AssignmentTeammateRevokedAtFirstAdmission(t *testing.T) 
 		if err := h.projectRuntime.DeleteRosterMember(ctx, projectID, teammate.TeammateID); err != nil {
 			t.Fatal(err)
 		}
-		err := h.validateTaskTeammate(ctx, projectID, teammate)
+		err := h.validateTaskTeammate(ctx, projectID, teammate, runID)
 		if !lock.TryLock() {
 			t.Fatal("membership check did not release the roster")
 		}

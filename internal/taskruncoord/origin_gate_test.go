@@ -6,7 +6,51 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/hecatehq/hecate/pkg/types"
 )
+
+func TestOriginGate_RosterRemovalFencesOnlyNewAttemptsForOneMembership(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	gate := NewOriginGate()
+	gate.SetTeammateValidator(func(context.Context, string, types.TaskTeammate, string) error { return nil })
+	task := types.Task{OriginKind: "project_work_item", OriginID: "work", Teammate: types.TaskTeammate{TeammateID: "athena", MembershipRevision: "first"}}
+	lease, err := gate.BeginTask(ctx, task, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Cancellation avoids a timing-dependent test: closing cannot succeed
+	// while this attempt is admitted but has not yet published its run.
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := gate.CloseMembership(cancelled, "first"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("close during admission: %v", err)
+	}
+	lease.Release()
+	fence, err := gate.CloseMembership(ctx, "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fence.Release()
+	if _, err := gate.BeginTask(ctx, task, ""); !errors.Is(err, ErrOriginRunAdmissionClosed) {
+		t.Fatalf("late attempt: %v", err)
+	}
+	current, err := gate.BeginTask(ctx, task, "existing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	current.Release()
+	task.Teammate.MembershipRevision = "other"
+	other, err := gate.BeginTask(ctx, task, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Release()
+	if len(gate.states) != 1 {
+		t.Fatalf("leaked admission: %+v", gate.states)
+	}
+}
 
 func TestOriginGate_CloseWaitsForAdmittedMutationAndRejectsLateAdmission(t *testing.T) {
 	t.Parallel()

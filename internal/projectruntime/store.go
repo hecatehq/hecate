@@ -177,7 +177,8 @@ func (s *MemoryStore) DeleteRoleDefaults(_ context.Context, projectID, roleID st
 	key := roleDefaultsKey(projectID, roleID)
 	_, found := s.roleDefaults[key]
 	for k, member := range s.roster {
-		if member.ProjectID == projectID && roleID != "" && member.RoleID == roleID {
+		// Departing members retain their original role and revision until their runs settle.
+		if member.ProjectID == projectID && roleID != "" && member.RoleID == roleID && member.Removal == nil {
 			member.RoleID = ""
 			member.MembershipRevision = rand.Text()
 			member.UpdatedAt = time.Now().UTC()

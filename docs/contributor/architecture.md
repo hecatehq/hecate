@@ -766,15 +766,29 @@ reads that snapshot through its execution reference only if the Task matches
 the project, work item and assignment. The origin gate checks the durable
 membership again on subsequent admissions, including claimed queue jobs.
 
+`projectapp.RosterDepartures` fences new attempts for one membership through
+`taskruncoord` and reads only task/run IDs, titles and status from task state.
+The review token covers that snapshot. A conditional roster write records
+the decision and run IDs before any cancellation. A terminal hook and roster
+refresh can settle a deferred removal without deleting a later membership.
+Cancellation runs outside the project lock. Only the operator can retry a
+failed stop; the pending decision survives restart on durable backends.
+
 ```mermaid
 flowchart LR
     Role["Cairnline assignment role"] --> Review["Native launch review"]
     Roster["Hecate roster and revision"] --> Review
     Review -->|Optional selection| Task["Task with launch attribution"]
-    Task --> Gate{"Membership still valid<br/>or unnamed?"}
+    Task --> Gate{"Unnamed, current member,<br/>or reviewed finishing run?"}
     Roster --> Gate
     Gate -->|Yes| Run["Normal run and policy checks"]
     Gate -->|No| Stop["Block new execution"]
+    Roster --> Removal{"Remove member"}
+    Removal -->|Idle| Removed["Remove this membership"]
+    Removal -->|Finish| Wait["Await reviewed runs"]
+    Removal -->|Stop| Cancel["Cancel reviewed runs and drain workers"]
+    Wait -->|All terminal| Removed
+    Cancel -->|Confirmed| Removed
 ```
 
 Project facade mutations use a process-local, project-keyed fence in the API
