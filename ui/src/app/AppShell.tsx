@@ -6,6 +6,7 @@ import { useProjects } from "./state/projects";
 import { useRuntime } from "./state/runtime";
 import { useSettings } from "./state/settings";
 import { useChatTarget } from "./state/derived";
+import { ApprovalInbox } from "./ApprovalInbox";
 import { useChatActions } from "./state/coordinators/chat";
 import { useWiredSettingsActions } from "./state/coordinators/wired";
 import { deriveSessionState } from "./runtimeConsoleDashboard";
@@ -658,9 +659,13 @@ function AuthenticatedShell({
   }
 
   async function openChatFromTask(sessionID: string, messageID?: string) {
+    chatActions.setChatTarget("agent");
+    return openExistingChat(sessionID, messageID);
+  }
+
+  async function openExistingChat(sessionID: string, messageID?: string) {
     const navigationGeneration = ++taskChatNavigationGenerationRef.current;
     setChatFocusRequest({ chatID: sessionID, messageID: messageID ?? "", nonce: Date.now() });
-    chatActions.setChatTarget("agent");
     if (onChatNavigate) {
       onChatNavigate({ chatID: sessionID, messageID: messageID || null });
       return;
@@ -949,6 +954,37 @@ function AuthenticatedShell({
           </a>
         )}
         <span className="hecate-statusbar__brand">hecate</span>
+        <ApprovalInbox
+          disabled={chatWorkspaceDiscardPending}
+          agentName={(id) =>
+            providersAndModels.state.agentAdapters.find((agent) => agent.id === id)?.name || id
+          }
+          onReview={(entry) => {
+            if (entry.source === "task") {
+              openTaskFromChat(entry.task_id, entry.run_id);
+              return;
+            }
+            if (
+              activeWorkspace === "chats" &&
+              chat.actions.currentActiveChatSessionID() === entry.session_id &&
+              chat.state.activeChatSession?.id === entry.session_id &&
+              chatNavigation?.chatID === entry.session_id
+            )
+              return;
+            if (
+              chat.actions.hasPendingChatAttachments() ||
+              chat.actions.hasChatAttachmentTurn() ||
+              chat.actions.isChatOwnershipMutationInFlight()
+            ) {
+              settingsActions.setNoticeMessage(
+                "error",
+                "Finish the current chat action or remove unsent files before switching chats.",
+              );
+              return;
+            }
+            void openExistingChat(entry.session_id);
+          }}
+        />
         {runtimeVersion && (
           <>
             <span className="hecate-statusbar__sep hecate-statusbar__sep--runtime">|</span>

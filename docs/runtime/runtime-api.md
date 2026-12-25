@@ -760,6 +760,23 @@ runs can still return `404 not_found` when no stored or linked packet exists.
 
 ## Approval endpoints
 
+### Pending approval inbox
+
+`GET /hecate/v1/approvals/pending` is a read-only, remote-safe snapshot
+(`Cache-Control: private, no-store`). The object is `pending_approvals`; `data`
+contains up to 50 entries, oldest first, and `has_more` indicates truncation.
+Each item carries `id`, `kind`, `created_at`, and one typed destination:
+
+- `source: task` — `task_id` and `run_id` for a pending approval whose Run is
+  awaiting approval. This includes native Chat-backed Tasks exactly once.
+- `source: external_agent` — `adapter_id` and `session_id` for a persisted,
+  unexpired request with a live permission waiter in this runtime process.
+
+The two owners are read independently. The snapshot can change before navigation;
+resolve only through the original Task or Chat after viewing the current decision.
+An unavailable source returns an error, not an empty list. No command, workspace,
+prompt, or permission payload is included.
+
 - `GET /hecate/v1/tasks/{id}/approvals`
 - `GET /hecate/v1/tasks/{id}/approvals/{approval_id}`
 - `POST /hecate/v1/tasks/{id}/approvals/{approval_id}/resolve`

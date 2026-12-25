@@ -96,6 +96,11 @@ unless there is an explicit product reason and a documented follow-up.
 
 ## Information architecture
 
+The status-bar approval inbox is a read-only navigation aid. Keep native
+Chat approvals on their Task/Run owner; route External Agent requests to the
+owning Chat. Do not fetch transcripts for the count, duplicate permissions,
+or resolve from stale inbox state. Preserve draft and discard navigation guards.
+
 Organize the UI around operator jobs, not components:
 
 - Understand local runtime readiness and current configuration.

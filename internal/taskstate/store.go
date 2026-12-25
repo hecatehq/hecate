@@ -452,6 +452,7 @@ type Store interface {
 	CreateApproval(ctx context.Context, approval types.TaskApproval) (types.TaskApproval, error)
 	GetApproval(ctx context.Context, taskID, approvalID string) (types.TaskApproval, bool, error)
 	ListApprovals(ctx context.Context, taskID string) ([]types.TaskApproval, error)
+	ListWaitingApprovals(ctx context.Context, limit int) ([]WaitingApproval, error)
 	UpdateApproval(ctx context.Context, approval types.TaskApproval) (types.TaskApproval, error)
 	UpdatePendingApproval(ctx context.Context, approval types.TaskApproval) (types.TaskApproval, bool, error)
 

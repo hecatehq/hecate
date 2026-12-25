@@ -1495,6 +1495,7 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS "%s_run_idx_idx" ON %s (run_id, step_index ASC, id ASC)`, stepsUnquoted, s.stepsTable),
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, run_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT '', created_at %s, payload TEXT NOT NULL)`, s.approvalsTable, timestampColumn),
 		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS "%s_task_created_idx" ON %s (task_id, created_at DESC, id DESC)`, approvalsUnquoted, s.approvalsTable),
+		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS "%s_pending_idx" ON %s (created_at, id) WHERE status = 'pending'`, approvalsUnquoted, s.approvalsTable),
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, run_id TEXT NOT NULL, step_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', created_at %s, payload TEXT NOT NULL)`, s.artifactsTable, timestampColumn),
 		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS "%s_task_run_created_idx" ON %s (task_id, run_id, created_at DESC, id DESC)`, artifactsUnquoted, s.artifactsTable),
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (sequence %s, task_id TEXT NOT NULL, run_id TEXT NOT NULL, event_type TEXT NOT NULL DEFAULT '', event_data TEXT NOT NULL DEFAULT '{}', request_id TEXT NOT NULL DEFAULT '', trace_id TEXT NOT NULL DEFAULT '', created_at %s)`, s.eventsTable, storage.AutoIDColumn(s.client), timestampColumn),
