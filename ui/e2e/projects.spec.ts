@@ -107,6 +107,7 @@ test("Project roster reuses one identity with independent responsibilities", asy
   await roster.getByRole("button", { name: "Add to project" }).click();
   await expect(roster).toContainText("Editor");
   await roster.getByRole("button", { name: "Remove Athena from project" }).click();
+  await roster.getByRole("button", { name: "Confirm removal" }).click();
   await expect(roster).toContainText("No teammates yet");
   expect(state.teammates.filter((item) => item.name === "Athena")).toHaveLength(1);
   expect(state.members).toEqual([
@@ -173,6 +174,7 @@ test("Project roster reviews active tasks before deferring removal or stopping n
   await page.getByRole("button", { name: "Project roster" }).click();
   const roster = page.getByRole("dialog", { name: "Project roster" });
   await roster.getByRole("button", { name: "Remove Athena from project" }).click();
+  await roster.getByRole("button", { name: "Confirm removal" }).click();
   await expect(roster.getByRole("button", { name: "Cancel" })).toBeFocused();
   await expect(roster).toContainText("Remove Athena from Navigation operations?");
   const review = roster.getByRole("region", { name: "Affected work" });

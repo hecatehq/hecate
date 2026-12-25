@@ -292,4 +292,16 @@ func testNotebookMigration(t *testing.T, s *SQLiteStore) {
 	for _, owner := range owners {
 		assertNotebook(t, reopened, owner, testNotebook("saved", owner))
 	}
+	// Clearing SQL rows must not require restarting the built-in contact.
+	if _, err := reopened.Clear(ctx); err != nil {
+		t.Fatal(err)
+	}
+	personal := RosterMember{TeammateID: types.PersonalTeammateID}
+	assertNotebook(t, reopened, personal, TeammateMemory{})
+	if err := reopened.CompareAndSetTeammateMemory(ctx, personal, "saved", testNotebook("stale", personal)); !errors.Is(err, ErrMemoryChanged) {
+		t.Fatalf("unexpected stale result after clear: %v", err)
+	}
+	if err := reopened.CompareAndSetTeammateMemory(ctx, personal, "", testNotebook("again", personal)); err != nil {
+		t.Fatal(err)
+	}
 }

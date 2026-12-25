@@ -21,6 +21,7 @@ type Props = {
   label: string;
   projectName?: string;
   disabled?: boolean;
+  onConfirming?: (pending: boolean) => void;
 };
 type Notebook = TeammateMemoryResponse["data"];
 type Review = {
@@ -76,7 +77,11 @@ function reviewChange(book: Notebook, next: Notebook, change: TeammateMemoryChan
     (change.action === "add" && next.lessons.length !== book.lessons.length + 1)
   )
     throw new Error("Unverified preview");
-  return { before, after, body: { ...change, preview_digest: digest } };
+  return {
+    before: before && next.prior_status ? { ...before, status: next.prior_status } : before,
+    after,
+    body: { ...change, preview_digest: digest },
+  };
 }
 
 export function TeammateMemory(props: Props) {
@@ -94,7 +99,7 @@ export function TeammateMemory(props: Props) {
   return <MemoryDisclosure key={key} {...props} />;
 }
 
-function MemoryDisclosure({ label, projectName, target, disabled }: Props) {
+function MemoryDisclosure({ label, projectName, target, disabled, onConfirming }: Props) {
   const id = useId();
   const [book, setBook] = useState<Notebook>();
   const [editor, setEditor] = useState<"add" | TeammateLesson>();
@@ -107,6 +112,11 @@ function MemoryDisclosure({ label, projectName, target, disabled }: Props) {
   const open = !!(book || pending || error);
   const name = `Private memory for ${label}`;
   useLayoutEffect(() => () => request.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (pending !== "confirm" || !onConfirming) return;
+    onConfirming(true);
+    return () => onConfirming(false);
+  }, [pending, onConfirming]);
   useLayoutEffect(() => {
     if (!pending && returnFocus.current) {
       trigger.current?.focus();
@@ -227,7 +237,9 @@ function MemoryDisclosure({ label, projectName, target, disabled }: Props) {
                     ? "Personal"
                     : `Project: ${projectName} · current membership`}
                 </strong>
-                <div>Only you save lessons. They are not sent to models or other teammates.</div>
+                <div>
+                  Visible to operators on this runtime. Not sent to models or other teammates.
+                </div>
                 {target.scope === "project" && (
                   <div>
                     Changing responsibility suspends lessons until corrected. Removing this teammate

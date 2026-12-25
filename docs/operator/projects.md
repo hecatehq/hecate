@@ -196,7 +196,8 @@ rename or retry. This is attribution only: it does not change the prompt,
 model, Work policy, approvals or access. If the selection is out of date,
 reopen the launch review and choose again.
 
-**Remove** affects only this project. An idle teammate leaves immediately.
+**Remove** affects only this project. Review the member and the loss of their
+private project lessons, then choose **Confirm removal**. An idle teammate leaves immediately.
 If the teammate has queued or running tasks, or work waiting for approval,
 Hecate lists the affected tasks and asks you to choose:
 

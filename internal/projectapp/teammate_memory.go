@@ -30,6 +30,7 @@ type MemoryView struct {
 	Book          projectruntime.TeammateMemory
 	AsOf          time.Time
 	PreviewDigest string
+	PriorStatus   string
 }
 
 func LessonStatus(lesson projectruntime.TeammateLesson, scope ExperienceScope, now time.Time) string {
@@ -98,7 +99,7 @@ func (r Roster) ChangeMemory(ctx context.Context, scope ExperienceScope, change 
 		return MemoryView{}, err
 	}
 	if digest == "" {
-		return MemoryView{Book: book, AsOf: now, PreviewDigest: expected}, nil
+		return MemoryView{Book: book, AsOf: now, PreviewDigest: expected, PriorStatus: status}, nil
 	}
 	book.Revision = rand.Text()
 	if err := r.Store.CompareAndSetTeammateMemory(ctx, owner, change.ExpectedRevision, book); err != nil {

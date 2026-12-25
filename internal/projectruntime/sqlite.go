@@ -338,7 +338,7 @@ func (s *SQLiteStore) deleteRuntimeData(ctx context.Context, projectID *string) 
 	var args []any
 	if projectID == nil {
 		tables = append(tables, s.teammatesTable)
-		if _, err := tx.ExecContext(ctx, "UPDATE "+s.personalMemoryTable+" SET memory_revision = '', memory_lessons = 'null'"); err != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+s.personalMemoryTable); err != nil {
 			return 0, err
 		}
 	} else {

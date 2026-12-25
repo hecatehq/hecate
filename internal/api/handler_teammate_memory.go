@@ -33,12 +33,13 @@ type teammateMemoryResponse struct {
 	Revision           string           `json:"revision"`
 	Lessons            []lessonResponse `json:"lessons"`
 	PreviewDigest      string           `json:"preview_digest,omitempty"`
+	PriorStatus        string           `json:"prior_status,omitempty"`
 }
 
 func renderTeammateMemory(scope projectapp.ExperienceScope, view projectapp.MemoryView) teammateMemoryResponse {
 	data := teammateMemoryResponse{Scope: "personal", TeammateID: scope.TeammateID, ProjectID: scope.ProjectID,
 		MembershipRevision: scope.MembershipRevision, Revision: view.Book.Revision, PreviewDigest: view.PreviewDigest,
-		Lessons: make([]lessonResponse, 0, len(view.Book.Lessons))}
+		PriorStatus: view.PriorStatus, Lessons: make([]lessonResponse, 0, len(view.Book.Lessons))}
 	if scope.ProjectID != "" {
 		data.Scope = "project"
 	}

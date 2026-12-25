@@ -17,6 +17,9 @@ import {
   deleteTeammate,
   getProjectRoster,
   getTeammateOutcomes,
+  getTeammateMemory,
+  previewTeammateMemory,
+  confirmTeammateMemory,
   getTeammates,
   putProjectRosterMember,
   updateTeammate,
@@ -34,6 +37,9 @@ vi.mock("../../lib/api", async (importOriginal) => ({
   putProjectRosterMember: vi.fn(),
   getProjectRoster: vi.fn(),
   getTeammateOutcomes: vi.fn(),
+  getTeammateMemory: vi.fn(),
+  previewTeammateMemory: vi.fn(),
+  confirmTeammateMemory: vi.fn(),
   getTeammates: vi.fn(),
 }));
 
@@ -151,7 +157,7 @@ describe("Project roster", () => {
     expect(screen.queryByRole("region", { name: /Work history/ })).toBeNull();
   });
 
-  it("removes the selected idle teammate immediately, even when names match", async () => {
+  it("confirms the selected idle teammate before removal, even when names match", async () => {
     const user = userEvent.setup();
     vi.mocked(getTeammates).mockResolvedValue({
       object: "teammates",
@@ -165,6 +171,12 @@ describe("Project roster", () => {
     await user.click(
       await screen.findByRole("button", { name: "Remove Athena · 12345678 from project" }),
     );
+    expect(deleteProjectRosterMember).not.toHaveBeenCalled();
+    expect(button("Cancel")).toHaveFocus();
+    expect(button("Cancel")).toHaveAccessibleDescription(
+      /permanently deletes their private lessons/,
+    );
+    await user.click(button("Confirm removal"));
     expect(await screen.findByText(/No teammates yet/)).toBeVisible();
     expect(deleteProjectRosterMember).toHaveBeenCalledExactlyOnceWith(
       "first",
@@ -355,6 +367,61 @@ describe("Project roster", () => {
     expect(putProjectRosterMember).toHaveBeenCalledWith("first", "a", "");
   });
 
+  it("keeps the roster open during a reviewed forget even if a lesson expired since loading", async () => {
+    const user = userEvent.setup();
+    const late = deferred<void>();
+    const book = {
+      scope: "project" as const,
+      teammate_id: "a",
+      project_id: "first",
+      membership_revision: "m1",
+      revision: "r1",
+    };
+    vi.mocked(getProjectRoster).mockResolvedValue({ object: "project_roster", data: [member] });
+    vi.mocked(getTeammateMemory).mockResolvedValue({
+      object: "teammate_memory",
+      data: {
+        ...book,
+        lessons: [
+          {
+            id: "lesson",
+            status: "saved",
+            versions: [
+              { source: "operator", text: "Check dependencies", reusable: false, created_at: now },
+            ],
+          },
+        ],
+      },
+    });
+    vi.mocked(previewTeammateMemory).mockResolvedValue({
+      object: "teammate_memory",
+      data: {
+        ...book,
+        lessons: [],
+        preview_digest: "digest",
+        prior_status: "expired",
+      },
+    });
+    vi.mocked(confirmTeammateMemory).mockImplementation(async () => {
+      await late.promise;
+      return { object: "teammate_memory", data: { ...book, revision: "r2", lessons: [] } };
+    });
+    render(<Harness />);
+    await user.click(await screen.findByRole("button", { name: "Private memory for Athena" }));
+    await user.click(button("Forget lesson 1"));
+    expect(screen.getByText(/Current · Expired/)).toBeVisible();
+    await user.click(button("Confirm forget"));
+    for (const action of ["Close", "Edit Athena", "Remove Athena from project", "Add teammate"]) {
+      expect(button(action)).toBeDisabled();
+    }
+    await user.keyboard("{Escape}");
+    fireEvent.click(screen.getByRole("dialog").parentElement!);
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => late.resolve());
+    expect(await screen.findByText("No saved lessons yet.")).toBeVisible();
+    expect(button("Close")).toBeEnabled();
+  });
+
   it("prevents duplicate removal or dismissal while checking for work", async () => {
     const late = deferred<void>();
     vi.mocked(getProjectRoster).mockResolvedValueOnce({ object: "project_roster", data: [member] });
@@ -363,6 +430,7 @@ describe("Project roster", () => {
     render(<Harness />);
     await screen.findByText("Athena");
     await user.click(button("Remove Athena from project"));
+    await user.click(button("Confirm removal"));
     expect(screen.getByRole("status")).toHaveTextContent("Removing Athena");
     expect(button("Cancel")).toBeDisabled();
     expect(button("Close")).toBeDisabled();
@@ -382,6 +450,7 @@ describe("Project roster", () => {
     const user = userEvent.setup();
     render(<Harness />);
     await user.click(await screen.findByRole("button", { name: "Remove Athena from project" }));
+    await user.click(button("Confirm removal"));
     expect(button("Cancel")).toHaveFocus();
     expect(button("Cancel")).toHaveAccessibleDescription(/Remove Athena from first/);
     expect(screen.getByText("Review design · awaiting approval")).toBeVisible();
@@ -407,6 +476,7 @@ describe("Project roster", () => {
     const user = userEvent.setup();
     render(<Harness />);
     await user.click(await screen.findByRole("button", { name: "Remove Athena from project" }));
+    await user.click(button("Confirm removal"));
     await user.click(button(finish));
     expect(screen.getByRole("alert")).toHaveTextContent("Current work changed");
     expect(button("Cancel")).toHaveFocus();
@@ -504,6 +574,7 @@ describe("Project roster", () => {
     const user = userEvent.setup();
     render(<Harness />);
     await user.click(await screen.findByRole("button", { name: "Remove Athena from project" }));
+    await user.click(button("Confirm removal"));
     expect(screen.queryByRole("button", { name: finish })).toBeNull();
     await user.click(button("Cancel"));
     expect(await screen.findByText("Stopping work before removal")).toBeVisible();
@@ -521,6 +592,7 @@ describe("Project roster", () => {
       const user = userEvent.setup();
       render(<Harness />);
       await user.click(await screen.findByRole("button", { name: "Remove Athena from project" }));
+      await user.click(button("Confirm removal"));
       expect(screen.getByRole("alert")).toHaveTextContent("Removal could not be confirmed");
       expect(screen.queryByRole("button", { name: stop })).toBeNull();
       await user.click(button("Refresh roster"));
