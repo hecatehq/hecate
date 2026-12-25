@@ -260,8 +260,11 @@ func EffectiveWorkspaceMode(mode string) string {
 }
 
 type Message struct {
-	ID            string
-	ExecutionMode string
+	// HistoryBoundary prevents later project handoffs from replaying
+	// private turns or reaching back across an explicit fresh start.
+	HistoryBoundary bool `json:",omitempty"`
+	ID              string
+	ExecutionMode   string
 	// ToolsEnabled records whether the user submitted this turn with
 	// tools on. Independent of ExecutionMode: a Hecate-task turn with
 	// ToolsEnabled=false dispatches directly to the model without

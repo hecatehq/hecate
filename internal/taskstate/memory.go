@@ -793,6 +793,11 @@ func cloneApproval(approval types.TaskApproval) types.TaskApproval {
 }
 
 func cloneTask(task types.Task) types.Task {
+	if task.TeammateRecall != nil {
+		recall := *task.TeammateRecall
+		recall.Lessons = append([]types.TeammateLessonRef(nil), recall.Lessons...)
+		task.TeammateRecall = &recall
+	}
 	task.WorkspaceSkills = append([]types.WorkspaceSkillSnapshot(nil), task.WorkspaceSkills...)
 	if task.AgentPresetToolsEnabled != nil {
 		toolsEnabled := *task.AgentPresetToolsEnabled

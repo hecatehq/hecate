@@ -63,6 +63,7 @@ type ProjectSkillStore interface {
 }
 
 type TaskAssignmentLaunchPlan struct {
+	TeammateRecall    *types.TeammateRecall
 	Teammate          types.TaskTeammate
 	WorkingDirectory  string
 	WorkspaceMode     string
@@ -146,6 +147,16 @@ func (ctx AssignmentPromptContext) SystemPrompt() string {
 		return ""
 	}
 	return strings.Join(ctx.Sections, "\n\n")
+}
+
+// Private hints never displace assignment context or override an explicit
+// project-memory restriction. Inherit grants no access to shared entries.
+func (plan TaskAssignmentLaunchPlan) PrivateLessonBudget(maxBytes, maxItems int) (int, int) {
+	if effectiveProjectMemoryPolicy(plan.Profile.ProjectMemoryPolicy) != agentprofiles.MemoryInclude {
+		return 0, 0
+	}
+	used := len(plan.PromptContext.SystemPrompt())
+	return max(0, min(maxBytes, assignmentPromptContextMaxBytes-used)), max(0, maxItems-plan.PromptContext.IncludedMemory)
 }
 
 func (app *Application) ResolveTaskAssignmentLaunchPlan(ctx context.Context, project projects.Project, workItem projectwork.WorkItem, assignment projectwork.Assignment, role projectwork.AgentRoleProfile) (TaskAssignmentLaunchPlan, error) {
@@ -466,6 +477,7 @@ func NewAssignmentTask(taskID string, project projects.Project, workItem project
 		WorkItemID:                            workItem.ID,
 		AssignmentID:                          assignment.ID,
 		Teammate:                              plan.Teammate,
+		TeammateRecall:                        plan.TeammateRecall,
 		AgentPresetID:                         plan.Profile.ID,
 		AgentPresetToolsEnabled:               &toolsEnabled,
 		AgentPresetApprovalPolicy:             approvalPolicy,

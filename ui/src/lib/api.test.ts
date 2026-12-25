@@ -65,6 +65,7 @@ import {
   getTeammateOutcomes,
   getTeammates,
   previewTeammateMemory,
+  previewTeammateRecall,
   putProjectRosterMember,
   getUsageEvents,
   getUsageSummary,
@@ -536,6 +537,54 @@ describe("api client", () => {
       [
         base + "/confirm" + query,
         expect.objectContaining({ ...opts, method: "POST", body: JSON.stringify(confirm) }),
+      ],
+    ]);
+  });
+
+  it("uses the uncached scoped recall endpoint and sends just a token on native launch", async () => {
+    const { signal } = new AbortController();
+    const target = {
+      scope: "project",
+      project_id: "p/2",
+      membership_revision: "m&2",
+      teammate_id: "tm+1",
+    } as const;
+    const route = { provider: "cloud", model: "large" };
+    const selection = {
+      teammate_id: "tm+1",
+      name: "Sam",
+      membership_revision: "m&2",
+      role_id: "developer",
+      teammate_recall_token: "review-token",
+    };
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({ object: "teammate_recall", data: { ...target, ...route, lessons: [] } }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ object: "project_assignment", data: {} }));
+    await previewTeammateRecall(target, route, signal);
+    await startProjectAssignment("p/2", "w", "a", "hecate_task", selection);
+    expect(fetchMock.mock.calls).toEqual([
+      [
+        "/hecate/v1/teammates/tm%2B1/memory/recall?scope=project&project_id=p%2F2&expected_membership_revision=m%262",
+        expect.objectContaining({
+          cache: "no-store",
+          signal,
+          method: "POST",
+          body: JSON.stringify(route),
+        }),
+      ],
+      [
+        "/hecate/v1/projects/p%2F2/work-items/w/assignments/a/start",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            driver_kind: "hecate_task",
+            teammate_id: "tm+1",
+            expected_membership_revision: "m&2",
+            teammate_recall_token: "review-token",
+          }),
+        }),
       ],
     ]);
   });

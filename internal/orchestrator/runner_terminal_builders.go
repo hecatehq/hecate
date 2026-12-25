@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"errors"
 	"math"
 	"strings"
 	"time"
@@ -23,8 +24,12 @@ type executionResultTerminalTransitionInput struct {
 
 // A rejected claimant or recovery worker only owns the state it observed.
 // Never cancel a run that another worker has since started or advanced.
-func unavailableOriginTransition(task types.Task, run types.TaskRun, requestID, traceID string, trace *profiler.Trace) terminalRunTransition {
-	tr := cancelRunTerminalTransition(task, run, "run cancelled: task origin is unavailable", requestID, traceID, trace, time.Now().UTC())
+func unavailableOriginTransition(task types.Task, run types.TaskRun, requestID, traceID string, trace *profiler.Trace, cause error) terminalRunTransition {
+	message := "run cancelled: task origin is unavailable"
+	if errors.Is(cause, types.ErrTeammateRecallStale) {
+		message = "run cancelled: " + types.ErrTeammateRecallStale.Error()
+	}
+	tr := cancelRunTerminalTransition(task, run, message, requestID, traceID, trace, time.Now().UTC())
 	tr.ExpectedRunStatus = run.Status
 	return tr
 }

@@ -23,6 +23,9 @@ type TeammateLesson struct {
 	ID       string
 	Paused   bool
 	Versions []TeammateLessonVersion
+	// A pause revokes existing disclosure reviews even after resume. Empty
+	// is the initial generation, including for previously saved lessons.
+	RecallGeneration string `json:",omitempty"`
 }
 
 type TeammateLessonVersion struct {

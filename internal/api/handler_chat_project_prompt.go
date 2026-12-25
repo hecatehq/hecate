@@ -52,8 +52,11 @@ type projectChatPromptBuilder struct {
 }
 
 func (h *Handler) hecateChatEffectiveSystemPrompt(ctx context.Context, session chat.Session, operatorPrompt string) string {
+	return composeChatSystemPrompt(session, operatorPrompt, h.projectChatWorkflowSystemPrompt(ctx, session))
+}
+
+func composeChatSystemPrompt(session chat.Session, operatorPrompt, projectPrompt string) string {
 	operatorPrompt = strings.TrimSpace(operatorPrompt)
-	projectPrompt := h.projectChatWorkflowSystemPrompt(ctx, session)
 	presetPrompt := hecateChatPresetInstructions(session)
 	sections := make([]string, 0, 3)
 	if projectPrompt != "" {

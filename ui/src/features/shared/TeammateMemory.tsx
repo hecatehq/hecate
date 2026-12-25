@@ -249,7 +249,8 @@ function MemoryDisclosure({ label, projectName, target, disabled, onConfirming }
                     : `Project: ${projectName} · current membership`}
                 </strong>
                 <div>
-                  Visible to operators on this runtime. Not sent to models or other teammates.
+                  Visible to operators on this runtime. Saving does not send lessons to a model.
+                  Review them separately before using them in a Chat or assignment.
                 </div>
                 {target.scope === "project" && (
                   <div>

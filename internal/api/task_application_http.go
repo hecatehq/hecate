@@ -7,6 +7,7 @@ import (
 	"github.com/hecatehq/hecate/internal/chatapp"
 	"github.com/hecatehq/hecate/internal/projectworkapp"
 	"github.com/hecatehq/hecate/internal/taskapp"
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 var taskAppErrorMappings = []appErrorMapping{
@@ -38,6 +39,10 @@ var taskAppErrorMappings = []appErrorMapping{
 }
 
 func writeTaskAppError(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, types.ErrTeammateRecallStale) {
+		writeRecallConflict(w)
+		return true
+	}
 	if errors.Is(err, chatapp.ErrProjectConversationTurnRequired) {
 		WriteError(w, http.StatusConflict, errCodeConflict, chatapp.ErrProjectConversationTurnRequired.Error())
 		return true

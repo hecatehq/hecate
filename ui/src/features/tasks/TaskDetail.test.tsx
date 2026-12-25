@@ -261,6 +261,19 @@ describe("TaskDetail run picker", () => {
     expect(screen.queryByRole("button", { name: "Select run" })).toBeNull();
   });
 
+  it("offers a fresh Chat turn instead of replaying a Task with stale private lessons", () => {
+    setup({
+      task: makeTask({ origin_kind: "chat", origin_id: "chat_1" }),
+      run: makeRun({ status: "failed", otel_status_message: "cost_ceiling_exceeded" }),
+      staleRecall: true,
+    }).render();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Open the source Chat and choose Start fresh/,
+    );
+    expect(screen.getByRole("link", { name: /Open source Chat/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Resume|Retry/i })).toBeNull();
+  });
+
   it("directs a project teammate Task without Runs back to Chat for its first message", () => {
     setup({
       task: makeProjectTeammateChatTask({ latest_run_id: undefined }),

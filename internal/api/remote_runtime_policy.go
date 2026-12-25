@@ -91,6 +91,7 @@ var remoteRuntimeAllowedRoutes = []remoteRuntimeRoutePattern{
 	{method: http.MethodGet, path: "/hecate/v1/teammates/{teammate_id}/memory"},
 	{method: http.MethodPost, path: "/hecate/v1/teammates/{teammate_id}/memory/preview"},
 	{method: http.MethodPost, path: "/hecate/v1/teammates/{teammate_id}/memory/confirm"},
+	{method: http.MethodPost, path: "/hecate/v1/teammates/{teammate_id}/memory/recall"},
 	{method: http.MethodPost, path: "/hecate/v1/teammates"},
 	{method: http.MethodPut, path: "/hecate/v1/teammates/{teammate_id}"},
 	{method: http.MethodDelete, path: "/hecate/v1/teammates/{teammate_id}"},

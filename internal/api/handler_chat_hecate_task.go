@@ -33,6 +33,7 @@ type hecateAgentTaskOrchestrator struct {
 }
 
 type hecateAgentTaskRunCommand struct {
+	TeammateRecall          *types.TeammateRecall
 	Teammate                types.TaskTeammate
 	Session                 chat.Session
 	Prompt                  string
@@ -103,6 +104,7 @@ func (o hecateAgentTaskOrchestrator) startNewTask(ctx context.Context, cmd hecat
 	}
 	task := types.Task{
 		Teammate:           cmd.Teammate,
+		TeammateRecall:     cmd.TeammateRecall,
 		ID:                 o.taskID(),
 		Title:              title,
 		Prompt:             cmd.Prompt,

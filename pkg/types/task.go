@@ -47,7 +47,8 @@ type Task struct {
 	Teammate     TaskTeammate `json:",omitzero"`
 	// PersonalTeammateID is private outcome attribution for a native personal
 	// Chat. It must not activate project membership checks or grants.
-	PersonalTeammateID string `json:",omitempty"`
+	PersonalTeammateID string          `json:",omitempty"`
+	TeammateRecall     *TeammateRecall `json:",omitempty"`
 	// AgentPresetID identifies the Hecate-owned preset resolved for a project
 	// assignment or standalone task, or copied from a Hecate Chat's frozen
 	// session snapshot when its backing task was created. The effective launch
@@ -379,8 +380,9 @@ type TaskRun struct {
 	TotalCostMicrosUSD int64
 	// Private outcome metadata. Zero tokens means complete usage was not
 	// available for the first attempt, not that it was free.
-	TeammateAttempt string `json:",omitempty"`
-	TeammateTokens  int64  `json:",omitempty"`
+	TeammateAttempt  string           `json:",omitempty"`
+	TeammateDelivery TeammateDelivery `json:",omitzero"`
+	TeammateTokens   int64            `json:",omitempty"`
 	// PriorCostMicrosUSD is the cumulative LLM spend of every prior
 	// run in this run's resume chain (excluding this run itself).
 	// Fresh runs are zero; resumed/retry-from-model-call runs inherit the

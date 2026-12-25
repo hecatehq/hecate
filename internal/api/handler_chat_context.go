@@ -66,7 +66,13 @@ func (h *Handler) HandleChatMessageContext(w http.ResponseWriter, r *http.Reques
 		if message.ID != messageID {
 			continue
 		}
-		writeChatContextPacket(w, chatcontext.Normalize(message.Context, chatcontext.ChatMessageRefs(sessionID, message.TurnID, messageID, session.ProjectID)))
+		packet := chatcontext.Normalize(message.Context, chatcontext.ChatMessageRefs(sessionID, message.TurnID, messageID, session.ProjectID))
+		if message.HistoryBoundary && message.TaskID != "" && message.RunID != "" && h.taskStore != nil {
+			if run, found, err := h.taskStore.GetRun(r.Context(), message.TaskID, message.RunID); err == nil && found {
+				updateLessonDelivery(&packet, run)
+			}
+		}
+		writeChatContextPacket(w, packet)
 		return
 	}
 	WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat message not found")
@@ -171,8 +177,9 @@ func (h *Handler) HandleProjectWorkAssignmentContext(w http.ResponseWriter, r *h
 }
 
 func (h *Handler) contextPacketForTaskRun(ctx context.Context, task types.Task, run types.TaskRun) (chat.ContextPacket, bool, error) {
-	if packet, ok, err := chatcontext.FromTaskRun(run); err != nil || ok {
-		return packet, ok, err
+	if packet, ok, err := chatcontext.FromTaskRun(run); err != nil || ok || task.TeammateRecall != nil {
+		projectLessonReceipts(&packet, task, run)
+		return packet, ok || task.TeammateRecall != nil, err
 	}
 	if h == nil || h.agentChat == nil {
 		return chat.ContextPacket{}, false, nil
@@ -290,6 +297,21 @@ func (h *Handler) contextPacketForStrictEmbeddedCairnlineRuntimeAssignment(ctx c
 	}
 	roleID := strings.TrimSpace(packet.Refs.RoleID)
 	ref := projectwork.NormalizeAssignmentExecutionRef(runtime.ExecutionRef)
+	if h.taskStore != nil && ref.TaskID != "" && ref.RunID != "" {
+		task, found, err := h.taskStore.GetTask(ctx, ref.TaskID)
+		if err != nil {
+			return chat.ContextPacket{}, false, err
+		}
+		if found && task.TeammateRecall != nil && task.ProjectID == projectID && task.WorkItemID == workItemID && task.AssignmentID == assignmentID {
+			run, found, err := h.taskStore.GetRun(ctx, task.ID, ref.RunID)
+			if err != nil {
+				return chat.ContextPacket{}, false, err
+			}
+			if found {
+				projectLessonReceipts(&packet, task, run)
+			}
+		}
+	}
 	return chatcontext.Normalize(packet, chatcontext.MergeRefs(
 		chatcontext.ProjectAssignmentRefs(projectID, workItemID, assignmentID, roleID),
 		chatcontext.TaskRunRefs(ref.TaskID, ref.RunID, projectID),

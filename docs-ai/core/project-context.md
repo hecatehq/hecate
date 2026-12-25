@@ -183,9 +183,14 @@ Private teammate lessons are separate operator-owned records. Resolve an
 explicit personal or exact current membership scope in `projectapp`; guard
 confirmation with a reviewed change digest and a `projectruntime` revision
 CAS. Never bind to a name, copy private text into directory or roster
-projections, telemetry, browser storage, Cairnline, prompts, tools or ACP.
+projections, telemetry, browser storage, Cairnline, durable prompts, tools or ACP.
 Role changes suspend prior advice. Removal erases the notebook. Reuse
-approval applies only to the exact personal version; there is no recall yet.
+approval applies only to the exact personal version. Native recall requires
+separate operator review of the provider, model and selection. Freeze only
+references in Task state. Recheck them at admission and every dispatch;
+reserve budget with a placeholder, substitute advisory text only in the
+provider-bound request, and keep receipts on TaskRun, not public events.
+Preserve the fresh-start history boundary and never queue a recall grant.
 
 Hecate still owns execution concerns: stable runtime host identity and remote
 supervision posture, Agent Presets, provider/model defaults,

@@ -582,6 +582,7 @@ type Props = {
   streamModelCallCosts: Map<number, number>;
   streamState: StreamState;
   busyAction: string;
+  staleRecall?: boolean;
   notice: { tone: "success" | "error"; message: string } | null;
   onSelectRun: (runID: string) => void;
   onResolveApproval: (approval: TaskApprovalRecord, decision: "approve" | "reject") => void;
@@ -643,6 +644,7 @@ export function TaskDetail({
   streamModelCallCosts,
   streamState,
   busyAction,
+  staleRecall = false,
   notice,
   onSelectRun,
   onResolveApproval,
@@ -713,6 +715,11 @@ export function TaskDetail({
   const isProjectTeammateChat = Boolean(
     task.origin_kind === "chat" && task.project_id?.trim() && task.teammate,
   );
+  const blockNewRun = isProjectTeammateChat || staleRecall;
+  const staleRecovery =
+    task.origin_kind === "chat"
+      ? "Open the source Chat and choose Start fresh before sending your next message."
+      : "Create a new assignment in Projects and review the current lessons before starting.";
   const teammateChatGuidance = "To continue, send a new message in the project conversation.";
   const runIsTerminal =
     run?.status === "completed" || run?.status === "failed" || run?.status === "cancelled";
@@ -969,7 +976,7 @@ export function TaskDetail({
           />
         )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
-          {!taskHasRun && !isProjectTeammateChat && onStartRun && (
+          {!taskHasRun && !blockNewRun && onStartRun && (
             <button
               className="btn btn-primary btn-sm"
               disabled={busyAction !== ""}
@@ -1122,12 +1129,17 @@ export function TaskDetail({
       )}
 
       <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column" }}>
-        {isProjectTeammateChat && runIsTerminal && (
+        {staleRecall && (
+          <p role="alert" style={{ margin: "12px 16px", fontSize: 12, color: "var(--amber)" }}>
+            Private lessons or the destination changed. This Task cannot continue. {staleRecovery}
+          </p>
+        )}
+        {isProjectTeammateChat && !staleRecall && runIsTerminal && (
           <p style={{ margin: "12px 16px", fontSize: 12, color: "var(--t1)" }}>
             {teammateChatGuidance}
           </p>
         )}
-        {!isProjectTeammateChat && (run?.status === "failed" || run?.status === "cancelled") && (
+        {!blockNewRun && (run?.status === "failed" || run?.status === "cancelled") && (
           <TaskRunRecovery
             task={task}
             run={run}
@@ -1137,7 +1149,7 @@ export function TaskDetail({
             onResume={onResumeRun}
           />
         )}
-        {!run && !taskHasRun && (
+        {!run && !taskHasRun && !staleRecall && (
           <div
             style={{
               alignItems: "center",
@@ -1502,7 +1514,7 @@ export function TaskDetail({
             specifically because of the per-task budget. Lets the
             operator raise the ceiling and resume in one click rather
             than calling two endpoints. */}
-        {!isProjectTeammateChat &&
+        {!blockNewRun &&
           run?.status === "failed" &&
           run.otel_status_message === "cost_ceiling_exceeded" && (
             <CostCeilingBanner
@@ -1660,9 +1672,7 @@ export function TaskDetail({
             // terminal — retrying mid-flight would race the running
             // worker. The button is also disabled while another
             // action is in flight (e.g. cancel) to avoid stacking.
-            canRetryFromModelCall={
-              !isProjectTeammateChat && runIsTerminal && run.model_call_count > 0
-            }
+            canRetryFromModelCall={!blockNewRun && runIsTerminal && run.model_call_count > 0}
             busy={busyAction !== ""}
             onRetryFromModelCall={onRetryFromModelCall}
             runModelCallCount={run?.model_call_count ?? 0}

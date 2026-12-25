@@ -18,6 +18,22 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
+func TestPrivateLessonBudgetRespectsAssignmentPolicyAndExistingContext(t *testing.T) {
+	t.Parallel()
+	var plan TaskAssignmentLaunchPlan
+	for _, policy := range []string{"", agentprofiles.MemoryInherit, agentprofiles.MemoryVisibleOnly, agentprofiles.MemoryExclude, "unknown"} {
+		plan.Profile.ProjectMemoryPolicy = policy
+		if bytes, items := plan.PrivateLessonBudget(6144, 4); bytes != 0 || items != 0 {
+			t.Fatalf("private lessons allowed under %q", policy)
+		}
+	}
+	plan.Profile.ProjectMemoryPolicy = agentprofiles.MemoryInclude
+	plan.PromptContext = AssignmentPromptContext{Sections: []string{strings.Repeat("x", assignmentPromptContextMaxBytes-103), "y"}, IncludedMemory: 3}
+	if bytes, items := plan.PrivateLessonBudget(6144, 4); bytes != 100 || items != 1 {
+		t.Fatalf("remaining budget = %d bytes, %d items", bytes, items)
+	}
+}
+
 func TestApplication_ResolveTaskAssignmentLaunchPlanAppliesProfileHintsAndPromptContext(t *testing.T) {
 	t.Parallel()
 

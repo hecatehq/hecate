@@ -139,7 +139,8 @@ import type {
   UpdateProjectWorkItemPayload,
 } from "../types/project";
 import type {
-  AssignmentTeammateRecord,
+  AssignmentTeammateSelection,
+  ChatRecallSelection,
   ProjectRosterMemberResponse,
   ProjectRosterResponse,
   RosterRemovalPayload,
@@ -148,6 +149,7 @@ import type {
   TeammateOutcomeTarget,
   TeammateOutcomesResponse,
   TeammatePayload,
+  TeammateRecallResponse,
   TeammateResponse,
   TeammatesResponse,
 } from "../types/teammate";
@@ -288,7 +290,7 @@ export function getWorkspaceSkills(workspace: string, signal?: AbortSignal) {
   });
 }
 
-export type CreateChatMessagePayload = {
+export type CreateChatMessagePayload = ChatRecallSelection & {
   content: string;
   teammate_id?: string;
   expected_membership_revision?: string;
@@ -806,7 +808,7 @@ export function getTeammates(signal?: AbortSignal): Promise<TeammatesResponse> {
 
 function teammateURL(
   target: TeammateOutcomeTarget,
-  path: "outcomes" | "memory" | "memory/preview" | "memory/confirm",
+  path: "outcomes" | "memory" | "memory/preview" | "memory/confirm" | "memory/recall",
 ) {
   const query = new URLSearchParams({ scope: target.scope });
   if (target.scope === "project") {
@@ -828,6 +830,19 @@ export function getTeammateMemory(
   signal?: AbortSignal,
 ): Promise<TeammateMemoryResponse> {
   return fetchJSON(teammateURL(target, "memory"), { signal, cache: "no-store" });
+}
+
+export function previewTeammateRecall(
+  target: TeammateOutcomeTarget,
+  route: { provider: string; model: string },
+  signal: AbortSignal,
+): Promise<TeammateRecallResponse> {
+  return fetchJSON(teammateURL(target, "memory/recall"), {
+    method: "POST",
+    body: route,
+    signal,
+    cache: "no-store",
+  });
 }
 
 export function previewTeammateMemory(
@@ -1062,7 +1077,7 @@ export async function startProjectAssignment(
   workItemID: string,
   assignmentID: string,
   driverKind = "hecate_task",
-  teammate?: AssignmentTeammateRecord,
+  teammate?: AssignmentTeammateSelection,
 ): Promise<ProjectAssignmentResponse> {
   return fetchJSON<ProjectAssignmentResponse>(
     `${HECATE_API}/projects/${encodeURIComponent(projectID)}/work-items/${encodeURIComponent(workItemID)}/assignments/${encodeURIComponent(assignmentID)}/start`,
@@ -1072,6 +1087,8 @@ export async function startProjectAssignment(
         driver_kind: driverKind,
         teammate_id: teammate?.teammate_id,
         expected_membership_revision: teammate?.membership_revision,
+        teammate_recall_token:
+          driverKind === "hecate_task" ? teammate?.teammate_recall_token : undefined,
       },
     },
   );

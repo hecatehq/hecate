@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hecatehq/hecate/internal/providerdispatch"
 	"github.com/hecatehq/hecate/internal/telemetry"
 	"github.com/hecatehq/hecate/internal/workspaceskills"
 	"github.com/hecatehq/hecate/pkg/types"
@@ -35,10 +34,7 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	messages := conversation.Messages()
 	req := agentLoopChatRequest(spec, messages, tools)
 	runState.fenceProviderBoundRequest(&req)
-	emitAgentModelCallStarted(spec, modelCall, req)
-
-	modelCallCtx := providerdispatch.WithAttemptRecorder(ctx, spec.RecordProviderAttempt)
-	resp, err := e.performModelCall(modelCallCtx, spec, conversation.ArtifactID(), messages, modelCall, req)
+	resp, err := e.dispatchModelCall(ctx, spec, conversation.ArtifactID(), messages, modelCall, req)
 	runState.RecordRoute(resp)
 	restoreCompletedConversation := func(cause error) error {
 		repairSpec := spec
@@ -179,6 +175,11 @@ func (e *AgentLoopExecutor) performModelCall(ctx context.Context, spec Execution
 	streamer, ok := e.llm.(AgentLLMStreamingClient)
 	if !ok {
 		return e.llm.Chat(ctx, req)
+	}
+	// A failed private stream may include provider diagnostics in its partial
+	// output. Only checkpoint an accepted, complete assistant response.
+	if spec.Task.TeammateRecall != nil {
+		return streamer.ChatStream(ctx, req, func(string) {})
 	}
 	var streamed strings.Builder
 	var lastPersistedLen int

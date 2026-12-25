@@ -32,8 +32,8 @@ func (r *Runner) requeueDisconnectedRun(ctx context.Context, task types.Task, ru
 	}
 	originLease, err := r.beginOriginRunMutation(ctx, task, run.ID)
 	if err != nil {
-		if errors.Is(err, taskruncoord.ErrOriginUnavailable) {
-			_, cancelErr := r.applyTerminalRunTransition(ctx, unavailableOriginTransition(task, run, opts.RequestID, opts.TraceID, nil))
+		if errors.Is(err, taskruncoord.ErrOriginUnavailable) || errors.Is(err, types.ErrTeammateRecallStale) {
+			_, cancelErr := r.applyTerminalRunTransition(ctx, unavailableOriginTransition(task, run, opts.RequestID, opts.TraceID, nil, err))
 			return cancelErr
 		}
 		return err

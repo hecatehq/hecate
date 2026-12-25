@@ -271,6 +271,65 @@ test("start a personal teammate chat using the reviewed profile and route", asyn
     model: "gpt-4o-mini",
   });
   expect(gateway.chatMessagePayloads[0]).not.toHaveProperty("expected_execution_revision");
+
+  const lesson = "Check signatures on every release";
+  const review = "private-review-token";
+  await page.route("**/teammates/tm_sam/memory/recall?scope=personal", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ provider: "openai", model: "gpt-4o-mini" });
+    await route.fulfill({
+      json: {
+        object: "teammate_recall",
+        data: {
+          scope: "personal",
+          teammate_id: member.id,
+          provider: "openai",
+          model: "gpt-4o-mini",
+          lessons: [
+            {
+              id: "one",
+              version: 1,
+              scope: "personal",
+              selected: true,
+              reason: "saved",
+              text: lesson,
+            },
+          ],
+          review_token: review,
+        },
+      },
+    });
+  });
+  const draft = page.getByRole("textbox", { name: "Message", exact: true });
+  await draft.fill("Check it again");
+  await page.getByRole("button", { name: "Preview private lessons" }).click();
+  await expect(page.getByText(lesson)).toBeVisible();
+  const use = page.getByRole("checkbox", { name: "Use these lessons" });
+  await expect(use).not.toBeChecked();
+  await use.check();
+  expect(gateway.chatMessagePayloads).toHaveLength(1);
+  const stored = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(stored).not.toContain(lesson);
+  expect(stored).not.toContain(review);
+  await page.route(
+    "**/chat/sessions/*/messages",
+    async (route) => {
+      const body = route.request().postDataJSON();
+      expect(body.teammate_recall_token).toBe(review);
+      expect(JSON.stringify(body)).not.toContain(lesson);
+      await route.fulfill({
+        status: 409,
+        json: { error: { type: "teammate.recall_stale", message: "Private lessons changed." } },
+      });
+    },
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Send message" }).click();
+  await page.getByRole("button", { name: "Start fresh", exact: true }).click();
+  await expect(draft).toHaveValue("Check it again");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("Agent response to: Check it again")).toBeVisible();
+  expect(gateway.chatMessagePayloads[1]).toMatchObject({ start_fresh: true });
+  expect(gateway.chatMessagePayloads[1]).not.toHaveProperty("teammate_recall_token");
 });
 
 test("address one project member at a time and reopen a shared conversation", async ({ page }) => {

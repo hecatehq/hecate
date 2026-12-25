@@ -320,11 +320,13 @@ and resumes are counted separately. [What counts as an outcome](docs/runtime/cha
 
 Use **Private memory** alongside it to save, correct, pause or forget a
 lesson. [Private lessons](docs/runtime/chat-sessions.md#private-teammate-memory)
-are operator records for now. They aren't added to prompts or shared.
+stay out of model requests by default. Choose a provider and model, then
+**Preview private lessons** to review the wording and destination before
+using them on a native teammate task.
 
 For a shared thread, select a project in **Chats**, then **Project teammates → New**.
 Choose someone on the roster. Use the **@** picker to hand the next turn to a
-different teammate. They get the same managed files and recent conversation,
+different teammate. They get the same managed files and recent non-private exchanges,
 with a separate task you can inspect. [Project conversations](docs/runtime/chat-sessions.md#project-teammate-conversations).
 
 ### Chat with or without tools

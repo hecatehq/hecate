@@ -115,8 +115,8 @@ func (p *claimedRunProcessor) beginJob() (context.Context, func()) {
 func (p *claimedRunProcessor) startClaimedRun(ctx context.Context) bool {
 	originLease, err := p.runner.beginOriginRunMutation(ctx, p.task, p.run.ID)
 	if err != nil {
-		if errors.Is(err, taskruncoord.ErrOriginUnavailable) {
-			p.settleUnavailableOriginClaim(ctx)
+		if errors.Is(err, taskruncoord.ErrOriginUnavailable) || errors.Is(err, types.ErrTeammateRecallStale) {
+			p.settleUnavailableOriginClaim(ctx, err)
 		}
 		return false
 	}
@@ -171,9 +171,9 @@ func (p *claimedRunProcessor) startClaimedRun(ctx context.Context) bool {
 	return true
 }
 
-func (p *claimedRunProcessor) settleUnavailableOriginClaim(ctx context.Context) {
+func (p *claimedRunProcessor) settleUnavailableOriginClaim(ctx context.Context, cause error) {
 	result, err := p.runner.applyTerminalRunTransition(ctx, unavailableOriginTransition(
-		p.task, p.run, p.requestID, p.trace.TraceID, p.trace,
+		p.task, p.run, p.requestID, p.trace.TraceID, p.trace, cause,
 	))
 	if err == nil && (result.Skipped || result.Run.Status == "cancelled") {
 		p.ackClaim()

@@ -207,6 +207,21 @@ describe("TasksView recovery", () => {
     expect(retryTaskRun).toHaveBeenCalledExactlyOnceWith(task.id, run.id);
   });
 
+  it("blocks stale private lesson recovery and directs operators to a new assignment", async () => {
+    vi.mocked(resumeTaskRun).mockRejectedValue(
+      new ApiError("private response", 409, "teammate.recall_stale"),
+    );
+    showRuns();
+    fireEvent.click(await screen.findByRole("button", { name: "Resume in new Run" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Private lessons.*Create a new assignment/,
+    );
+    expect(screen.queryByText(/private response/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /Recovery options/ })).toBeNull();
+    expect(resumeTaskRun).toHaveBeenCalledOnce();
+    expect(retryTaskRun).not.toHaveBeenCalled();
+  });
+
   it("treats a lost response as ambiguous, not a failed start", async () => {
     vi.mocked(resumeTaskRun).mockRejectedValue(new Error("private proxy body"));
     showRuns();

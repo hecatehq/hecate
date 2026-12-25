@@ -175,6 +175,7 @@ func (r *Runner) ResolveTaskApproval(ctx context.Context, req ResolveApprovalReq
 	admission := req.Task
 	if decision == "rejected" {
 		admission.Teammate = types.TaskTeammate{}
+		admission.TeammateRecall = nil
 	}
 	originLease, err := r.beginOriginRunMutation(ctx, admission, approval.RunID)
 	if err != nil {

@@ -23,6 +23,7 @@ import {
   getTaskRunArtifact,
   getTeammateOutcomes,
   getTeammates,
+  previewTeammateRecall,
 } from "../../lib/api";
 import { readProjectAssistantChatHandoff } from "../../lib/project-assistant-chat-handoff";
 import {
@@ -67,6 +68,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
     getProjectRoster: vi.fn(),
     getTeammateOutcomes: vi.fn(),
     getTeammates: vi.fn(),
+    previewTeammateRecall: vi.fn(),
     discoverLocalProviders: vi.fn(async () => ({ object: "local_provider_discovery", data: [] })),
     draftChatProjectAssistant: vi.fn(async () => ({
       object: "project_assistant.proposal",
@@ -146,6 +148,7 @@ afterEach(() => {
   vi.mocked(getProjectRoster).mockReset();
   vi.mocked(getTeammateOutcomes).mockReset();
   vi.mocked(getTeammates).mockReset();
+  vi.mocked(previewTeammateRecall).mockReset();
   vi.mocked(discoverLocalProviders).mockResolvedValue({
     object: "local_provider_discovery",
     data: [],
@@ -1454,6 +1457,162 @@ describe("ChatView input", () => {
     expect(await screen.findByRole("button", { name: "Project recipient: @Avery" })).toBeEnabled();
     expect(send).toBeEnabled();
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Ask @Jordan");
+  });
+
+  it("requires explicit consent for a private lesson and a separate fresh send after a stale rejection", async () => {
+    const { state } = projectTeammateFixture();
+    const target = { scope: "personal", teammate_id: "personal" } as const;
+    vi.mocked(previewTeammateRecall).mockResolvedValueOnce({
+      object: "teammate_recall",
+      data: {
+        ...target,
+        provider: "openai",
+        model: "gpt-4o-mini",
+        review_token: "private-token",
+        lessons: [
+          {
+            id: "l1",
+            scope: "personal",
+            version: 1,
+            reason: "saved",
+            selected: true,
+            text: "Prefer short answers.",
+          },
+          { id: "l2", scope: "personal", version: 2, reason: "expired", selected: false },
+        ],
+      },
+    });
+    vi.mocked(createChatMessage)
+      .mockRejectedValueOnce(new ApiError("Review again", 409, "teammate.recall_stale"))
+      .mockRejectedValueOnce(new ApiError("No provider", 409));
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup({
+          ...state,
+          activeProjectID: "",
+          providerFilter: "openai",
+          activeChatSession: {
+            ...state.activeChatSession,
+            project_id: undefined,
+            teammate: { id: "personal", name: "Hecate" },
+          },
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    expect(previewTeammateRecall).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Preview private lessons" }));
+    expect(previewTeammateRecall).toHaveBeenCalledExactlyOnceWith(
+      target,
+      { provider: "openai", model: "gpt-4o-mini" },
+      expect.any(AbortSignal),
+    );
+    expect(await screen.findByText("Prefer short answers.")).toBeVisible();
+    expect(screen.getByText(/1 withheld: Expired/)).toBeVisible();
+    expect(screen.getByText(/provider may be in the cloud/)).toBeVisible();
+    const optIn = screen.getByRole("checkbox", { name: "Use these lessons" });
+    expect(optIn).not.toBeChecked();
+    await user.click(optIn);
+    expect(createChatMessage).not.toHaveBeenCalled();
+    const send = screen.getByRole("button", { name: "Send message" });
+    await user.click(send);
+    const fresh = await screen.findByRole("button", { name: "Start fresh" });
+    expect(createChatMessage).toHaveBeenCalledWith(
+      "s1",
+      expect.objectContaining({ teammate_recall_token: "private-token" }),
+    );
+    expect(JSON.stringify(vi.mocked(createChatMessage).mock.calls)).not.toContain(
+      "Prefer short answers.",
+    );
+    expect(screen.queryByText("Prefer short answers.")).toBeNull();
+    expect(send).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(state.message);
+    await user.click(fresh);
+    expect(createChatMessage).toHaveBeenCalledTimes(1);
+    await user.click(send);
+    await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(2));
+    const retry = vi.mocked(createChatMessage).mock.calls[1][1];
+    expect(retry).toMatchObject({ start_fresh: true, content: state.message });
+    expect(retry).not.toHaveProperty("teammate_recall_token");
+    expect(JSON.stringify([localStorage, sessionStorage])).not.toMatch(
+      /private-token|Prefer short answers/,
+    );
+  });
+
+  it("clears private lesson consent on project recipient changes", async () => {
+    const { state } = projectTeammateFixture();
+    vi.mocked(previewTeammateRecall).mockImplementationOnce(async (target, route) => ({
+      object: "teammate_recall",
+      data: {
+        ...target,
+        ...route,
+        review_token: "token-a",
+        lessons: [
+          {
+            id: "l1",
+            scope: "project",
+            version: 1,
+            reason: "saved",
+            selected: true,
+            text: "Avery only",
+          },
+        ],
+      },
+    }));
+    const submitChat = vi.fn(async () => undefined);
+    render(
+      withRuntimeConsole(
+        <ChatView />,
+        setup({ ...state, providerFilter: "openai" }, { submitChat }),
+      ),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Preview private lessons" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Use these lessons" }));
+    await user.click(screen.getByRole("button", { name: "Project recipient: @Avery" }));
+    await user.click(screen.getByRole("option", { name: "Jordan" }));
+    expect(screen.queryByText("Avery only")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    expect(submitChat).toHaveBeenCalledExactlyOnceWith(expect.anything());
+  });
+
+  it("keeps an active private lesson Task out of the browser queue", async () => {
+    const { state, initial } = projectTeammateFixture();
+    state.activeChatSession = {
+      ...state.activeChatSession,
+      task_id: "task_1",
+      latest_run_id: "run_1",
+      status: "running",
+      messages: [
+        {
+          id: "reply",
+          role: "assistant",
+          content: "",
+          teammate: initial,
+          task_id: "task_1",
+          context_packet: {
+            items: [
+              {
+                kind: "teammate_lesson",
+                section: "teammate_memory",
+                metadata: { status: "selected" },
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const submitChat = vi.fn(async () => undefined);
+    render(withRuntimeConsole(<ChatView />, setup(state, { submitChat })));
+    expect(await screen.findByText("Private lessons active for this Task.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Queue message" })).toBeDisabled();
+    expect(screen.getByText(/Private lesson choices cannot be queued/)).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+    expect(submitChat).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(state.message);
   });
 
   it("keeps a personal teammate on tools with no selected workspace or ambient controls", async () => {

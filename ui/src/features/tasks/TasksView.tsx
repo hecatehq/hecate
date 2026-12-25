@@ -241,6 +241,7 @@ export function TasksView({
   const [scheduleHistoryState, setScheduleHistoryState] = useState<ScheduleHistoryState>("idle");
   const [scheduleHistoryError, setScheduleHistoryError] = useState("");
   const [selectedTaskID, setSelectedTaskID] = useState("");
+  const [staleRecallTaskID, setStaleRecallTaskID] = useState("");
   const [taskIndexOpen, setTaskIndexOpen] = useState(true);
   const [runs, setRuns] = useState<TaskRunRecord[]>([]);
   const [selectedRunID, setSelectedRunID] = useState("");
@@ -912,6 +913,18 @@ export function TasksView({
     }
   }
 
+  function handleStaleRecall(error: unknown) {
+    if (
+      !(error instanceof ApiError && error.status === 409 && error.code === "teammate.recall_stale")
+    )
+      return false;
+    if (selectedTaskRunRef.current.taskID === selectedTaskID) {
+      setStaleRecallTaskID(selectedTaskID);
+      setNotice(null);
+    }
+    return true;
+  }
+
   async function handleRunRecovery(action: "retry" | "resume") {
     if (!selectedTaskID || !selectedRunID) return;
     const recover = action === "retry" ? retryTaskRun : resumeTaskRun;
@@ -935,7 +948,7 @@ export function TasksView({
       }
       if (stillSelected(data.id)) onSelectionChange?.(selectedTaskID, data.id);
     } catch (error) {
-      if (!stillSelected(selectedRunID)) return;
+      if (!stillSelected(selectedRunID) || handleStaleRecall(error)) return;
       // An interrupted response may follow a committed start. Don't recommend
       // another mutation or expose the raw transport/proxy response.
       const label = action === "retry" ? "Retry" : "Resume";
@@ -970,6 +983,7 @@ export function TasksView({
       await loadTasks(selectedTaskID, res.data.id);
       onSelectionChange?.(selectedTaskID, res.data.id);
     } catch (err) {
+      if (handleStaleRecall(err)) return;
       setNotice({
         tone: "error",
         message: err instanceof Error ? err.message : "raise & resume failed",
@@ -1036,6 +1050,7 @@ export function TasksView({
       await loadTasks(selectedTaskID, res.data.id);
       onSelectionChange?.(selectedTaskID, res.data.id);
     } catch (err) {
+      if (handleStaleRecall(err)) return;
       setNotice({
         tone: "error",
         message: err instanceof Error ? err.message : "retry-from-model-call failed",
@@ -1144,6 +1159,7 @@ export function TasksView({
       ensureStartedRunIsVisible();
       setNotice({ tone: "success", message: "First Run started." });
     } catch (error) {
+      if (handleStaleRecall(error)) return;
       if (selectedTaskRunRef.current.taskID === taskID) {
         setNotice({
           tone: "error",
@@ -1413,6 +1429,7 @@ export function TasksView({
           streamModelCallCosts={streamModelCallCosts}
           streamState={streamState}
           busyAction={busyAction}
+          staleRecall={selectedTaskID === staleRecallTaskID}
           notice={notice}
           onSelectRun={(id) => void handleSelectRun(id)}
           onOpenChat={onOpenChat}
