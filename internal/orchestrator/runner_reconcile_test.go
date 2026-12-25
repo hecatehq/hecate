@@ -294,6 +294,47 @@ func TestReconcilePendingRuns_OriginValidationControlsRecovery(t *testing.T) {
 		}
 	})
 
+	t.Run("boot retries leave a live worker alone after teammate removal", func(t *testing.T) {
+		ctx := t.Context()
+		store := taskstate.NewMemoryStore()
+		queue := &recordingQueue{}
+		runner := newClaimedRunProcessorTestRunner(store, queue)
+		task, run := seedRecoverableOriginRun(t, ctx, store, "active", "queued")
+		task.Teammate = types.TaskTeammate{TeammateID: "reviewer", MembershipRevision: "old"}
+		if _, err := store.UpdateTask(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+		gate := taskruncoord.NewOriginGate()
+		validationErr := errors.New("roster temporarily unavailable")
+		gate.SetTeammateValidator(func(context.Context, string, types.TaskTeammate) error { return validationErr })
+		runner.SetOriginRunGate(gate)
+		if err := runner.ReconcilePendingRuns(ctx); !errors.Is(err, taskruncoord.ErrOriginValidationFailed) {
+			t.Fatalf("boot reconcile: %v, want transient error", err)
+		}
+
+		// Workers can claim a persisted job before boot reconciliation retries.
+		job := runner.registerJob(run.ID, func() {})
+		defer runner.unregisterJob(run.ID, job)
+		task.Status, run.Status = "running", "running"
+		result, err := store.ApplyRunStateTransition(ctx, taskstate.RunStateTransition{
+			Task: task, Run: run, ExpectedRunStatuses: []string{"queued"},
+		})
+		if err != nil || !result.Applied {
+			t.Fatalf("start: applied=%v err=%v", result.Applied, err)
+		}
+		validationErr = taskruncoord.ErrOriginNotFound
+		if err := runner.queueCoordinator.retryPendingReconciles(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := runner.ReconcilePendingRuns(ctx); err != nil {
+			t.Fatal(err)
+		}
+		stored, found, err := store.GetRun(ctx, task.ID, run.ID)
+		if err != nil || !found || stored.Status != "running" || len(queue.enqueued) != 0 {
+			t.Fatalf("live run after recovery: status=%q found=%t err=%v enqueued=%v", stored.Status, found, err, queue.enqueued)
+		}
+	})
+
 	t.Run("transient validation retries after recovery", func(t *testing.T) {
 		ctx := t.Context()
 		store := taskstate.NewMemoryStore()
