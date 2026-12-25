@@ -82,7 +82,6 @@ type Handler struct {
 	chatExternalFileTurnAdmission     chatAttachmentTurnAdmission
 	stateMutationGate                 stateMutationGate
 	projectMutationGate               projectMutationGate
-	rosterRoleMu                      sync.RWMutex // serializes role removal against validating and saving roster references
 	projects                          projects.Store
 	memory                            memory.Store
 	memoryCandidates                  memory.CandidateStore
@@ -447,6 +446,7 @@ func NewHandler(cfg config.Config, logger *slog.Logger, service *gateway.Service
 		})
 	}
 	taskOriginRunGate.SetValidator("chat", h.validateTaskRunOrigin)
+	taskOriginRunGate.SetTeammateValidator(h.validateTaskTeammate)
 	h.wireAgentChatRunnerHooks(agentChatRunner)
 	runner.SetProjectAssistantDraftTool(h)
 	runner.SetAgentInputResolver(h.resolveHecateAgentInput)

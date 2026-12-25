@@ -2,6 +2,7 @@ package projectruntime
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
@@ -178,6 +179,7 @@ func (s *MemoryStore) DeleteRoleDefaults(_ context.Context, projectID, roleID st
 	for k, member := range s.roster {
 		if member.ProjectID == projectID && roleID != "" && member.RoleID == roleID {
 			member.RoleID = ""
+			member.MembershipRevision = rand.Text()
 			member.UpdatedAt = time.Now().UTC()
 			s.roster[k] = member
 			found = true

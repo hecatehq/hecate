@@ -1255,7 +1255,69 @@ describe("ProjectWorkItemDetail", () => {
 
     expect(handlers.onStartAssignment).toHaveBeenCalledWith(
       expect.objectContaining({ id: "assign_1" }),
+      undefined,
     );
+  });
+
+  it("uses the chosen roster identity and requires a fresh choice after a membership change", async () => {
+    const teammate = {
+      teammate_id: "tm_1",
+      name: "Athena",
+      role_id: "developer",
+      membership_revision: "m1",
+    };
+    const other = { ...teammate, teammate_id: "tm_2", membership_revision: "m2" };
+    const revised = { ...other, membership_revision: "m3" };
+    getProjectAssignmentLaunchReadinessMock
+      .mockResolvedValueOnce({
+        object: "project_assignment_launch_readiness",
+        data: launchReadiness({ eligible_teammates: [teammate, other] }),
+      })
+      .mockResolvedValueOnce({
+        object: "project_assignment_launch_readiness",
+        data: launchReadiness({ eligible_teammates: [revised] }),
+      });
+    const { handlers } = renderDetail();
+    await userEvent.click(screen.getByRole("button", { name: "Review & start" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const picker = dialog.getByRole("combobox", { name: "Teammate (optional)" });
+    expect(picker).toHaveValue("");
+    await userEvent.selectOptions(picker, dialog.getByRole("option", { name: "Athena · tm_2" }));
+    expect(handlers.onStartAssignment).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Reload" }));
+    expect(await dialog.findByText(/selected teammate changed/)).toBeVisible();
+    const start = dialog.getByRole("button", { name: "Start assignment" });
+    expect(start).toBeDisabled();
+    await userEvent.selectOptions(dialog.getByRole("combobox"), "tm_2");
+    await userEvent.click(start);
+    expect(handlers.onStartAssignment).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "assign_1" }),
+      revised,
+    );
+  });
+
+  it("never offers a teammate for an External Agent even if a stale task preview arrives", async () => {
+    getProjectAssignmentLaunchReadinessMock.mockResolvedValueOnce({
+      object: "project_assignment_launch_readiness",
+      data: launchReadiness({
+        eligible_teammates: [
+          { teammate_id: "tm_1", name: "Athena", role_id: "developer", membership_revision: "m1" },
+        ],
+      }),
+    });
+    renderDetail({
+      assignments: [
+        assignment({
+          driver_kind: "external_agent",
+          execution: undefined,
+          execution_ref: undefined,
+        }),
+      ],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Review & prepare chat" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText("Launch posture")).toBeVisible();
+    expect(dialog.queryByRole("combobox")).toBeNull();
   });
 
   it("shows server-backed launch readiness inline before opening preflight", async () => {

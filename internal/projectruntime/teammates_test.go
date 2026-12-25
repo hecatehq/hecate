@@ -21,6 +21,9 @@ func TestStoreConformance_Teammates(t *testing.T) {
 			store := tc.new(t)
 			t.Run("directory and membership", func(t *testing.T) { testRosterLifecycle(t, store) })
 			t.Run("concurrent add and delete", func(t *testing.T) { testRosterDeletionRace(t, store) })
+			if sqlStore, ok := store.(*SQLiteStore); ok {
+				t.Run("migration and reopen", func(t *testing.T) { testRosterMigration(t, sqlStore) })
+			}
 		})
 	}
 }
@@ -38,7 +41,7 @@ func testRosterLifecycle(t *testing.T, s Store) {
 	add := func(project, id, role string) RosterMember {
 		t.Helper()
 		m, err := s.UpsertRosterMember(ctx, RosterMember{ProjectID: project, TeammateID: id, RoleID: role})
-		if err != nil || m.ProjectID != project || m.TeammateID != id || m.RoleID != role || m.UpdatedAt.IsZero() {
+		if err != nil || m.ProjectID != project || m.TeammateID != id || m.RoleID != role || m.UpdatedAt.IsZero() || m.MembershipRevision == "" {
 			t.Fatalf("UpsertRosterMember = %+v, %v", m, err)
 		}
 		return m
@@ -64,11 +67,18 @@ func testRosterLifecycle(t *testing.T, s Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	add("alpha", first.ID, "")
+	original := add("alpha", first.ID, "")
 	one := add("alpha", first.ID, "qa")
+	if one.MembershipRevision == original.MembershipRevision {
+		t.Fatal("role change preserved stale membership revision")
+	}
+	unchanged := add("alpha", first.ID, "qa")
+	if unchanged.MembershipRevision != one.MembershipRevision {
+		t.Fatal("no-op role update invalidated membership")
+	}
 	two := add("alpha", second.ID, "dev")
 	other := add("beta", first.ID, "qa")
-	assertRoster("alpha", one, two)
+	assertRoster("alpha", unchanged, two)
 	assertRoster("beta", other)
 	if err := s.DeleteTeammate(ctx, first.ID); !errors.Is(err, ErrTeammateInUse) {
 		t.Fatalf("delete active teammate: %v", err)
@@ -81,6 +91,7 @@ func testRosterLifecycle(t *testing.T, s Store) {
 	if err != nil || !slices.Equal(all, []Teammate{second, renamed}) {
 		t.Fatalf("ListTeammates = %+v, %v", all, err)
 	}
+	assertRoster("alpha", unchanged, two)
 	// The role may never have had Hecate launch defaults.
 	if err := s.DeleteRoleDefaults(ctx, "alpha", "qa"); err != nil {
 		t.Fatal(err)
@@ -88,6 +99,9 @@ func testRosterLifecycle(t *testing.T, s Store) {
 	members, err := s.ListRoster(ctx, "alpha")
 	if err != nil || len(members) != 2 || members[0].RoleID != "" || members[0].TeammateID != first.ID || members[1] != two {
 		t.Fatalf("role deletion affected wrong members: %+v, %v", members, err)
+	}
+	if revision := members[0].MembershipRevision; revision == "" || revision == one.MembershipRevision || revision == original.MembershipRevision {
+		t.Fatalf("role deletion did not invalidate prior revisions: %+v", members[0])
 	}
 	assertRoster("beta", other)
 	if count, err := s.DeleteProject(ctx, "alpha"); err != nil || count != 2 {
@@ -97,6 +111,13 @@ func testRosterLifecycle(t *testing.T, s Store) {
 	assertRoster("beta", other)
 	if err := s.DeleteTeammate(ctx, first.ID); !errors.Is(err, ErrTeammateInUse) {
 		t.Fatalf("delete teammate still on beta: %v", err)
+	}
+	if err := s.DeleteRosterMember(ctx, "beta", first.ID); err != nil {
+		t.Fatal(err)
+	}
+	rejoined, err := s.UpsertRosterMember(ctx, other)
+	if err != nil || rejoined.MembershipRevision == "" || rejoined.MembershipRevision == other.MembershipRevision {
+		t.Fatalf("re-adding the same teammate must invalidate the old selection: %+v, %v", rejoined, err)
 	}
 	if err := s.DeleteRosterMember(ctx, "beta", first.ID); err != nil {
 		t.Fatal(err)
@@ -120,6 +141,41 @@ func testRosterLifecycle(t *testing.T, s Store) {
 	assertRoster("beta")
 	if got, err := s.ListTeammates(ctx); err != nil || len(got) != 0 {
 		t.Fatalf("ListTeammates after Clear = %+v, %v", got, err)
+	}
+}
+
+func testRosterMigration(t *testing.T, s *SQLiteStore) {
+	ctx := t.Context()
+	for _, id := range []string{"a", "b"} {
+		if _, err := s.CreateTeammate(ctx, Teammate{ID: id, Name: "Reviewer"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UpsertRosterMember(ctx, RosterMember{TeammateID: id, ProjectID: "alpha", RoleID: "qa"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Recreate the preceding roster schema with real timestamps and links.
+	if _, err := s.client.DB().ExecContext(ctx, "ALTER TABLE "+s.rosterTable+" DROP COLUMN membership_revision"); err != nil {
+		t.Fatal(err)
+	}
+	reopen := func() []RosterMember {
+		t.Helper()
+		store, err := newSQLStore(ctx, s.client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		members, err := store.ListRoster(ctx, "alpha")
+		if err != nil || len(members) != 2 || members[0].RoleID != "qa" || members[1].RoleID != "qa" {
+			t.Fatalf("roster after reopen: %+v, %v", members, err)
+		}
+		return members
+	}
+	members := reopen()
+	if a, b := members[0].MembershipRevision, members[1].MembershipRevision; a == "" || b == "" || a == b {
+		t.Fatalf("expected distinct backfilled revisions: %+v", members)
+	}
+	if !slices.Equal(members, reopen()) {
+		t.Fatal("reopening the store changed existing membership revisions")
 	}
 }
 

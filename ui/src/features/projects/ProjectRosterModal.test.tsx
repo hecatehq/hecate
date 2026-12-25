@@ -28,7 +28,13 @@ vi.mock("../../lib/api", async (importOriginal) => ({
 
 const now = "2026-06-01T10:00:00Z";
 const athena = { id: "a", name: "Athena", created_at: now, updated_at: now };
-const member = { teammate_id: "a", project_id: "first", role_id: "review", updated_at: now };
+const member = {
+  teammate_id: "a",
+  project_id: "first",
+  role_id: "review",
+  updated_at: now,
+  membership_revision: "m1",
+};
 const onClose = vi.fn();
 
 function deferred<T>() {
@@ -156,7 +162,9 @@ describe("Project roster", () => {
     await screen.findByText("Athena");
     await user.click(button("Change responsibility for Athena"));
     expect(button("Save responsibility")).toBeDisabled();
+    expect(screen.queryByText(/Existing tasks keep their history/)).toBeNull();
     await user.selectOptions(screen.getByLabelText("Project responsibility"), "");
+    expect(screen.getByText(/Existing tasks keep their history/)).toBeVisible();
     await user.click(button("Save responsibility"));
     expect(putProjectRosterMember).toHaveBeenCalledWith("first", "a", "");
   });
@@ -169,6 +177,7 @@ describe("Project roster", () => {
     render(<Harness />);
     await screen.findByText("Athena");
     await user.click(button("Remove Athena from project"));
+    expect(screen.getByText(/Existing tasks keep their history/)).toBeVisible();
     expect(deleteProjectRosterMember).not.toHaveBeenCalled();
     await user.dblClick(button("Remove from project"));
     expect(button("Close")).toBeDisabled();

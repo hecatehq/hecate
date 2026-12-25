@@ -29,17 +29,48 @@ CREATE TABLE IF NOT EXISTS %s (
 	project_id TEXT NOT NULL,
 	teammate_id TEXT NOT NULL REFERENCES %s(id),
 	role_id TEXT NOT NULL,
+	membership_revision TEXT NOT NULL,
 	updated_at %s NOT NULL,
 	PRIMARY KEY (project_id, teammate_id)
 )`, s.rosterTable, s.teammatesTable, ts)); err != nil {
+		return err
+	}
+	if err := s.migrateMembershipRevision(ctx); err != nil {
 		return err
 	}
 	_, err := s.client.DB().ExecContext(ctx, fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %s ON %s(teammate_id)`, s.client.QualifiedTable("project_roster_teammate_idx"), s.rosterTable))
 	return err
 }
 
+// Bulk mutations need a distinct opaque revision per member.
+func (s *SQLiteStore) rosterRevisionExpr() string {
+	if s.client.Dialect() == storage.DialectPostgres {
+		return "gen_random_uuid()::text"
+	}
+	return "lower(hex(randomblob(16)))"
+}
+
+func (s *SQLiteStore) migrateMembershipRevision(ctx context.Context) error {
+	exists, err := storage.ColumnExists(ctx, s.client, s.client.TableName("project_roster"), "membership_revision")
+	if err != nil || exists {
+		return err
+	}
+	tx, err := s.client.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "ALTER TABLE "+s.rosterTable+" ADD COLUMN membership_revision TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE "+s.rosterTable+" SET membership_revision = "+s.rosterRevisionExpr()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 const teammateColumns = "id, name, description, created_at, updated_at"
-const rosterColumns = "project_id, teammate_id, role_id, updated_at"
+const rosterColumns = "project_id, teammate_id, role_id, membership_revision, updated_at"
 
 func scanTeammate(row scanner) (Teammate, error) {
 	var t Teammate
@@ -58,7 +89,7 @@ func scanTeammate(row scanner) (Teammate, error) {
 func scanMember(row scanner) (RosterMember, error) {
 	var m RosterMember
 	var updated any
-	if err := row.Scan(&m.ProjectID, &m.TeammateID, &m.RoleID, &updated); err != nil {
+	if err := row.Scan(&m.ProjectID, &m.TeammateID, &m.RoleID, &m.MembershipRevision, &updated); err != nil {
 		return RosterMember{}, err
 	}
 	var err error
@@ -148,9 +179,12 @@ func (s *SQLiteStore) UpsertRosterMember(ctx context.Context, m RosterMember) (R
 	if err != nil {
 		return RosterMember{}, err
 	}
-	row := s.client.DB().QueryRowContext(ctx, `INSERT INTO `+s.rosterTable+` (`+rosterColumns+`) VALUES (?, ?, ?, ?)
-		ON CONFLICT(project_id, teammate_id) DO UPDATE SET role_id = excluded.role_id, updated_at = excluded.updated_at
-		RETURNING `+rosterColumns, m.ProjectID, m.TeammateID, m.RoleID, storage.TimestampValue(s.client, m.UpdatedAt))
+	row := s.client.DB().QueryRowContext(ctx, `INSERT INTO `+s.rosterTable+` (`+rosterColumns+`) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(project_id, teammate_id) DO UPDATE SET role_id = excluded.role_id,
+			membership_revision = CASE WHEN `+s.rosterTable+`.role_id = excluded.role_id
+				THEN `+s.rosterTable+`.membership_revision ELSE excluded.membership_revision END,
+			updated_at = excluded.updated_at
+		RETURNING `+rosterColumns, m.ProjectID, m.TeammateID, m.RoleID, m.MembershipRevision, storage.TimestampValue(s.client, m.UpdatedAt))
 	stored, err := scanMember(row)
 	if rosterForeignKeyViolation(err) {
 		return RosterMember{}, ErrNotFound

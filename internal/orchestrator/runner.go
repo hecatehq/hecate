@@ -615,11 +615,7 @@ func (r *Runner) beginOriginRunMutation(ctx context.Context, task types.Task) (*
 	if r == nil {
 		return nil, nil
 	}
-	gate := r.originRunGate.Load()
-	if gate == nil {
-		return nil, nil
-	}
-	return gate.Begin(ctx, taskruncoord.Origin{Kind: task.OriginKind, ID: task.OriginID})
+	return r.originRunGate.Load().BeginTask(ctx, task)
 }
 
 func (r *Runner) StartTaskWithRunInitializer(ctx context.Context, task types.Task, idgen func(prefix string) string, init func(*types.TaskRun)) (*StartTaskResult, error) {

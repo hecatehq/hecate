@@ -676,6 +676,7 @@ func renderTaskItem(task types.Task) TaskItem {
 		ProjectID:                             task.ProjectID,
 		WorkItemID:                            task.WorkItemID,
 		AssignmentID:                          task.AssignmentID,
+		Teammate:                              renderTaskTeammate(task.Teammate),
 		AgentPresetID:                         task.AgentPresetID,
 		AgentPresetToolsEnabled:               task.AgentPresetToolsEnabled,
 		AgentPresetApprovalPolicy:             task.AgentPresetApprovalPolicy,

@@ -755,8 +755,27 @@ mirror.
 The `projectruntime` store also owns the [teammate directory and roster
 links](../runtime/runtime-api.md#teammates-and-project-rosters). One directory
 entry can appear on many rosters. Each link stores the project and teammate
-IDs and an optional project role ID, not a copy of the role or its launch
+IDs, an opaque membership revision and an optional project role ID, not a copy of the role or its launch
 defaults. Project deletion removes its links, not the shared identities.
+
+For a native assignment, `projectworkapp` lists exact role matches and
+revalidates the operator's selection at start. The API serializes named
+launches against roster changes in this process. The Task payload holds the
+launch name, teammate ID, role ID and revision. The assignment projection
+reads that snapshot through its execution reference only if the Task matches
+the project, work item and assignment. The origin gate checks the durable
+membership again on subsequent admissions, including claimed queue jobs.
+
+```mermaid
+flowchart LR
+    Role["Cairnline assignment role"] --> Review["Native launch review"]
+    Roster["Hecate roster and revision"] --> Review
+    Review -->|Optional selection| Task["Task with launch attribution"]
+    Task --> Gate{"Membership still valid<br/>or unnamed?"}
+    Roster --> Gate
+    Gate -->|Yes| Run["Normal run and policy checks"]
+    Gate -->|No| Stop["Block new execution"]
+```
 
 Project facade mutations use a process-local, project-keyed fence in the API
 composition layer. It does not persist coordination state or replace

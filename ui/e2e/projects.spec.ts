@@ -114,11 +114,59 @@ test("Project roster reuses one identity with independent responsibilities", asy
     {
       project_id: project.id,
       teammate_id: state.teammates[0].id,
+      membership_revision: "m1",
       role_id: "navigation_operator",
       updated_at: NOW,
     },
   ]);
   expect(state.assignments).toHaveLength(0);
+});
+
+test("native assignment keeps the reviewed teammate visible after launch", async ({ page }) => {
+  const state = await mockProjectJourneyAPIs(page);
+  const { project, firstWorkItem } = seedNavigationProject(state);
+  const assignment = applyAssignment(state);
+  const path = `/hecate/v1/projects/${project.id}/work-items/${firstWorkItem.id}/assignments/${assignment.id}`;
+  const teammate = {
+    teammate_id: "tm_2",
+    name: "Athena",
+    role_id: assignment.role_id,
+    membership_revision: "m7",
+  };
+  await page.route(path + "/launch-readiness", async (route) => {
+    await route.fulfill({
+      json: {
+        object: "project_assignment_launch_readiness",
+        data: {
+          ...assignmentLaunchReadiness(project.id, firstWorkItem.id, assignment),
+          eligible_teammates: [
+            { ...teammate, name: "Apollo", teammate_id: "tm_1", membership_revision: "m8" },
+            teammate,
+          ],
+        },
+      },
+    });
+  });
+  await page.route(path + "/start", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      driver_kind: "hecate_task",
+      teammate_id: teammate.teammate_id,
+      expected_membership_revision: teammate.membership_revision,
+    });
+    assignment.teammate = teammate;
+    await route.fallback();
+  });
+  await page.goto(`/projects?project=${project.id}&view=work&work=${firstWorkItem.id}`);
+  const story = page.getByRole("article", { name: /assignment execution/i });
+  await story.getByRole("button", { name: "Review & start" }).click();
+  const dialog = page.getByRole("dialog", { name: /launch details/i });
+  const picker = dialog.getByRole("combobox", { name: "Teammate (optional)" });
+  await expect(picker).toHaveValue("");
+  await picker.selectOption({ label: "Athena" });
+  await dialog.getByRole("button", { name: "Start assignment" }).click();
+  await expect(story.getByText("Athena", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(story.getByText("Athena", { exact: true })).toBeVisible();
 });
 
 test("Projects journey: setup, first work, assignment, evidence, closeout", async ({ page }) => {
@@ -3386,6 +3434,7 @@ async function mockProjectJourneyAPIs(page: Page) {
       const data: ProjectRosterMemberRecord = {
         project_id: projectID,
         teammate_id: id,
+        membership_revision: "m1",
         role_id: request.postDataJSON().role_id,
         updated_at: NOW,
       };

@@ -19,6 +19,15 @@ const (
 	WorkflowModeQA WorkflowMode = "qa"
 )
 
+// TaskTeammate is attribution at launch. It carries no instructions or grants.
+// The task owns its project scope and remains the same across run attempts.
+type TaskTeammate struct {
+	TeammateID         string
+	Name               string
+	RoleID             string
+	MembershipRevision string
+}
+
 type Task struct {
 	ID     string
 	Title  string
@@ -32,6 +41,7 @@ type Task struct {
 	// project assignment.
 	WorkItemID   string
 	AssignmentID string
+	Teammate     TaskTeammate `json:",omitzero"`
 	// AgentPresetID identifies the Hecate-owned preset resolved for a project
 	// assignment or standalone task, or copied from a Hecate Chat's frozen
 	// session snapshot when its backing task was created. The effective launch

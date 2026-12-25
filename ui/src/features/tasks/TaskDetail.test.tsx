@@ -494,10 +494,22 @@ describe("TaskDetail run picker", () => {
 
   it("shows project-assignment source metadata without a chat action", () => {
     const { render } = setup({
-      task: makeTask({ assignment_id: "asgn_123", origin_kind: "project_work_item" }),
+      task: makeTask({
+        assignment_id: "asgn_123",
+        origin_kind: "project_work_item",
+        teammate: {
+          teammate_id: "tm_1",
+          name: "Athena",
+          role_id: "review",
+          membership_revision: "m1",
+        },
+      }),
     });
     render();
     expect(screen.getByText("Project assignment")).toBeTruthy();
+    expect(screen.getByTitle("At launch: Athena · review · tm_1")).toHaveTextContent(
+      "Teammate: Athena",
+    );
     expect(screen.queryByRole("link", { name: "Open source chat" })).toBeNull();
   });
 

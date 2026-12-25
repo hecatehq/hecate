@@ -35,6 +35,7 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
   const roleRef = useRef<HTMLSelectElement>(null);
   const formID = useId();
   const memberships = new Map(roster.members.map((item) => [item.teammate_id, item]));
+  const currentRole = memberships.get(id)?.role_id;
   const available = roster.teammates.filter((item) => !memberships.has(item.id));
   const members = roster.teammates.filter((item) => memberships.has(item.id));
   const selected = roster.teammates.find((item) => item.id === id);
@@ -331,6 +332,13 @@ export function ProjectRosterModal({ projectName, roles, roster, onClose }: Prop
                 other projects will stay unchanged.
               </div>
             )}
+            {currentRole &&
+              (mode === "remove" || (mode === "responsibility" && currentRole !== roleID)) && (
+                <div role="status" style={projectWorkSubtleTextStyle}>
+                  Existing tasks keep their history. Changing or removing this responsibility blocks
+                  further runs of those tasks as this teammate.
+                </div>
+              )}
             {mode === "delete" && (
               <div>
                 Permanently delete <strong>{roster.labels.get(id)}</strong> from this runtime? Only

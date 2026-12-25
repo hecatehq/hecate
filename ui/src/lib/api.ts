@@ -139,6 +139,7 @@ import type {
   UpdateProjectWorkItemPayload,
 } from "../types/project";
 import type {
+  AssignmentTeammateRecord,
   ProjectRosterMemberResponse,
   ProjectRosterResponse,
   TeammatePayload,
@@ -992,10 +993,18 @@ export async function startProjectAssignment(
   workItemID: string,
   assignmentID: string,
   driverKind = "hecate_task",
+  teammate?: AssignmentTeammateRecord,
 ): Promise<ProjectAssignmentResponse> {
   return fetchJSON<ProjectAssignmentResponse>(
     `${HECATE_API}/projects/${encodeURIComponent(projectID)}/work-items/${encodeURIComponent(workItemID)}/assignments/${encodeURIComponent(assignmentID)}/start`,
-    { method: "POST", body: { driver_kind: driverKind } },
+    {
+      method: "POST",
+      body: {
+        driver_kind: driverKind,
+        teammate_id: teammate?.teammate_id,
+        expected_membership_revision: teammate?.membership_revision,
+      },
+    },
   );
 }
 

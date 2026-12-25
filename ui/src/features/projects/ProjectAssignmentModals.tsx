@@ -188,8 +188,10 @@ export function NewAssignmentModal({
             id="assignment-roster"
             style={{ ...projectWorkSubtleTextStyle, overflowWrap: "anywhere" }}
           >
-            On the roster: {teammates.join(", ")}. This assignment targets the responsibility, not
-            individual teammates.
+            On the roster: {teammates.join(", ")}.{" "}
+            {form.driverKind === "hecate_task"
+              ? "You can choose a teammate when reviewing the launch."
+              : "This assignment targets the responsibility, not individual teammates."}
           </div>
         )}
         <label style={projectWorkFieldStyle}>

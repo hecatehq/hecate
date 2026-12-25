@@ -155,7 +155,13 @@ func (r *Runner) ResolveTaskApproval(ctx context.Context, req ResolveApprovalReq
 	if req.IDGenerator == nil {
 		return nil, fmt.Errorf("resource id generator is required")
 	}
-	originLease, err := r.beginOriginRunMutation(ctx, req.Task)
+	// Rejection only stops work. Keep the durable origin fence but allow
+	// the operator to reject even after a roster membership is revoked.
+	admission := req.Task
+	if decision == "rejected" {
+		admission.Teammate = types.TaskTeammate{}
+	}
+	originLease, err := r.beginOriginRunMutation(ctx, admission)
 	if err != nil {
 		return nil, err
 	}

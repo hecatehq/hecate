@@ -18,9 +18,18 @@ var (
 type projectMutationLeaseContextKey struct{}
 
 type projectMutationState struct {
+	roster      sync.RWMutex
 	active      int
 	destructive bool
 	changed     chan struct{}
+}
+
+// rosterLock is used inside a projectMutationHandler lease. The lease pins
+// this project's state until the handler returns, including while waiting.
+func (g *projectMutationGate) rosterLock(projectID string) *sync.RWMutex {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return &g.stateLocked(strings.TrimSpace(projectID)).roster
 }
 
 // projectMutationGate admits ordinary facade mutations concurrently but gives

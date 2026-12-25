@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/hecatehq/hecate/internal/taskruncoord"
 	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/pkg/types"
 )
@@ -26,7 +25,7 @@ func (app *Application) SteerRun(ctx context.Context, task types.Task, cmd Steer
 	if !ok {
 		return taskstate.RunSteeringResult{}, taskstate.ErrSteeringUnavailable
 	}
-	lease, err := app.originRunGate.Begin(ctx, taskruncoord.Origin{Kind: task.OriginKind, ID: task.OriginID})
+	lease, err := app.originRunGate.BeginTask(ctx, task)
 	if err != nil {
 		return taskstate.RunSteeringResult{}, err
 	}

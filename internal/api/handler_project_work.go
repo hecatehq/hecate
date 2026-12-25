@@ -79,7 +79,9 @@ type updateProjectWorkAssignmentRequest struct {
 }
 
 type startProjectWorkAssignmentRequest struct {
-	DriverKind string `json:"driver_kind,omitempty"`
+	DriverKind                 string  `json:"driver_kind,omitempty"`
+	TeammateID                 *string `json:"teammate_id,omitempty"`
+	ExpectedMembershipRevision *string `json:"expected_membership_revision,omitempty"`
 }
 
 type createProjectWorkArtifactRequest struct {
@@ -253,6 +255,7 @@ type ProjectWorkAssignmentEnvelope struct {
 }
 
 type ProjectWorkAssignmentResponse struct {
+	Teammate     *TaskTeammateResponse                      `json:"teammate,omitempty"`
 	ID           string                                     `json:"id"`
 	ProjectID    string                                     `json:"project_id"`
 	WorkItemID   string                                     `json:"work_item_id"`
@@ -468,9 +471,10 @@ func (h *Handler) HandleUpdateProjectWorkRole(w http.ResponseWriter, r *http.Req
 }
 
 func (h *Handler) HandleDeleteProjectWorkRole(w http.ResponseWriter, r *http.Request) {
-	h.rosterRoleMu.Lock()
-	defer h.rosterRoleMu.Unlock()
 	projectID := r.PathValue("id")
+	lock := h.projectMutationGate.rosterLock(projectID)
+	lock.Lock()
+	defer lock.Unlock()
 	usesCairnlineAuthority := h.projectRoleWritesUseCairnlineAuthority()
 	if !usesCairnlineAuthority && !h.requireProject(w, r, projectID) {
 		return

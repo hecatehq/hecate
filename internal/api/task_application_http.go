@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/hecatehq/hecate/internal/projectworkapp"
 	"github.com/hecatehq/hecate/internal/taskapp"
 )
 
@@ -36,6 +37,10 @@ var taskAppErrorMappings = []appErrorMapping{
 }
 
 func writeTaskAppError(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, projectworkapp.ErrTeammateChanged) {
+		WriteError(w, http.StatusConflict, errCodeConflict, "The original teammate's project responsibility changed. Start a new assignment to choose a teammate.")
+		return true
+	}
 	if errors.Is(err, taskapp.ErrAgentPresetStoreNotConfigured) {
 		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, taskapp.ErrAgentPresetStoreNotConfigured.Error())
 		return true

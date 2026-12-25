@@ -155,9 +155,21 @@ reviewer on another. You can also work without a roster.
    responsibility** to update just this project, including when a previous
    responsibility is no longer available.
 
-When you **Assign work**, names under the selected responsibility are a
-reminder. You still choose who does the work. Adding a teammate does not
-create a login, grant access, send instructions to a model, or start an agent.
+When you **Assign work**, choose a responsibility. For a Hecate Task, open
+**Review & start**. If the roster has matching teammates, choose one under
+**Teammate (optional)** or leave **No teammate** selected. Hecate never
+picks someone automatically, even if only one person matches. Human and
+External Agent assignments still use the responsibility alone.
+
+The assignment and task show the teammate's name at launch, even after a
+rename or retry. This is attribution only: it does not change the prompt,
+model, Work policy, approvals or access. If the selection is out of date,
+reopen the launch review and choose again.
+
+Changing the responsibility or removing the teammate blocks new attempts on
+tasks tied to that membership. Adding them back does not revive old tasks.
+Work already running is not stopped automatically. You can still cancel it
+or reject a pending approval. Start a new assignment to change owners.
 
 **Edit** changes the shared identity everywhere on this runtime. **Remove**
 takes the teammate off this roster only. Deleting a project also leaves its

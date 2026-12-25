@@ -6,6 +6,7 @@ export type TaskRecord = {
   project_id?: string;
   work_item_id?: string;
   assignment_id?: string;
+  teammate?: import("./teammate").AssignmentTeammateRecord;
   // Per-task agent_loop system prompt — narrowest layer in the
   // composition (global → workspace CLAUDE.md/AGENTS.md → this).
   system_prompt?: string;

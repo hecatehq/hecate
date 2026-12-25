@@ -63,6 +63,7 @@ type ProjectSkillStore interface {
 }
 
 type TaskAssignmentLaunchPlan struct {
+	Teammate          types.TaskTeammate
 	WorkingDirectory  string
 	WorkspaceMode     string
 	Root              projects.Root
@@ -464,6 +465,7 @@ func NewAssignmentTask(taskID string, project projects.Project, workItem project
 		ProjectID:                             project.ID,
 		WorkItemID:                            workItem.ID,
 		AssignmentID:                          assignment.ID,
+		Teammate:                              plan.Teammate,
 		AgentPresetID:                         plan.Profile.ID,
 		AgentPresetToolsEnabled:               &toolsEnabled,
 		AgentPresetApprovalPolicy:             approvalPolicy,
