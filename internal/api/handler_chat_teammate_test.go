@@ -1,7 +1,11 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +15,7 @@ import (
 	"github.com/hecatehq/hecate/internal/chat"
 	"github.com/hecatehq/hecate/internal/modelcaps"
 	"github.com/hecatehq/hecate/internal/providers"
+	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
@@ -36,6 +41,69 @@ func newTeammateChatClient(t *testing.T) (apiTestClient, *fakeProvider) {
 		},
 	}
 	return newAPITestClient(t, newTestHTTPHandler(quietLogger(), provider)), provider
+}
+
+// Trigger another request synchronously between the first session read and
+// decoding the body. No scheduler timing is required to exercise the race.
+type delayedTeammateBody struct {
+	io.Reader
+	beforeRead func()
+}
+
+func (body *delayedTeammateBody) Read(buf []byte) (int, error) {
+	if f := body.beforeRead; f != nil {
+		body.beforeRead = nil
+		f()
+	}
+	return body.Reader.Read(buf)
+}
+
+func TestChatTeammate_DelayedFirstSendCannotReplaceManagedWorkspace(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	session := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath,
+		`{"teammate_id":"personal","provider":"openai","model":"gpt-4o-mini"}`).Data
+	path := teammateChatsPath + "/" + session.ID
+	var first ChatSessionResponse
+	body := &delayedTeammateBody{
+		Reader: strings.NewReader(`{"content":"stale request"}`),
+		beforeRead: func() {
+			first = mustRequestJSON[ChatSessionResponse](c, "POST", path+"/messages", `{"content":"first"}`)
+		},
+	}
+	req := httptest.NewRequest("POST", path+"/messages", body)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	c.handler.ServeHTTP(rec, req)
+	if rec.Code != 409 {
+		t.Fatalf("delayed send status = %d, want conflict", rec.Code)
+	}
+	stored := mustRequestJSON[ChatSessionResponse](c, "GET", path, "").Data
+	if first.Data.Workspace == "" || stored.Workspace != first.Data.Workspace || stored.TaskID != first.Data.TaskID ||
+		stored.LatestRunID != first.Data.LatestRunID || len(stored.Messages) != 2 || provider.CallCount() != 1 {
+		t.Fatalf("delayed request started new work: %+v", stored)
+	}
+}
+
+type failingTeammateTaskLookup struct{ taskstate.Store }
+
+func (s failingTeammateTaskLookup) GetTask(context.Context, string) (types.Task, bool, error) {
+	return types.Task{}, false, errors.New("private database diagnostics")
+}
+
+func TestChatTeammate_TaskLookupFailureIsPrivate(t *testing.T) {
+	h, handler := newProjectWorkTestServer()
+	c := newAPITestClient(t, handler)
+	session := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath, `{"teammate_id":"personal"}`).Data
+	if _, err := h.agentChat.UpdateSession(t.Context(), session.ID, func(s *chat.Session) {
+		s.TaskID, s.LatestRunID, s.Workspace = "task", "run", t.TempDir()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.taskStore = failingTeammateTaskLookup{h.taskStore}
+	rec := c.mustRequestStatus(500, "POST", teammateChatsPath+"/"+session.ID+"/messages", `{"content":"next"}`)
+	if strings.Contains(rec.Body.String(), "private database diagnostics") {
+		t.Fatalf("raw task store error in body: %s", rec.Body.String())
+	}
 }
 
 func TestChatTeammate_PersonalChatProvisionsAndReusesEmptyWorkspace(t *testing.T) {

@@ -1236,10 +1236,7 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 		Now: time.Now(),
 	})
 	if err != nil {
-		if writeChatAdmissionError(w, err) {
-			return
-		}
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
+		h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
 		return
 	}
 	if !isExternalChatSession(session) {

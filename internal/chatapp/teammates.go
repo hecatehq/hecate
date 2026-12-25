@@ -108,6 +108,23 @@ func (app *Application) admitTeammateTurn(ctx context.Context, cmd AdmitMessageC
 	return nil
 }
 
+// CheckTeammateLink runs after exclusive live-turn registration. A different
+// message may have finished while this request was decoding or resolving its
+// model. Never provision from a stale empty workspace or fork an old run.
+func (app *Application) CheckTeammateLink(ctx context.Context, expected chat.Session) error {
+	current, err := app.GetSession(ctx, expected.ID)
+	if err != nil {
+		return err
+	}
+	s := current.Session
+	if s.Teammate == nil || expected.Teammate == nil || *s.Teammate != *expected.Teammate ||
+		s.TaskID != expected.TaskID || s.LatestRunID != expected.LatestRunID ||
+		s.Workspace != expected.Workspace || s.TurnsUsed != expected.TurnsUsed {
+		return Conflict(errors.New("this conversation changed while preparing your message; reopen it and try again"))
+	}
+	return nil
+}
+
 // CheckSessionTeammate applies to both new messages and new attempts on
 // the backing task. Already admitted runs keep their original identity.
 func (app *Application) CheckSessionTeammate(ctx context.Context, session chat.Session) error {
