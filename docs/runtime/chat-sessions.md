@@ -85,6 +85,32 @@ same workspace at once. You can still approve or stop an active run.
 After a failure or cancellation, wait for the teammate to stop. A new
 message starts a fresh task with the same files, even for the same teammate.
 
+### Delegating a project turn
+
+In a project conversation, choose the lead with **@**, select a specific
+provider and model, then open **Delegate this turn**. Check the work policies
+and select one or two colleagues. Send a request such as:
+
+> Ask Hermes to add a dark theme, have Apollo review the result, ask Hermes
+> to fix any problems, then tell me what changed and which checks passed.
+
+The lead decides whether and when to ask for help. It can make up to
+three requests, one at a time. Each colleague works in the same managed
+files under their own permissions. They may have broader access than the
+lead. A colleague can't pass the work on. After each successful request,
+the lead gets a short report and can decide what to do next.
+
+- You see each participant's answer in the thread. One message can start
+  up to seven Tasks, each with its own approvals, model calls and costs.
+  Stopping the turn prevents further handoffs. It doesn't undo file edits.
+- Delegation starts with your current request, not earlier exchanges.
+  Include any needed context. Choose a text-only turn without private lesson
+  recall, attachments, per-message MCP servers or a fixed session preset.
+  Files and the request are visible to participating teammates.
+- The selection is for one live send. It isn't queued, saved as a preference
+  or resumed after a restart. If a member, policy or connection changes,
+  review the work so far and the current roster before sending again.
+
 ## Teammate work history
 
 Open **Chat settings → Work history** in a personal teammate conversation,

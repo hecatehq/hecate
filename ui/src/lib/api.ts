@@ -140,7 +140,7 @@ import type {
 } from "../types/project";
 import type {
   AssignmentTeammateSelection,
-  ChatRecallSelection,
+  ChatTeammateSelection,
   ProjectRosterMemberResponse,
   ProjectRosterResponse,
   RosterRemovalPayload,
@@ -294,7 +294,7 @@ export function getWorkspaceSkills(workspace: string, signal?: AbortSignal) {
   });
 }
 
-export type CreateChatMessagePayload = ChatRecallSelection & {
+export type CreateChatMessagePayload = ChatTeammateSelection & {
   content: string;
   teammate_id?: string;
   expected_membership_revision?: string;

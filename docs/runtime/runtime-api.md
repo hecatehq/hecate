@@ -5851,6 +5851,40 @@ addressing an ordinary or personal chat return `400`. A stale, missing,
 wrong-project or departing membership returns `409`. No message text is
 parsed to route a turn.
 
+For [one live delegation turn](chat-sessions.md#delegating-a-project-turn),
+add `delegation_targets` on the **message** request. Choose an explicit
+provider and model on the session or message. The outer recipient is the lead:
+
+```json
+{
+  "content": "Ask Hermes to implement the fix and Apollo to review it. Report back.",
+  "teammate_id": "athena",
+  "expected_membership_revision": "athena-rev",
+  "delegation_targets": [
+    { "teammate_id": "hermes", "expected_membership_revision": "hermes-rev" },
+    {
+      "teammate_id": "apollo",
+      "expected_membership_revision": "apollo-rev",
+      "expected_execution_revision": "apollo-profile-rev"
+    }
+  ]
+}
+```
+
+Omit the field for normal turns. Supply one or two distinct current project
+members other than the lead, with the same revision rules as the lead.
+No fixed session preset, per-message MCP servers, attachments,
+`teammate_recall_token` or `expected_recall_task_id`. Don't queue this field
+or restore it from a draft. It participates in request idempotency.
+
+A single user row can have multiple assistant rows under the same `turn_id`.
+Use message IDs as keys. The user stays linked to the initial lead Task;
+each assistant row has its own recipient, Task and Run. Session pointers
+track the most recently linked participant. `turns_used` counts the operator
+message once. Do not treat a completed intermediate Run as end of stream.
+The live coordinator stops on a failed or cancelled participant or stale
+handoff. Check the last message before sending again.
+
 Session and message creation accept one JSON object (up to 32 MiB). Use
 the documented field names, without duplicate or null project or recipient
 selections. Start new attempts in a project teammate conversation through

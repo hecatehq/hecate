@@ -33,7 +33,11 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	}
 	messages := conversation.Messages()
 	req := agentLoopChatRequest(spec, messages, tools)
-	runState.fenceProviderBoundRequest(&req)
+	// A delegation is pinned by admission for all legs. Never replace that
+	// exact route with metadata from an earlier response.
+	if !spec.Run.DelegationProviderInstance.Valid() {
+		runState.fenceProviderBoundRequest(&req)
+	}
 	resp, err := e.dispatchModelCall(ctx, spec, conversation.ArtifactID(), messages, modelCall, req)
 	runState.RecordRoute(resp)
 	restoreCompletedConversation := func(cause error) error {
@@ -75,7 +79,7 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	// fields could otherwise retain operator or application data.
 	assistantMsg = sanitizeBrowserInspectionToolCalls(assistantMsg)
 	assistantMsg = sanitizeBrowserFlowToolCalls(assistantMsg)
-	toolCallValidationErr := validateAgentToolCallBatch(assistantMsg.ToolCalls)
+	toolCallValidationErr := validateRunToolCallBatch(spec, assistantMsg.ToolCalls)
 	if toolCallValidationErr == nil {
 		emitAssistantMessageEvents(spec, modelCall, assistantMsg)
 	}

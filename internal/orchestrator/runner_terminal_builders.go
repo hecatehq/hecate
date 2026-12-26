@@ -125,6 +125,11 @@ func executionResultTerminalTransition(input executionResultTerminalTransitionIn
 			TeammateTokens:                 run.TeammateTokens,
 		},
 		UpdateRun: func(target *types.TaskRun) {
+			// A cancellation winner may receive supplemental accounting, never
+			// a work request. Publish only with the completed transition.
+			if run.Status == "completed" {
+				target.DelegationRequest = input.Execution.delegationRequest
+			}
 			target.Provider = run.Provider
 			target.ProviderKind = run.ProviderKind
 			target.InputProviderInstance = run.InputProviderInstance

@@ -208,6 +208,9 @@ To work together in one thread, select the project in **Chats**, then
 **@** picker to [hand over the next turn](../runtime/chat-sessions.md#project-teammate-conversations).
 Members without a responsibility can participate too. These conversations
 use Hecate's task runtime and do not create portable assignments.
+To let the selected member ask colleagues to work in the same files,
+choose [**Delegate this turn**](../runtime/chat-sessions.md#delegating-a-project-turn).
+Select only members whose permissions you want available for this request.
 
 When you **Assign work**, choose a responsibility. For a Hecate Task, open
 **Review & start**. If the roster has matching teammates, choose one under

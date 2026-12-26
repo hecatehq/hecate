@@ -32,6 +32,7 @@ type agentLoopToolDispatcher struct {
 }
 
 type agentLoopToolDispatchResult struct {
+	delegation             types.TeammateDelegationRequest
 	Text                   string
 	Step                   *types.TaskStep
 	Artifacts              []types.TaskArtifact
@@ -140,6 +141,8 @@ func (d *agentLoopToolDispatcher) Dispatch(ctx context.Context, spec ExecutionSp
 	// blob is reported back to the LLM as a tool failure rather than
 	// crashing the run — gives the model a chance to retry.
 	switch call.Function.Name {
+	case AgentToolDelegateToTeammate:
+		return dispatchDelegation(spec, call, stepIndex, startedAt), nil
 	case AgentToolReadAttachment, AgentToolSearchAttachment:
 		return dispatchAttachmentTool(ctx, spec, call, stepIndex, startedAt), nil
 	case "shell_exec":

@@ -29,11 +29,27 @@ func (turn ProjectTurn) Prompt(session chat.Session, content string, newTask boo
 	var recent []projectExchange
 scan:
 	for i := len(session.Messages) - 1; i > 0 && len(recent) < projectHistoryTurns; i-- {
-		reply, request := session.Messages[i], session.Messages[i-1]
+		reply := session.Messages[i]
+		// Delegation has one user row and several attributed assistant
+		// rows. Only the final lead answer belongs in future handoffs,
+		// never intermediate requests, colleague reports or partial work.
+		complete := reply.Status == "completed"
+		for i > 0 && session.Messages[i-1].Role == "assistant" && session.Messages[i-1].TurnID == reply.TurnID {
+			i--
+			part := session.Messages[i]
+			if part.HistoryBoundary {
+				break scan
+			}
+			complete = complete && part.Status == "completed" && part.Teammate != nil && part.Teammate.ProjectID == session.ProjectID
+		}
+		if i == 0 {
+			break
+		}
+		request := session.Messages[i-1]
 		if reply.HistoryBoundary || request.HistoryBoundary {
 			break
 		}
-		if reply.Status != "completed" || reply.Role != "assistant" || request.Role != "user" ||
+		if !complete || reply.Role != "assistant" || request.Role != "user" ||
 			reply.TurnID == "" || request.TurnID != reply.TurnID ||
 			reply.Teammate == nil || reply.Teammate.ProjectID != session.ProjectID ||
 			request.Teammate == nil || *request.Teammate != *reply.Teammate {

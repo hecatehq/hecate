@@ -70,7 +70,9 @@ func (h *Handler) projectChatRestart(ctx context.Context, session chat.Session) 
 		return false, chatapp.Conflict(errors.New("the previous project conversation run is not ready for handoff"))
 	}
 	if run.Status == "completed" {
-		return false, nil
+		// A delegation grant and its coordination prompt end with the
+		// operator turn, even when the lead chose to work alone.
+		return run.DelegationProviderInstance.Valid(), nil
 	}
 	drainCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer cancel()

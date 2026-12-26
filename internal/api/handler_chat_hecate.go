@@ -16,6 +16,7 @@ import (
 	"github.com/hecatehq/hecate/internal/chatcontext"
 	"github.com/hecatehq/hecate/internal/modelcaps"
 	"github.com/hecatehq/hecate/internal/modelprobe"
+	"github.com/hecatehq/hecate/internal/profiler"
 	"github.com/hecatehq/hecate/internal/taskapp"
 	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/internal/telemetry"
@@ -275,6 +276,8 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		}
 	}
 	var projectTurn chatapp.ProjectTurn
+	var delegation *chatapp.Delegation
+	var delegationInstance types.ProviderInstanceIdentity
 	releaseRoster := func() {}
 	if session.Teammate != nil && session.ProjectID != "" {
 		projectTurn, releaseRoster, err = h.prepareProjectChatTurn(r.Context(), session, req.projectRecipient())
@@ -283,13 +286,19 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			return
 		}
 		defer releaseRoster()
+		if len(req.DelegationTargets) > 0 {
+			delegation, delegationInstance, err = h.prepareDelegation(r.Context(), &session, projectTurn, req, content)
+			if err != nil {
+				h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
+				return
+			}
+		}
 		if projectTurn.Preset != nil {
 			// Turn-local only. The task freezes the effective policy; the
 			// project's shared session never inherits a member's preset.
 			session.AgentPreset = projectTurn.Preset
 		}
 		runCtx = context.WithValue(runCtx, projectChatTurnKey{}, session.ID)
-		runCtx = context.WithValue(runCtx, rosterAdmissionReleaseKey{}, releaseRoster)
 	}
 	fresh := req.TeammateRecallToken != nil || (req.StartFresh != nil && *req.StartFresh)
 	if fresh && session.ProjectID == "" {
@@ -300,7 +309,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	}
 	// A continuing grant compares the resolved connection and generation,
 	// not raw provider aliases from the most recent transcript row.
-	forceNewTask := projectTurn.NewSegment || fresh || len(mcpServers) > 0
+	forceNewTask := projectTurn.NewSegment || fresh || len(mcpServers) > 0 || delegation != nil
 	if req.ExpectedRecallTaskID == nil {
 		forceNewTask = forceNewTask || shouldStartNewHecateAgentSegment(session, session.Provider, session.Model)
 	}
@@ -313,7 +322,9 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	if recall != nil {
 		session.Provider = recall.Provider
 	}
-	if !fresh {
+	if delegation != nil {
+		prompt = delegation.Prompt()
+	} else if !fresh {
 		prompt = projectTurn.Prompt(session, content, forceNewTask)
 	}
 	segmentID := hecateAgentSegmentID(session)
@@ -327,6 +338,18 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		messageSnapshotSession.LatestRunID = ""
 	}
 	messageSnapshot := hecateAgentMessageSnapshot(messageSnapshotSession, caps, segmentID)
+	releaseLaunch := func() {}
+	if delegation != nil {
+		var ok bool
+		releaseLaunch, ok = h.agentChatLive.beginLifecycleOperation(lifecycle)
+		if !ok {
+			writeChatSessionStopping(w)
+			return
+		}
+		defer releaseLaunch()
+		h.agentChatLive.setDelegating(session.ID, true)
+		defer h.agentChatLive.setDelegating(session.ID, false)
+	}
 	appendAttempted = true
 	updated, err := requestGuard.appendUserMessage(r.Context(), session.ID, chat.Message{
 		HistoryBoundary: fresh || recall != nil,
@@ -379,18 +402,107 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		telemetry.AttrHecateChatTurnStatus: "running",
 	}))
 
-	initialWriteCtx, initialWriteCancel := newAgentChatPersistenceContext(r.Context())
-	contextPacket := h.hecateTaskContextPacket(initialWriteCtx, session, messageSnapshot.Provider, messageSnapshot.Model, taskSystemPrompt, hecateTaskContextOptions{
-		forceNewTask: forceNewTask, projectProfile: projectTurn.Preset != nil,
+	inputRef := ""
+	if len(resolvedAttachments) > 0 {
+		inputRef = userID
+	}
+	exec := hecateChatExecution{lifecycle: lifecycle, trace: trace, traceCtx: traceCtx, turnID: turnID, userID: userID, caps: caps, startedAt: startedAt}
+	segment := hecateChatSegment{
+		projectTurn: projectTurn, releaseRoster: releaseRoster, releaseLaunch: releaseLaunch, assistantID: assistantID,
+		messageSnapshot: messageSnapshot, boundary: fresh || recall != nil,
+		cmd: hecateAgentTaskRunCommand{
+			Teammate: projectTurn.TaskTeammate(), Session: session, Prompt: prompt, TeammateRecall: recall,
+			InputRef: inputRef, InputProviderInstance: admittedInputProviderInstance, ToolCallingVerification: admittedToolCallingVerification,
+			SystemPrompt: taskSystemPrompt, ForceNewTask: forceNewTask, MCPServers: mcpServers,
+			DelegationProviderInstance: delegationInstance, DelegationTargets: delegation.Targets(),
+		},
+	}
+	for {
+		result, run, ok := h.runHecateChatSegment(w, r, runCtx, exec, segment)
+		if !ok {
+			return
+		}
+		updated = result
+		if delegation == nil || run.Status != "completed" {
+			break
+		}
+		next, more, nextErr := h.nextDelegation(runCtx, delegation, segment, updated, run, req.SystemPrompt)
+		if nextErr != nil {
+			updated = h.stopDelegation(runCtx, updated, segment.assistantID, runCtx.Err() != nil)
+			break
+		}
+		if !more {
+			break
+		}
+		next.releaseLaunch, ok = h.agentChatLive.beginLifecycleOperation(lifecycle)
+		if !ok {
+			next.releaseRoster()
+			updated = h.stopDelegation(runCtx, updated, segment.assistantID, true)
+			break
+		}
+		segment = next
+	}
+	if delegation != nil {
+		h.agentChatLive.setDelegating(session.ID, false)
+	}
+	h.agentChatLive.publishSession(updated)
+	if r.Context().Err() != nil {
+		return
+	}
+	WriteJSON(w, http.StatusOK, ChatSessionResponse{
+		Object: "chat_session", Data: renderChatSession(updated, h.agentChatSnapshotConfig()),
+		MessageRequest: requestGuard.responseMetadata(false, ""),
 	})
-	appendLessonReceipts(&contextPacket, recall)
+}
+
+type hecateChatExecution struct {
+	lifecycle      agentChatLifecycleSnapshot
+	trace          *profiler.Trace
+	traceCtx       context.Context
+	turnID, userID string
+	caps           types.ModelCapabilities
+	startedAt      time.Time
+}
+
+type hecateChatSegment struct {
+	cmd                  hecateAgentTaskRunCommand
+	projectTurn          chatapp.ProjectTurn
+	releaseRoster        func()
+	releaseLaunch        func()
+	assistantID          string
+	messageSnapshot      chat.Message
+	boundary, additional bool
+}
+
+// Every participant follows the normal Task lifecycle under one live turn.
+// A handoff appends only an assistant row, never a synthetic user message.
+func (h *Handler) runHecateChatSegment(w http.ResponseWriter, r *http.Request, runCtx context.Context, exec hecateChatExecution, segment hecateChatSegment) (chat.Session, types.TaskRun, bool) {
+	trace, traceCtx, turnID, userID, caps := exec.trace, exec.traceCtx, exec.turnID, exec.userID, exec.caps
+	assistantID, messageSnapshot, projectTurn := segment.assistantID, segment.messageSnapshot, segment.projectTurn
+	cmd := segment.cmd
+	session := cmd.Session
+	startedAt := exec.startedAt
+	if segment.additional {
+		startedAt = time.Now().UTC()
+		trace.Record(telemetry.EventAgentChatTurnStarted, hecateAgentChatTraceAttrs(session, turnID, "", "", assistantID, map[string]any{telemetry.AttrHecateChatTurnStatus: "running"}))
+	}
+	defer segment.releaseRoster()
+	if projectTurn.Recipient != nil {
+		runCtx = context.WithValue(runCtx, rosterAdmissionReleaseKey{}, segment.releaseRoster)
+	}
+	defer segment.releaseLaunch()
+	initialWriteCtx, initialWriteCancel := newAgentChatPersistenceContext(r.Context())
+	contextPacket := h.hecateTaskContextPacket(initialWriteCtx, session, messageSnapshot.Provider, messageSnapshot.Model, cmd.SystemPrompt, hecateTaskContextOptions{
+		forceNewTask: cmd.ForceNewTask, projectProfile: projectTurn.Preset != nil,
+	})
+	appendLessonReceipts(&contextPacket, cmd.TeammateRecall)
 	contextPacket.ID = newChatID("ctx")
 	contextPacket = chatcontext.Normalize(contextPacket, chatcontext.MergeRefs(
 		chatcontext.ChatMessageRefs(session.ID, turnID, assistantID, session.ProjectID),
 		chatcontext.TaskRunRefs(messageSnapshot.TaskID, "", session.ProjectID),
 	))
-	updated, err = h.agentChat.AppendMessage(initialWriteCtx, session.ID, chat.Message{
-		HistoryBoundary: fresh || recall != nil,
+	updated, err := h.agentChat.AppendMessage(initialWriteCtx, session.ID, chat.Message{
+		HistoryBoundary: segment.boundary,
 		Teammate:        projectTurn.Recipient,
 		ID:              assistantID,
 		TurnID:          turnID,
@@ -421,28 +533,17 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		if r.Context().Err() == nil {
 			WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
 		}
-		return
+		return chat.Session{}, types.TaskRun{}, false
 	}
 	h.agentChatLive.publishSession(updated)
 
-	inputRef := ""
-	if len(resolvedAttachments) > 0 {
-		inputRef = userID
+	cmd.ContextPacket = contextPacket
+	if cmd.DelegationProviderInstance.Valid() && (runCtx.Err() != nil || !h.agentChatLive.delegationMayStart(exec.lifecycle)) {
+		updated = h.stopDelegation(runCtx, updated, assistantID, true)
+		return updated, types.TaskRun{}, true
 	}
-	task, run, err := h.hecateAgentTaskOrchestrator().StartOrContinue(runCtx, hecateAgentTaskRunCommand{
-		Teammate:                projectTurn.TaskTeammate(),
-		Session:                 session,
-		Prompt:                  prompt,
-		TeammateRecall:          recall,
-		InputRef:                inputRef,
-		InputProviderInstance:   admittedInputProviderInstance,
-		ToolCallingVerification: admittedToolCallingVerification,
-		SystemPrompt:            taskSystemPrompt,
-		ForceNewTask:            forceNewTask,
-		MCPServers:              mcpServers,
-		ContextPacket:           contextPacket,
-	})
-	releaseRoster()
+	task, run, err := h.hecateAgentTaskOrchestrator().StartOrContinue(runCtx, cmd)
+	segment.releaseRoster()
 	if err != nil {
 		completedAt := time.Now().UTC()
 		status := "failed"
@@ -493,9 +594,9 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		if r.Context().Err() == nil {
 			WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
 		}
-		return
+		return chat.Session{}, types.TaskRun{}, false
 	}
-	segmentID = "task:" + task.ID
+	segmentID := "task:" + task.ID
 	executionWorkspace := strings.TrimSpace(run.WorkspacePath)
 	if executionWorkspace == "" {
 		executionWorkspace = session.Workspace
@@ -514,7 +615,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		Capabilities: caps,
 	}, caps, segmentID)
 	linkCtx, linkCancel := newAgentChatPersistenceContext(r.Context())
-	updated, err = h.linkHecateTaskRun(linkCtx, session, userID, assistantID, task, run, messageSnapshot, caps)
+	updated, err = h.linkHecateTaskRun(linkCtx, session, userID, assistantID, task, run, messageSnapshot, caps, segment.additional)
 	linkCancel()
 	if err != nil {
 		h.logger.ErrorContext(context.WithoutCancel(r.Context()), "chat.hecate.task_link_failed", "session_id", session.ID, "task_id", task.ID, "run_id", run.ID, "error", err)
@@ -557,9 +658,10 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 				OperatorAction: operatorAction,
 			})
 		}
-		return
+		return chat.Session{}, types.TaskRun{}, false
 	}
 	session = updated
+	segment.releaseLaunch()
 	h.agentChatLive.publishSession(updated)
 
 	finalRun, err := h.waitForHecateAgentRun(runCtx, task.ID, run.ID, session.ID, assistantID)
@@ -597,7 +699,11 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	defer terminalCancel()
 	output := ""
 	if status == "completed" {
-		output = h.hecateChatReply(terminalCtx, session, task.ID, finalRun.ID)
+		if finalRun.DelegationRequest.TeammateID != "" {
+			output = "Delegation requested: " + finalRun.DelegationRequest.Brief
+		} else {
+			output = h.hecateChatReply(terminalCtx, session, task.ID, finalRun.ID)
+		}
 	}
 	if output == "" {
 		output = hecateAgentFallbackOutput(status, task.ID, finalRun.ID, errorText)
@@ -651,7 +757,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		if r.Context().Err() == nil {
 			WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
 		}
-		return
+		return chat.Session{}, types.TaskRun{}, false
 	}
 	// The watcher snapshots this marker while the run is live, but the terminal
 	// path gets one bounded reconciliation pass as well. A transient transcript
@@ -667,7 +773,9 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		)
 	}
 	if inc, incErr := h.agentChat.UpdateSession(terminalCtx, session.ID, func(item *chat.Session) {
-		item.TurnsUsed++
+		if !segment.additional {
+			item.TurnsUsed++
+		}
 		item.TaskID = task.ID
 		item.LatestRunID = finalRun.ID
 		item.Provider = messageSnapshot.Provider
@@ -680,15 +788,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	} else {
 		h.logger.WarnContext(terminalCtx, "chat.agent.turn_counter_increment_failed", "session_id", session.ID, "error", incErr)
 	}
-	h.agentChatLive.publishSession(updated)
-	if r.Context().Err() != nil {
-		return
-	}
-	WriteJSON(w, http.StatusOK, ChatSessionResponse{
-		Object:         "chat_session",
-		Data:           renderChatSession(updated, h.agentChatSnapshotConfig()),
-		MessageRequest: requestGuard.responseMetadata(false, ""),
-	})
+	return updated, finalRun, true
 }
 
 // hecateAgentChatCancellationReason prefers the runner's durable operator
@@ -713,6 +813,7 @@ func (h *Handler) linkHecateTaskRun(
 	run types.TaskRun,
 	messageSnapshot chat.Message,
 	caps types.ModelCapabilities,
+	additional bool,
 ) (chat.Session, error) {
 	const maxAttempts = 3
 	var lastErr error
@@ -726,20 +827,23 @@ func (h *Handler) linkHecateTaskRun(
 			item.Workspace = session.Workspace
 			item.WorkspaceBranch = session.WorkspaceBranch
 
-			userMessage.ExecutionMode = messageSnapshot.ExecutionMode
-			userMessage.SegmentID = messageSnapshot.SegmentID
-			userMessage.TaskID = messageSnapshot.TaskID
-			userMessage.RunID = run.ID
-			userMessage.Provider = messageSnapshot.Provider
-			userMessage.Model = messageSnapshot.Model
-			userMessage.Capabilities = messageSnapshot.Capabilities
-			userMessage.Workspace = session.Workspace
-			userMessage.Context.Workspace = session.Workspace
-			userMessage.Context = chatcontext.Normalize(userMessage.Context, chatcontext.MergeRefs(
-				chatcontext.ChatMessageRefs(session.ID, userMessage.TurnID, userMessageID, session.ProjectID),
-				chatcontext.TaskRunRefs(task.ID, run.ID, session.ProjectID),
-			))
-
+			// Later participants share the original user row as an atomic
+			// link anchor. Its task, run and attribution belong to the lead.
+			if !additional {
+				userMessage.ExecutionMode = messageSnapshot.ExecutionMode
+				userMessage.SegmentID = messageSnapshot.SegmentID
+				userMessage.TaskID = messageSnapshot.TaskID
+				userMessage.RunID = run.ID
+				userMessage.Provider = messageSnapshot.Provider
+				userMessage.Model = messageSnapshot.Model
+				userMessage.Capabilities = messageSnapshot.Capabilities
+				userMessage.Workspace = session.Workspace
+				userMessage.Context.Workspace = session.Workspace
+				userMessage.Context = chatcontext.Normalize(userMessage.Context, chatcontext.MergeRefs(
+					chatcontext.ChatMessageRefs(session.ID, userMessage.TurnID, userMessageID, session.ProjectID),
+					chatcontext.TaskRunRefs(task.ID, run.ID, session.ProjectID),
+				))
+			}
 			assistantMessage.ExecutionMode = messageSnapshot.ExecutionMode
 			assistantMessage.SegmentID = messageSnapshot.SegmentID
 			assistantMessage.TaskID = messageSnapshot.TaskID
@@ -776,7 +880,7 @@ func (h *Handler) linkHecateTaskRun(
 	verifyCtx, verifyCancel := newAgentChatPersistenceContext(ctx)
 	authoritative, found, readErr := h.agentChat.Get(verifyCtx, session.ID)
 	verifyCancel()
-	if readErr == nil && found && hecateTaskRunLinkMatches(authoritative, userMessageID, assistantMessageID, task.ID, run.ID, session.Workspace) {
+	if readErr == nil && found && hecateTaskRunLinkMatches(authoritative, userMessageID, assistantMessageID, task.ID, run.ID, session.Workspace, additional) {
 		return authoritative, nil
 	}
 	if readErr != nil {
@@ -785,7 +889,7 @@ func (h *Handler) linkHecateTaskRun(
 	return chat.Session{}, lastErr
 }
 
-func hecateTaskRunLinkMatches(session chat.Session, userMessageID, assistantMessageID, taskID, runID, workspace string) bool {
+func hecateTaskRunLinkMatches(session chat.Session, userMessageID, assistantMessageID, taskID, runID, workspace string, additional bool) bool {
 	if session.TaskID != taskID || session.LatestRunID != runID || strings.TrimSpace(session.Workspace) != strings.TrimSpace(workspace) {
 		return false
 	}
@@ -795,6 +899,9 @@ func hecateTaskRunLinkMatches(session chat.Session, userMessageID, assistantMess
 		switch message.ID {
 		case userMessageID:
 			userLinked = message.TaskID == taskID && message.RunID == runID && strings.TrimSpace(message.Workspace) == strings.TrimSpace(workspace)
+			if additional {
+				userLinked = message.Role == "user" && message.TaskID != "" && message.TaskID != taskID && message.RunID != "" && message.RunID != runID && message.Workspace == workspace
+			}
 		case assistantMessageID:
 			assistantLinked = message.TaskID == taskID && message.RunID == runID && strings.TrimSpace(message.Workspace) == strings.TrimSpace(workspace)
 		}

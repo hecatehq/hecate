@@ -36,6 +36,17 @@ for the linked project. It does not apply the proposal or mutate project work;
 Chats can open the artifact in Projects, where the normal Project Assistant
 review/apply boundary still applies.
 
+A [delegated project turn](chat-sessions.md#delegating-a-project-turn)
+can expose `delegate_to_teammate` to the lead only. The sole call in its
+batch must supply an approved `teammate_id` and a nonblank `brief` of at most
+2,048 UTF-8 bytes. Normal tool policies, including `all_tools`, still apply.
+The call ends the lead's Run with a proposal. Only the live Chat coordinator
+can act on it, after the executor exits. It starts a fresh Task for the
+recipient, then a fresh lead Task with a bounded excerpt of the final answer.
+Model-generated text is untrusted context, not a permission grant.
+All participants are pinned to one provider instance and model, with no
+provider failover. Each Task retains its normal execution limits.
+
 **Invariant: one chat, many segments, one active task-backed loop.** A single
 Hecate Chat session can carry an arbitrary history of segments — alternating
 tools-on and tools-off — in one continuous transcript. Within that transcript

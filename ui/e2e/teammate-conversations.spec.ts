@@ -426,7 +426,7 @@ test("start a personal teammate chat using the reviewed profile and route", asyn
   expect(gateway.chatMessagePayloads[1]).not.toHaveProperty("teammate_recall_token");
 });
 
-test("address one project member at a time and reopen a shared conversation", async ({ page }) => {
+async function openProjectConversation(page: Page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const projectID = "proj_e2e";
   const members = ["Athena", "Hermes"].map((name) => ({
@@ -493,6 +493,54 @@ test("address one project member at a time and reopen a shared conversation", as
   });
   const recipient = page.getByRole("button", { name: /^Project recipient: @/ });
   await expect(recipient).toHaveAccessibleName(/Athena/);
+  return { gateway, members, recipient };
+}
+
+test("delegate to one reviewed project member for only the next message", async ({ page }) => {
+  const { gateway } = await openProjectConversation(page);
+  const provider = page.getByRole("button", { name: /Provider picker:/ });
+  if (!(await provider.textContent())?.includes("OpenAI")) {
+    await provider.click();
+    await page
+      .getByRole("option", { name: /OpenAI/ })
+      .first()
+      .click();
+  }
+  await page.getByRole("button", { name: /Model picker:/ }).click();
+  await page.getByRole("option", { name: /gpt-4o-mini/ }).click();
+  await page.getByText("Delegate this turn", { exact: true }).press("Enter");
+  const choice = page.getByRole("checkbox", { name: /Hermes.*Release review.*Read-only/ });
+  await expect(choice).not.toBeChecked();
+  await choice.press("Space");
+  await expect(page.getByText("Delegate this turn: Hermes")).toBeVisible();
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Have Hermes check the plan");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("Agent response to: Have Hermes check the plan")).toBeVisible();
+  expect(gateway.chatMessagePayloads[0]).toMatchObject({
+    teammate_id: "tm_Athena",
+    expected_membership_revision: "rev_Athena",
+    delegation_targets: [
+      {
+        teammate_id: "tm_Hermes",
+        expected_membership_revision: "rev_Hermes",
+        expected_execution_revision: "policy-review",
+      },
+    ],
+    provider: "openai",
+    model: "gpt-4o-mini",
+  });
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
+    "delegation_targets",
+  );
+  await message.fill("What next?");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("Agent response to: What next?")).toBeVisible();
+  expect(gateway.chatMessagePayloads[1]).not.toHaveProperty("delegation_targets");
+});
+
+test("address one project member at a time and reopen a shared conversation", async ({ page }) => {
+  const { gateway, members, recipient } = await openProjectConversation(page);
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
   const send = async (content: string) => {
