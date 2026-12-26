@@ -43,6 +43,15 @@ const report = {
   artifact_count: 1,
 } as const;
 const withReport = { ...teammateInbox, reports: [report], reports_have_more: false };
+const review = {
+  ...owner,
+  status: "running",
+  task_id: "review",
+  run_id: "review-run",
+  source_task_id: "original",
+  source_run_id: "original-run",
+} as const;
+const withReview = { ...teammateInbox, reviews: [review], reviews_have_more: false };
 const snapshot: PendingApprovalsResponse = {
   object: "pending_approvals",
   data: [
@@ -109,6 +118,60 @@ it("keeps reports below pending work and out of its count", async () => {
     }),
   );
   expect(onReview).toHaveBeenCalledWith(report);
+});
+
+it("keeps reviews out of the action count and resurfaces progress when status changes", async () => {
+  fetchApprovals.mockResolvedValue({ ...snapshot, data: [] });
+  fetchTeammates.mockResolvedValue(withReview);
+  const { user, onReview } = setup();
+  const trigger = await screen.findByRole("button", { name: "Reviews · 1" });
+  expect(trigger).toHaveAttribute("data-waiting", "false");
+  await user.click(trigger);
+  await user.click(
+    await screen.findByRole("button", {
+      name: /Hide for this session: Athena · Review in progress/,
+    }),
+  );
+  expect(trigger).toHaveTextContent(/^Inbox$/);
+  const completed = { ...review, status: "completed" as const };
+  fetchTeammates.mockResolvedValue({
+    ...withReview,
+    reviews: [completed],
+    reviews_have_more: true,
+  });
+  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByText(/latest 20 reviews/)).toBeVisible();
+  expect(trigger).toHaveTextContent("Reviews · 1+");
+  await user.click(screen.getByRole("button", { name: /^Athena · Review complete/ }));
+  expect(onReview).toHaveBeenCalledWith({ ...completed, source: "teammate_review" });
+  await user.click(trigger);
+  await user.click(await screen.findByRole("button", { name: /^Open original: Athena/ }));
+  expect(onReview).toHaveBeenLastCalledWith({
+    source: "review_source",
+    project_id: "project",
+    task_id: "original",
+    run_id: "original-run",
+  });
+});
+
+it.each([
+  { reviews: [{ ...review, run_id: "" }] },
+  { reviews: [{ ...review, status: "not_started" }] },
+  { reviews: [{ ...review, source_run_id: "" }] },
+  { reviews: [review, review] },
+  { reviews_have_more: undefined },
+])("isolates malformed reviews from approvals and reports ($#)", async (invalid) => {
+  fetchTeammates.mockResolvedValue({
+    ...withReview,
+    ...withReport,
+    ...invalid,
+  } as TeammateInboxResponse);
+  const { user } = setup();
+  await user.click(await screen.findByRole("button", { name: "Waiting for you · 2 · partial" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load reviews");
+  expect(screen.getByRole("button", { name: /^Task · shell command/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Athena · Test changes/ })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: /^Open original/ })).toBeNull();
 });
 
 it("hides one report without muting the next occurrence or claiming it needs action", async () => {

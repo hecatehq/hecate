@@ -23,6 +23,7 @@ import {
   type TaskNavigationState,
 } from "./navigation";
 import type { ChatUsageRecord, NewTeammateChat } from "../types/chat";
+import type { TeammateReview } from "../types/approval-inbox";
 import { TeammateChoices } from "../features/chats/ChatTeammatePicker";
 import { projectDefaultWorkspace } from "../lib/project-workspace";
 import { DesktopUpdateCenter } from "../features/shared/DesktopUpdateControl";
@@ -117,7 +118,7 @@ export function resolveTaskFocusRequest(
   if (
     fallback?.report &&
     fallback.taskID === taskNavigation.taskID &&
-    fallback.runID === taskNavigation.runID
+    fallback.runID === (taskNavigation.runID ?? undefined)
   )
     return fallback;
   return {
@@ -589,6 +590,13 @@ function AuthenticatedShell({
   ]);
 
   function openTaskFromChat(taskID: string, runID?: string, report?: TaskFocusRequest["report"]) {
+    if (report && report.projectID !== projects.activeProjectID) {
+      const reason = chat.actions.chatOwnershipMutationBlockReason();
+      if (reason) {
+        settingsActions.setNoticeMessage("error", reason);
+        return;
+      }
+    }
     invalidateTaskChatNavigation();
     setTaskFocusRequest({ taskID, runID, nonce: Date.now(), report });
     if (onTaskNavigate) {
@@ -596,6 +604,16 @@ function AuthenticatedShell({
     } else {
       onSelectWorkspace("tasks");
     }
+  }
+
+  function openTeammateReview(entry: TeammateReview) {
+    openTaskFromChat(entry.task_id, entry.run_id, {
+      kind: "review",
+      projectID: entry.project_id,
+      teammateID: entry.teammate_id,
+      sourceTaskID: entry.source_task_id,
+      sourceRunID: entry.source_run_id,
+    });
   }
 
   function openTaskFromProject(taskID: string, runID?: string) {
@@ -909,6 +927,7 @@ function AuthenticatedShell({
                 <TasksView
                   focusRequest={routedTaskFocusRequest}
                   focusIntent={taskFocusRequest}
+                  onOpenReview={openTeammateReview}
                   onFocusRequestHandled={handleTaskFocusRequestHandled}
                   onOpenChat={openChatFromTask}
                   onOpenReportDraft={(projectID, recipient, draft) =>
@@ -1052,14 +1071,13 @@ function AuthenticatedShell({
             providersAndModels.state.agentAdapters.find((agent) => agent.id === id)?.name || id
           }
           onReview={(entry) => {
+            if (entry.source === "teammate_review") return openTeammateReview(entry);
+            if (entry.source === "review_source")
+              return openTaskFromChat(entry.task_id, entry.run_id, {
+                kind: "original",
+                projectID: entry.project_id,
+              });
             if (entry.source === "responsibility" && entry.status === "completed") {
-              if (entry.project_id !== projects.activeProjectID) {
-                const reason = chat.actions.chatOwnershipMutationBlockReason();
-                if (reason) {
-                  settingsActions.setNoticeMessage("error", reason);
-                  return;
-                }
-              }
               openTaskFromChat(entry.task_id, entry.run_id, {
                 occurrenceID: entry.occurrence_id,
                 projectID: entry.project_id,

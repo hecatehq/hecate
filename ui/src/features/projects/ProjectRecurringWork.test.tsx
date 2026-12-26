@@ -165,6 +165,7 @@ describe("Recurring teammate work", () => {
         task,
         source,
         { ...source, id: "foreign", project_id: "second" },
+        { ...task, id: "review", origin_kind: "teammate_review" },
         { ...task, id: "chat", origin_kind: "chat" },
         { ...task, id: "private", assignment_id: "assignment" },
       ],

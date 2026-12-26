@@ -22,6 +22,7 @@ const (
 
 type Tasks interface {
 	taskstate.ResponsibilityUpdatesReader
+	ListTeammateReviews(context.Context, int) ([]taskstate.TeammateReviewStatus, error)
 	ActiveGoalSessions(context.Context, []string) (map[string]bool, error)
 }
 
@@ -39,6 +40,8 @@ type Snapshot struct {
 	HasMore         bool
 	Reports         []taskstate.ResponsibilityUpdate
 	ReportsHaveMore bool
+	Reviews         []taskstate.TeammateReviewStatus
+	ReviewsHaveMore bool
 }
 
 // Use the same typed goal reducer and live overlay as a conversation. A
@@ -79,6 +82,10 @@ func List(ctx context.Context, chats chat.GoalInboxReader, tasks Tasks, overlay 
 			return Snapshot{}, err
 		}
 	}
+	reviews, err := tasks.ListTeammateReviews(ctx, reportLimit+1)
+	if err != nil {
+		return Snapshot{}, err
+	}
 	updates, err := tasks.ListResponsibilityUpdates(ctx, limit+1, reportLimit+1)
 	if err != nil {
 		return Snapshot{}, err
@@ -102,5 +109,7 @@ func List(ctx context.Context, chats chat.GoalInboxReader, tasks Tasks, overlay 
 		HasMore:         more || len(items) > limit,
 		Reports:         updates.Reports[:min(len(updates.Reports), reportLimit)],
 		ReportsHaveMore: len(updates.Reports) > reportLimit,
+		Reviews:         reviews[:min(len(reviews), reportLimit)],
+		ReviewsHaveMore: len(reviews) > reportLimit,
 	}, nil
 }

@@ -1540,6 +1540,9 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 			return fmt.Errorf("migrate %s task store: %w", s.backend, err)
 		}
 	}
+	if err := s.ensureReviewKey(ctx); err != nil {
+		return fmt.Errorf("migrate %s teammate reviews: %w", s.backend, err)
+	}
 	if err := s.ensureFailureTriggerColumns(ctx); err != nil {
 		return fmt.Errorf("migrate %s task failure triggers: %w", s.backend, err)
 	}

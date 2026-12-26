@@ -230,6 +230,15 @@ Review the quoted draft and recheck the reference before opening a fresh
 conversation under the recipient's own policy. Dismissal is explicit and
 does not retract previously opened drafts.
 
+One-off peer review is a distinct operator launch, never a mailbox delivery
+side effect. Hold project and roster admission, re-resolve the exact source
+and recipient through the mailbox preview and compare the digest before
+saving untrusted quoted text in a fresh Review QA Task. Keep insert-only
+admission scoped to project, source Task/Run and recipient membership.
+An ambiguous start must not replay the request. Keep reviews out of
+schedules, failure triggers and mailbox sources. Inbox reads only the
+bounded review status projection, not the prompt or result.
+
 Goal acceptance requires exclusive conversation admission, a fresh read,
 no live or unsettled backing work and the exact goal and latest turn IDs.
 Mark only that completed assistant report. Never grant permissions, create

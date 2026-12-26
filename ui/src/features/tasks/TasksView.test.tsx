@@ -1799,6 +1799,70 @@ describe("TasksView selected task", () => {
     expect(getTaskRuns).not.toHaveBeenCalled();
   });
 
+  it.each(["recipient", "origin", "changed-run", "original", "not-started"])(
+    "rejects a stale review link without reading a substitute Run: %s",
+    async (stale) => {
+      const projectID = "project";
+      const target = {
+        kind: "review",
+        projectID,
+        teammateID: "tm",
+        sourceTaskID: "source",
+        sourceRunID: "source-run",
+      } as const;
+      const original = stale === "original";
+      const addressed = {
+        ...task,
+        project_id: projectID,
+        teammate: {
+          teammate_id: stale === "recipient" ? "other" : "tm",
+          membership_revision: "rev",
+          name: "Athena",
+          role_id: "",
+        },
+        origin_kind: original ? "chat" : "teammate_review",
+        origin_id: stale === "origin" ? "other" : target.sourceRunID,
+        review_source_task_id: original ? undefined : target.sourceTaskID,
+      };
+      vi.mocked(getTask).mockResolvedValue({ object: "task", data: addressed });
+      vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [addressed] });
+      vi.mocked(getTaskRuns).mockResolvedValue({
+        object: "list",
+        data: [{ ...run, project_id: projectID }],
+      });
+      const onSelectionChange = vi.fn();
+      const state = createRuntimeConsoleFixture({
+        session: localSession,
+        activeProjectID: projectID,
+      });
+      render(
+        withRuntimeConsole(
+          <TasksView
+            focusRequest={{
+              taskID: task.id,
+              runID:
+                stale === "not-started"
+                  ? undefined
+                  : original || stale === "changed-run"
+                    ? "missing"
+                    : run.id,
+              nonce: 1,
+              report: original ? { kind: "original", projectID } : target,
+            }}
+            onSelectionChange={onSelectionChange}
+          />,
+          { state, actions: createRuntimeConsoleActions() },
+        ),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "This teammate report is no longer available",
+      );
+      expect(getTaskRunArtifacts).not.toHaveBeenCalled();
+      expect(streamTaskRun).not.toHaveBeenCalled();
+      expect(onSelectionChange).not.toHaveBeenCalled();
+    },
+  );
+
   it("replaces a stale routed Run with the Task's latest available Run", async () => {
     vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [task] });
     vi.mocked(getTaskRuns).mockResolvedValue({ object: "list", data: [run] });

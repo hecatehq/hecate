@@ -40,7 +40,7 @@ func activityRun(task *types.Task, runID, status string, goal bool) (TeammateAct
 		owner.TeammateID = task.PersonalTeammateID
 	}
 	scope := TeammateOutcomeScope{ProjectID: task.ProjectID, TeammateID: owner.TeammateID, MembershipRevision: owner.MembershipRevision, RoleID: owner.RoleID}
-	if !scope.valid() || (!scope.matches(*task) && !isNativeResponsibility(task)) {
+	if !scope.valid() || (!scope.matches(*task) && !isNativeResponsibility(task) && task.OriginKind != types.TaskOriginTeammateReview) {
 		return TeammateActivityRun{}, false
 	}
 	item := TeammateActivityRun{

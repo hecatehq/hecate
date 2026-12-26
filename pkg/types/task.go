@@ -115,11 +115,14 @@ type Task struct {
 	// contract. They are blank for the ordinary task path. WorkflowVersion is
 	// stored with the task so retries and resumes do not silently adopt future
 	// runbook behavior.
-	WorkflowMode       WorkflowMode
-	WorkflowVersion    string
-	ExecutionProfile   string
-	OriginKind         string
-	OriginID           string
+	WorkflowMode     WorkflowMode
+	WorkflowVersion  string
+	ExecutionProfile string
+	OriginKind       string
+	OriginID         string
+	// ReviewSourceTaskID and OriginID identify the exact Task and Run whose
+	// reviewed excerpt was sent. They do not confer access to the source.
+	ReviewSourceTaskID string `json:",omitempty"`
 	ShellCommand       string
 	GitCommand         string
 	WorkingDirectory   string
@@ -157,6 +160,8 @@ type Task struct {
 	// don't need external tools.
 	MCPServers []MCPServerConfig
 }
+
+const TaskOriginTeammateReview = "teammate_review"
 
 // IsTeammateResponsibility distinguishes standalone roster-owned work from
 // a conversation or assignment. A schedule is optional and separately managed.

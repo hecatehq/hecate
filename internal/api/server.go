@@ -116,6 +116,7 @@ func registerHecateProjectRoutes(mux *http.ServeMux, handler *Handler) {
 	mux.HandleFunc("GET /hecate/v1/projects/{id}/roster", handler.HandleProjectRoster)
 	mux.HandleFunc("GET /hecate/v1/projects/{id}/roster/{teammate_id}/messages", handler.HandleTeammateMessages)
 	mux.HandleFunc("POST /hecate/v1/projects/{id}/roster/{teammate_id}/messages/preview", handler.HandlePreviewTeammateMessage)
+	mux.HandleFunc("POST /hecate/v1/projects/{id}/roster/{teammate_id}/messages/review", mutateProject(handler.HandleRequestTeammateReview))
 	mux.HandleFunc("POST /hecate/v1/projects/{id}/roster/{teammate_id}/messages", mutateProject(handler.HandleTeammateMessages))
 	mux.HandleFunc("GET /hecate/v1/projects/{id}/roster/{teammate_id}/messages/{message_id}", handler.HandleTeammateMessages)
 	mux.HandleFunc("DELETE /hecate/v1/projects/{id}/roster/{teammate_id}/messages/{message_id}", mutateProject(handler.HandleTeammateMessages))

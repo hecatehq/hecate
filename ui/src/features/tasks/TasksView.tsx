@@ -40,6 +40,7 @@ import { useSettings } from "../../app/state/settings";
 import { projectDefaultWorkspace } from "../../lib/project-workspace";
 import type { ModelRecord } from "../../types/model";
 import type { AgentPresetRecord } from "../../types/agent-preset";
+import type { TeammateReview } from "../../types/approval-inbox";
 import type { ProviderRecord } from "../../types/provider";
 import type {
   TaskActivityRecord,
@@ -67,10 +68,35 @@ export type TaskFocusRequest = {
   taskID: string;
   runID?: string;
   nonce: number;
-  report?: { occurrenceID: string; projectID: string; teammateID: string };
+  report?:
+    | { kind?: "responsibility"; occurrenceID: string; projectID: string; teammateID: string }
+    | {
+        kind: "review";
+        projectID: string;
+        teammateID: string;
+        sourceTaskID: string;
+        sourceRunID: string;
+      }
+    | { kind: "original"; projectID: string };
 };
 const missingReport =
   "This teammate report is no longer available. Refresh the inbox to see current work.";
+
+function isReportTask(
+  task: TaskRecord,
+  taskID: string,
+  report: NonNullable<TaskFocusRequest["report"]>,
+) {
+  if (task.id !== taskID || task.project_id !== report.projectID) return false;
+  if (report.kind === "original")
+    return !!task.teammate?.teammate_id && task.origin_kind !== "teammate_review";
+  if (task.teammate?.teammate_id !== report.teammateID) return false;
+  return report.kind === "review"
+    ? task.origin_kind === "teammate_review" &&
+        task.review_source_task_id === report.sourceTaskID &&
+        task.origin_id === report.sourceRunID
+    : !task.origin_kind;
+}
 
 function isReportRun(
   run: TaskRunRecord,
@@ -81,9 +107,10 @@ function isReportRun(
   return (
     run.id === runID &&
     run.task_id === taskID &&
-    run.status === "completed" &&
-    run.schedule_occurrence_id === report.occurrenceID &&
-    run.project_id === report.projectID
+    run.project_id === report.projectID &&
+    (report.kind === "review" ||
+      (run.status === "completed" &&
+        (report.kind === "original" || run.schedule_occurrence_id === report.occurrenceID)))
   );
 }
 
@@ -238,6 +265,7 @@ export function TasksView({
   onFocusRequestHandled,
   onOpenChat,
   onOpenReportDraft,
+  onOpenReview,
   onOpenTrace,
   onSelectionChange,
 }: {
@@ -246,6 +274,7 @@ export function TasksView({
   onFocusRequestHandled?: (nonce: number) => void;
   onOpenChat?: (sessionID: string, messageID?: string) => void;
   onOpenReportDraft?: ReportFollowUpTarget["onOpen"];
+  onOpenReview?: (review: TeammateReview) => void;
   onOpenTrace?: (requestID: string) => void;
   onSelectionChange?: (
     taskID: string | null,
@@ -430,7 +459,11 @@ export function TasksView({
       if (taskLoadGenerationRef.current !== loadGeneration) return null;
       const nextRuns = runsRes.data ?? [];
       // Unlike an ordinary bookmark, a report must not fall back to another run.
-      if (report && !nextRuns.some((r) => isReportRun(r, taskID, preferredRunID, report)))
+      if (
+        report &&
+        !(report.kind === "review" && !preferredRunID && !nextRuns.length) &&
+        !nextRuns.some((r) => isReportRun(r, taskID, preferredRunID, report))
+      )
         throw new Error(missingReport);
       const nextRunID =
         (preferredRunID && nextRuns.some((r) => r.id === preferredRunID) ? preferredRunID : "") ||
@@ -488,6 +521,13 @@ export function TasksView({
         taskListLoaded = true;
         setTaskListLoadError("");
         const listedTasks = res.data ?? [];
+        if (
+          report &&
+          listedTasks.some(
+            (task) => task.id === preferredTaskID && !isReportTask(task, preferredTaskID, report),
+          )
+        )
+          throw new Error(missingReport);
         const nextTasks =
           addressedTask && !listedTasks.some((task) => task.id === addressedTask.id)
             ? [addressedTask, ...listedTasks]
@@ -577,12 +617,7 @@ export function TasksView({
         const addressedTask = (await getTask(focusRequest.taskID)).data;
         if (cancelled) return;
         const { report } = focusRequest;
-        if (
-          report &&
-          (addressedTask.id !== focusRequest.taskID ||
-            addressedTask.project_id !== report.projectID ||
-            addressedTask.teammate?.teammate_id !== report.teammateID)
-        )
+        if (report && !isReportTask(addressedTask, focusRequest.taskID, report))
           throw new Error(missingReport);
         const addressedProjectID = addressedTask.project_id ?? "";
         if (addressedProjectID !== projects.activeProjectID) {
@@ -730,9 +765,14 @@ export function TasksView({
     const catchUpAuthoritativeDetail = async () => {
       // Completed reports already loaded the exact run. An unrestricted
       // catch-up could silently replace a removed report with another run.
-      if (reportTarget) return;
+      if (reportTarget && reportTarget.report?.kind !== "review") return;
       try {
-        const loadedRunID = await loadTaskDetail(selectedTaskID, selectedRunID);
+        const loadedRunID = await loadTaskDetail(
+          selectedTaskID,
+          selectedRunID,
+          undefined,
+          reportTarget?.report,
+        );
         if (selectionIsCurrent() && loadedRunID !== null) {
           setTaskDetailLoadError("");
         }
@@ -779,14 +819,16 @@ export function TasksView({
             ({ payload }) => {
               if (!selectionIsCurrent()) return;
               if (reportTarget?.report) {
-                // Only the activity timeline needs a stream snapshot. Keep
-                // the final answer pinned to the validated artifact read.
                 if (
-                  isReportRun(payload.data.run, selectedTaskID, selectedRunID, reportTarget.report)
-                ) {
+                  !isReportRun(payload.data.run, selectedTaskID, selectedRunID, reportTarget.report)
+                )
+                  return;
+                // A one-time review can still be active. Keep completed source
+                // reports pinned to the validated artifact read.
+                if (reportTarget.report.kind !== "review") {
                   setActivity(payload.data.activity ?? []);
+                  return;
                 }
-                return;
               }
               lastObservedRunStatus = payload.data.run.status;
               terminalRunObserved =
@@ -1547,6 +1589,7 @@ export function TasksView({
           notice={notice}
           onSelectRun={(id) => void handleSelectRun(id)}
           onOpenChat={onOpenChat}
+          onOpenReview={onOpenReview}
           reportTarget={
             onOpenReportDraft &&
             projects.activeProject &&

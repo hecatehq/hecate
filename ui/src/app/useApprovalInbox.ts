@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getPendingApprovals, getTeammateInbox } from "../lib/api";
+import { validTeammateReview } from "../lib/teammate-messages";
 import type {
   PendingApprovalsResponse,
   TeammateInboxResponse,
@@ -17,6 +18,7 @@ export function useApprovalInbox(open: boolean, reviewTurn?: string) {
     approvals: approvals.snapshot,
     teammates: teammates.snapshot,
     reports: typeof teammates.snapshot === "string" ? [] : reportRows(teammates.snapshot),
+    reviews: typeof teammates.snapshot === "string" ? [] : reviewRows(teammates.snapshot),
     refresh: () => {
       approvals.refresh();
       teammates.refresh();
@@ -145,6 +147,19 @@ function reportRows({ reports, reports_have_more }: TeammateInboxResponse) {
   )
     return null;
   return reports;
+}
+
+function reviewRows({ reviews, reviews_have_more }: TeammateInboxResponse) {
+  if (reviews === undefined && reviews_have_more === undefined) return [];
+  if (
+    !Array.isArray(reviews) ||
+    reviews.length > 20 ||
+    typeof reviews_have_more !== "boolean" ||
+    !reviews.every(validTeammateReview) ||
+    new Set(reviews.map((row) => row.task_id)).size !== reviews.length
+  )
+    return null;
+  return reviews.map((row) => ({ ...row, source: "teammate_review" as const }));
 }
 
 function validUpdate(item: TeammateInboxResponse["data"][number]): boolean {

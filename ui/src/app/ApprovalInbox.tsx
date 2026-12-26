@@ -3,15 +3,24 @@ import { Modal } from "../features/shared/Overlays";
 import { agentApprovalToolKindLabel } from "../lib/agent-approval-labels";
 import { formatAbsoluteTime } from "../lib/format";
 import { formatRelativeTime } from "../lib/runtime-utils";
-import type { PendingApproval, TeammateInboxItem, TeammateReport } from "../types/approval-inbox";
+import type {
+  PendingApproval,
+  TeammateInboxItem,
+  TeammateReport,
+  TeammateReview,
+} from "../types/approval-inbox";
 import { useApprovalInbox } from "./useApprovalInbox";
 
-type Update = TeammateInboxItem | TeammateReport;
+type Update = TeammateInboxItem | TeammateReport | (TeammateReview & { source: "teammate_review" });
+type Destination =
+  | PendingApproval
+  | Update
+  | { source: "review_source"; task_id: string; run_id: string; project_id: string };
 
 type Props = {
   reviewTurn?: string;
   disabled: boolean;
-  onReview: (entry: PendingApproval | Update) => void;
+  onReview: (entry: Destination) => void;
   agentName: (id: string) => string;
   projectName: (id: string) => string;
 };
@@ -26,13 +35,25 @@ const reasons: Record<TeammateInboxItem["status"], string> = {
   run_failed: "Responsibility run failed",
 };
 
+const reviewStatus: Record<TeammateReview["status"], string> = {
+  not_started: "Review not started",
+  queued: "Review queued",
+  running: "Review in progress",
+  awaiting_approval: "Review awaiting approval",
+  completed: "Review complete",
+  failed: "Review failed",
+  cancelled: "Review cancelled",
+};
+
 // Keep only event identities in memory, never names, titles or timestamps:
 // ordinary edits shouldn't resurface a hidden request, but new work should.
 function eventKey(entry: Update) {
   const identity =
     entry.source === "goal"
       ? [entry.session_id, entry.goal_id, entry.turn_id]
-      : [entry.task_id, entry.occurrence_id, entry.run_id];
+      : entry.source === "teammate_review"
+        ? [entry.task_id, entry.run_id, entry.source_task_id, entry.source_run_id]
+        : [entry.task_id, entry.occurrence_id, entry.run_id];
   return JSON.stringify([
     entry.project_id,
     entry.teammate_id,
@@ -55,24 +76,34 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName, revi
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(() => new Set<string>());
-  const { approvals, teammates, reports, refresh } = useApprovalInbox(open, reviewTurn);
+  const { approvals, teammates, reports, reviews, refresh } = useApprovalInbox(open, reviewTurn);
   const attention = updateRows(typeof teammates === "string" ? [] : teammates.data, hidden);
   const completed = updateRows(reports ?? [], hidden);
+  const requested = updateRows(reviews ?? [], hidden);
   const count = (typeof approvals === "string" ? 0 : approvals.data.length) + attention.visible;
   // Only approvals guarantee another actionable row. The teammate feed
   // may have reached its scan bound without finding any additional work.
   const truncated = typeof approvals !== "string" && approvals.has_more;
   const unavailable =
-    approvals === "unavailable" || teammates === "unavailable" || reports === null;
+    approvals === "unavailable" ||
+    teammates === "unavailable" ||
+    reports === null ||
+    reviews === null;
+  const moreReviews = typeof teammates !== "string" && teammates.reviews_have_more === true;
+  const reviewLabel = `Reviews · ${requested.visible}${moreReviews ? "+" : ""}`;
   const moreReports = typeof teammates !== "string" && teammates.reports_have_more === true;
   const reportLabel = `Reports · ${completed.visible}${moreReports ? "+" : ""}`;
   const label = count
     ? `Waiting for you · ${count}${truncated ? "+" : ""}`
-    : completed.visible
-      ? reportLabel
-      : "Inbox";
+    : requested.visible && completed.visible
+      ? `Inbox · ${requested.visible + completed.visible}${moreReports || moreReviews ? "+" : ""}`
+      : requested.visible
+        ? reviewLabel
+        : completed.visible
+          ? reportLabel
+          : "Inbox";
 
-  function review(entry: PendingApproval | Update) {
+  function review(entry: Destination) {
     setOpen(false);
     onReview(entry);
   }
@@ -95,11 +126,13 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName, revi
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={
-          completed.visible
-            ? `Review approvals and teammate updates · ${reportLabel}`
-            : "Review approvals and teammate updates"
-        }
+        title={[
+          "Review approvals and teammate updates",
+          requested.visible && reviewLabel,
+          completed.visible && reportLabel,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         onClick={() => {
           refresh();
           setOpen(true);
@@ -188,6 +221,26 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName, revi
               />
             )}
           </section>
+          {reviews === null ? (
+            <section aria-label="Reviews" className="approval-inbox-section">
+              <h3>Reviews</h3>
+              <p role="alert">Couldn’t load reviews. Refresh to try again.</p>
+            </section>
+          ) : (
+            requested.rows.length > 0 && (
+              <section aria-label="Reviews" className="approval-inbox-section">
+                <TeammateUpdates
+                  title="Reviews"
+                  {...requested}
+                  hasMore={moreReviews}
+                  onToggle={toggleHidden}
+                  onReview={review}
+                  projectName={projectName}
+                  disabled={disabled}
+                />
+              </section>
+            )
+          )}
           {reports === null ? (
             <section aria-label="Reports" className="approval-inbox-section">
               <h3>Reports</h3>
@@ -224,7 +277,7 @@ function TeammateUpdates({
   projectName,
   disabled,
 }: Pick<Props, "onReview" | "projectName" | "disabled"> & {
-  title: "Teammates" | "Reports";
+  title: "Teammates" | "Reports" | "Reviews";
   rows: { entry: Update; key: string; hidden: boolean }[];
   hiddenCount: number;
   hasMore: boolean;
@@ -254,7 +307,12 @@ function TeammateUpdates({
         )}
       </div>
       {hiddenCount > 0 && <p>Hidden updates stay out of the count until you reload.</p>}
-      {title === "Reports" ? (
+      {title === "Reviews" ? (
+        <p>
+          Open a review Task to see progress or read the answer.
+          {hasMore && " Showing the latest 20 reviews."}
+        </p>
+      ) : title === "Reports" ? (
         <p>
           Open a completed run to read the teammate’s answer.
           {hasMore && " Showing the latest 20 reports."}
@@ -268,15 +326,19 @@ function TeammateUpdates({
           {rows.map(({ entry, key, hidden }) => {
             if (hidden && !showHidden) return null;
             const name =
-              entry.status === "completed"
-                ? `${entry.teammate_name} · ${entry.title || entry.task_id}`
-                : `${entry.teammate_name} · ${reasons[entry.status]}`;
+              entry.source === "teammate_review"
+                ? `${entry.teammate_name} · ${reviewStatus[entry.status]}`
+                : entry.status === "completed"
+                  ? `${entry.teammate_name} · ${entry.title || entry.task_id}`
+                  : `${entry.teammate_name} · ${reasons[entry.status]}`;
             const destination =
-              entry.status === "completed"
-                ? `${entry.step_count} step${entry.step_count === 1 ? "" : "s"} · ${entry.artifact_count} artifact${entry.artifact_count === 1 ? "" : "s"}`
-                : entry.source === "goal"
-                  ? `Chat · ${entry.session_id}`
-                  : `Task · ${entry.title || entry.task_id}`;
+              entry.source === "teammate_review"
+                ? `Task · ${entry.task_id.length > 16 ? "…" + entry.task_id.slice(-8) : entry.task_id}`
+                : entry.status === "completed"
+                  ? `${entry.step_count} step${entry.step_count === 1 ? "" : "s"} · ${entry.artifact_count} artifact${entry.artifact_count === 1 ? "" : "s"}`
+                  : entry.source === "goal"
+                    ? `Chat · ${entry.session_id}`
+                    : `Task · ${entry.title || entry.task_id}`;
             const detail = `${projectName(entry.project_id)} · ${destination}`;
             const action = hidden ? "Restore" : "Hide for this session";
             return (
@@ -288,6 +350,25 @@ function TeammateUpdates({
                   detail={detail}
                   time={entry.updated_at}
                 />
+                {entry.source === "teammate_review" && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={disabled}
+                    title="Open the original Run"
+                    aria-label={`Open original: ${name} · ${detail}`}
+                    onClick={() =>
+                      onReview({
+                        source: "review_source",
+                        project_id: entry.project_id,
+                        task_id: entry.source_task_id,
+                        run_id: entry.source_run_id,
+                      })
+                    }
+                  >
+                    Original
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
