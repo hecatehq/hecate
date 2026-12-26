@@ -86,6 +86,11 @@ async function setup(response = preview) {
   const state = createRuntimeConsoleFixture({
     models: [
       {
+        id: "text-only",
+        owned_by: "local",
+        metadata: { provider: "local", capabilities: { tool_calling: "none" } },
+      },
+      {
         id: "small",
         owned_by: "local",
         metadata: { provider: "local", capabilities: { tool_calling: "basic" } },
@@ -123,6 +128,7 @@ async function chooseReview() {
   await user.type(budget, "0.000001");
   expect(send).toBeDisabled();
   await user.click(screen.getByRole("button", { name: /Model picker/ }));
+  expect(screen.queryByRole("option", { name: /text-only/ })).not.toBeInTheDocument();
   await user.click(await screen.findByRole("option", { name: /small/ }));
   expect(send).toBeEnabled();
   return { ...props, send, budget };

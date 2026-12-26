@@ -195,6 +195,8 @@ func hasAuthoritativeAgentPresetApprovalSnapshot(task types.Task) bool {
 	switch task.OriginKind {
 	case "", "project_work_item":
 		return true
+	case types.TaskOriginTeammateReview:
+		return true
 	case "chat":
 		// Empty distinguishes a legacy Chat snapshot from new sessions, which
 		// freeze even the explicit "inherit" posture.
