@@ -8131,6 +8131,50 @@ describe("ChatView external-agent target", () => {
     await waitFor(() => expect(workspaceButton).not.toBeDisabled());
   });
 
+  it("recovers the project roster when a draft stops blocking the Cursor fallback", async () => {
+    const project = linkedProjectFixture();
+    const onNavigate = vi.fn();
+    const view = <ChatView onNavigate={onNavigate} />;
+    const setNewChatAgent = vi.fn();
+    vi.mocked(getProjectRoster).mockResolvedValue({ object: "project_roster", data: [] });
+    vi.mocked(getTeammates).mockResolvedValue({ object: "teammates", data: [] });
+    const { state, actions } = setup(
+      {
+        activeProjectID: project.id,
+        projects: [project],
+        newChatAgentID: "cursor_agent",
+        agentAdapterID: "cursor_agent",
+        agentAdapters: [
+          {
+            id: "cursor_agent",
+            name: "Cursor Agent",
+            alias_of: "grok_build",
+            available: true,
+            status: "available",
+          },
+        ],
+        pendingChatAttachments: [{ id: "draft", file: new File(["data"], "draft.zip") }],
+      },
+      { setNewChatAgent },
+    );
+    const { rerender } = render(withRuntimeConsole(view, { state, actions }));
+    expect(setNewChatAgent).not.toHaveBeenCalled();
+    const cleared = { ...state, pendingChatAttachments: [] };
+    rerender(withRuntimeConsole(view, { state: cleared, actions }));
+    expect(setNewChatAgent).toHaveBeenCalledExactlyOnceWith("hecate");
+    rerender(
+      withRuntimeConsole(view, {
+        state: { ...cleared, newChatAgentID: "hecate" },
+        actions,
+      }),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "New project teammate conversation" }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Open project roster" }));
+    expect(onNavigate).toHaveBeenCalledWith("projects", { projectID: project.id, roster: true });
+  });
+
   it("allows choosing an agent before an agent chat is created", async () => {
     const setNewChatAgent = vi.fn();
     const { state, actions } = setup(
