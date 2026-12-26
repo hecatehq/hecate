@@ -305,7 +305,8 @@ walk-through, and credential rotation live in
 
 Open **Teammates → No project** and choose a tool-capable model. With no
 conversation selected, send a message to start with your **Personal teammate**.
-You can also start a new personal thread or pick someone from the
+To start over, choose **New personal conversation**. To work with someone
+else, choose **New** beside **Teammates** and pick someone from the
 [teammate directory](docs/operator/projects.md#teammates-and-project-rosters).
 If your selected Personal policy changes, use **Refresh work policies**,
 review the permissions and choose a policy again before sending.
@@ -350,7 +351,7 @@ Want to keep yesterday's files without the transcript? Open a teammate in
 **Profiles**, choose **Reuse files from…** under **Workspace**, then select
 **New conversation**. Both conversations [use the same live files](docs/runtime/chat-sessions.md#reuse-files-in-a-new-conversation).
 
-For a shared thread, select a project in **Teammates**, then **Project teammates → New**.
+For a shared thread, select a project in **Teammates**, then **New project teammate conversation**.
 If it's empty, choose **Open project roster** and add a teammate first.
 Choose someone on the roster. Use the **@** picker to hand the next turn to a
 different teammate. They get the same managed files and recent non-private exchanges,
@@ -397,7 +398,10 @@ tool call; `block` refuses actions that would otherwise ask for approval.
 Direct turns have no tool calls to approve. A Chat Work policy may independently
 grant static browser inspection and approved click/wait flows for exact origins,
 with separately granted non-secret text entry and exact-value approval.
-Select it when creating a new chat; later policy edits do not change that chat.
+Choose **Personal teammate · Work policy** before starting a personal
+conversation. Named teammates use their Chat profile. A personal thread keeps
+its original permissions, while a project thread checks the recipient's
+profile on each turn.
 Enable an installed browser once in **Settings → Browser setup**. Hecate lists
 supported installations without running them; the first successful approved
 use confirms that the selected browser works. There is no recurring Check

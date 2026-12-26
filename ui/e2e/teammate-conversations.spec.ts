@@ -113,7 +113,7 @@ test("review a changed Personal work policy without losing or replaying the draf
   await page.goto("/");
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
-  const picker = page.getByRole("combobox", { name: "Work policy for new Hecate chat" });
+  const picker = page.getByRole("combobox", { name: "Personal teammate · Work policy" });
   await picker.focus();
   await picker.selectOption("review");
   policy.writes_allowed = true;
@@ -178,7 +178,7 @@ test("recover a removed Personal policy on a phone only after confirming the cha
   await page.goto("/");
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
-  const picker = page.getByRole("combobox", { name: "Work policy for new Hecate chat" });
+  const picker = page.getByRole("combobox", { name: "Personal teammate · Work policy" });
   await picker.focus();
   await picker.selectOption("review");
   policies.length = 0;
@@ -567,7 +567,9 @@ test("New in an empty project never falls back to personal or unowned chat", asy
   await page.goto("/");
   await page.getByRole("button", { name: "New project teammate conversation" }).click();
   await expect(page.getByText("Add a teammate to this project’s roster first.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "New Hecate chat", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "New personal conversation", exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Personal teammate", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Not on roster" })).toHaveCount(0);
   const setup = page.getByRole("button", { name: "Open project roster" });

@@ -164,7 +164,7 @@ test("previews and freezes Hecate Chat browser grants before browser approval", 
   });
 
   const policySelect = page.getByRole("combobox", {
-    name: "Work policy for new Hecate chat",
+    name: "Personal teammate · Work policy",
   });
   await policySelect.focus();
   await expect(page.getByRole("option", { name: "Browser review" })).toHaveCount(1);
@@ -183,7 +183,7 @@ test("previews and freezes Hecate Chat browser grants before browser approval", 
   await expect(preview).toContainText("browser readiness is not implied");
   await expect(preview).toContainText("Tools alone does not grant access");
 
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect.poll(() => createBody.agent_preset_id).toBe(policy.id);
   expect(createBody).toMatchObject({
     agent_id: "hecate",
