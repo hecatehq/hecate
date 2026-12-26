@@ -882,12 +882,9 @@ describe("ChatView input", () => {
       await user.tab();
       expect(button).toHaveFocus();
       await user.keyboard("{Enter}");
-      if (pending) expect(onNavigate).not.toHaveBeenCalled();
-      else
-        expect(onNavigate).toHaveBeenCalledWith("projects", {
-          projectID: project.id,
-          roster: true,
-        });
+      expect(onNavigate.mock.calls).toEqual(
+        pending ? [] : [["projects", { projectID: project.id, roster: true }]],
+      );
       expect(createChatSession).not.toHaveBeenCalled();
     },
   );
