@@ -16,4 +16,3 @@ export { SlideOver, Modal, ConfirmModal } from "./Overlays";
 export { ModelPicker } from "./ModelPicker";
 export { ProviderPicker } from "./ProviderPicker";
 export type { ProviderOption } from "./ProviderPicker";
-export { AgentAdapterPicker } from "./AgentAdapterPicker";
