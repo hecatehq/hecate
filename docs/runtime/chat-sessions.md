@@ -26,6 +26,11 @@ Open **Teammates** at `/teammates`. Existing links such as
 and includes existing Hecate and External Agent sessions. Switch to
 **Profiles** to find someone without leaving your current conversation.
 
+When you return to an open conversation, the sidebar shows its project
+or **No project**. You can keep a different project selected in **Projects**.
+To switch in **Teammates**, expand **Projects** in the sidebar and choose a
+project. Reopen the original conversation to continue an unsent text draft.
+
 - **No project** shows the built-in Personal teammate and the runtime's
   named teammates. Use **New teammate** to create one, or open a named
   profile and choose **Edit teammate**. Changes apply across the directory,

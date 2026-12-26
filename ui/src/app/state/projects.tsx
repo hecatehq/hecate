@@ -21,6 +21,7 @@ import {
   updateProject as updateProjectRequest,
 } from "../../lib/api";
 import { parseStoredString, usePersistedState } from "../../lib/persistedState";
+import { projectByID } from "../../lib/project-workspace";
 import type { CreateProjectPayload, ProjectDeleteRecord, ProjectRecord } from "../../types/project";
 
 const ACTIVE_PROJECT_STORAGE_KEY = "hecate.project";
@@ -107,6 +108,27 @@ function reducer(state: ProjectsState, action: Action): ProjectsState {
 }
 
 const ProjectsContext = createContext<ProjectsContextValue | null>(null);
+
+// A conversation can belong to a different project than the shared preference.
+// Keep actions on the original provider so explicit navigation still persists.
+export function ConversationProjectScope({
+  projectID,
+  children,
+}: {
+  projectID: string | undefined;
+  children: ReactNode;
+}) {
+  const parent = useContext(ProjectsContext);
+  const value = useMemo(() => {
+    if (!parent || projectID === undefined || projectID === parent.activeProjectID) return parent;
+    return {
+      ...parent,
+      activeProjectID: projectID,
+      activeProject: projectByID(parent.state.projects, projectID),
+    };
+  }, [parent, projectID]);
+  return <ProjectsContext.Provider value={value}>{children}</ProjectsContext.Provider>;
+}
 
 export function ProjectsProvider({
   children,
