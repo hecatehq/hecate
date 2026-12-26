@@ -10,6 +10,7 @@ import { useChatActions } from "../../app/state/coordinators/chat";
 import { useNewChatAgentID, useChatTarget } from "../../app/state/derived";
 import { useWiredSettingsActions } from "../../app/state/coordinators/wired";
 import { formatAbsoluteTime } from "../../lib/format";
+import { projectFolderRepair } from "../../lib/chat-setup-readiness";
 import { projectDefaultWorkspace } from "../../lib/project-workspace";
 import { chatTeammateLabeler } from "../../lib/teammate-labels";
 import { isHecateChatPreset, teammatePermissions } from "../../lib/teammate-profile";
@@ -230,6 +231,10 @@ export function ChatSidebar({
   const useRosterButton = newChatAgentID === "hecate" && Boolean(projects.activeProjectID);
   const personalLaunch = newChatAgentID === "hecate" && !projects.activeProjectID;
   const workspaceRequiredForNewChat = newChatAgentID !== "hecate" && !workspaceForNewChat;
+  const projectRepair =
+    workspaceRequiredForNewChat && projects.activeProjectID
+      ? projectFolderRepair(activeProject)
+      : null;
   const chatSessionCreateInFlight = chat.actions.isChatSessionCreateInFlight();
   const attachmentTurnInFlight = chat.actions.hasChatAttachmentTurn();
   const ownershipMutationInFlight = chat.state.chatOwnershipMutationInFlight;
@@ -354,16 +359,19 @@ export function ChatSidebar({
         createLabel={
           roster
             ? "New project teammate conversation"
-            : workspaceRequiredForNewChat
+            : workspaceRequiredForNewChat && !projectRepair
               ? `Choose folder for ${chatAgentOption(newChatAgentID, agentAdapters).label}`
               : undefined
         }
-        createDisabled={createDisabled || (Boolean(roster) && !activeProject)}
+        createDisabled={
+          createDisabled || Boolean(projectRepair) || (Boolean(roster) && !activeProject)
+        }
         createTitle={
           workspaceMutationPending
             ? "Wait for the workspace discard to finish"
             : workspaceRequiredForNewChat
-              ? `${chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder on the selected runtime`
+              ? (projectRepair?.message ??
+                `${chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder on the selected runtime`)
               : chatCreating || chatSessionCreateInFlight
                 ? "A new chat is already being created"
                 : attachmentTurnInFlight
@@ -380,7 +388,7 @@ export function ChatSidebar({
           onOpenAgentSetup(adapterID);
         }}
         onCreate={(agentID) => {
-          if (reportWorkspaceMutationBlock()) return;
+          if (projectRepair || reportWorkspaceMutationBlock()) return;
           if (chatCreating || chat.actions.isChatCreationActive()) return;
           if (workspaceRequiredForNewChat) {
             onChooseWorkspace();
@@ -631,9 +639,13 @@ export function ChatSidebar({
                       padding: "6px 2px 0",
                     }}
                   >
-                    Projects are optional. {chatAgentOption(newChatAgentID, agentAdapters).label}{" "}
-                    needs a folder because it can read and edit files. Choose Hecate for a managed
-                    workspace.
+                    {projectRepair?.message ?? (
+                      <>
+                        Projects are optional.{" "}
+                        {chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder
+                        because it can read and edit files. Choose Hecate for a managed workspace.
+                      </>
+                    )}
                   </div>
                 )}
                 {!chatCreating && savedRecoveryNotice && (

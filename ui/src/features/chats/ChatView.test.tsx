@@ -658,6 +658,90 @@ describe("ChatView input", () => {
     expect(createChatSession).not.toHaveBeenCalled();
   });
 
+  const approvedGrokBuild = {
+    id: "grok_build",
+    name: "Grok Build",
+    kind: "acp",
+    command: "grok",
+    available: true,
+    status: "available",
+    cost_mode: "external",
+    executable_trust: {
+      schema_version: "hecate.external-agent-executable.v1",
+      state: "approved",
+    },
+  };
+
+  it.each([
+    { projectAvailable: true, workspace: "" },
+    { projectAvailable: false, workspace: "/unrelated" },
+  ])(
+    "blocks new external agents without a project folder (project available $projectAvailable)",
+    async ({ projectAvailable, workspace }) => {
+      const project = linkedProjectFixture();
+      const onNavigate = vi.fn();
+      const createChatSession = vi.fn();
+      const chooseAgentWorkspace = vi.fn();
+      const fixture = setup(
+        {
+          activeProjectID: project.id,
+          projects: projectAvailable ? [project] : [],
+          activeChatSessionID: "",
+          chatTarget: "external_agent",
+          agentAdapterID: "grok_build",
+          newChatAgentID: "grok_build",
+          agentWorkspace: workspace,
+          message: "Keep my draft",
+          agentAdapters: [approvedGrokBuild],
+        },
+        { createChatSession, chooseAgentWorkspace },
+      );
+      render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, fixture));
+      expect(screen.getByRole("button", { name: "New Grok Build chat" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: /^Choose (folder|workspace)/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
+      const sidebar = within(screen.getByRole("complementary", { name: "Teammates" }));
+      expect(
+        sidebar.getByText(projectAvailable ? /Add folder.*No project/ : /unavailable.*No project/),
+      ).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: "Open project" }));
+      expect(onNavigate).toHaveBeenCalledWith("projects", { projectID: project.id });
+      expect(createChatSession).not.toHaveBeenCalled();
+      expect(chooseAgentWorkspace).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { projectID: "", label: "Choose folder for Grok Build", disabled: false },
+    { projectID: "proj_1", label: "New Grok Build chat", disabled: true },
+  ])(
+    "keeps a resumed external agent's own folder separate from $label",
+    ({ projectID, label, disabled }) => {
+      const fixture = setup({
+        activeProjectID: projectID,
+        projects: [linkedProjectFixture()],
+        chatTarget: "external_agent",
+        agentAdapterID: "grok_build",
+        newChatAgentID: "grok_build",
+        agentWorkspace: "",
+        agentAdapters: [approvedGrokBuild],
+        activeChatSession: {
+          id: "resumed",
+          agent_id: "grok_build",
+          project_id: projectID,
+          workspace: "/session/owned",
+          status: "idle",
+          messages: [],
+        },
+        message: "Continue here",
+      });
+      render(withRuntimeConsole(<ChatView />, fixture));
+      expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Choose workspace" })).toBeNull();
+      expect(screen.getByRole("button", { name: label })).toHaveProperty("disabled", disabled);
+    },
+  );
+
   it("uses the selected project root as the workspace for new external-agent chats", async () => {
     const createChatSession = vi.fn(async () => undefined);
     const project: ProjectRecord = {
