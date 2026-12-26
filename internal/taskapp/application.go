@@ -248,8 +248,18 @@ func (app *Application) CreateTask(ctx context.Context, cmd CreateCommand) (type
 	return app.createTask(ctx, cmd, types.TaskTeammate{})
 }
 
-// Only CreateResponsibility can bind a standalone Task to a roster member.
+// Only internal admission paths can bind a Task to a roster member.
 func (app *Application) createTask(ctx context.Context, cmd CreateCommand, owner types.TaskTeammate) (types.Task, error) {
+	task, err := app.prepareTask(ctx, cmd, owner)
+	if err != nil {
+		return types.Task{}, err
+	}
+	return app.store.CreateTask(ctx, task)
+}
+
+// Keep policy resolution and validation shared with specialized Task admissions
+// that need a different persistence boundary.
+func (app *Application) prepareTask(ctx context.Context, cmd CreateCommand, owner types.TaskTeammate) (types.Task, error) {
 	if app == nil || app.store == nil {
 		return types.Task{}, ErrStoreNotConfigured
 	}
@@ -423,7 +433,7 @@ func (app *Application) createTask(ctx context.Context, cmd CreateCommand, owner
 		task.AgentPresetBrowserTextEntryAllowed = &browserTextEntryAllowed
 		task.AgentPresetBrowserAllowedOrigins = append([]string(nil), resolvedPreset.BrowserAllowedOrigins...)
 	}
-	return app.store.CreateTask(ctx, task)
+	return task, nil
 }
 
 func (app *Application) applyStandaloneAgentPreset(ctx context.Context, cmd *CreateCommand, workflowMode types.WorkflowMode) (*agentprofiles.Profile, error) {
