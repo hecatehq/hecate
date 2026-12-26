@@ -307,8 +307,9 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   policy's execution, route-hint, instruction, tools, write, network, approval,
   and browser posture at creation but deliberately do not activate Project
   memory, context-source bodies, preset-named skills, or Cairnline coordination.
-  Independently, new native Chats and standard agent-loop Tasks can explicitly
-  select bounded workspace `SKILL.md` files. This opt-in freezes selected bytes
+  Independently, API clients creating non-teammate native chats and operators
+  creating standard agent-loop Tasks can explicitly select bounded workspace
+  `SKILL.md` files. This opt-in freezes selected bytes
   for model requests; it is not a skill installer, plugin system, implicit
   role/preset activation, script runner, or permission grant. External Agents
   retain their own skill-loading behavior. Native
@@ -320,7 +321,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   Tools-on chat still uses the selected workspace with the current chat runtime
   posture.
 - Tasks remains canonical for full run history, retry/resume, artifacts, and
-  patch review. Chats projects the high-signal run activity and approval
+  patch review. The conversation shows key run activity and approval
   controls, but it is not a replacement for every Task Detail inspection flow.
 
 ## External Agents
@@ -341,7 +342,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   runtime host and adapter. Passive discovery measures the canonical path and
   SHA-256 without execution; checks, auth/logout, diagnostics, session startup,
   and deferred embedded-provider launches revalidate the approved identity at
-  process start. Opening Chats or Connections does not run a discovered app.
+  process start. Opening Teammates or Connections does not run a discovered app.
   This is change detection, not malware or publisher verification:
   `publisher.status` is `unavailable` in V1, and `launcher_only` covers the
   measured wrapper rather than every interpreter or program it dispatches.
@@ -376,7 +377,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   Connections **Check** and surface friendly hints, but operators still need to
   use each agent's own login/status flow when credentials expire.
 - Cached check results and readiness fixtures are advisory only. They can force
-  Connections and Chats status states for UI testing, but they neither
+  status indicators in Connections and Teammates for UI testing, but they neither
   authorize nor block a later launch. Real External Agent chats re-resolve and
   revalidate the approved executable and require the underlying CLI and ACP
   adapter to start successfully. Missing, rejected, unapproved, changed, or
@@ -428,9 +429,9 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 ## Operator UI
 
 - The operator UI is usable for the main alpha workflows: provider setup,
-  Chats for model and external-agent sessions, request inspection, usage,
+  Teammates for conversations and External Agent sessions, request inspection, usage,
   task approvals, and task-run debugging.
-- Chats and Tasks intentionally remain separate top-level surfaces but share
+- Teammates and Tasks intentionally remain separate top-level surfaces but share
   the same master/detail, list-row, header, selection, status, and action
   grammar. Scheduling lives in Task Detail rather than a third Scheduled
   screen. The Tasks index filters are **All**, **Needs attention** (pending

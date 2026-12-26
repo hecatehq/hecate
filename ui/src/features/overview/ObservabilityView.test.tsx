@@ -300,7 +300,7 @@ describe("ObservabilityView", () => {
     });
   });
 
-  it("renders empty state with Open Chats button when traces is empty", async () => {
+  it("renders empty state with Open Teammates button when traces is empty", async () => {
     const onNavigate = vi.fn();
     const state = createRuntimeConsoleFixture({ session: localSession });
     let container = null as unknown as HTMLElement;
@@ -317,7 +317,7 @@ describe("ObservabilityView", () => {
       expect(container.textContent).toMatch(/No traces yet/);
     });
     const button = Array.from(container.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("Open Chats"),
+      b.textContent?.includes("Open Teammates"),
     );
     expect(button).toBeTruthy();
     fireEvent.click(button!);

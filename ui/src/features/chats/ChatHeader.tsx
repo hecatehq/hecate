@@ -77,8 +77,8 @@ export function ChatHeader(props: Props) {
           onClick={onOpenSidebar}
           disabled={navigationDisabled}
           ref={openSidebarButtonRef}
-          title={navigationDisabled ? "Wait for workspace discard to finish" : "Open chats"}
-          aria-label="Open chats sidebar"
+          title={navigationDisabled ? "Wait for workspace discard to finish" : "Open teammates"}
+          aria-label="Open teammates sidebar"
           type="button"
         >
           <Icon d={Icons.chevR} size={13} />

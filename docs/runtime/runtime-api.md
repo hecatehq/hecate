@@ -956,7 +956,7 @@ operator UI uses this same array in both Task Detail and Hecate
 Chat transcript projections; clients should treat it as the compact timeline
 surface and use raw steps/artifacts/events only for deeper inspection. Task
 Detail may expose the raw `TaskActivityItem` fields behind an advanced
-disclosure, but Chats should favor the compact projection. For MCP Apps tool
+disclosure, but the console should favor the compact projection. For MCP Apps tool
 calls, task-backed chat activities may include `mcp_app` with the captured
 `ui://` resource URI, MIME type, HTML, resource/tool metadata, tool arguments,
 and MCP `CallToolResult`; clients can render it inline or ignore it and fall
@@ -1711,7 +1711,7 @@ and remote runtime mode are rejected. Routing readiness still comes from
 
 Lists models currently known to configured providers. Each row includes Hecate
 metadata under `metadata`, including the effective model capability snapshot
-used by the Chats target picker.
+used by the Teammates target picker.
 
 Use `metadata.provider` with the model ID to distinguish identical models on
 different connections. A canonical name takes precedence over preset aliases.
@@ -1833,7 +1833,7 @@ provider; same-provider retries remain available. Their encoded JSON body is
 limited to 32 MiB and must finish arriving within 60 seconds.
 
 `metadata.readiness` is the backend-owned provider/model readiness snapshot for
-that discovered row. Chats should use it before sending instead of inferring
+that discovered row. The console should use it before sending instead of inferring
 routability from model names alone: a model can appear in discovery while its
 provider is credential-blocked, circuit-open, disabled, or otherwise not
 routable. When `ready=false`, show `message` and `operator_action` directly and
@@ -3710,6 +3710,12 @@ belongs to the Hecate runtime. Each project roster links to that directory by
 ID. The endpoints below use the `/hecate/v1` prefix and the usual
 `{ "object": "...", "data": ... }` response envelope. They are remote-safe
 after trusted runtime identity is established.
+
+The console's [Profiles view](chat-sessions.md#teammate-profiles) combines
+these resources with existing chat summaries, Work policies and project tasks.
+It does not create another profile store. The browser route `/teammates` is
+distinct from the API collection `/hecate/v1/teammates`; conversation endpoints
+remain under `/hecate/v1/chat/sessions`.
 
 | Method and path                                   | Response object                 | Effect                                                                  |
 | ------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
@@ -7142,7 +7148,7 @@ Hecate instead returns a fixed withheld marker when raw data exists; arbitrary
 ACP chunk boundaries cannot be redacted safely. `driver_kind` and
 `native_session_id` identify the
 underlying ACP session reused across turns in the Hecate chat. `activities` is
-the structured progress model for the Chats UI: it records lifecycle markers
+the structured progress model for the Teammates UI: it records lifecycle markers
 such as starting, running, output, files changed, failed, cancelled, and final
 answer. Task-backed MCP Apps tool calls can include `activities[].mcp_app` so
 the UI can render the captured `text/html;profile=mcp-app` resource inline
@@ -7913,7 +7919,7 @@ requests return `409 conflict`.
 ### `POST /hecate/v1/workspace-open`
 
 Opens a validated local workspace directory in an editor, terminal, or file
-manager from the gateway process. This is the browser fallback for the Chats
+manager from the gateway process. This is the browser fallback for the Teammates
 header open-workspace menu; the Tauri app uses its native command path instead.
 
 ```json

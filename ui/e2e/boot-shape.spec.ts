@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 
 // Pins the exact set of endpoints the UI hits during boot on the
-// default (Chats) workspace. A regression here would flag any change
+// default (Teammates) workspace. A regression here would flag any change
 // that re-adds a deferred fetch to the dashboard loader OR drops a
 // still-needed one.
 //
@@ -18,7 +18,7 @@ import { expect, test } from "./fixtures";
 //   /hecate/v1/retention/*                             (deferred to SettingsView)
 //   /hecate/v1/observability/*                         (deferred to ObservabilityView)
 
-test("default Chats boot fires exactly the expected endpoints, no more", async ({ page }) => {
+test("default Teammates boot fires exactly the expected endpoints, no more", async ({ page }) => {
   const hits: string[] = [];
   // Capture every request the page issues; the fixtures' page.route
   // calls fulfill the responses, but we tap with continue() to keep
@@ -37,7 +37,7 @@ test("default Chats boot fires exactly the expected endpoints, no more", async (
 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
-  await page.waitForSelector(".hecate-activitybar [aria-label^='Chats']");
+  await page.waitForSelector(".hecate-activitybar [aria-label^='Teammates']");
   // Give Wave 2 + any settle-down effects a moment to complete.
   await page.waitForTimeout(500);
 

@@ -486,7 +486,7 @@ approval and bounded evidence remain on the existing Task/Chat audit path.
 Chat turns emit OTel-shaped trace data as well. `POST
 /hecate/v1/chat/sessions/{id}/messages` returns `X-Trace-Id` and `X-Span-Id`;
 the assistant message stores `request_id`, `trace_id`, and `span_id` so the
-Chats UI can point operators back to `/hecate/v1/traces?request_id=...`.
+conversation can link back to `/hecate/v1/traces?request_id=...`.
 
 | Span name                        | Events                                                                                                                                                                                                                                                                                                                                           |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -9,7 +9,7 @@ test("renders the activity bar with all workspace buttons", async ({ page }) => 
   const nav = page.locator(".hecate-activitybar");
   await expect(nav).toBeVisible();
 
-  for (const label of ["Chats", "Connections", "Tasks", "Observability", "Usage", "Settings"]) {
+  for (const label of ["Teammates", "Connections", "Tasks", "Observability", "Usage", "Settings"]) {
     await expect(nav.locator(`[aria-label^="${label}"]`)).toBeVisible();
   }
 });
@@ -89,7 +89,7 @@ test("adapts shell chrome for a phone viewport", async ({ page }) => {
   await expect(statusbar.locator(".hecate-statusbar__providers")).toBeHidden();
   await expect(statusbar.locator(".hecate-statusbar__models")).toBeHidden();
 
-  const chatsButtonBox = await nav.locator('[aria-label="Chats"]').boundingBox();
+  const chatsButtonBox = await nav.locator('[aria-label="Teammates"]').boundingBox();
   expect(chatsButtonBox).not.toBeNull();
   expect(chatsButtonBox!.width).toBeGreaterThanOrEqual(44);
   expect(chatsButtonBox!.height).toBeGreaterThanOrEqual(44);
@@ -127,7 +127,7 @@ test("adapts shell chrome for a phone viewport", async ({ page }) => {
   expect(sidebarBox!.height).toBeGreaterThan(500);
   await expect(page.locator(".chat-view")).toHaveClass(/chat-view--sidebar-open/);
   await expect(chatMainBody).toBeHidden();
-  await expect(page.getByRole("button", { name: "Close chats sidebar" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Close teammates sidebar" })).toHaveCount(0);
 });
 
 test.describe("coarse-pointer landscape shell", () => {
@@ -180,7 +180,7 @@ test.describe("coarse-pointer landscape shell", () => {
     expect(
       await page.evaluate(() => matchMedia("(hover: none) and (pointer: coarse)").matches),
     ).toBe(true);
-    const chatsButton = page.locator('.hecate-activitybar [aria-label="Chats"]');
+    const chatsButton = page.locator('.hecate-activitybar [aria-label="Teammates"]');
     const chatsButtonBox = await chatsButton.boundingBox();
     expect(chatsButtonBox).not.toBeNull();
     expect(chatsButtonBox!.width).toBeGreaterThanOrEqual(44);
@@ -216,7 +216,7 @@ test.describe("coarse-pointer landscape shell", () => {
 
     await page.getByRole("link", { name: /Chat Codex chat, Codex/i }).click();
     await expect(page.locator(".chat-view")).not.toHaveClass(/chat-view--sidebar-open/);
-    await expect(page.getByRole("button", { name: "Open chats sidebar" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open teammates sidebar" })).toBeVisible();
 
     await page.getByRole("button", { name: "Chat settings" }).click();
     const mainBody = page.locator(".chat-main-body");

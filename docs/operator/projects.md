@@ -92,10 +92,12 @@ Project names and concrete root paths are unique in the Projects coordination st
 
 ## Open, Copy, And Return To Project Work
 
-Hecate uses stable browser paths for its workspaces: `/chats`, `/projects`,
+Hecate uses stable browser paths for its workspaces: `/teammates`, `/projects`,
 `/tasks`, `/connections`, `/observability`, `/usage`, and `/settings`. Switching
 workspaces updates the address and removes project-only details from any
-non-Projects path.
+non-Projects path. Old `/chats` links still open in **Teammates**. For example,
+`/chats?chat=<session_id>&message=<message_id>` becomes
+`/teammates?chat=<session_id>&message=<message_id>` without losing the target.
 
 Projects addresses become more specific as you move into the cockpit:
 
@@ -141,10 +143,26 @@ needed.
 
 ## Teammates and project rosters
 
-Use **Project roster** in the project header to see who covers each
-responsibility. A teammate has one name, description and optional Chat profile
-across this Hecate runtime. For example, Athena can be the Architect on one
-project and a reviewer on another. You can also work without a roster.
+A teammate has one name, description and optional Chat profile across this
+Hecate runtime. For example, Athena can be the Architect on one project and
+a reviewer on another.
+
+Open **Teammates → Profiles** and choose the scope in the sidebar:
+
+- **No project** shows the personal directory. Choose **New teammate** to
+  create someone without adding them to a project, or open a named profile
+  and choose **Edit teammate**. Changes apply across the runtime.
+- Select a project to see its active roster. Open a profile to inspect
+  **Work history** or **Private memory** for this membership. Expand
+  **Current work** to see recurring work and active assignments among the
+  last 30 project tasks.
+
+In either scope, choose **New conversation** or reopen a listed thread.
+Project profiles list conversations started with that teammate during the
+current membership, not every thread they joined later.
+
+Use **Projects → Project roster** to manage membership, responsibilities
+and removal. To add someone:
 
 1. Choose **Add teammate**. Pick an existing teammate or **Create new
    teammate** and enter a name and optional description.
@@ -203,8 +221,8 @@ The default visible-only preset doesn't send them. A stale selection needs
 a new assignment or a fresh review before launch. The notebook and delivery
 records stay in Hecate, separate from portable coordination.
 
-To work together in one thread, select the project in **Chats**, then
-**Project teammates → New**. Choose the first responder. Switch with the
+To work together in one thread, select the project in **Teammates**, open
+**Profiles**, choose the first responder and select **New conversation**. Switch with the
 **@** picker to [hand over the next turn](../runtime/chat-sessions.md#project-teammate-conversations).
 Members without a responsibility can participate too. These conversations
 use Hecate's task runtime and do not create portable assignments.
@@ -318,7 +336,7 @@ status can bring the work back. You can't hide approvals.
 
 This is a view of current work, not a notification history. It shows up
 to 50 teammate items, newest first, considering the 200 most recently
-active goals. Check individual Chats and Tasks for older work. An unavailable
+active goals. Check individual conversations and Tasks for older work. An unavailable
 section doesn't mean it's empty; refresh it to try again.
 
 ## Work Flow
@@ -340,7 +358,7 @@ For each work item:
    clear.
 
 Assignments keep their own execution records. Projects coordinate the work, but
-Tasks, Chats, and External Agents remain the execution surfaces.
+Tasks, Hecate Chat, and External Agents remain the execution surfaces.
 Starting a Hecate Task assignment requires the task runtime. Preparing an
 External Agent assignment uses the agent-chat adapter runtime and does not
 require the Hecate task runtime to be configured.
@@ -552,7 +570,7 @@ Agent chats stay visible. Open **Execution details** for task/run/chat IDs,
 provider/model, root, readiness, Context Inspector, and canonical evidence.
 The selected assignment projection is authoritative for those facts and
 actions; the separately refreshed activity inbox does not fill in or override
-them. These are supporting facts; Tasks, Chats, and External Agents remain the
+them. These are supporting facts; Tasks, Hecate Chat, and External Agents remain the
 execution authorities.
 
 Preset surface is part of readiness: a native Hecate Task assignment accepts

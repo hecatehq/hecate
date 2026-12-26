@@ -7265,7 +7265,7 @@ describe("ChatView Enter switch", () => {
   });
 });
 
-describe("ChatView chats sidebar", () => {
+describe("ChatView teammates sidebar", () => {
   function daysAgo(days: number): string {
     const date = new Date();
     date.setDate(date.getDate() - days);
@@ -7479,7 +7479,7 @@ describe("ChatView chats sidebar", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     const user = userEvent.setup();
     const row = screen.getByRole("link", { name: /^Chat Pick me$/ });
-    expect(row).toHaveAttribute("href", "/chats?chat=s1");
+    expect(row).toHaveAttribute("href", "/teammates?chat=s1");
     act(() => row.focus());
     await user.keyboard("{Enter}");
     expect(selectChatSession).toHaveBeenLastCalledWith("s1");
@@ -7806,7 +7806,7 @@ describe("ChatView external-agent target", () => {
     expect(setNewChatAgent).toHaveBeenCalledWith("claude_code");
   });
 
-  it("does not start an available external agent when Chats opens", async () => {
+  it("does not start an available external agent when Teammates opens", async () => {
     const probeAgentAdapter = vi.fn(async () => null);
     const { state, actions } = setup(
       {
@@ -9077,20 +9077,20 @@ describe("ChatView external-agent target", () => {
 
     const user = userEvent.setup();
     const composer = screen.getByRole("textbox", { name: "Message" });
-    const openSidebar = screen.getByRole("button", { name: "Open chats sidebar" });
-    expect(screen.queryByRole("complementary", { name: "Chats" })).toBeNull();
+    const openSidebar = screen.getByRole("button", { name: "Open teammates sidebar" });
+    expect(screen.queryByRole("complementary", { name: "Teammates" })).toBeNull();
 
     await user.click(openSidebar);
 
     expect(document.querySelector(".chat-view")).toHaveClass("chat-view--sidebar-open");
-    expect(screen.getByRole("complementary", { name: "Chats" })).toBeInTheDocument();
-    const closeSidebar = screen.getByRole("button", { name: "Close chats sidebar" });
+    expect(screen.getByRole("complementary", { name: "Teammates" })).toBeInTheDocument();
+    const closeSidebar = screen.getByRole("button", { name: "Close teammates sidebar" });
     expect(closeSidebar).toHaveFocus();
 
     await user.click(closeSidebar);
 
-    expect(screen.queryByRole("complementary", { name: "Chats" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Open chats sidebar" })).toHaveFocus();
+    expect(screen.queryByRole("complementary", { name: "Teammates" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open teammates sidebar" })).toHaveFocus();
     expect(composer).toHaveValue("Keep this phone draft");
   });
 
@@ -9110,17 +9110,17 @@ describe("ChatView external-agent target", () => {
 
     const user = userEvent.setup();
     const composer = screen.getByRole("textbox", { name: "Message" });
-    await user.click(screen.getByRole("button", { name: "Close chats sidebar" }));
+    await user.click(screen.getByRole("button", { name: "Close teammates sidebar" }));
 
-    const backToChats = screen.getByRole("button", { name: "Back to chats" });
+    const backToChats = screen.getByRole("button", { name: "Back to teammates" });
     expect(backToChats).toHaveFocus();
     expect(composer).toHaveValue("Keep this pending draft");
 
     await user.click(backToChats);
 
-    expect(screen.getByRole("complementary", { name: "Chats" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Close chats sidebar" })).toHaveFocus();
-    expect(screen.queryByRole("button", { name: "Back to chats" })).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Teammates" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close teammates sidebar" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Back to teammates" })).toBeNull();
     expect(composer).toHaveValue("Keep this pending draft");
   });
 
@@ -11638,7 +11638,7 @@ describe("ChatView history pagination", () => {
   });
 });
 
-// External-agent approval surfaces in the Chats workspace. These tests
+// External-agent approval surfaces in the Teammates workspace. These tests
 // confirm the banner / modal wiring; the component-level behavior
 // (overflow stack, broad-scope confirm) is covered in
 // AgentApprovalBanner.test.tsx and AgentApprovalModal.test.tsx.

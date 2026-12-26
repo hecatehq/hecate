@@ -43,7 +43,7 @@ Avoid card mosaics, oversized hero copy, decorative gradients behind routine pro
 Before adding or changing UI, find the closest existing precedent and reuse it unless the product behavior truly differs. Hecate's UX should feel like one operator console, not a set of unrelated experiments.
 
 - Reuse shared primitives for recurring patterns: `DropdownPicker`, `BrandAvatar`, `CopyableID`, `TranscriptActivityTimeline`, badges, inline errors, and modal/slide-over chrome.
-- Keep button height, dropdown rhythm, icon treatment, metadata labels, empty-state spacing, and hover/focus affordances consistent across Chats, Tasks, Connections, Observability, and Usage.
+- Keep button height, dropdown rhythm, icon treatment, metadata labels, empty-state spacing, and hover/focus affordances consistent across Teammates, Tasks, Connections, Observability, and Usage.
 - Long machine identifiers belong behind compact labels with tooltip + copy affordances. Prefer full context in Details or Task Detail over leaking raw ids into list rows.
 - If a screen already has an empty, loading, repair, or onboarding precedent, extend that component/copy path instead of adding a second parallel state.
 - When making Hecate Chat and External Agent behavior more similar, preserve their real runtime differences: Hecate owns task-backed tools; external agents own ACP-native sessions.
@@ -181,7 +181,15 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   provenance stays neutral. Explain unavailable/invalid reports and make retry
   explicitly read-only. Keep Task details on the shared evidence body; no new
   browser authority, storage, screenshots, or External Agent behavior.
-- In Chats, use the shared agent-picker shell. **Hecate** is the built-in
+- Use **Teammates** (`/teammates`) for the workspace. Keep the internal
+  `chats` key, legacy `/chats` deep links, and Chat session API stable.
+  Leave Conversations the default. Profiles shares the launch picker's
+  directory and roster logic. Browsing must not start work, change the
+  active thread, read transcripts, or eagerly load private lessons.
+  Match project conversations by starter ID, project and membership
+  revision. Invalidate affected recall previews on memory changes without
+  clearing unrelated drafts. Keep project membership edits in Projects.
+- In Teammates, use the shared agent-picker shell. **Hecate** is the built-in
   choice and owns provider/model selection. New and implicit first send start
   with the Personal teammate outside projects; require a roster pick in a
   project. Confirm the owner and persistent mode before sending text or files.
@@ -191,7 +199,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   adapter/workspace/native session diagnostics belong.
 - Hecate-owned chats store provider/model state on the session and durable
   runtime snapshots on each message. Tools-on turns create or continue a backing
-  task and should show per-turn task links in the transcript. Chats may resolve
+  task and should show per-turn task links in the transcript. Hecate may resolve
   pending task approvals inline; Tasks remains canonical for artifacts,
   retry/resume, full event history, and patch review. While a task-backed
   segment is active, the whole Hecate Chat session is busy: keep
@@ -436,7 +444,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   Task Detail and Hecate Chat should share `TranscriptActivityTimeline` labels
   and Details grouping instead of growing separate task/activity renderers.
   Task Detail may add Task-specific advanced disclosures, but keep that debug
-  layer out of Chats unless the operator explicitly asks for it.
+  layer out of Teammates unless the operator explicitly asks for it.
 - Transcript rows should have one source of truth for noisy details. Do not
   repeat captured command/read output both in the compact row and in the output
   preview card. Do not render raw captured diffs in the transcript when the
@@ -598,7 +606,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   value. A stale approval response should refresh evidence and require review,
   never retry silently. Revoke copy must promise to block future launches, not
   kill an already-running direct ACP process.
-- Opening Chats or Connections must not probe, start, authenticate, or otherwise
+- Opening Teammates or Connections must not probe, start, authenticate, or otherwise
   execute a discovered app. **New chat** is disabled until executable trust is
   approved, then re-resolves the current identity and prepares a fresh ACP
   session for the real chat. Direct ACP peers start during
@@ -711,7 +719,7 @@ Cards only when the card itself is the interaction boundary:
 
 Product UI copy, not marketing copy.
 
-Good labels: Session, Chats, Provider Routing, Runtime Output, Trace, Usage, Policy.
+Good labels: Session, Teammates, Provider Routing, Runtime Output, Trace, Usage, Policy.
 
 Good supporting copy explains scope, freshness, operator impact, and the next action. Bad supporting copy is hype, mood statements, abstract claims, or a repeated explanation of what Hecate is.
 
@@ -751,7 +759,7 @@ src/
     runs/               TasksView, TaskDetail, NewTaskSlideOver — agent task list + run replay (the headline UI)
     chats/              ChatView, ChatSidebar, ChatComposer, ChatHeader, ChatTranscript, ChatSettingsPanel, HecateTaskApprovalsBanner, ...
     projects/           ProjectsView, ProjectScopePanel, projectInsights — project identity, cockpit, memory/context, work coordination
-    transcript/         reusable transcript pieces for Chats and Task Detail
+    transcript/         reusable transcript pieces for Teammates and Task Detail
     overview/           ConnectYourClient, ObservabilityView — request history + trace drilldown
     connections/        ConnectionsPanel — provider readiness, external-agent setup/grants
     settings/           SettingsView — local data cleanup / retention controls

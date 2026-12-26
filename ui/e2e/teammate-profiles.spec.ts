@@ -1,0 +1,279 @@
+import {
+  test,
+  expect,
+  legacyChat,
+  MOCK_PROJECTS,
+  MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+  MOCK_TOOL_MODELS,
+  mockGatewayAPIs,
+} from "./fixtures";
+
+const athena = { id: "tm_a", name: "Athena", description: "Architecture review" };
+
+const settings = {
+  models: MOCK_TOOL_MODELS,
+  settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+  teammates: [athena],
+};
+
+test("profile memory changes preserve other notebooks and retire the affected composer preview", async ({
+  page,
+}) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const hermes = { id: "tm_b", name: "Hermes" };
+  const gateway = await mockGatewayAPIs(page, {
+    ...settings,
+    projects: [],
+    existingChat: legacyChat({
+      id: "work",
+      title: "Review",
+      teammate: athena,
+      workspace: "",
+      workspace_mode: "persistent",
+    }),
+  });
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.fulfill({ json: { object: "teammates", data: [athena, hermes] } }),
+  );
+  const lesson = "Check prior decisions";
+  const change = "Use documented conventions";
+  const saved = new Set<string>();
+  await page.route("**/teammates/*/memory**", (route) => {
+    const url = new URL(route.request().url());
+    const target = { scope: "personal", teammate_id: url.pathname.split("/")[4] };
+    const op = url.pathname.split("/").at(-1);
+    if (op === "recall")
+      return route.fulfill({
+        json: {
+          object: "teammate_recall",
+          data: {
+            ...target,
+            ...route.request().postDataJSON(),
+            review_token: "private-review-token",
+            lessons: [
+              {
+                id: "l1",
+                version: 1,
+                scope: "personal",
+                selected: true,
+                reason: "saved",
+                text: lesson,
+              },
+            ],
+          },
+        },
+      });
+    if (op === "confirm") saved.add(target.teammate_id);
+    const approved = saved.has(target.teammate_id);
+    return route.fulfill({
+      json: {
+        object: "teammate_memory",
+        data: {
+          ...target,
+          revision: approved ? "new" : "",
+          lessons:
+            approved || op === "preview"
+              ? [
+                  {
+                    id: "l2",
+                    status: "saved",
+                    versions: [
+                      {
+                        text: change,
+                        source: "operator",
+                        created_at: "2026-07-14T08:30:00Z",
+                        reusable: false,
+                      },
+                    ],
+                  },
+                ]
+              : [],
+          ...(op === "preview" ? { preview_digest: "reviewed" } : {}),
+        },
+      },
+    });
+  });
+  await page.goto("/chats?chat=work");
+  await expect(page.getByRole("heading", { name: "Review", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/teammates\?chat=work$/);
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await composer.fill("Continue");
+  await page.getByRole("button", { name: "Preview private lessons" }).click();
+  const checkbox = page.getByRole("checkbox", { name: "Use these lessons" });
+  await checkbox.check();
+  await page.getByRole("button", { name: "Chat settings" }).click();
+  await page.getByRole("button", { name: "Private memory for Athena" }).click();
+  await page.getByRole("button", { name: "Add lesson" }).click();
+  const draft = page.getByRole("textbox", { name: "Lesson text" });
+  await draft.fill("Unsaved lesson");
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  async function add(name: string) {
+    await page.getByRole("button", { name: "Profile for " + name }).click();
+    const profile = page.getByRole("dialog", { name: "Profile for " + name });
+    await profile.getByRole("button", { name: "Private memory for " + name }).click();
+    await profile.getByRole("button", { name: "Add lesson" }).click();
+    await profile.getByRole("textbox", { name: "Lesson text" }).fill(change);
+    await profile.getByRole("button", { name: "Preview change" }).click();
+    await profile.getByRole("button", { name: "Confirm add" }).click();
+    await expect(profile.getByRole("button", { name: "Correct lesson 1" })).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  await add("Hermes");
+  await expect(draft).toHaveValue("Unsaved lesson");
+  await expect(checkbox).toBeChecked();
+  await page.getByRole("button", { name: "Chat settings" }).click();
+  await add("Athena");
+  await expect(checkbox).toHaveCount(0);
+  await expect(page.getByText(lesson)).toHaveCount(0);
+  await expect(composer).toHaveValue("Continue");
+  expect(gateway.chatMessagePayloads).toHaveLength(0);
+});
+
+test("refresh the directory instead of duplicating a teammate after an uncertain save", async ({
+  page,
+}) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mockGatewayAPIs(page, { ...settings, projects: [] });
+  let creates = 0;
+  await page.route("/hecate/v1/teammates", (route) => {
+    if (route.request().method() === "POST") {
+      creates++;
+      expect(route.request().postDataJSON()).toMatchObject({ name: "Hermes" });
+      return route.abort();
+    }
+    return route.fulfill({
+      json: {
+        object: "teammates",
+        data: creates ? [athena, { id: "tm_b", name: "Hermes" }] : [athena],
+      },
+    });
+  });
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  const search = page.getByRole("textbox", { name: "Search profiles" });
+  await search.fill("Athena");
+  await page.getByRole("button", { name: "New teammate", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New teammate" });
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Hermes");
+  const save = dialog.getByRole("button", { name: "Create teammate" });
+  await save.click();
+  await expect(dialog.getByText(/Check Profiles/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Profile for Hermes" })).toBeVisible();
+  expect(creates).toBe(1);
+});
+
+test("browse profiles without creating work or disturbing a draft, then reopen the exact conversation", async ({
+  page,
+}) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const gateway = await mockGatewayAPIs(page, {
+    ...settings,
+    projects: [],
+    existingChat: legacyChat({
+      id: "work",
+      title: "Review the build",
+      teammate: athena,
+      workspace: "",
+      workspace_mode: "persistent",
+    }),
+  });
+  let reads = 0;
+  const sideEffects: string[] = [];
+  page.on("request", (r) => {
+    if (
+      r.url().includes("/teammates/") ||
+      (r.method() === "POST" && r.url().includes("/chat/sessions"))
+    )
+      sideEffects.push(r.url());
+  });
+  await page.route("/hecate/v1/teammates", (route) => {
+    reads++;
+    return route.fulfill({ json: { object: "teammates", data: [athena] } });
+  });
+  await page.goto("/chats");
+  const profiles = page.getByRole("button", { name: "Profiles", exact: true });
+  await expect(profiles).toBeVisible();
+  await expect(page).toHaveURL(/\/teammates$/);
+  await page.getByRole("button", { name: /Model picker:/ }).click();
+  await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await composer.fill("Do not send");
+  expect(reads).toBe(0);
+  await profiles.click();
+  const person = page.getByRole("button", { name: "Profile for Athena" });
+  await person.press("Enter");
+  const profile = page.getByRole("dialog", { name: "Profile for Athena" });
+  await expect(profile.getByText("Review the build")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(person).toBeFocused();
+  await person.click();
+  await profile.getByRole("button", { name: "Edit teammate" }).click();
+  await expect(page.getByRole("dialog", { name: "Edit teammate" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(profile).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(person).toBeFocused();
+  await expect(composer).toHaveValue("Do not send");
+  expect(sideEffects).toEqual([]);
+  await person.click();
+  await profile.getByText("Review the build").click();
+  await expect(page).toHaveURL(/\/teammates\?chat=work$/);
+  await expect(composer).toHaveValue("");
+  expect(gateway.chatMessagePayloads).toHaveLength(0);
+});
+
+test("phone profiles stay on the selected roster without opening a thread", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const project = MOCK_PROJECTS[0];
+  const roster = { project_id: project.id, membership_revision: "member-now" };
+  const member = { ...athena, ...roster };
+  await mockGatewayAPIs(page, {
+    ...settings,
+    teammates: [member],
+    existingChat: legacyChat({
+      id: "prior",
+      title: "Old discussion",
+      project_id: project.id,
+      teammate: member,
+      workspace_mode: "persistent",
+    }),
+  });
+  const reads: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/sessions/prior")) reads.push(r.url());
+  });
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.fulfill({
+      json: { object: "teammates", data: [athena, { id: "other", name: "Not on roster" }] },
+    }),
+  );
+  await page.route("/hecate/v1/projects/" + project.id + "/roster", (route) =>
+    route.fulfill({
+      json: { object: "project_roster", data: [{ ...roster, teammate_id: athena.id }] },
+    }),
+  );
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Expand projects" }).click();
+  await page.getByRole("button", { name: "Project " + project.name, exact: true }).click();
+  await expect(page.getByRole("button", { name: "New teammate", exact: true })).toHaveCount(0);
+  const person = page.getByRole("button", { name: "Profile for Athena" });
+  await person.click();
+  const profile = page.getByRole("dialog", { name: "Profile for Athena" });
+  await expect(profile.getByText("Old discussion")).toBeVisible();
+  expect(await profile.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(reads).toEqual([]);
+  const creating = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/chat/sessions"),
+  );
+  await profile.getByRole("button", { name: "New conversation" }).click();
+  expect((await creating).postDataJSON()).toMatchObject({
+    project_id: project.id,
+    teammate_id: athena.id,
+    expected_membership_revision: roster.membership_revision,
+  });
+});

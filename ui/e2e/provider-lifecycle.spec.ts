@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-// End-to-end UI flow: Chats stays available in first-run mode, while the
+// End-to-end UI flow: Teammates stays available in first-run mode, while the
 // Connections workspace owns provider create/delete state.
 // Pure UI — relies on the stateful create/delete mocks in fixtures.ts.
 
@@ -21,7 +21,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
 
-  // Default fixture starts empty. Chats should stay useful by showing the
+  // Default fixture starts empty. Teammates should stay useful by showing the
   // provider onboarding surface after the operator starts a chat.
   await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
   await expect(
@@ -43,10 +43,10 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   await dlg.getByRole("button", { name: "Add provider", exact: true }).click();
   await expect(page.locator("tbody tr", { hasText: "Ollama" })).toBeVisible();
 
-  // Switch to Chats — the provider-specific troubleshooting surface replaces
+  // Switch to Teammates — the provider-specific troubleshooting surface replaces
   // the first-run provider discovery once configuration exists but no models
   // are routable yet.
-  await page.locator(".hecate-activitybar [aria-label^='Chats']").click();
+  await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
   await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
   await expect(page.getByText(/Connect a model or agent|No routable model/)).toBeVisible();
   await expectComposerNotRunnable(page);
@@ -62,9 +62,9 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
     .click();
   await expect(page.locator("tbody tr", { hasText: "Ollama" })).toHaveCount(0);
 
-  // Chats remains available after deleting the only configured provider by
+  // Teammates remains available after deleting the only configured provider by
   // returning to the same first-run setup surface.
-  await page.locator(".hecate-activitybar [aria-label^='Chats']").click();
+  await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
   await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
   await expect(
     page.getByText(/Connect a model or agent|No model provider configured/),

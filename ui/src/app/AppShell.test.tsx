@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConsoleShell, getAvailableWorkspaces, resolveTaskFocusRequest } from "./AppShell";
@@ -340,7 +341,7 @@ describe("getAvailableWorkspaces", () => {
       "settings",
     ]);
     expect(ws.map((w) => w.label)).toEqual([
-      "Chats",
+      "Teammates",
       "Projects",
       "Tasks",
       "Connections",
@@ -520,7 +521,7 @@ describe("ConsoleShell mobile instance navigation", () => {
 
     const navigation = screen.getByRole("navigation", { name: "Workspace navigation" });
     expect(within(navigation).getAllByRole("link")).toHaveLength(3);
-    for (const label of ["Chats", "Projects", "Tasks"]) {
+    for (const label of ["Teammates", "Projects", "Tasks"]) {
       expect(within(navigation).getByRole("link", { name: label })).toBeInTheDocument();
     }
     for (const label of ["Connections", "Observability", "Usage", "Settings"]) {
@@ -648,7 +649,7 @@ describe("ConsoleShell navigation", () => {
     expect(onSelectWorkspace).not.toHaveBeenCalled();
   });
 
-  it("keeps Chats mounted and disables global navigation while workspace discard is pending", async () => {
+  it("keeps Teammates mounted and disables global navigation while workspace discard is pending", async () => {
     const patch = [
       "diff --git a/README.md b/README.md",
       "--- a/README.md",
@@ -929,7 +930,7 @@ describe("ConsoleShell navigation", () => {
     expect(tasksViewProbe.focusIntent).toHaveBeenLastCalledWith(null);
   }, 35_000);
 
-  it("loads a Chat addressed by the URL and aborts route ownership on cleanup", async () => {
+  it("restarts a routed conversation after cleanup and aborts the live request on leaving", async () => {
     const selectChatSession = vi.fn(
       async (_sessionID: string, _options?: { signal?: AbortSignal }) => true,
     );
@@ -939,14 +940,16 @@ describe("ConsoleShell navigation", () => {
     });
 
     const view = render(
-      withRuntimeConsole(
-        <ConsoleShell
-          activeWorkspace="chats"
-          chatNavigation={{ chatID: "chat_routed", messageID: null }}
-          onSelectWorkspace={() => {}}
-        />,
-        { state, actions: { ...createRuntimeConsoleActions(), selectChatSession } },
-      ),
+      <StrictMode>
+        {withRuntimeConsole(
+          <ConsoleShell
+            activeWorkspace="chats"
+            chatNavigation={{ chatID: "chat_routed", messageID: null }}
+            onSelectWorkspace={() => {}}
+          />,
+          { state, actions: { ...createRuntimeConsoleActions(), selectChatSession } },
+        )}
+      </StrictMode>,
     );
 
     await waitFor(() =>
@@ -955,7 +958,9 @@ describe("ConsoleShell navigation", () => {
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       ),
     );
-    const signal = selectChatSession.mock.calls[0]?.[1]?.signal;
+    expect(selectChatSession.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    const signal = selectChatSession.mock.calls.at(-1)?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
 
     view.rerender(
       withRuntimeConsole(
@@ -1310,7 +1315,7 @@ describe("ConsoleShell navigation", () => {
     );
   });
 
-  it("keeps Chats available when no providers are configured", async () => {
+  it("keeps Teammates available when no providers are configured", async () => {
     const state = createRuntimeConsoleFixture({
       chatTarget: "agent",
       settingsConfig: { backend: "memory", providers: [], policy_rules: [], events: [] },
@@ -1322,12 +1327,12 @@ describe("ConsoleShell navigation", () => {
       }),
     );
 
-    // The Chats workspace is a `lazy()` chunk per AppShell.tsx;
+    // The Teammates workspace is a `lazy()` chunk per AppShell.tsx;
     // assert workspace content asynchronously so the assertion
     // waits for the dynamic import to resolve. Shell chrome
     // (workspace navigation links, statusbar) is not lazy and can
     // still be queried synchronously.
-    expect(screen.getByRole("link", { name: "Chats" })).toHaveAttribute("href", "/chats");
+    expect(screen.getByRole("link", { name: "Teammates" })).toHaveAttribute("href", "/teammates");
     expect(
       await screen.findByText(/Connect a model or agent/i, undefined, { timeout: 30_000 }),
     ).toBeInTheDocument();

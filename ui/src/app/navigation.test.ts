@@ -25,7 +25,7 @@ const navigationClick = (
 
 describe("workspace navigation URLs", () => {
   it.each([
-    ["/chats", "chats"],
+    ["/teammates", "chats"],
     ["/projects", "projects"],
     ["/tasks", "tasks"],
     ["/connections", "connections"],
@@ -35,6 +35,20 @@ describe("workspace navigation URLs", () => {
   ] as const)("maps %s to the internal %s workspace", (path, workspace) => {
     expect(parseNavigationURL(path)).toMatchObject({ workspace, isCanonical: true });
     expect(WORKSPACE_PATHS[workspace]).toBe(path);
+  });
+
+  it("opens existing chat links in Teammates without losing message focus or host state", () => {
+    const legacy = parseNavigationURL("/chats/?source=task&chat=a%2Fb&message=m%2B1#details");
+    expect(legacy).toMatchObject({
+      workspace: "chats",
+      chat: { chatID: "a/b", messageID: "m+1" },
+      canonicalURL: "/teammates?source=task&chat=a%2Fb&message=m%2B1#details",
+      isCanonical: false,
+    });
+    expect(parseNavigationURL(legacy.canonicalURL)).toMatchObject({
+      chat: legacy.chat,
+      isCanonical: true,
+    });
   });
 
   it("does not claim unknown application paths", () => {
@@ -109,7 +123,7 @@ describe("task and chat navigation URLs", () => {
     });
 
     expect(destination).toBe(
-      "/chats?source=task&chat=chat%2Fopaque+%2B%CE%BB&message=msg%2Fopaque+%2B%CF%80",
+      "/teammates?source=task&chat=chat%2Fopaque+%2B%CE%BB&message=msg%2Fopaque+%2B%CF%80",
     );
     expect(parseNavigationURL(destination)).toMatchObject({
       workspace: "chats",
@@ -127,7 +141,7 @@ describe("task and chat navigation URLs", () => {
     });
     expect(parseNavigationURL("/chats?message=msg_orphan")).toMatchObject({
       chat: { chatID: null, messageID: null },
-      canonicalURL: "/chats",
+      canonicalURL: "/teammates",
       isCanonical: false,
     });
   });

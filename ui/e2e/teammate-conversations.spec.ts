@@ -687,7 +687,7 @@ test("start a personal conversation from the phone sidebar", async ({ page }) =>
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await expect(message).toBeVisible();
   await message.fill("Private phone draft");
-  await page.getByRole("button", { name: "Open chats sidebar" }).click();
+  await page.getByRole("button", { name: "Open teammates sidebar" }).click();
   await page.getByRole("link", { name: /Chat .*, Personal teammate/ }).click();
   await expect(message).toHaveValue("Private phone draft");
 });

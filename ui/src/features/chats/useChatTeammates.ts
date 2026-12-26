@@ -1,5 +1,10 @@
+import { useEffect, useState } from "react";
+import { getTeammates } from "../../lib/api";
 import { personalTeammateLabel, teammateLabels } from "../../lib/teammate-labels";
-import { teammateProfile } from "../../lib/teammate-profile";
+import { teammatePermissions, teammateProfile } from "../../lib/teammate-profile";
+import type { AgentPresetRecord } from "../../types/agent-preset";
+import type { NewTeammateChat } from "../../types/chat";
+import type { TeammateRecord } from "../../types/teammate";
 import { useProjectRoster } from "../projects/useProjectRoster";
 
 export function useChatTeammates(projectID?: string) {
@@ -21,11 +26,88 @@ export function useChatTeammates(projectID?: string) {
     teammates.filter(({ id }) => ids.has(id)),
     personalTeammateLabel,
   );
-  const choices = active.map(({ teammate_id, membership_revision }) => ({
+  const choices = active.map(({ teammate_id, membership_revision, role_id }) => ({
     value: teammate_id,
     label: labels.get(teammate_id)!,
     revision: membership_revision,
+    roleID: role_id,
+    record: directory.get(teammate_id)!,
     ...teammateProfile(directory.get(teammate_id)!),
   }));
   return { choices, loading, failed, refresh: reload };
+}
+
+export type TeammateChoice = ReturnType<typeof teammateProfile> & {
+  value: string;
+  label: string;
+  revision?: string;
+  roleID?: string;
+  record?: TeammateRecord;
+};
+
+// Both the conversation picker and Profiles authorize new work by ID and
+// revision. Never send directory descriptions or use a label as an address.
+export function newTeammateChat(choice: TeammateChoice): NewTeammateChat {
+  return {
+    teammateID: choice.value,
+    ...(choice.revision ? { expectedMembershipRevision: choice.revision } : {}),
+    ...(choice.preset
+      ? {
+          expectedExecutionRevision: choice.expectedExecutionRevision,
+          teammatePreset: choice.preset,
+        }
+      : {}),
+  };
+}
+
+// Mount only when the operator opens Profiles or a teammate picker.
+export function useTeammateDirectory(projectID: string, personalPolicy?: AgentPresetRecord) {
+  const project = useChatTeammates(projectID);
+  const [directory, setDirectory] = useState<TeammateRecord[] | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (projectID) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    getTeammates(signal)
+      .then(({ data }) => {
+        if (!signal.aborted) setDirectory(data.filter((item) => item.id !== "personal"));
+      })
+      .catch(() => {
+        if (!signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [projectID, revision]);
+  function refresh() {
+    if (projectID) return project.refresh();
+    setFailed(false);
+    setDirectory(null);
+    setRevision((n) => n + 1);
+  }
+  const labels = teammateLabels(directory ?? [], personalTeammateLabel);
+  const choices: TeammateChoice[] = projectID
+    ? project.choices
+    : [
+        {
+          value: "personal",
+          label: personalTeammateLabel,
+          disabled: false,
+          detail: personalPolicy
+            ? `Work policy: ${personalPolicy.name || personalPolicy.id} · ${teammatePermissions(personalPolicy)}`
+            : "",
+        },
+        ...(directory ?? []).map((record) => ({
+          value: record.id,
+          label: labels.get(record.id)!,
+          record,
+          ...teammateProfile(record),
+        })),
+      ];
+  return {
+    choices,
+    loading: projectID ? project.loading : !directory && !failed,
+    failed: projectID ? project.failed : failed,
+    refresh,
+  };
 }

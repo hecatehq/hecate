@@ -51,6 +51,7 @@ import {
 import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
 import { isMobileTauriRuntime } from "../../lib/tauri";
 import { chatTeammateLabeler, personalTeammateLabel } from "../../lib/teammate-labels";
+import type { TeammateOutcomeTarget } from "../../types/teammate";
 import { teammateMemoryRequest } from "../../lib/teammate-memory-request";
 import { activeGoal } from "../../lib/project-chat-recipient";
 import type { AgentAdapterRecord } from "../../types/agent-adapter";
@@ -335,6 +336,7 @@ export function ChatView({
   const workspaceDialogOpenRef = useRef(false);
   const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [notebookGeneration, setNotebookGeneration] = useState(0);
+  const [profileMemoryChange, setProfileMemoryChange] = useState<TeammateOutcomeTarget>();
   const [workspaceChangesOpen, setWorkspaceChangesOpen] = useState(false);
   const [localWorkspaceDiscardPending, setLocalWorkspaceDiscardPending] = useState(false);
   const workspaceDiscardPending = controlledWorkspaceDiscardPending ?? localWorkspaceDiscardPending;
@@ -1537,6 +1539,16 @@ export function ChatView({
       {sidebarOpen && (
         <ChatSidebar
           isAgentChat={isAgentChat}
+          onOpenTask={onOpenTask ? openTaskFromChat : undefined}
+          onMemoryChange={(target) => {
+            setProfileMemoryChange(target);
+            if (
+              target.scope === "personal" &&
+              !isProjectTeammate &&
+              target.teammate_id === activeTeammate?.id
+            )
+              setNotebookGeneration((generation) => generation + 1);
+          }}
           workspaceMutationPending={workspaceDiscardPending}
           onSelectSession={async (sessionID, mode) => {
             if (blockForWorkspaceDiscard()) return false;
@@ -1628,7 +1640,7 @@ export function ChatView({
         {phoneMasterDetailLayout && composerShellVisible && !selectedChatReady && !sidebarOpen && (
           <div className="chat-draft-navigation">
             <button
-              aria-label="Back to chats"
+              aria-label="Back to teammates"
               className="btn btn-ghost chat-draft-navigation__back"
               onClick={openChatSidebar}
               onBlur={(event) => {
@@ -1646,7 +1658,7 @@ export function ChatView({
               type="button"
             >
               <span aria-hidden="true">‹</span>
-              <span>Chats</span>
+              <span>Teammates</span>
             </button>
           </div>
         )}
@@ -1948,6 +1960,7 @@ export function ChatView({
             {composerShellVisible && (
               <ChatComposer
                 teammateLabel={activeTeammate && labelTeammate(activeTeammate)}
+                profileMemoryChange={profileMemoryChange}
                 onMemoryConfirming={() => setNotebookGeneration((generation) => generation + 1)}
                 linkedProjectName={linkedProjectName}
                 isAgentChat={isAgentChat}

@@ -1,6 +1,6 @@
 # External Agents
 
-Hecate can supervise external coding-agent CLIs from **Chats**. Today that means
+Hecate can supervise external coding-agent CLIs from **Teammates → Conversations**. Today that means
 Codex, Claude Code, Cursor Agent, and Grok Build through ACP sessions launched
 next to the Hecate runtime.
 
@@ -295,7 +295,7 @@ Windows executable.
 /hecate/v1/agent-adapters/{id}/health` only resolve and inspect these paths.
 Both are passive; the catalog also measures the selected executable identity,
 while the compatibility health response reports path lookup state only. Neither
-runs `--version`, auth commands, help/model discovery, or ACP. Opening Chats or
+runs `--version`, auth commands, help/model discovery, or ACP. Opening Teammates or
 Connections therefore does not execute a newly discovered app. When an eligible
 path is found, the app is **Available** but requires explicit identity approval
 before Hecate may run it. This passive result does not claim that its account,
@@ -454,8 +454,8 @@ agent runtime, while authentication and billing stay with the provider.
 
 1. Start Hecate and open **Connections**. Refresh passive discovery if needed,
    review the app's canonical path and fingerprint, and click **Approve app**.
-2. Open **Chats** and pick **Codex**, **Claude Code**, **Cursor Agent**, or **Grok Build** from the
-   agent picker.
+2. Open **Teammates → Conversations** and pick **Codex**, **Claude Code**,
+   **Cursor Agent**, or **Grok Build** from the agent picker.
 3. Choose the workspace directory the external agent is allowed to work in.
 4. If model, reasoning, or mode controls appear above the message composer,
    choose the values you want. Some controls are launch-time choices and some
@@ -798,8 +798,8 @@ environment that starts Hecate.
    just dev
    ```
 
-2. Open **Chats** and choose Codex, Claude Code, Cursor Agent, or Grok Build
-   from the agent picker.
+2. Open **Teammates → Conversations** and choose Codex, Claude Code,
+   Cursor Agent, or Grok Build from the agent picker.
 
 3. Choose an available external agent.
 
@@ -838,10 +838,10 @@ restores the selected agent process when the chat is created, creates the ACP
 session before the first prompt, and reuses it for later prompts in the same
 External Agent chat session. The external agent is fixed for the chat session;
 start a new External Agent chat to choose another agent.
-The visible chat title can be renamed from the Chats sidebar without changing
+Rename the visible chat title in **Teammates → Conversations** without changing
 the ACP native session, workspace, or agent selection.
-Hecate-owned chats are different: their provider/model selection can change
-between direct model turns and new task-backed segments in one transcript.
+Unlike an External Agent session, a Hecate-owned conversation can change
+provider or model between segments in one transcript.
 
 Before ACP dispatch, Hecate persists the user message. A keyed user-row/key
 commit may use its own bounded server-owned persistence window, while an unkeyed
@@ -880,7 +880,7 @@ that fallback. A draft detached before session creation completes carries a
 transient ownership token plus its project, agent, workspace, and Hecate
 provider/model route. Recovery is consumed only by the matching chat creation,
 so an identical string or a different project cannot claim it. Session
-creation is also serialized across Projects and Chats. A preparation request
+creation is also serialized across Projects and Teammates. A preparation request
 that has not submitted a turn does not project agent work or expose **Stop**.
 After the operator submits an implicit first turn, however, that exact detached
 composer owns a local busy/Stop projection while the session ID is unknown. Stop
@@ -1066,12 +1066,12 @@ check result is available.
 `RequestPermission` from external agents. Three values:
 
 - `prompt` (default) — Hecate records a pending row and waits for an
-  operator decision via the Chats workspace banner / modal or the
+  operator decision via the conversation banner or dialog in Teammates or the
   `/hecate/v1/chat/sessions/{id}/approvals` REST surface. Without an operator
   reviewing within `HECATE_AGENT_ADAPTER_APPROVAL_TIMEOUT` (default 5m), the
   approval times out and the adapter receives ACP `Cancelled`.
 - `auto` — every agent request is permitted without review. Surfaces a red
-  danger banner across every Chats session because every agent call runs
+  danger banner across every chat session because every agent call runs
   unsupervised. Useful only for headless / CI usage where no operator is
   available; never the right setting for interactive use.
 - `deny` — every agent request is refused.

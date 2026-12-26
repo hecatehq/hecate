@@ -56,10 +56,10 @@ test.describe("Usage lazy-fetch", () => {
   test("does not fetch /usage/{summary,events} during boot", async ({ page }) => {
     await page.goto("/");
     // Wait for the shell to be interactive — Connecting gate has
-    // cleared, activity bar is mounted, default Chats workspace is
+    // cleared, activity bar is mounted, default Teammates workspace is
     // rendered.
     await page.waitForSelector(".hecate-activitybar");
-    await page.waitForSelector(".hecate-activitybar [aria-label^='Chats']");
+    await page.waitForSelector(".hecate-activitybar [aria-label^='Teammates']");
 
     const counts = (
       page as unknown as { usageRouteCounts: { summary: () => number; events: () => number } }
@@ -84,9 +84,9 @@ test.describe("Usage lazy-fetch", () => {
     expect(counts.summary()).toBe(1);
     expect(counts.events()).toBe(1);
 
-    // Navigate to Chats and back; the slice's `loaded` flag should
+    // Navigate to Teammates and back; the slice's `loaded` flag should
     // keep us from re-fetching.
-    await page.locator(".hecate-activitybar [aria-label^='Chats']").click();
+    await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
     await page.locator(".hecate-activitybar [aria-label^='Usage']").click();
     await expect(page.locator("text=No cloud usage recorded yet")).toBeVisible();
     expect(counts.summary()).toBe(1);

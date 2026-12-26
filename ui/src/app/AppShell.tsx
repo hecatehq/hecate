@@ -25,6 +25,7 @@ import type { ChatUsageRecord, NewTeammateChat } from "../types/chat";
 import { TeammateChoices } from "../features/chats/ChatTeammatePicker";
 import { projectDefaultWorkspace } from "../lib/project-workspace";
 import { DesktopUpdateCenter } from "../features/shared/DesktopUpdateControl";
+import { Icons } from "../features/shared/Icons";
 import { Modal } from "../features/shared/Overlays";
 import { usePersistedState } from "../lib/persistedState";
 import { isMobileTauriRuntime, isTauriOnMacOS, MOBILE_INSTANCES_URL } from "../lib/tauri";
@@ -126,7 +127,6 @@ const IC = {
     "M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z",
     "M15 12a3 3 0 11-6 0 3 3 0 016 0z",
   ],
-  chat: "M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z",
   tasks:
     "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4",
   projects: [
@@ -245,7 +245,7 @@ const MoonIcon = <SvgIcon d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />;
 
 type WorkspaceLineupEntry = WorkspaceDefinition;
 const WS: Record<WorkspaceID, WorkspaceLineupEntry> = {
-  chats: { id: "chats", label: "Chats", icon: <SvgIcon d={IC.chat} /> },
+  chats: { id: "chats", label: "Teammates", icon: <SvgIcon d={Icons.users} /> },
   projects: { id: "projects", label: "Projects", icon: <SvgIcon d={IC.projects} /> },
   connections: { id: "connections", label: "Connections", icon: <SvgIcon d={IC.connections} /> },
   tasks: { id: "tasks", label: "Tasks", icon: <SvgIcon d={IC.tasks} /> },
@@ -258,7 +258,7 @@ const MOBILE_PRIMARY_WORKSPACES = [WS.chats, WS.projects, WS.tasks];
 const MOBILE_MORE_WORKSPACES = [WS.connections, WS.overview, WS.usage, WS.settings];
 const BARE_WORKSPACES: WorkspaceID[] = ["chats", "projects", "tasks"];
 const WORKSPACE_DISCARD_NAVIGATION_MESSAGE =
-  "Wait for the workspace discard to finish before leaving Chats or selecting another chat.";
+  "Wait for the workspace discard to finish before leaving Teammates or selecting another chat.";
 
 export function getAvailableWorkspaces(): WorkspaceDefinition[] {
   return [WS.chats, WS.projects, WS.tasks, WS.connections, WS.overview, WS.usage, WS.settings];
@@ -385,7 +385,7 @@ function AuthenticatedShell({
       setHandoff(null);
     }
   }, [displayedWorkspace, handoff, projects.activeProjectID]);
-  const routedChatSelectionRef = useRef<string | null>(null);
+  const routedChatSelectionRef = useRef<AbortController | null>(null);
   const taskChatNavigationGenerationRef = useRef(0);
   const taskChatSelectionAbortRef = useRef<AbortController | null>(null);
   const routedNavigationIdentityRef = useRef({
@@ -550,23 +550,20 @@ function AuthenticatedShell({
       routedChatSelectionRef.current = null;
       return;
     }
-    if (routedChatSelectionRef.current === chatID) return;
-    routedChatSelectionRef.current = chatID;
-    let cancelled = false;
+    // A restarted effect can select the same conversation. Only the latest
+    // request owns URL recovery, even when both requests have the same ID.
     const controller = new AbortController();
+    routedChatSelectionRef.current = controller;
     void selectChatSessionRef.current(chatID, { signal: controller.signal }).then((selected) => {
-      const ownsRoutedSelection = routedChatSelectionRef.current === chatID;
-      if (ownsRoutedSelection) routedChatSelectionRef.current = null;
-      if (cancelled || selected || !ownsRoutedSelection) return;
+      if (controller.signal.aborted || routedChatSelectionRef.current !== controller) return;
+      routedChatSelectionRef.current = null;
+      if (selected) return;
       onChatNavigate?.(
         { chatID: chat.state.activeChatSession?.id ?? null, messageID: null },
         "replace",
       );
     });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [
     activeWorkspace,
     chatNavigation?.chatID,

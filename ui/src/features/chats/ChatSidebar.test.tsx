@@ -103,6 +103,7 @@ describe("ChatSidebar new-chat creation", () => {
       target: { value: "samuel" },
     });
     const link = screen.getByRole("link", { name: "Chat Budget, Samuel" });
+    expect(link).toHaveAttribute("href", "/teammates?chat=history");
     expect(link).toHaveTextContent("running");
     fireEvent.click(link);
     expect(onSelectSession).toHaveBeenCalledWith("history");

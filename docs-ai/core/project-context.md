@@ -4,7 +4,7 @@ Hecate is an open-source local AI operations console for supervised agent work
 and project orchestration. The main Go runtime runs the local HTTP service,
 embeds the React operator UI, routes OpenAI- and Anthropic-shaped client traffic
 to upstream LLM providers, runs Hecate Chat tools-on turns through visible
-`agent_loop` tasks, supervises External Agents from Chats, serves local
+`agent_loop` tasks, supervises External Agents from the Teammates workspace, serves local
 ACP-capable clients through `hecate acp serve`, manages projects, roles,
 assignments, handoffs, context, memory candidates, approvals, artifacts, usage,
 and emits OpenTelemetry traces for everything it does. Hecate is
@@ -24,7 +24,7 @@ primitives through agent presets, runtime profiles, project memory, and context
 assembly rather than hidden prompt glue or provider-specific shortcuts.
 The Projects surface is the operator cockpit for coordinating project-scoped
 teams of agents: project roles describe who should do the work, assignments and
-handoffs record collaboration state, Tasks and Chats remain the execution
+handoffs record collaboration state, Tasks and Teammates remain the execution
 surfaces, project memory/context carries reviewed knowledge forward, and the
 project skills registry exposes local `SKILL.md` metadata for roles and agent
 presets without granting tools, injecting bodies, or executing skill scripts.
@@ -147,6 +147,12 @@ in `chatapp`, compare the reviewed execution revision and reject unavailable
 or changed policies. Never expose instructions in directory previews, mix
 the binding with a separate session preset or use it for assignment dispatch.
 Provider and model hints are creation defaults, not handoff overrides.
+
+Teammates is the console workspace for conversations and profiles.
+Profiles reuse runtime directory identities, project roster revisions,
+Work policies and existing scoped experience APIs. They do not introduce
+an alternate chat, task or project store. Project conversations are listed
+by their starter, not everyone who later participated.
 
 Personal teammate conversations are native Chat sessions outside projects.
 For new native console chats, explicitly request the Personal teammate or

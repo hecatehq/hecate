@@ -1857,7 +1857,7 @@ test("Projects External Agent continuity: preserve the right draft, complete a t
   const startRequest = await startRequestPromise;
   expect(startRequest.postDataJSON()).toEqual({ driver_kind: "external_agent" });
 
-  await expect(page).toHaveURL(new RegExp(`/chats\\?chat=${chatSessionID}$`));
+  await expect(page).toHaveURL(new RegExp(`/teammates\\?chat=${chatSessionID}$`));
   const composer = page.getByRole("textbox", { name: "Message" });
   await expect(composer).toHaveValue(/Launch context/);
   const seededDraft = await composer.inputValue();
@@ -1906,7 +1906,7 @@ test("Projects External Agent continuity: preserve the right draft, complete a t
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await preparedStory.getByRole("button", { name: "Continue in chat" }).click();
-  await expect(page).toHaveURL(new RegExp(`/chats\\?chat=${chatSessionID}$`));
+  await expect(page).toHaveURL(new RegExp(`/teammates\\?chat=${chatSessionID}$`));
   await expect(composer).toHaveValue(editedDraft);
 
   await page.getByRole("link", { name: /Chat Other project chat/ }).click();
@@ -1914,7 +1914,7 @@ test("Projects External Agent continuity: preserve the right draft, complete a t
   await composer.fill("Unrelated operator draft that must stay with the other chat.");
 
   await page.goBack();
-  await expect(page).toHaveURL(new RegExp(`/chats\\?chat=${chatSessionID}$`));
+  await expect(page).toHaveURL(new RegExp(`/teammates\\?chat=${chatSessionID}$`));
   await expect(composer).toHaveValue(editedDraft);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`${workURL.replaceAll("?", "\\?")}$`));
@@ -1922,7 +1922,7 @@ test("Projects External Agent continuity: preserve the right draft, complete a t
     name: "Implementation agent assignment execution assign_external",
   });
   await reopenedPreparedStory.getByRole("button", { name: "Continue in chat" }).click();
-  await expect(page).toHaveURL(new RegExp(`/chats\\?chat=${chatSessionID}$`));
+  await expect(page).toHaveURL(new RegExp(`/teammates\\?chat=${chatSessionID}$`));
   await expect(composer).toHaveValue(editedDraft);
 
   const messageRequestPromise = page.waitForRequest((request) => {
@@ -2876,8 +2876,8 @@ test("Projects links restore exact work across reload, history, and narrow width
   await page.reload();
   await expect(page.getByRole("heading", { name: secondWorkItem.title })).toBeVisible();
 
-  await page.getByRole("link", { name: "Chats" }).click();
-  await expect(page).toHaveURL(/\/chats$/);
+  await page.getByRole("link", { name: "Teammates" }).click();
+  await expect(page).toHaveURL(/\/teammates$/);
   await page.goBack();
   await expect(page.getByRole("heading", { name: secondWorkItem.title })).toBeVisible();
   await expect(
@@ -2988,7 +2988,7 @@ test("Projects catalog retry preserves deliberate browser focus", async ({ page 
   await retryButton.click();
   await expect(retryingButton).toBeFocused();
 
-  const chatsLink = page.getByRole("link", { name: "Chats" });
+  const chatsLink = page.getByRole("link", { name: "Teammates" });
   await chatsLink.focus();
   await expect(chatsLink).toBeFocused();
   await expect.poll(() => state.projectCatalogRequestCount).toBe(2);

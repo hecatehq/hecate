@@ -460,7 +460,7 @@ describe("TaskDetail run picker", () => {
     });
     render();
     const link = screen.getByRole("link", { name: "Open source Chat Turn" });
-    expect(link).toHaveAttribute("href", "/chats?chat=chat_123&message=message_123");
+    expect(link).toHaveAttribute("href", "/teammates?chat=chat_123&message=message_123");
     expect(link).toHaveAttribute("title", "Open source Chat Turn turn_123");
     await user.click(link);
     expect(onOpenChat).toHaveBeenCalledWith("chat_123", "message_123");
@@ -506,7 +506,7 @@ describe("TaskDetail run picker", () => {
     fireEvent.click(link);
 
     expect(defaultPrevented).toBe(false);
-    expect(link).toHaveAttribute("href", "/chats?chat=chat_123&message=message_123");
+    expect(link).toHaveAttribute("href", "/teammates?chat=chat_123&message=message_123");
   });
 
   it("focuses the task heading for an explicit cross-surface request", async () => {
