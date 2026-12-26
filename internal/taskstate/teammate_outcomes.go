@@ -143,7 +143,11 @@ func (s *MemoryStore) ListTeammateOutcomes(ctx context.Context, scope TeammateOu
 		item.Delivery = first.TeammateDelivery
 		// Never read or compare MCP credentials, skill bodies or private
 		// attachments. These can change the available tools or instructions.
-		if len(task.MCPServers) == 0 && len(task.WorkspaceSkills) == 0 && first.InputRef == "" {
+		// Goal checkpoints and handoffs have different success criteria.
+		// Their pins cover every step, even helpers with no targets.
+		if len(task.MCPServers) == 0 && len(task.WorkspaceSkills) == 0 && first.InputRef == "" &&
+			first.GoalProviderInstance == (types.ProviderInstanceIdentity{}) &&
+			first.DelegationProviderInstance == (types.ProviderInstanceIdentity{}) {
 			item.ToolGroup = groups.group(outcomeToolSetup{
 				Preset: task.AgentPresetID, Approval: task.AgentPresetApprovalPolicy,
 				ReadOnly: task.SandboxReadOnly, Network: task.SandboxNetwork,
@@ -222,7 +226,9 @@ func (s *SQLiteStore) ListTeammateOutcomes(ctx context.Context, scope TeammateOu
 		       COALESCE(r.payload%[1]s -> 'TeammateDelivery' ->> 'Sent', '0'),
 		       COALESCE(r.payload%[1]s -> 'TeammateDelivery' ->> 'Withheld', '0'),
 		       t.payload%[1]s -> 'MCPServers' -> 0 IS NULL AND t.payload%[1]s -> 'WorkspaceSkills' -> 0 IS NULL
-		           AND r.payload%[1]s ->> 'InputRef' = '',
+		           AND r.payload%[1]s ->> 'InputRef' = ''
+		           AND r.payload%[1]s -> 'GoalProviderInstance' IS NULL
+		           AND r.payload%[1]s -> 'DelegationProviderInstance' IS NULL,
 		       t.payload%[1]s ->> 'AgentPresetID', COALESCE(t.payload%[1]s ->> 'AgentPresetApprovalPolicy', ''),
 		       t.payload%[1]s ->> 'SandboxReadOnly', t.payload%[1]s ->> 'SandboxNetwork',
 		       t.payload%[1]s ->> 'AgentPresetToolsEnabled', t.payload%[1]s ->> 'AgentPresetBrowserAllowed',

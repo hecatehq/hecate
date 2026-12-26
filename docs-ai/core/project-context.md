@@ -248,7 +248,9 @@ native work. Keep personal contact IDs distinct from project membership.
 Check the current membership and revision; never revive a departed scope.
 Separate retries/resumes from follow-up prompts, leave unmeasured usage
 unknown and never copy transcript or task bodies into history or telemetry.
-Group comparable first attempts only within one scoped sample. Keep tool
+Group comparable first attempts only within one scoped sample. Keep goal
+and delegation steps in history but out of trends. Check both coordination
+pins on the first run, even when it has no delegation targets. Keep tool
 group numbers response-local and confirmed lesson delivery distinct from
 uncertainty. A trend is not evidence that memory caused a change.
 
