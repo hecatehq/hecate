@@ -331,7 +331,10 @@ in the original Task or Chat. The **Teammates** section shows:
 - **Background goals** that need your input or review, paused, failed or
   were interrupted. Open the conversation to inspect the latest report.
   If a linked Task is still running or waiting for approval, check the Task
-  first. Opening a goal never continues it.
+  first. Opening a goal never continues it. For **Ready for review**,
+  [accept the result or request changes](../runtime/chat-sessions.md#review-a-result)
+  in the original conversation. Unlike **Hide**, acceptance clears that
+  goal across tabs and devices using the same runtime.
 - **Recurring work** whose latest trigger failed to start, or whose latest
   scheduled run failed. Open the Task to check its schedule or failed run.
   Pausing the schedule or a newer successful occurrence clears the alert.

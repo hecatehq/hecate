@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatView } from "./ChatView";
 import { useChat } from "../../app/state/chat";
 import { useChatActions } from "../../app/state/coordinators/chat";
+import { useWiredDashboardActions } from "../../app/state/coordinators/wired";
+import * as dashboard from "../../app/runtimeConsoleDashboard";
 import { CoordinatorOverridesProvider } from "../../app/state/coordinators/overrides";
 import { useSettings } from "../../app/state/settings";
 import {
@@ -15,6 +17,7 @@ import {
 } from "../../app/state/queuedChatStorage";
 import {
   ApiError,
+  acceptChatGoal,
   cancelChatSession,
   createChatMessage,
   discoverLocalProviders,
@@ -66,6 +69,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/api")>();
   return {
     ...actual,
+    acceptChatGoal: vi.fn(),
     cancelChatSession: vi.fn(),
     createChatMessage: vi.fn(),
     streamChatSession: vi.fn(async () => undefined),
@@ -151,6 +155,7 @@ afterEach(() => {
   }
   vi.mocked(discoverLocalProviders).mockReset();
   vi.mocked(cancelChatSession).mockReset();
+  vi.mocked(acceptChatGoal).mockReset();
   vi.mocked(createChatMessage).mockReset();
   vi.mocked(getChatSession).mockReset();
   vi.mocked(getProjectRoster).mockReset();
@@ -1103,6 +1108,216 @@ describe("ChatView input", () => {
     },
   );
 
+  function reviewFixture() {
+    const { state, initial } = projectTeammateFixture();
+    state.activeChatSession.goal = {
+      id: "original",
+      turn_id: "latest",
+      objective: "Check the release",
+      teammate: initial,
+      status: "review",
+      steps: 2,
+      report: "Release ready.",
+    };
+    return state;
+  }
+
+  it("accepts only the reviewed launch without sending a draft or needing a model", async () => {
+    const state = reviewFixture();
+    const session = state.activeChatSession;
+    session.messages = [
+      {
+        id: "answer",
+        turn_id: "latest",
+        teammate: session.teammate,
+        role: "assistant",
+        status: "completed",
+        content: "Release ready.",
+      },
+    ];
+    vi.mocked(acceptChatGoal).mockResolvedValue({
+      object: "chat_session",
+      data: {
+        ...session,
+        goal: { ...session.goal, status: "accepted" },
+        goal_reviews: [
+          {
+            turn_id: "latest",
+            goal_id: "original",
+            action: "accepted",
+            message_id: "answer",
+            created_at: "2026-03-16T12:00:00Z",
+          },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "auto", model: "" }),
+      ),
+    );
+    await user.click(await screen.findByText(/Goal · @Avery · Ready for review/));
+    await user.click(screen.getByRole("button", { name: "Accept & close" }));
+    expect((await screen.findByText(/Goal · @Avery · Accepted/)).closest("summary")).toHaveFocus();
+    expect(acceptChatGoal).toHaveBeenCalledWith(session.id, "original", "latest");
+    expect(
+      screen.queryByRole("button", { name: /Accept & close|Continue this goal|Request changes/ }),
+    ).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(state.message);
+    await user.click(screen.getByText("Review history · 1"));
+    const decision = await screen.findByText(/^Accepted ·/);
+    expect(decision).toHaveTextContent("@Avery: Release ready.");
+    expect(createChatMessage).not.toHaveBeenCalled();
+  });
+
+  it("keeps a late dashboard refresh from reopening an accepted goal", async () => {
+    const state = reviewFixture();
+    const session = state.activeChatSession;
+    let finish!: () => void;
+    let read!: Promise<void>;
+    const snapshot = vi.spyOn(dashboard, "resolveDashboardSnapshot").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({
+              health: { status: "ok", time: "" },
+              sessionInfo: null,
+              models: [],
+              providers: [],
+              agentAdapters: [],
+              chatSessions: [session],
+              chatSessionsFresh: true,
+              activeChatSessionID: session.id,
+              activeChatSession: session,
+              activeChatSessionFresh: true,
+              activeChatSessionMissing: false,
+              settingsConfig: null,
+              agentAdapterApprovalMode: "",
+              rtkAvailable: false,
+              rtkPath: "",
+            });
+        }),
+    );
+    vi.mocked(acceptChatGoal).mockResolvedValue({
+      object: "chat_session",
+      data: { ...session, goal: { ...session.goal, status: "accepted" } },
+    });
+    function Refresh() {
+      const { loadDashboard } = useWiredDashboardActions();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            read = loadDashboard();
+          }}
+        >
+          Read dashboard
+        </button>
+      );
+    }
+    const user = userEvent.setup();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <Refresh />
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "openai" }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Read dashboard" }));
+    snapshot.mockRestore();
+    await user.click(await screen.findByText(/Goal · @Avery · Ready for review/));
+    await user.click(screen.getByRole("button", { name: "Accept & close" }));
+    expect(await screen.findByText(/Goal · @Avery · Accepted/)).toBeVisible();
+    await act(async () => {
+      finish();
+      await read;
+    });
+    expect(screen.getByText(/Goal · @Avery · Accepted/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
+  });
+
+  it("does not restore an accepted report after a newer goal arrives", async () => {
+    const state = reviewFixture();
+    const session = state.activeChatSession;
+    let finish!: () => void;
+    vi.mocked(acceptChatGoal).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({
+              object: "chat_session",
+              data: { ...session, goal: { ...session.goal, status: "accepted" } },
+            });
+        }),
+    );
+    function Replace() {
+      const { setActiveChatSession } = useChat().actions;
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            setActiveChatSession({
+              ...session,
+              goal: { ...session.goal, id: "new", turn_id: "new", status: "blocked" },
+            })
+          }
+        >
+          Replace remotely
+        </button>
+      );
+    }
+    const user = userEvent.setup();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <Replace />
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "openai" }),
+      ),
+    );
+    await user.click(await screen.findByText(/Goal · @Avery · Ready for review/));
+    await user.click(screen.getByRole("button", { name: "Accept & close" }));
+    await user.click(screen.getByRole("button", { name: "Replace remotely" }));
+    await act(async () => finish());
+    expect(screen.getByText(/Goal · @Avery · Needs input/)).toBeVisible();
+    expect(acceptChatGoal).toHaveBeenCalledTimes(1);
+  });
+
+  it("requests changes through an explicit, editable continuation", async () => {
+    const state = reviewFixture();
+    vi.mocked(createChatMessage).mockRejectedValue(new ApiError("Changed", 409));
+    const user = userEvent.setup();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "openai" }),
+      ),
+    );
+    await user.click(await screen.findByText(/Goal · @Avery · Ready for review/));
+    await user.click(await screen.findByRole("button", { name: "Request changes" }));
+    const message = screen.getByRole("textbox", { name: "Message" });
+    expect(message).toHaveFocus();
+    expect(createChatMessage).not.toHaveBeenCalled();
+    await user.clear(message);
+    await user.type(message, "Add regression tests");
+    await user.click(screen.getByRole("button", { name: "Send feedback" }));
+    await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(createChatMessage).mock.calls[0][1]).toMatchObject({
+      goal: { action: "continue", goal_id: "original", expected_turn_id: "latest" },
+      content: "Add regression tests",
+    });
+    expect(acceptChatGoal).not.toHaveBeenCalled();
+  });
+
   it("never retargets a goal after a recipient change or downgrades Enter to a normal send", async () => {
     const { state, initial } = projectTeammateFixture();
     state.activeChatSession.goal = {
@@ -1190,10 +1405,10 @@ describe("ChatView input", () => {
     expect(submitChat).not.toHaveBeenCalled();
   });
 
-  async function arrangeGoalWithForeground(scope: "other" | "same") {
+  async function arrangeGoalWithForeground(scope: "other" | "same" | "unbound", draft?: string) {
     const { state, initial } = projectTeammateFixture();
     const id = state.activeChatSession.id;
-    const foreground = scope === "other" ? "second-chat" : id;
+    const foreground = scope === "other" ? "second-chat" : scope === "same" ? id : "";
     const goal = {
       id: "goal",
       turn_id: "goal",
@@ -1204,6 +1419,15 @@ describe("ChatView input", () => {
     };
     state.activeChatSession.goal = goal;
     state.activeChatSession.status = "running";
+    if (draft !== undefined) {
+      state.message = draft;
+      state.activeChatSession.status = "completed";
+      goal.status = "review";
+      vi.mocked(acceptChatGoal).mockResolvedValue({
+        object: "chat_session",
+        data: { ...state.activeChatSession, goal: { ...goal, status: "accepted" } },
+      });
+    }
     const stopped = {
       ...state.activeChatSession,
       status: "cancelled",
@@ -1244,6 +1468,31 @@ describe("ChatView input", () => {
     await user.click(screen.getByRole("button", { name: "Admit foreground" }));
     return { id, user, foreground };
   }
+
+  it.each(["", "My draft"])(
+    "allows a review while another chat runs (draft: %s)",
+    async (draft) => {
+      const { user, foreground, id } = await arrangeGoalWithForeground("other", draft);
+      await user.click(await screen.findByText(/Goal · @Avery · Ready for review/));
+      expect(await screen.findByRole("button", { name: "Request changes" })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: "Accept & close" }));
+      expect(await screen.findByText(/Goal · @Avery · Accepted/)).toBeVisible();
+      expect(acceptChatGoal).toHaveBeenCalledExactlyOnceWith(id, "goal", "goal");
+      expect(screen.getByLabelText("Foreground owner")).toHaveTextContent(foreground);
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(draft);
+      expect(createChatMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["same", "unbound"] as const)(
+    "blocks a review during a %s foreground turn",
+    async (scope) => {
+      const { user } = await arrangeGoalWithForeground(scope, "");
+      await user.click(await screen.findByText(/Goal · @Avery · Ready for review/));
+      expect(screen.getByRole("button", { name: "Accept & close" })).toBeDisabled();
+      expect(acceptChatGoal).not.toHaveBeenCalled();
+    },
+  );
 
   it("stops a selected background goal without cancelling another foreground session", async () => {
     const { id, user, foreground } = await arrangeGoalWithForeground("other");

@@ -1041,6 +1041,7 @@ type ChatSessionSummaryItem struct {
 }
 
 type ChatSessionItem struct {
+	GoalReviews          []ChatGoalReviewItem              `json:"goal_reviews,omitempty"`
 	Goal                 *ChatGoalItem                     `json:"goal,omitempty"`
 	Teammate             *ChatTeammateItem                 `json:"teammate,omitempty"`
 	WorkspaceSkills      []types.WorkspaceSkillInfo        `json:"workspace_skills,omitempty"`

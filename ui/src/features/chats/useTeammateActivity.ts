@@ -28,6 +28,7 @@ function goalStatus(value: unknown) {
   return (
     typeof value === "string" &&
     value !== "cancelled" &&
+    value !== "accepted" &&
     (value === "queued" || Object.hasOwn(goalStatusLabels, value))
   );
 }

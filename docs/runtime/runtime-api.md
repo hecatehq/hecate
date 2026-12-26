@@ -3786,8 +3786,9 @@ projects, `project_id`. Each row in `data` has `teammate_id`, `status`,
   up to 200 active runs per scope and 200 recent goals per project. If
   either list is truncated, `has_more` is true and otherwise idle rows
   report `unknown`.
-- `goals` is empty for personal scope. Each non-cancelled current project
+- `goals` is empty for personal scope. Each open current project
   goal belongs to its exact owner, not necessarily the conversation starter.
+  Accepted and cancelled goals aren't listed.
   Entries contain `session_id`, `goal_id`, `turn_id`, `status`, `launch_steps`
   (linked Tasks in the latest launch) and `updated_at` (UTC). No transcript,
   objective or report is returned. Reopen the conversation to act.
@@ -6018,7 +6019,7 @@ replay returns `200` with the current session, not a second launch.
 The full session's optional `goal` contains `id` (original turn), `turn_id`
 (latest launch), `teammate`, `objective`, `steps` (linked Tasks across
 launches), optional `report` and `status`: `running`, `awaiting_approval`,
-`blocked`, `review`, `paused`, `failed`, `cancelled` or `interrupted`.
+`blocked`, `review`, `accepted`, `paused`, `failed`, `cancelled` or `interrupted`.
 Use the existing session cancel endpoint to stop. A blocked goal needs
 operator guidance, not a tool approval.
 
@@ -6033,6 +6034,10 @@ Use `start` with both IDs to replace the current goal. Malformed commands
 return `400`; stale versions or incompatible membership return `409`.
 Never auto-queue a goal or restore its launch intent from a draft. The
 goal, its revision and the guidance participate in the request fingerprint.
+
+Continuing a goal in `review` records a request for changes with the new
+user message. This is a new launch under normal teammate admission, not
+an approval. To close the result instead, [accept that attempt](#post-hecatev1chatsessionsidgoalaccept).
 
 Session and message creation accept one JSON object (up to 32 MiB). Use
 the documented field names, without duplicate or null project or recipient
@@ -6504,6 +6509,32 @@ PATCH /hecate/v1/chat/sessions/chat_.../settings
   }
 }
 ```
+
+### `POST /hecate/v1/chat/sessions/{id}/goal/accept`
+
+Accept the current `review` result in a native project conversation. Send
+only the original goal ID and latest launch turn from the full session:
+
+```json
+{ "goal_id": "turn_1", "expected_turn_id": "turn_2" }
+```
+
+Returns `200` with the full `chat_session` and `goal.status: accepted`.
+Repeating the exact acceptance while it is still current and idle returns
+the same decision. No model call, Task, tool approval or project closeout
+is involved. To start another goal use `start` with both IDs; an accepted
+goal cannot continue.
+
+The full session's optional `goal_reviews` array lists decisions oldest
+first, including for replaced goals. Each entry has `goal_id`, `turn_id`,
+`message_id` (the reviewed assistant answer), `action` (`accepted` or
+`changes_requested`) and `created_at`. Guidance remains in the next user
+message. Neither the inbox nor profiles copy this history.
+
+Malformed input, including extra or duplicate keys or a body over 4 KiB,
+returns `400`. A missing session returns `404`. A stale attempt, a goal
+not ready for review, or active work (including pending approval) returns
+`409`. Reload the conversation before deciding again.
 
 ### `POST /hecate/v1/chat/sessions/{id}/compact`
 

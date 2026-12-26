@@ -193,7 +193,7 @@ total. Select it to open the original conversation without continuing work
 or granting approval.
 
 Profiles checks up to 200 active runs in the selected scope and the 200
-most recently active goals in a project. Cancelled goals aren't listed.
+most recently active open goals in a project. Cancelled and accepted goals aren't listed.
 If the snapshot is incomplete, check the original conversation or Task.
 
 You can return to a checkpoint from the [teammate inbox](../operator/projects.md#teammate-inbox).
@@ -207,6 +207,28 @@ progress and new guidance to the selected route. It does not replay earlier
 chat, tool output or authorizations. A normal message doesn't continue
 the goal. **Replace this goal** starts a different objective without deleting
 the transcript or resetting the files.
+
+#### Review a result
+
+Open **Waiting for you → Goal ready for review**. In the conversation,
+expand **Goal** and compare the objective and latest report with the
+linked Tasks, checks and workspace changes.
+
+- **Accept & close** records your decision for this attempt and removes
+  the goal from the inbox and the teammate's active work. It doesn't send
+  a message, approve a tool, apply files, merge code or close a project
+  work item. The conversation and evidence stay available. Use **New goal**
+  to start another objective; you can't continue an accepted one.
+- **Request changes** prepares a continuation for the same owner. For
+  example, type “Include the migration steps and check the upgrade link.”
+  Check the current permissions and model, then choose **Send feedback**.
+  Only sending starts another launch of up to three Tasks. Cancelling
+  setup records no decision.
+
+**Review history** keeps decisions in this conversation, including after
+a new goal replaces the old one. Answering a blocker isn't a review.
+If another tab has already changed the goal, refresh and check the latest
+attempt before acting.
 
 There's one current goal per project conversation. SQLite and PostgreSQL
 keep it across runtime restarts; the memory backend does not. After an

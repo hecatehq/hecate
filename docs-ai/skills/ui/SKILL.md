@@ -198,6 +198,10 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   Leave Conversations the default. Profiles shares the launch picker's
   directory and roster logic. Browsing must not start work, change the
   active thread, read transcripts, or eagerly load private lessons.
+  Review a goal only in the owning conversation. Acceptance is metadata,
+  not a turn; never replace a newer transcript or overwrite the draft.
+  Request changes prepares an explicit continuation for the original
+  membership. Do not offer continuation on accepted goals.
   Match project conversations by starter ID, project and membership
   revision. Invalidate affected recall previews on memory changes without
   clearing unrelated drafts. Keep project membership edits in Projects.

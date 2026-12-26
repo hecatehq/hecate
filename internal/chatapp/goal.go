@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/hecatehq/hecate/internal/chat"
 	"github.com/hecatehq/hecate/pkg/types"
@@ -15,8 +16,17 @@ const maxGoalSteps = chat.MaxGoalSteps
 // resumable job. A launch needs a separate, live operator decision.
 type ProjectGoal struct {
 	ID, TurnID, Objective, Report, Status string
+	ReportMessageID                       string
 	Teammate                              chat.TeammateSnapshot
 	Steps                                 int
+	Reviews                               []GoalReview
+}
+
+// GoalReview points to the reviewed answer, not the turn that requested
+// another attempt. The guidance itself stays in the user message.
+type GoalReview struct {
+	GoalID, TurnID, MessageID, Action string
+	CreatedAt                         time.Time
 }
 
 func CurrentGoal(session chat.Session) *ProjectGoal {
@@ -24,6 +34,7 @@ func CurrentGoal(session chat.Session) *ProjectGoal {
 		return nil
 	}
 	var goal *ProjectGoal
+	var reviews []GoalReview
 	attempt := 0
 	for i := range session.Messages {
 		m := &session.Messages[i]
@@ -35,7 +46,10 @@ func CurrentGoal(session chat.Session) *ProjectGoal {
 				goal = &ProjectGoal{ID: m.TurnID, Objective: m.Content}
 			} else if goal == nil || goal.ID != m.Context.GoalID || !sameOwner(goal.Teammate, *m.Teammate) {
 				return nil
+			} else if goal.Status == "review" && goal.TurnID == m.Context.GoalReviewTurnID && goal.ReportMessageID != "" {
+				reviews = append(reviews, GoalReview{GoalID: goal.ID, TurnID: goal.TurnID, MessageID: goal.ReportMessageID, Action: "changes_requested", CreatedAt: m.CreatedAt})
 			}
+			goal.ReportMessageID = ""
 			goal.Teammate = *m.Teammate
 			goal.TurnID, goal.Status, attempt = m.TurnID, "interrupted", 0
 			continue
@@ -67,6 +81,15 @@ func CurrentGoal(session chat.Session) *ProjectGoal {
 			switch m.Context.GoalOutcome {
 			case types.GoalProgressCompleted:
 				goal.Report, goal.Status = m.Content, "review"
+				goal.ReportMessageID = m.ID
+				if m.Context.GoalAcceptedAt != "" {
+					when, err := time.Parse(time.RFC3339Nano, m.Context.GoalAcceptedAt)
+					if err != nil {
+						return nil
+					}
+					goal.Status = "accepted"
+					reviews = append(reviews, GoalReview{GoalID: goal.ID, TurnID: goal.TurnID, MessageID: m.ID, Action: "accepted", CreatedAt: when})
+				}
 			case types.GoalProgressBlocked:
 				goal.Report, goal.Status = m.Content, "blocked"
 			case types.GoalProgressContinue:
@@ -82,6 +105,9 @@ func CurrentGoal(session chat.Session) *ProjectGoal {
 	if goal != nil && session.LiveGoalTurnID == goal.TurnID && goal.Status != "awaiting_approval" {
 		goal.Status = "running"
 	}
+	if goal != nil {
+		goal.Reviews = reviews
+	}
 	return goal
 }
 
@@ -95,6 +121,7 @@ type GoalCommand struct {
 
 type GoalLaunch struct {
 	ID                          string
+	ReviewTurnID                string
 	owner                       chat.TeammateSnapshot
 	objective, report, guidance string
 	step                        int
@@ -115,8 +142,11 @@ func PrepareGoal(session chat.Session, turn ProjectTurn, cmd GoalCommand, turnID
 	}
 	g := &GoalLaunch{ID: turnID, owner: *turn.Recipient, objective: content, step: 1}
 	if cmd.Action == "continue" {
-		if !sameOwner(current.Teammate, g.owner) {
+		if current.Status == "accepted" || !sameOwner(current.Teammate, g.owner) {
 			return nil, Conflict(ErrGoalChanged)
+		}
+		if current.Status == "review" {
+			g.ReviewTurnID = current.TurnID
 		}
 		g.ID, g.objective, g.report, g.guidance = current.ID, current.Objective, current.Report, content
 	}

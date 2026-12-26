@@ -301,6 +301,7 @@ export type ChatGoalRecord = {
     | "awaiting_approval"
     | "blocked"
     | "review"
+    | "accepted"
     | "paused"
     | "failed"
     | "cancelled"
@@ -309,8 +310,17 @@ export type ChatGoalRecord = {
   report?: string;
 };
 
+export type ChatGoalReviewRecord = {
+  goal_id: string;
+  turn_id: string;
+  action: "accepted" | "changes_requested";
+  created_at: string;
+  message_id: string;
+};
+
 export type ChatSessionRecord = {
   goal?: ChatGoalRecord;
+  goal_reviews?: ChatGoalReviewRecord[];
   teammate?: ChatTeammateRecord;
   workspace_skills?: import("./workspace-skill").WorkspaceSkillInfo[];
   id: string;

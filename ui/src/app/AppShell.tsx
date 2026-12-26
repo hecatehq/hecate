@@ -1033,6 +1033,7 @@ function AuthenticatedShell({
         )}
         <span className="hecate-statusbar__brand">hecate</span>
         <ApprovalInbox
+          reviewTurn={chat.state.activeChatSession?.goal_reviews?.at(-1)?.turn_id}
           disabled={chatWorkspaceDiscardPending}
           projectName={(id) =>
             projects.state.projects.find((project) => project.id === id)?.name || id

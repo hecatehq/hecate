@@ -157,6 +157,47 @@ func runStoreGoalInbox(t *testing.T, store Store) {
 		!reflect.DeepEqual(got[0].Messages, []Message{replacement, launch, pending}) {
 		t.Fatalf("unexpected links or pending state: %+v", got)
 	}
+
+	// Review the second launch after asking for changes on the first.
+	// A later, unrelated assistant message must not become the goal result
+	// or have its session status reset by accepting the earlier response.
+	first := step
+	first.TurnID, first.Teammate, first.Context.GoalOutcome = root.TurnID, &owner, "completed"
+	feedback := launch
+	feedback.CreatedAt, feedback.Context.GoalReviewTurnID = at(300000), root.TurnID
+	report := last
+	report.CreatedAt, report.CompletedAt, report.Context.GoalOutcome = at(400000), at(500000), "completed"
+	create("review", root, first, feedback, report,
+		Message{Role: "assistant", TurnID: "different", Teammate: &initial, CreatedAt: at(600000), Status: "failed"})
+	if got := list(1); len(got) != 1 || got[0].ID != "review" || got[0].Messages[1].Context.GoalReviewTurnID != "" {
+		t.Fatalf("missing goal or leaked review metadata: %+v", got)
+	}
+	acceptedAt := at(700000).Format(time.RFC3339Nano)
+	if _, err := store.UpdateMessage(ctx, "review", "review-3", func(m *Message) {
+		m.Context.GoalAcceptedAt = acceptedAt
+	}); err != nil {
+		t.Fatal(err)
+	}
+	saved, ok, err := store.Get(ctx, "review")
+	if err != nil || !ok || saved.Status != "failed" || len(saved.Messages) != 5 ||
+		saved.Messages[2].Context.GoalReviewTurnID != root.TurnID ||
+		saved.Messages[3].Context.GoalAcceptedAt != acceptedAt || saved.Messages[3].Context.GoalOutcome != "completed" ||
+		saved.Messages[3].Content != "private" || !saved.Messages[3].CompletedAt.Equal(report.CompletedAt) {
+		t.Fatalf("acceptance did not preserve the transcript and session: %+v, %v", saved, err)
+	}
+	if got := list(1); len(got) != 1 || got[0].ID != "superseded" {
+		t.Fatalf("accepted report displaced a pending goal in the inbox: %+v", got)
+	}
+	if got, err := projectReader.ListProjectGoals(ctx, "project", 1); err != nil || len(got) != 1 || got[0].ID != "superseded" {
+		t.Fatalf("accepted report displaced a pending goal in the profile: %+v, %v", got, err)
+	}
+	replacement.ID, replacement.CreatedAt = "next-goal", at(800000)
+	if _, err := store.AppendMessage(ctx, "review", replacement); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(1); len(got) != 1 || got[0].ID != "review" || len(got[0].Messages) != 1 || got[0].Messages[0].TurnID != replacement.TurnID {
+		t.Fatalf("acceptance suppressed a later goal: %+v", got)
+	}
 }
 
 func TestSQLiteGoalInboxMigrationAndPlan(t *testing.T) {

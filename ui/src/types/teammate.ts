@@ -4,7 +4,7 @@ export type TeammateActivityGoal = {
   session_id: string;
   goal_id: string;
   turn_id: string;
-  status: Exclude<ChatGoalRecord["status"], "cancelled"> | "queued";
+  status: Exclude<ChatGoalRecord["status"], "cancelled" | "accepted"> | "queued";
   launch_steps: number;
   updated_at: string;
 };

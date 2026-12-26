@@ -9,6 +9,7 @@ import { useApprovalInbox } from "./useApprovalInbox";
 type Update = TeammateInboxItem | TeammateReport;
 
 type Props = {
+  reviewTurn?: string;
   disabled: boolean;
   onReview: (entry: PendingApproval | Update) => void;
   agentName: (id: string) => string;
@@ -50,11 +51,11 @@ function updateRows(entries: Update[], hidden: Set<string>) {
   return { rows, hiddenCount, visible: rows.length - hiddenCount };
 }
 
-export function ApprovalInbox({ disabled, onReview, agentName, projectName }: Props) {
+export function ApprovalInbox({ disabled, onReview, agentName, projectName, reviewTurn }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(() => new Set<string>());
-  const { approvals, teammates, reports, refresh } = useApprovalInbox(open);
+  const { approvals, teammates, reports, refresh } = useApprovalInbox(open, reviewTurn);
   const attention = updateRows(typeof teammates === "string" ? [] : teammates.data, hidden);
   const completed = updateRows(reports ?? [], hidden);
   const count = (typeof approvals === "string" ? 0 : approvals.data.length) + attention.visible;

@@ -1367,6 +1367,17 @@ export async function cancelChatSession(id: string): Promise<ChatSessionResponse
   );
 }
 
+export async function acceptChatGoal(
+  id: string,
+  goalID: string,
+  turnID: string,
+): Promise<ChatSessionResponse> {
+  return fetchJSON<ChatSessionResponse>(
+    `${HECATE_API}/chat/sessions/${encodeURIComponent(id)}/goal/accept`,
+    { method: "POST", body: { goal_id: goalID, expected_turn_id: turnID } },
+  );
+}
+
 export async function compactChatSession(id: string): Promise<ChatSessionResponse> {
   return fetchJSON<ChatSessionResponse>(
     `${HECATE_API}/chat/sessions/${encodeURIComponent(id)}/compact`,

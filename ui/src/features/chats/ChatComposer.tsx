@@ -463,13 +463,24 @@ export function ChatComposer(props: ChatComposerProps) {
   const delegation = useTeammateDelegation(projectTurn);
   const goal = useTeammateGoal({
     ...projectTurn,
+    // Acceptance records a decision in this conversation. Only a new
+    // launch needs to wait for work in a different foreground chat.
+    acceptanceBlocked: Boolean(
+      agentBusy ||
+      chat.state.chatOwnershipMutationInFlight ||
+      (chat.state.chatTurnActive &&
+        (!chat.state.chatTurnSessionID || chat.state.chatTurnSessionID === activeSessionID)),
+    ),
     unavailable:
       projectTurn.unavailable ||
+      chat.state.chatLoading ||
+      chat.state.chatTurnActive ||
       delegation.targets.length > 0 ||
       activeQueuedChatMessages.length > 0,
     message,
     focusMessage: () => textareaRef.current?.focus(),
     detailsRef: props.goalDetailsRef,
+    accept: chatActions.acceptChatGoal,
   });
   const sendDisabled =
     setupSendDisabled ||

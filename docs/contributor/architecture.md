@@ -287,6 +287,17 @@ sequenceDiagram
     UI->>Chat: Reopen conversation
     Chat->>Store: Read objective and latest checkpoints
     Chat-->>UI: Goal projection with live status if still attached
+    opt Ready for review
+        alt Operator accepts
+            UI->>Chat: Accept exact goal and latest launch
+            Chat->>Store: Under exclusive admission, reload and mark final answer
+            Chat-->>UI: Accepted and history · no Task launch
+        else Operator sends feedback
+            UI->>Chat: Continue with guidance and reviewed turn
+            Chat->>Store: Record review link on next user row at admission
+            Note over Chat,Worker: Normal launch limits and approvals still apply
+        end
+    end
 ```
 
 Chat owns the launch; the runner owns each Task. Only the live coordinator

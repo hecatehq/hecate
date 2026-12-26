@@ -34,11 +34,31 @@ func TestGoalContinuationUsesOnlyReviewedContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if g.ReviewTurnID != "" {
+		t.Fatal("answering a blocker is not a request for changes")
+	}
 	if prompt := g.Prompt(); g.Owner() != reviewed || !strings.Contains(prompt, "Original objective") || !strings.Contains(prompt, "Need approval") || !strings.Contains(prompt, "Proceed") || strings.Contains(prompt, "Private") {
 		t.Fatal("continuation did not isolate goal context under the reviewed profile")
 	}
 	if strings.Contains((ProjectTurn{Recipient: &other}).Prompt(s, "next", true), "Original objective") {
 		t.Fatal("goal surfaced in ordinary handoff history")
+	}
+}
+
+func TestGoalReviewRequiresExplicitMatchingTurn(t *testing.T) {
+	t.Parallel()
+	member := &chat.TeammateSnapshot{ID: "owner", ProjectID: "p", MembershipRevision: "rev"}
+	s := chat.Session{ProjectID: "p", Teammate: member, Messages: []chat.Message{
+		{Role: "user", TurnID: "first", Teammate: member, Context: chat.ContextPacket{GoalID: "first"}},
+		{ID: "answer", Role: "assistant", TurnID: "first", Teammate: member, Content: "Ready", TaskID: "task", RunID: "run", Status: "completed", Context: chat.ContextPacket{GoalOutcome: types.GoalProgressCompleted}},
+		{Role: "user", TurnID: "second", Teammate: member, Context: chat.ContextPacket{GoalID: "first"}},
+	}}
+	for _, prior := range []string{"", "wrong", "first"} {
+		s.Messages[2].Context.GoalReviewTurnID = prior
+		g := CurrentGoal(s)
+		if g == nil || g.Status != "interrupted" || (len(g.Reviews) == 1) != (prior == "first") {
+			t.Fatalf("unexpected review for prior %q: %+v", prior, g)
+		}
 	}
 }
 

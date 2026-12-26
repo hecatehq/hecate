@@ -382,6 +382,11 @@ type ContextPacket struct {
 	// response carries a checkpoint outcome.
 	GoalID      string `json:"goal_id,omitempty"`
 	GoalOutcome string `json:"goal_outcome,omitempty"`
+	// Review decisions belong to the transcript, not the execution prompt.
+	// Acceptance marks the reviewed assistant report; a change request
+	// references that report's turn from the next operator launch.
+	GoalAcceptedAt   string `json:"goal_accepted_at,omitempty"`
+	GoalReviewTurnID string `json:"goal_review_turn_id,omitempty"`
 	// DelegationRequested identifies an intermediate lead response even if
 	// the next assistant row could not be appended. Not part of the public packet.
 	DelegationRequested  bool            `json:"delegation_requested,omitempty"`
@@ -432,7 +437,8 @@ type ContextItem struct {
 }
 
 func (packet ContextPacket) Empty() bool {
-	return packet.GoalID == "" && packet.GoalOutcome == "" && !packet.DelegationRequested &&
+	return packet.GoalID == "" && packet.GoalOutcome == "" &&
+		packet.GoalAcceptedAt == "" && packet.GoalReviewTurnID == "" && !packet.DelegationRequested &&
 		packet.Version == "" &&
 		packet.ExecutionMode == "" &&
 		packet.Provider == "" &&
