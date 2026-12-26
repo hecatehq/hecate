@@ -32,6 +32,48 @@ function makeAdapter(overrides: Partial<AgentAdapterRecord> = {}): AgentAdapterR
 }
 
 describe("NewChatAgentButton", () => {
+  it.each([
+    ["approved", "operator_approved", "available", null, [["codex"]]],
+    ["unapproved", "approval_required", "approve", "true", []],
+  ] as const)(
+    "respects %s app identity when selecting an agent from the keyboard",
+    async (state, reason, status, disabled, changes) => {
+      const onChange = vi.fn();
+      const onCreate = vi.fn();
+      const adapter = makeAdapter({
+        auth_status: "unknown",
+        executable_trust: {
+          schema_version: "hecate.external-agent-executable.v1",
+          state,
+          reason,
+        },
+      });
+      render(
+        <NewChatAgentButton
+          value="hecate"
+          adapters={[adapter]}
+          healthByID={new Map()}
+          disableUnavailable
+          onChange={onChange}
+          onCreate={onCreate}
+        />,
+      );
+
+      const user = userEvent.setup();
+      screen.getByRole("button", { name: /^Choose agent for new / }).focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(screen.getByRole("option", { selected: true })).toHaveFocus());
+      await user.keyboard("{ArrowDown}");
+      const option = screen.getByRole("option", { name: /^Codex/ });
+      expect(option).toHaveFocus();
+      expect(option).toHaveTextContent(status);
+      expect(option.getAttribute("aria-disabled")).toBe(disabled);
+      await user.keyboard("{Enter}");
+      expect(onChange.mock.calls).toEqual(changes);
+      expect(onCreate).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps unverified auth selectable without labeling it as auth required", () => {
     const status = chatAgentOptionStatus(
       "claude_code",
@@ -127,6 +169,7 @@ describe("NewChatAgentButton", () => {
     expect(probed.label).toBe("checked");
     expect(probed.title).toContain("last Cursor Agent check completed ACP startup");
     expect(probed.title).toContain("without sending a prompt");
+    expect(probed.title).toContain("/Users/test/.local/bin/cursor-agent");
     expect(probed.title).toContain(
       "first message checks any deferred prompt-serving vendor invocation",
     );
