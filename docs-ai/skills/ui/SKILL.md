@@ -572,7 +572,10 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   transcript, and suggest choosing a known tool-capable model for task-backed
   turns. Put the fallback state in the chat header/status line, not as a noisy
   composer warning. Connections shows observed provider/catalog capability
-  metadata, not a global "tools on/off" override editor. For a ready model
+  metadata, not a global "tools on/off" override editor. Show known tool
+  support on exact provider/model rows before verification. Keep capability
+  separate from routing readiness and display the possible charge alongside
+  the model list whenever verification is offered. For a ready model
   whose tool support is unknown, Connections may offer an explicit **Verify
   tool support** action. Keep it opt-in and visibly capable of incurring one
   provider request; never trigger it from page load, model refresh, or Chat
@@ -643,6 +646,12 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   Cached auth, billing, version, or probe failures are advisory and must not
   disable agent selection, **New chat**, attachments, or Send; the operator may
   have repaired the app since that diagnostic ran.
+- In Connections, distinguish the tool-capable model needed for Personal
+  and project teammates from a separately authenticated External Agent.
+  Show discovered apps before optional integrations. Group missing local
+  alternatives only when another app is detected. Keep credential repairs,
+  prior approvals and explicit setup targets accessible, including the
+  existing Legacy agents disclosure for duplicate or retired choices.
 - Connections is the executable-identity review surface. Render
   `unavailable`, `unapproved`, `approved`, and `changed` distinctly; show the
   canonical path, shortened SHA-256, coverage, launcher chain when present,

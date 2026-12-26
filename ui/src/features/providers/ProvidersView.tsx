@@ -8,6 +8,7 @@ import {
 import type { ModelRecord, ToolCapabilityVerificationRecord } from "../../types/model";
 import type { ConfiguredProviderRecord, ProviderRecord } from "../../types/provider";
 import { formatLocaleDateTime, formatLocaleTime } from "../../lib/format";
+import { toolCallingSupportsTaskMode } from "../../lib/chat-setup-readiness";
 import {
   providerFleetRepairHint,
   providerReadinessMeaning,
@@ -216,6 +217,10 @@ export function ProvidersView() {
 
   const selectedConfig = selectedID ? (configuredByID.get(selectedID) ?? null) : null;
   const selectedStatus = selectedID ? (runtimeStatusForID(selectedID) ?? null) : null;
+  const selectedModels = selectedStatus?.models?.map((id) => {
+    const catalogModel = findSelectedProviderModel(models, id, selectedStatus.name);
+    return { id, catalogModel, canVerify: canVerifyToolSupport(catalogModel) };
+  });
   const selectedRouteKey = configuredProviderRouteKey(selectedConfig) || selectedID || "";
   const selectedURL =
     selectedConfig?.base_url ||
@@ -429,8 +434,8 @@ export function ProvidersView() {
                   Model provider readiness
                 </div>
                 <div style={{ fontSize: 11, color: "var(--t3)", lineHeight: 1.45 }}>
-                  Checks credentials, discovery, health, routing, and selected-model repair paths
-                  before a chat fails.
+                  Open a provider to review its models. Personal and project teammates need a model
+                  that supports tools.
                 </div>
               </div>
               {(nextReadinessStep || readinessAction) && (
@@ -534,8 +539,9 @@ export function ProvidersView() {
               <div style={{ fontSize: 14, color: "var(--t1)", fontWeight: 500 }}>
                 No model providers configured
               </div>
-              <div style={{ fontSize: 12, color: "var(--t3)", marginTop: 4 }}>
-                Add a local or cloud provider to start routing requests
+              <div style={{ fontSize: 12, color: "var(--t2)", marginTop: 4, lineHeight: 1.5 }}>
+                Personal and project teammates need a model that supports tools. External agents use
+                their own credentials and work without a model provider.
               </div>
             </div>
           </div>
@@ -954,7 +960,7 @@ export function ProvidersView() {
             )}
 
             {/* Model list */}
-            {selectedStatus?.models && selectedStatus.models.length > 0 && (
+            {selectedModels && selectedModels.length > 0 && (
               <details open>
                 <summary
                   style={{
@@ -964,8 +970,16 @@ export function ProvidersView() {
                     userSelect: "none",
                   }}
                 >
-                  Models ({selectedStatus.models.length})
+                  Models ({selectedModels.length})
                 </summary>
+                {selectedModels.some(({ canVerify }) => canVerify) && (
+                  <div
+                    id={`${editFieldIDPrefix}-verification-hint`}
+                    style={{ marginTop: 6, color: "var(--t2)", fontSize: 11, lineHeight: 1.4 }}
+                  >
+                    Verification is optional. It sends one provider request that may incur a charge.
+                  </div>
+                )}
                 <div
                   style={{
                     marginTop: 8,
@@ -976,9 +990,8 @@ export function ProvidersView() {
                     padding: "0 10px",
                   }}
                 >
-                  {selectedStatus.models.map((m) => {
+                  {selectedModels.map(({ id: m, catalogModel, canVerify }) => {
                     const displayModel = modelDisplayName(m);
-                    const catalogModel = findSelectedProviderModel(models, m, selectedStatus.name);
                     const capabilities = catalogModel?.metadata?.capabilities;
                     const verification = capabilities?.tool_verification;
                     const verificationProvider = catalogModel?.metadata?.provider ?? "";
@@ -986,10 +999,6 @@ export function ProvidersView() {
                     const verificationInProgress =
                       Boolean(modelToolSupportLoadingByKey.get(verificationKey)) ||
                       verification?.status === "testing";
-                    const canVerifyToolSupport =
-                      Boolean(verificationProvider) &&
-                      capabilities?.tool_calling === "unknown" &&
-                      modelReadyForToolVerification(catalogModel);
                     const verificationLabel = toolVerificationLabel(
                       verification,
                       capabilities?.tool_calling,
@@ -1089,11 +1098,12 @@ export function ProvidersView() {
                             </dl>
                           </div>
                         )}
-                        {canVerifyToolSupport && (
+                        {canVerify && (
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
                             disabled={verificationInProgress}
+                            aria-describedby={`${editFieldIDPrefix}-verification-hint`}
                             aria-busy={verificationInProgress || undefined}
                             title={
                               verificationInProgress
@@ -1261,9 +1271,14 @@ function findSelectedProviderModel(
   );
 }
 
-function modelReadyForToolVerification(model: ModelRecord | undefined): boolean {
+function canVerifyToolSupport(model: ModelRecord | undefined): boolean {
   const readiness = model?.metadata?.readiness;
-  return readiness?.ready === true && readiness.routing_ready !== false;
+  return (
+    Boolean(model?.metadata?.provider) &&
+    model?.metadata?.capabilities?.tool_calling === "unknown" &&
+    readiness?.ready === true &&
+    readiness.routing_ready !== false
+  );
 }
 
 function toolVerificationLabel(
@@ -1274,16 +1289,13 @@ function toolVerificationLabel(
   // authoritative capability metadata wins when it explicitly says that
   // this model cannot call tools, including while an old observation remains
   // visible below for operator auditability.
-  if (toolCalling === "none" && verification) {
+  if (toolCalling === "none") {
     return "Tool support unavailable";
   }
   // Provider/catalog capability data supersedes a conflicting historical
   // probe. Keep the record visible for audit, but do not let its old negative
   // result make a currently tool-capable model look unavailable.
-  if (
-    (toolCalling === "basic" || toolCalling === "parallel") &&
-    verification?.status === "unsupported"
-  ) {
+  if (toolCallingSupportsTaskMode(toolCalling) && verification?.status !== "supported") {
     return "Tool support available";
   }
   switch (verification?.status) {
@@ -1305,13 +1317,10 @@ function toolVerificationTitle(
   toolCalling: string | undefined,
 ): string {
   if (toolCalling === "none") {
-    return "Current capability metadata says this model does not support tool calling. Any earlier verification record is retained below for audit.";
+    return "Choose a model with tool support for Personal and project teammates.";
   }
-  if (
-    (toolCalling === "basic" || toolCalling === "parallel") &&
-    verification?.status === "unsupported"
-  ) {
-    return "Current capability metadata says this model supports tool calling. The earlier negative verification record is retained below for audit.";
+  if (toolCallingSupportsTaskMode(toolCalling) && verification?.status !== "supported") {
+    return "This model supports tool calling on this provider. Check routing readiness separately.";
   }
   switch (verification?.status) {
     case "testing":
