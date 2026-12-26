@@ -17,6 +17,62 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
+func TestParallelWorkspaceFailsClosedOnSourceAndWorkspaceDrift(t *testing.T) {
+	t.Parallel()
+	source, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, source, "init")
+	runGit(t, source, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "fixture")
+	pin, err := gitrunner.NewLocalRunner().ParallelBase(t.Context(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := types.Task{ID: "first", ProjectID: "p", OriginID: "group", OriginKind: types.ParallelTaskOrigin, WorkingDirectory: source,
+		AgentPresetID: "builder", AgentPresetApprovalPolicy: types.AgentPresetApprovalRequire,
+		WorkspaceMode: "ephemeral", ParallelBaseCommit: pin, ExecutionKind: "agent_loop", AgentPresetToolsEnabled: new(true),
+		WorkspaceSystemPromptPolicy: types.WorkspaceSystemPromptExclude, Teammate: types.TaskTeammate{TeammateID: "member", MembershipRevision: "revision"}}
+	m := NewWorkspaceManager(t.TempDir())
+	run := types.TaskRun{ID: "run", TaskID: task.ID, ProjectID: "p", Status: "completed"}
+	for _, change := range []func(*types.Task){
+		func(t *types.Task) { t.WorkspaceReuse = true },
+		func(t *types.Task) { t.WorkspaceMode = "in_place" },
+		func(t *types.Task) { t.ParallelBaseCommit = "" },
+		func(t *types.Task) { t.WorkingDirectory = "" },
+		func(t *types.Task) { t.SandboxAllowedRoot = source },
+	} {
+		altered := task
+		change(&altered)
+		if _, err := m.planProvision(altered, run); !errors.Is(err, gitrunner.ErrParallelBase) {
+			t.Fatalf("expected rejection: %v", err)
+		}
+	}
+	run.WorkspacePath = source
+	r := &Runner{workspaces: m}
+	if _, err := r.ParallelPatch(t.Context(), task, run); !errors.Is(err, gitrunner.ErrParallelBase) {
+		t.Fatal("accepted source workspace")
+	}
+	run.WorkspacePath, err = m.Provision(t.Context(), task, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.validateIsolatedWorkspace(task, run); err != nil {
+		t.Fatal(err)
+	}
+	invalid := task
+	invalid.AgentPresetApprovalPolicy = ""
+	if _, err := r.validateIsolatedWorkspace(invalid, run); !errors.Is(err, gitrunner.ErrParallelBase) {
+		t.Fatal("accepted missing approval snapshot")
+	}
+	run.ID = "later"
+	run.WorkspacePath = ""
+	runGit(t, source, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "new HEAD")
+	if _, err := m.Provision(t.Context(), task, run); !errors.Is(err, gitrunner.ErrParallelBase) {
+		t.Fatalf("stale pin error = %v", err)
+	}
+}
+
 func TestResponsibilityUsesFreshSnapshotsOutsideSource(t *testing.T) {
 	t.Parallel()
 	source, err := filepath.EvalSymlinks(t.TempDir())

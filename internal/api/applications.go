@@ -93,7 +93,7 @@ func (h *Handler) validateTaskTeammate(ctx context.Context, task types.Task, run
 		defer release()
 	}
 	err := h.projectWorkApplication().CheckTaskTeammate(ctx, task, runID)
-	if err == nil && runID == "" && task.IsTeammateResponsibility() {
+	if err == nil && runID == "" && (task.IsTeammateResponsibility() || task.OriginKind == types.ParallelTaskOrigin) {
 		err = h.validateResponsibilitySource(ctx, task)
 	}
 	if errors.Is(err, projectworkapp.ErrTeammateChanged) || errors.Is(err, taskapp.ErrResponsibilitySource) {

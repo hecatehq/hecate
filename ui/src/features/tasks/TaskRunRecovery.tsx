@@ -11,6 +11,11 @@ type Props = {
 };
 
 function workspaceGuidance(task: TaskRecord, run: TaskRunRecord, isQAV0Workflow: boolean) {
+  if (task.origin_kind === "teammate_parallel") {
+    return {
+      shared: "Both use a fresh checkout of the original commit. Changes in this Run stay here.",
+    };
+  }
   if (isQAV0Workflow) return { shared: "Both use a fresh, read-only QA workspace." };
   if (run.workflow_mode || run.workflow_version || task.workflow_mode || task.workflow_version) {
     return { shared: "Check the workflow before assuming files will carry over." };

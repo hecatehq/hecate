@@ -40,7 +40,10 @@ func activityRun(task *types.Task, runID, status string, goal bool) (TeammateAct
 		owner.TeammateID = task.PersonalTeammateID
 	}
 	scope := TeammateOutcomeScope{ProjectID: task.ProjectID, TeammateID: owner.TeammateID, MembershipRevision: owner.MembershipRevision, RoleID: owner.RoleID}
-	if !scope.valid() || (!scope.matches(*task) && !isNativeResponsibility(task) && task.OriginKind != types.TaskOriginTeammateReview) {
+	parallel := task.OriginKind == types.ParallelTaskOrigin && strings.TrimSpace(task.OriginID) != "" &&
+		task.ProjectID != "" && task.PersonalTeammateID == "" && task.WorkItemID == "" && task.AssignmentID == "" &&
+		task.ExecutionKind == "agent_loop" && task.WorkflowMode == "" && task.TeammateRecall == nil
+	if !scope.valid() || (!scope.matches(*task) && !isNativeResponsibility(task) && !parallel && task.OriginKind != types.TaskOriginTeammateReview) {
 		return TeammateActivityRun{}, false
 	}
 	item := TeammateActivityRun{
@@ -135,7 +138,7 @@ func (s *SQLiteStore) ListTeammateActivity(ctx context.Context, projectID string
 		  AND t.payload%[1]s ->> 'ExecutionKind' = 'agent_loop'
 		  AND t.payload%[1]s ->> 'WorkflowMode' = '' AND t.payload%[1]s ->> 'WorkflowVersion' = ''
 		  AND r.payload%[1]s ->> 'WorkflowMode' = '' AND r.payload%[1]s ->> 'WorkflowVersion' = ''
-		  AND (t.payload%[1]s ->> 'OriginKind' <> '' OR t.payload%[1]s -> 'TeammateRecall' IS NULL)
+		  AND (t.payload%[1]s ->> 'OriginKind' NOT IN ('','teammate_parallel') OR t.payload%[1]s -> 'TeammateRecall' IS NULL)
 		ORDER BY CASE r.status WHEN 'awaiting_approval' THEN 0 WHEN 'running' THEN 1 ELSE 2 END, r.id%[5]s
 	`, cast, s.runsTable, s.tasksTable, member, collation, stringTurn), projectID)
 	if err != nil {

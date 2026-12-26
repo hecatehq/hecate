@@ -123,6 +123,108 @@ test("Project roster reuses one identity with independent responsibilities", asy
   expect(state.assignments).toHaveLength(0);
 });
 
+test("Project roster reviews both parallel Tasks before starting them", async ({ page }) => {
+  const state = await mockProjectJourneyAPIs(page);
+  const { project } = seedNavigationProject(state);
+  project.roots = [
+    { id: "git", active: true, path: "/repo", kind: "git", created_at: NOW, updated_at: NOW },
+  ];
+  state.teammates = ["Athena", "Hermes"].map((name, i) => ({
+    name,
+    id: "member" + i,
+    created_at: NOW,
+    updated_at: NOW,
+  }));
+  state.members = state.teammates.map((t, i) => ({
+    teammate_id: t.id,
+    membership_revision: "m" + i,
+    project_id: project.id,
+    updated_at: NOW,
+  }));
+  await page.route(/\/hecate\/v1\/agent-presets(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        object: "agent_presets",
+        data: [
+          {
+            id: "build",
+            name: "Builder",
+            surface: "hecate_task",
+            tools_enabled: true,
+            writes_allowed: true,
+            network_allowed: false,
+            approval_policy: "require",
+          },
+        ],
+      },
+    }),
+  );
+  const requests: unknown[] = [];
+  await page.route("/hecate/v1/projects/" + project.id + "/parallel-work**", (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (route.request().url().endsWith("/preflight")) {
+      return route.fulfill({
+        json: {
+          object: "parallel_work_preview",
+          data: {
+            review_digest: "check",
+            queue_workers: 2,
+            tasks: state.members.map((member, i) => ({
+              project_id: project.id,
+              title: "Change " + i,
+              prompt: "Update " + i,
+              teammate: { ...member, name: state.teammates[i].name },
+              parallel_base_commit: "abc123",
+              agent_preset_id: "build",
+              agent_preset_tools_enabled: true,
+              agent_preset_approval_policy: "require",
+              budget_micros_usd: 1000000,
+            })),
+          },
+        },
+      });
+    }
+    return route.fulfill({
+      status: 201,
+      json: {
+        object: "parallel_work",
+        data: {
+          group_id: "g",
+          tasks: [
+            { task_id: "a", run_id: "r1", status: "admitted" },
+            { task_id: "b", run_id: "r2", status: "admitted" },
+          ],
+        },
+      },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/projects?project=" + project.id);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Project roster").click();
+  await button("Parallel work").press("Enter");
+  await expect(page.getByLabel("Git source")).toBeFocused();
+  await page.getByLabel("Git source").selectOption("/repo");
+  for (let i = 0; i < 2; i++) {
+    const row = page.getByRole("group", { name: "Task " + (i + 1) });
+    await row.getByLabel("Teammate").selectOption("m" + i);
+    await row.getByLabel("Task title").fill("Change " + i);
+    await row.getByLabel("Instructions").fill("Update " + i);
+    await row.getByLabel("Work policy").selectOption("build");
+    await row.getByLabel("Cost ceiling (USD)").fill("1");
+  }
+  await button("Review both Tasks").click();
+  await expect(page.getByText("abc123")).toBeVisible();
+  expect(requests).toHaveLength(1);
+  await button("Start both Tasks").press("Enter");
+  await expect(button("Open Change 1")).toBeVisible();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toMatchObject({ review_digest: "check", source_root: "/repo" });
+  await button("Back to roster").click();
+  await expect(button("Parallel work")).toBeFocused();
+});
+
 test("Project roster reviews a recurring Task before scheduling and pausing it", async ({
   page,
 }) => {

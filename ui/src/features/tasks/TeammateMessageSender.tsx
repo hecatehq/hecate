@@ -56,6 +56,7 @@ export function TeammateMessageSender({
     member.teammate_id === "personal" ||
     task.execution_kind !== "agent_loop" ||
     task.origin_kind === "teammate_review" ||
+    task.origin_kind === "teammate_parallel" ||
     task.workflow_mode ||
     run.workflow_mode ||
     run.status !== "completed"

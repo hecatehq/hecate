@@ -306,7 +306,29 @@ func (h *Handler) loadTaskRunPatch(ctx context.Context, w http.ResponseWriter, r
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "task patch not found")
 		return types.TaskRun{}, types.TaskArtifact{}, false
 	}
+	if r.Method == http.MethodPost && task.OriginKind == types.ParallelTaskOrigin &&
+		(h.taskRunner.CheckParallelWorkspace(task, run) != nil || !safeParallelPatchTarget(run.WorkspacePath, artifact.Path)) {
+		WriteError(w, http.StatusConflict, errCodeConflict, "the private checkout or patch target is no longer available")
+		return types.TaskRun{}, types.TaskArtifact{}, false
+	}
 	return run, artifact, true
+}
+
+// Never apply or revert through a hardlink to the source or a peer.
+func safeParallelPatchTarget(root, path string) bool {
+	_, rel, err := patchWorkspaceTarget(root, path)
+	if err != nil {
+		return false
+	}
+	fsys, err := workspacefs.NewPinned(root)
+	if err != nil {
+		return false
+	}
+	file, _, _, err := fsys.OpenStableRegularRead(filepath.ToSlash(rel))
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
+	return file.Close() == nil
 }
 
 func verifyPatchRevertPrecondition(fsys *workspacefs.FS, rel, after string, afterExisted bool) error {

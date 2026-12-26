@@ -96,6 +96,9 @@ func (app *Application) Upsert(ctx context.Context, cmd UpsertCommand) (taskstat
 	if strings.TrimSpace(task.OriginKind) == "chat" {
 		return taskstate.TaskSchedule{}, apperrors.Validation(ErrChatOwnedTaskCannotBeScheduled)
 	}
+	if task.OriginKind == types.ParallelTaskOrigin {
+		return taskstate.TaskSchedule{}, apperrors.Validation(errors.New("parallel teammate Tasks cannot be scheduled"))
+	}
 	if cmd.Enabled && task.TeammateRecall != nil {
 		return taskstate.TaskSchedule{}, apperrors.Validation(ErrPrivateRecallCannotBeScheduled)
 	}
