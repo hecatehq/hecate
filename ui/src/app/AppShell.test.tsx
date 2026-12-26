@@ -22,6 +22,8 @@ import {
   getProjectWorkItemReadiness,
   getProjectWorkItems,
   getProjectWorkRoles,
+  getProjectRoster,
+  getTeammates,
 } from "../lib/api";
 import type {
   ProjectAssignmentRecord,
@@ -80,6 +82,8 @@ vi.mock("../lib/api", async (importOriginal) => {
       data: emptyProjectSetupReadinessData(),
     })),
     getProjectWorkRoles: vi.fn(async () => ({ object: "project_roles", data: [] })),
+    getProjectRoster: vi.fn(async () => ({ object: "project_roster", data: [] })),
+    getTeammates: vi.fn(async () => ({ object: "teammates", data: [] })),
     getProjectWorkItems: vi.fn(async () => ({ object: "project_work_items", data: [] })),
     getProjectWorkItem: vi.fn(async () => ({ object: "project_work_item", data: emptyWorkItem })),
     getProjectWorkItemReadiness: vi.fn(async () => ({
@@ -1619,6 +1623,16 @@ describe("ConsoleShell navigation", () => {
   });
 
   it("creates new chats inside the selected project scope", async () => {
+    vi.mocked(getProjectRoster).mockResolvedValue({
+      object: "project_roster",
+      data: [
+        { teammate_id: "sam", project_id: "proj_1", membership_revision: "v1", updated_at: "" },
+      ],
+    });
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: [{ id: "sam", name: "Sam", created_at: "", updated_at: "" }],
+    });
     const createChatSession = vi.fn<RuntimeConsoleFixtureActions["createChatSession"]>(
       async () => undefined,
     );
@@ -1652,11 +1666,14 @@ describe("ConsoleShell navigation", () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /New Hecate chat/i }));
+    fireEvent.click(screen.getByRole("button", { name: /New project teammate conversation/i }));
+    expect(createChatSession).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Sam" }));
 
     await waitFor(() =>
       expect(createChatSession).toHaveBeenCalledWith({
-        agentID: "hecate",
+        teammateID: "sam",
+        expectedMembershipRevision: "v1",
         projectID: "proj_1",
       }),
     );
@@ -1759,10 +1776,24 @@ describe("ConsoleShell navigation", () => {
 
     fireEvent.click(await screen.findByRole("tab", { name: /Work/ }, { timeout: 30_000 }));
     fireEvent.click(await screen.findByText("Execution details"));
+    vi.mocked(getProjectRoster).mockResolvedValue({
+      object: "project_roster",
+      data: [
+        { teammate_id: "sam", project_id: project.id, membership_revision: "v1", updated_at: "" },
+      ],
+    });
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: [{ id: "sam", name: "Sam", created_at: "", updated_at: "" }],
+    });
     fireEvent.click(await screen.findByRole("button", { name: "Start related chat" }));
 
+    expect(createChatSession).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Sam" }));
     expect(createChatSession).toHaveBeenCalledWith(
       expect.objectContaining({
+        teammateID: "sam",
+        expectedMembershipRevision: "v1",
         agentID: "hecate",
         projectID: project.id,
         provider: "ollama",

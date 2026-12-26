@@ -1,28 +1,46 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { getTeammates } from "../../lib/api";
 import { personalTeammateLabel, teammateLabels } from "../../lib/teammate-labels";
-import { teammateProfile } from "../../lib/teammate-profile";
+import { teammatePermissions, teammateProfile } from "../../lib/teammate-profile";
+import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { NewTeammateChat } from "../../types/chat";
 import type { TeammateRecord } from "../../types/teammate";
 import { EntityIndexGroupLabel } from "../shared/EntityWorkspace";
 import { Icon, Icons } from "../shared/ui";
 import { useChatTeammates } from "./useChatTeammates";
 
+export type PickerTrigger = {
+  ref: Ref<HTMLButtonElement>;
+  expanded: boolean;
+  toggle: () => void;
+};
+
 export function ChatTeammatePicker({
   disabled,
   projectID,
   workspace,
+  personalPolicy,
   onCreate,
+  renderTrigger,
 }: {
   disabled: boolean;
   projectID: string;
   workspace: string;
+  personalPolicy?: AgentPresetRecord;
   onCreate: (selection: NewTeammateChat) => void;
+  renderTrigger?: (trigger: PickerTrigger) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const projectChoices = useRef<HTMLDivElement>(null);
   const group = projectID ? "Project teammates" : "Teammates";
+
+  // Skip the split button's separate agent menu when entering the roster.
+  // Focus the container once so late directory results never steal focus.
+  useLayoutEffect(() => {
+    if (open) projectChoices.current?.focus();
+  }, [open]);
 
   function close() {
     setOpen(false);
@@ -34,52 +52,71 @@ export function ChatTeammatePicker({
       role="group"
       aria-label={group}
       onKeyDown={(event) => {
-        if (open && event.key === "Escape") {
+        if (open && event.key === "Escape" && !event.defaultPrevented) {
           event.stopPropagation();
           close();
         }
       }}
     >
-      <EntityIndexGroupLabel
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
-      >
-        {group}
-        <button
-          ref={trigger}
-          type="button"
-          className="btn btn-ghost btn-sm"
-          aria-expanded={open}
-          aria-label={projectID ? "New project teammate conversation" : "New teammate conversation"}
-          disabled={disabled}
-          onClick={() => setOpen(!open)}
+      {renderTrigger ? (
+        renderTrigger({ ref: trigger, expanded: open, toggle: () => setOpen(!open) })
+      ) : (
+        <EntityIndexGroupLabel
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
         >
-          <Icon d={Icons.plus} size={11} /> New
-        </button>
-      </EntityIndexGroupLabel>
+          {group}
+          <button
+            ref={trigger}
+            type="button"
+            className="btn btn-ghost btn-sm"
+            aria-expanded={open}
+            aria-label={
+              projectID ? "New project teammate conversation" : "New teammate conversation"
+            }
+            disabled={disabled}
+            onClick={() => setOpen(!open)}
+          >
+            <Icon d={Icons.plus} size={11} /> New
+          </button>
+        </EntityIndexGroupLabel>
+      )}
       {open && (
-        <TeammateChoices
-          disabled={disabled}
-          projectID={projectID}
-          workspace={workspace}
-          onPick={(selection) => {
-            close();
-            onCreate(selection);
-          }}
-        />
+        <div
+          ref={renderTrigger ? projectChoices : undefined}
+          role={renderTrigger ? "group" : undefined}
+          aria-label={renderTrigger ? "Choose a project teammate" : undefined}
+          tabIndex={renderTrigger ? -1 : undefined}
+          style={
+            renderTrigger ? { maxHeight: "30dvh", overflowY: "auto", marginTop: 6 } : undefined
+          }
+        >
+          <TeammateChoices
+            disabled={disabled}
+            projectID={projectID}
+            workspace={workspace}
+            personalPolicy={personalPolicy}
+            onPick={(selection) => {
+              close();
+              onCreate(selection);
+            }}
+          />
+        </div>
       )}
     </div>
   );
 }
 
-function TeammateChoices({
+export function TeammateChoices({
   disabled,
   projectID,
   workspace,
+  personalPolicy,
   onPick,
 }: {
   disabled: boolean;
   projectID: string;
   workspace: string;
+  personalPolicy?: AgentPresetRecord;
   onPick: (selection: NewTeammateChat) => void;
 }) {
   const project = useChatTeammates(projectID);
@@ -107,7 +144,14 @@ function TeammateChoices({
   })[] = projectID
     ? project.choices
     : [
-        { value: "personal", label: personalTeammateLabel, disabled: false },
+        {
+          value: "personal",
+          label: personalTeammateLabel,
+          disabled: false,
+          detail: personalPolicy
+            ? `Work policy: ${personalPolicy.name || personalPolicy.id} · ${teammatePermissions(personalPolicy)}`
+            : "",
+        },
         ...(directory ?? []).map((item) => ({
           value: item.id,
           label: labels.get(item.id)!,
@@ -128,7 +172,7 @@ function TeammateChoices({
           ) : (
             "Empty managed workspace."
           )}{" "}
-          Tools on. New chat work policy and skills don’t carry over.
+          Tools on.
         </span>
       )}
       {available.some((item) => item.preset) && (

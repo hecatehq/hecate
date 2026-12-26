@@ -18,7 +18,7 @@ import {
   readQueuedChatMessagesFromStorage,
 } from "../app/state/queuedChatStorage";
 import { ProvidersAndModelsProvider } from "../app/state/providersAndModels";
-import { ProjectsProvider } from "../app/state/projects";
+import { ProjectsProvider, useProjects } from "../app/state/projects";
 import { RetentionProvider } from "../app/state/retention";
 import { RuntimeProvider } from "../app/state/runtime";
 import { SettingsProvider } from "../app/state/settings";
@@ -100,6 +100,7 @@ function renderRuntimeConsoleWithChatHook(options?: RuntimeConsoleHookOptions) {
       return {
         runtimeConsole,
         chat: useChat(),
+        projects: useProjects(),
         // Flat aliases let an existing facade regression opt into direct
         // slice assertions without mechanically rewriting the whole test.
         state: runtimeConsole.state,
@@ -548,7 +549,7 @@ describe("useRuntimeConsole", () => {
     expect(result.current.state.notice).toBeNull();
   });
 
-  it("keeps a newly created tools-off Hecate chat in direct model mode", async () => {
+  it("defaults to the Personal teammate even with a legacy Tools-off preference", async () => {
     window.localStorage.setItem("hecate.chatToolsEnabled", "false");
     window.localStorage.setItem("hecate.model", "gpt-4o-mini");
     let createBody: any = null;
@@ -563,6 +564,9 @@ describe("useRuntimeConsole", () => {
                 id: "chat_direct",
                 title: "Hecate Chat",
                 agent_id: "hecate",
+                teammate: { id: "personal", name: "Hecate" },
+                workspace_mode: "persistent",
+                workspace: "",
                 provider: "",
                 model: "gpt-4o-mini",
                 status: "idle",
@@ -584,16 +588,14 @@ describe("useRuntimeConsole", () => {
 
     expect(createBody).toMatchObject({
       agent_id: "hecate",
-      model: "gpt-4o-mini",
+      teammate_id: "personal",
       workspace_mode: "persistent",
     });
     expect(createBody).not.toHaveProperty("workspace");
     expect(result.current.state.activeChatSessionID).toBe("chat_direct");
-    // A tools-off Hecate chat resolves to chatTarget "agent" with a
-    // per-session tools-disabled override on chatToolsEnabledBySessionID
-    // — the two-axis encoding the slice persists today.
+    expect(result.current.state.defaultChatToolsEnabled).toBe(false);
     expect(result.current.state.chatTarget).toBe("agent");
-    expect(result.current.state.chatToolsEnabledBySessionID.get("chat_direct")).toBe(false);
+    expect(result.current.state.chatToolsEnabledBySessionID.get("chat_direct")).toBe(true);
   });
 
   it("creates an external-agent session from the selected agent and workspace", async () => {
@@ -668,9 +670,11 @@ describe("useRuntimeConsole", () => {
                 id: "chat_hecate",
                 title: "Hecate Chat",
                 agent_id: "hecate",
+                teammate: { id: "personal", name: "Hecate" },
+                workspace_mode: "persistent",
+                workspace: "",
                 provider: "",
                 model: "gpt-4o-mini",
-                workspace: "/tmp/hecate",
                 status: "idle",
                 messages: [],
               },
@@ -720,8 +724,9 @@ describe("useRuntimeConsole", () => {
     expect(createBody).toMatchObject({
       agent_id: "hecate",
       model: "",
-      workspace: "/tmp/hecate",
+      teammate_id: "personal",
     });
+    expect(createBody).not.toHaveProperty("workspace");
     expect(createBody).not.toHaveProperty("adapter_id");
     expect(result.current.state.activeChatSessionID).toBe("chat_hecate");
     expect(result.current.state.activeChatSession?.agent_id).toBe("hecate");
@@ -786,9 +791,11 @@ describe("useRuntimeConsole", () => {
                 id: "chat_ollama",
                 title: "Hecate Chat",
                 agent_id: "hecate",
+                teammate: { id: "personal", name: "Hecate" },
+                workspace_mode: "persistent",
+                workspace: "",
                 provider: "ollama",
                 model: "llama3.1:8b",
-                workspace: "/tmp/hecate",
                 status: "idle",
                 messages: [],
               },
@@ -846,7 +853,7 @@ describe("useRuntimeConsole", () => {
     expect(result.current.state.model).toBe("");
   });
 
-  it("creates new chat sessions in the active project", async () => {
+  it("blocks creating a project chat until a roster member is chosen", async () => {
     window.localStorage.setItem("hecate.chatToolsEnabled", "false");
     window.localStorage.setItem("hecate.model", "gpt-4o-mini");
     window.localStorage.setItem("hecate.project", "proj_1");
@@ -905,19 +912,14 @@ describe("useRuntimeConsole", () => {
       await result.current.actions.createChatSession();
     });
 
-    expect(createBody).toMatchObject({
-      agent_id: "hecate",
-      model: "gpt-4o-mini",
-      project_id: "proj_1",
-      workspace_mode: "in_place",
-    });
-    expect(createBody).not.toHaveProperty("workspace");
-    expect(result.current.state.activeChatSession?.project_id).toBe("proj_1");
+    expect(createBody).toBeNull();
+    expect(result.current.state.chatError).toContain("roster member");
   });
 
   it("honors an explicit project scope when creating a Hecate chat", async () => {
     window.localStorage.setItem("hecate.chatToolsEnabled", "false");
     window.localStorage.setItem("hecate.model", "gpt-4o-mini");
+    window.localStorage.setItem("hecate.project", "proj_1");
     const project: ProjectRecord = {
       id: "proj_1",
       name: "Hecate",
@@ -953,6 +955,14 @@ describe("useRuntimeConsole", () => {
                 title: "Hecate Chat",
                 project_id: "proj_1",
                 agent_id: "hecate",
+                workspace_mode: "persistent",
+                workspace: project.roots[0].path,
+                teammate: {
+                  id: "sam",
+                  name: "Sam",
+                  project_id: "proj_1",
+                  membership_revision: "v1",
+                },
                 provider: "",
                 model: "gpt-4o-mini",
                 status: "idle",
@@ -969,18 +979,22 @@ describe("useRuntimeConsole", () => {
     await waitFor(() => expect(result.current.state.loading).toBe(false));
 
     await act(async () => {
-      await result.current.actions.createChatSession({ agentID: "hecate", projectID: "proj_1" });
+      await result.current.actions.createChatSession({
+        agentID: "hecate",
+        projectID: "proj_1",
+        teammateID: "sam",
+        expectedMembershipRevision: "v1",
+      });
     });
 
     expect(createBody).toMatchObject({
       agent_id: "hecate",
-      // Tools-off Hecate creation keeps execution_mode as hecate_task
-      // and records the direct provider call with tools_enabled=false.
-      model: "gpt-4o-mini",
+      teammate_id: "sam",
+      expected_membership_revision: "v1",
       project_id: "proj_1",
       workspace_mode: "persistent",
     });
-    expect(createBody).not.toHaveProperty("workspace");
+    expect(createBody.workspace).toBe(project.roots[0].path);
     expect(result.current.state.activeChatSession?.project_id).toBe("proj_1");
   });
 
@@ -1061,6 +1075,9 @@ describe("useRuntimeConsole", () => {
                 id: "chat_scoped_ollama",
                 title: "Hecate Chat",
                 agent_id: "hecate",
+                teammate: { id: "personal", name: "Hecate" },
+                workspace_mode: "persistent",
+                workspace: "",
                 provider: createBody.provider,
                 model: createBody.model,
                 status: "idle",
@@ -1095,10 +1112,13 @@ describe("useRuntimeConsole", () => {
   });
 
   it("creates a scoped Hecate chat with a launch title and editable draft", async () => {
+    window.localStorage.setItem("hecate.project", "proj_1");
+    const rosterProject = { id: "proj_1", name: "Team", roots: [], created_at: "", updated_at: "" };
     window.localStorage.setItem("hecate.chatToolsEnabled", "false");
     let createBody: any = null;
     fetchMock.mockImplementation(
       defaultBackendMock({
+        "/hecate/v1/projects": () => jsonResponse({ object: "projects", data: [rosterProject] }),
         "/hecate/v1/chat/sessions": (init) => {
           if (init?.method === "POST") {
             createBody = JSON.parse(String(init.body ?? "{}"));
@@ -1109,6 +1129,13 @@ describe("useRuntimeConsole", () => {
                 title: createBody.title,
                 project_id: createBody.project_id,
                 agent_id: "hecate",
+                workspace_mode: "persistent",
+                teammate: {
+                  id: "sam",
+                  name: "Sam",
+                  project_id: "proj_1",
+                  membership_revision: "v1",
+                },
                 provider: createBody.provider,
                 model: createBody.model,
                 status: "idle",
@@ -1121,11 +1148,13 @@ describe("useRuntimeConsole", () => {
       }),
     );
 
-    const { result } = renderRuntimeConsoleHook();
+    const { result } = renderRuntimeConsoleHook({ projects: [rosterProject] });
     await waitFor(() => expect(result.current.state.loading).toBe(false));
 
     await act(async () => {
       await result.current.actions.createChatSession({
+        teammateID: "sam",
+        expectedMembershipRevision: "v1",
         agentID: "hecate",
         projectID: "proj_1",
         provider: "ollama",
@@ -1148,7 +1177,7 @@ describe("useRuntimeConsole", () => {
     );
   });
 
-  it("carries an unsent draft into an ordinary new chat but honors an explicit empty draft", async () => {
+  it("keeps drafts with the source conversation when starting new Personal teammate work", async () => {
     window.localStorage.setItem("hecate.chatToolsEnabled", "false");
     let sequence = 0;
     let resolveSecondCreate: ((response: Response) => void) | undefined;
@@ -1159,6 +1188,9 @@ describe("useRuntimeConsole", () => {
         id,
         title: "Hecate chat",
         agent_id: "hecate",
+        teammate: { id: "personal", name: "Hecate" },
+        workspace_mode: "persistent",
+        workspace: "",
         status: "idle",
         messages: [],
       },
@@ -1193,12 +1225,10 @@ describe("useRuntimeConsole", () => {
     });
     let secondCreate!: Promise<void>;
     act(() => {
-      // Match the sidebar's select-empty → create sequence in one event.
-      void result.current.actions.selectChatSession("");
       secondCreate = result.current.actions.createChatSession({ agentID: "hecate" });
     });
     await waitFor(() => expect(secondCreateStarted).toBe(true));
-    expect(result.current.state.message).toBe("unfinished operator note");
+    expect(result.current.state.message).toBe("");
 
     act(() => {
       result.current.actions.setMessage("newer note typed while creating");
@@ -1227,7 +1257,7 @@ describe("useRuntimeConsole", () => {
     await act(async () => {
       await result.current.actions.selectChatSession("chat_draft_1");
     });
-    expect(result.current.state.message).toBe("");
+    expect(result.current.state.message).toBe("unfinished operator note");
 
     act(() => {
       result.current.actions.setMessage("do not leak this draft");
@@ -1241,6 +1271,14 @@ describe("useRuntimeConsole", () => {
   });
 
   it("isolates a scoped launch draft from the selected chat and preserves both sides on failure", async () => {
+    window.localStorage.setItem("hecate.project", "proj_launch");
+    const rosterProject = {
+      id: "proj_launch",
+      name: "Team",
+      roots: [],
+      created_at: "",
+      updated_at: "",
+    };
     window.localStorage.setItem("hecate.chatToolsEnabled", "false");
     let resolveCreate: ((response: Response) => void) | undefined;
     let createStarted = false;
@@ -1255,6 +1293,7 @@ describe("useRuntimeConsole", () => {
     };
     fetchMock.mockImplementation(
       defaultBackendMock({
+        "/hecate/v1/projects": () => jsonResponse({ object: "projects", data: [rosterProject] }),
         "/hecate/v1/chat/sessions": (init) => {
           if (init?.method === "POST") {
             createStarted = true;
@@ -1270,6 +1309,7 @@ describe("useRuntimeConsole", () => {
     );
 
     const { result } = renderRuntimeConsoleHook({
+      projects: [rosterProject],
       chatInitialState: {
         activeChatSessionID: sourceSession.id,
         activeChatSession: sourceSession,
@@ -1284,6 +1324,8 @@ describe("useRuntimeConsole", () => {
     let createPromise!: Promise<void>;
     act(() => {
       createPromise = result.current.actions.createChatSession({
+        teammateID: "sam",
+        expectedMembershipRevision: "v1",
         agentID: "hecate",
         projectID: "proj_launch",
         draft: "Scoped project launch",
@@ -1334,7 +1376,12 @@ describe("useRuntimeConsole", () => {
     });
     const source = chatSession("chat_source", "Source chat");
     const other = chatSession("chat_other", "Other chat");
-    const created = chatSession("chat_created", "Created chat");
+    const created = {
+      ...chatSession("chat_created", "Created chat"),
+      teammate: { id: "personal", name: "Hecate" },
+      workspace_mode: "persistent",
+      workspace: "",
+    };
     fetchMock.mockImplementation(
       defaultBackendMock({
         "/hecate/v1/chat/sessions": (init) => {
@@ -1405,7 +1452,12 @@ describe("useRuntimeConsole", () => {
     });
     const source = chatSession("chat_source", "Source chat");
     const other = chatSession("chat_other", "Other chat");
-    const recovered = chatSession("chat_recovered", "Recovered chat");
+    const recovered = {
+      ...chatSession("chat_recovered", "Recovered chat"),
+      teammate: { id: "personal", name: "Hecate" },
+      workspace_mode: "persistent",
+      workspace: "",
+    };
     fetchMock.mockImplementation(
       defaultBackendMock({
         "/hecate/v1/chat/sessions": (init) => {
@@ -1471,10 +1523,13 @@ describe("useRuntimeConsole", () => {
   });
 
   it("does not restore a failed project launch into a different project", async () => {
+    window.localStorage.setItem("hecate.project", "proj_b");
+    const rosterProject = { id: "proj_b", name: "Team", roots: [], created_at: "", updated_at: "" };
     window.localStorage.setItem("hecate.chatToolsEnabled", "false");
     window.localStorage.setItem("hecate.model", "gpt-4o-mini");
     fetchMock.mockImplementation(
       defaultBackendMock({
+        "/hecate/v1/projects": () => jsonResponse({ object: "projects", data: [rosterProject] }),
         "/hecate/v1/chat/sessions": (init) =>
           init?.method === "POST"
             ? jsonResponse({
@@ -1484,6 +1539,13 @@ describe("useRuntimeConsole", () => {
                   title: "Project B chat",
                   project_id: "proj_b",
                   agent_id: "hecate",
+                  workspace_mode: "persistent",
+                  teammate: {
+                    id: "sam",
+                    name: "Sam",
+                    project_id: "proj_b",
+                    membership_revision: "v1",
+                  },
                   status: "idle",
                   messages: [],
                   provider: "",
@@ -1495,12 +1557,15 @@ describe("useRuntimeConsole", () => {
     );
 
     const { result } = renderRuntimeConsoleHook({
+      projects: [rosterProject],
       chatInitialState: {
         recoverableComposerDraft: {
           id: 7,
           content: "Project A assignment launch context",
           scope: composerDraftScope({
             projectID: "proj_a",
+            teammateID: "sam",
+            membershipRevision: "v1",
             agentID: "hecate",
             provider: "auto",
             model: "gpt-4o-mini",
@@ -1513,6 +1578,8 @@ describe("useRuntimeConsole", () => {
 
     await act(async () => {
       await result.current.actions.createChatSession({
+        teammateID: "sam",
+        expectedMembershipRevision: "v1",
         agentID: "hecate",
         projectID: "proj_b",
       });
@@ -1640,6 +1707,9 @@ describe("useRuntimeConsole", () => {
         id,
         title: "Recovered chat",
         agent_id: "hecate",
+        teammate: { id: "personal", name: "Hecate" },
+        workspace_mode: "persistent",
+        workspace: "",
         status: "idle",
         messages: [],
         provider: "",
@@ -1669,6 +1739,7 @@ describe("useRuntimeConsole", () => {
           id: 11,
           content: "Recovered launch context",
           scope: composerDraftScope({
+            teammateID: "personal",
             agentID: "hecate",
             provider: "auto",
             model: "gpt-4o-mini",
@@ -1711,14 +1782,346 @@ describe("useRuntimeConsole", () => {
     expect(result.current.state.message).toBe("");
   });
 
+  const personalOwner = {
+    teammate: { id: "personal", name: "Hecate" },
+    workspace_mode: "persistent" as const,
+  };
+  const personalPolicy = {
+    id: "review-only",
+    name: "Review only",
+    surface: "hecate_chat",
+    tools_enabled: true,
+    writes_allowed: false,
+    network_allowed: false,
+    browser_interactions_allowed: false,
+    approval_policy: "require",
+    project_memory_policy: "exclude",
+    context_source_policy: "exclude",
+  };
+
+  it.each(["personal", "sam", "roster-member"])(
+    "keeps a detached personal draft scoped when opening %s",
+    async (teammateID) => {
+      const project = { id: "project", name: "Team", roots: [], created_at: "", updated_at: "" };
+      const roster = teammateID === "roster-member";
+      const projectID = roster ? project.id : "";
+      const revision = roster ? "member-a" : undefined;
+      const session = {
+        id: "opened",
+        agent_id: "hecate",
+        title: "Opened",
+        status: "idle",
+        workspace: "",
+        workspace_mode: "persistent",
+        project_id: projectID,
+        teammate: {
+          id: teammateID,
+          name: "Owner",
+          project_id: projectID,
+          membership_revision: revision,
+        },
+        messages: [],
+      };
+      fetchMock.mockImplementation(
+        defaultBackendMock({
+          "/hecate/v1/chat/sessions": (init) =>
+            init?.method === "POST"
+              ? jsonResponse({ object: "chat_session", data: session })
+              : jsonResponse({ object: "chat_sessions", data: [] }),
+        }),
+      );
+      const { result } = renderRuntimeConsoleWithChatHook({ projects: [project] });
+      await waitFor(() => expect(result.current.state.loading).toBe(false));
+      act(() => result.current.actions.setMessage("My private note"));
+      if (roster) act(() => result.current.projects.actions.setActiveProjectID(projectID));
+      await act(async () => {
+        await result.current.actions.createChatSession({
+          teammateID,
+          projectID,
+          expectedMembershipRevision: revision,
+        });
+      });
+      expect(result.current.state.activeChatSessionID).toBe("opened");
+      const personal = teammateID === "personal";
+      expect(result.current.state.message).toBe(personal ? "My private note" : "");
+      const parked = expect.objectContaining({
+        content: "My private note",
+        scope: expect.objectContaining({ teammateID: "personal", workspace: "", projectID: "" }),
+      });
+      expect(result.current.state.recoverableComposerDraft).toEqual(personal ? null : parked);
+    },
+  );
+  const personalModels = () =>
+    jsonResponse({
+      object: "list",
+      data: [
+        {
+          id: "gpt-4o-mini",
+          owned_by: "openai",
+          metadata: { provider: "openai", capabilities: { tool_calling: "basic" } },
+        },
+      ],
+    });
+
+  it("keeps a private memory request out of External Agent drafts", async () => {
+    const { result } = renderRuntimeConsoleHook();
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    act(() => result.current.actions.setMessage("/remember private"));
+    act(() => result.current.actions.setNewChatAgent("claude_code"));
+    expect(result.current.state.chatTarget).toBe("agent");
+    expect(result.current.state.message).toBe("/remember private");
+    act(() => result.current.actions.setMessage(""));
+    act(() => result.current.actions.setNewChatAgent("claude_code"));
+    expect(result.current.state.chatTarget).toBe("external_agent");
+  });
+
+  it("reports a provider-only handoff without borrowing a different provider's profile model", async () => {
+    const project = { id: "project", name: "Team", roots: [], created_at: "", updated_at: "" };
+    const { result } = renderRuntimeConsoleWithChatHook({ projects: [project] });
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    act(() => result.current.projects.actions.setActiveProjectID(project.id));
+    const { providerFilter, model } = result.current.state;
+    await act(async () =>
+      result.current.actions.createChatSession({
+        teammateID: "sam",
+        projectID: project.id,
+        expectedMembershipRevision: "member-a",
+        teammatePreset: { ...personalPolicy, provider_hint: "openai", model_hint: "gpt-4o" },
+        expectedExecutionRevision: "profile",
+        provider: "offline-local",
+        model: "",
+        draft: "Only run locally",
+      }),
+    );
+    expect(result.current.state.notice?.message).toContain(
+      "Choose a model for the assignment provider",
+    );
+    expect(result.current.state).toMatchObject({ providerFilter, model });
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  });
+
+  it("does not silently drop a missing Personal policy on explicit creation", async () => {
+    const { result } = renderRuntimeConsoleHook();
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    await act(async () =>
+      result.current.actions.createChatSession({ teammateID: "personal", agentPresetID: "stale" }),
+    );
+    expect(result.current.state.chatError).toContain("work policy");
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  });
+
+  it.each([
+    ["unbound", { teammate: undefined }, undefined],
+    ["lost tool capability", { capabilities: { tool_calling: "unknown" } }, undefined],
+    ["different owner", { teammate: { id: "another", name: "Another" } }, undefined],
+    ["different policy", { agent_preset: { id: "inherited", tools_enabled: true } }, undefined],
+    ["missing selected policy", {}, personalPolicy],
+    [
+      "changed write access",
+      { agent_preset: { ...personalPolicy, writes_allowed: true } },
+      personalPolicy,
+    ],
+    [
+      "changed approvals",
+      { agent_preset: { ...personalPolicy, approval_policy: "allow" } },
+      personalPolicy,
+    ],
+    [
+      "changed instructions",
+      { agent_preset: { ...personalPolicy, instructions: "amended" } },
+      personalPolicy,
+    ],
+    [
+      "changed browser scope",
+      {
+        agent_preset: {
+          ...personalPolicy,
+          browser_allowed: true,
+          browser_allowed_origins: ["https://new.example"],
+        },
+      },
+      personalPolicy,
+    ],
+    [
+      "tools-disabled policy",
+      { agent_preset: { ...personalPolicy, tools_enabled: false } },
+      personalPolicy,
+    ],
+    ["existing folder", { workspace: "/private" }, undefined],
+    ["wrong project", { project_id: "another" }, undefined],
+  ])(
+    "keeps a first-turn prompt and Files local after a %s response",
+    async (reason, mismatch, policy) => {
+      window.localStorage.setItem("hecate.model", "gpt-4o-mini");
+      const response = { ...personalOwner, id: "unknown", agent_id: "hecate", ...mismatch };
+      fetchMock.mockImplementation(
+        defaultBackendMock({
+          "/v1/models": personalModels,
+          "/hecate/v1/chat/sessions": (init) =>
+            init?.method === "POST"
+              ? jsonResponse({ object: "chat_session", data: response })
+              : jsonResponse({ object: "chat_sessions", data: [] }),
+        }),
+      );
+      const { result } = renderRuntimeConsoleWithChatHook({
+        chatInitialState: { personalChatPolicy: policy },
+      });
+      await waitFor(() => expect(result.current.state.loading).toBe(false));
+      const file = new File(["private"], "private.txt", { type: "text/plain" });
+      const text = reason === "unbound" ? "" : "Sensitive prompt";
+      act(() => {
+        result.current.actions.setMessage(text);
+        result.current.actions.setPendingChatAttachments([{ id: "file", file }]);
+      });
+      await act(async () => {
+        await result.current.actions.submitChat({ preventDefault: vi.fn() } as any);
+      });
+      expect(result.current.state.chatError).toContain(
+        reason === "lost tool capability" ? "confirmed tool support" : "did not confirm",
+      );
+      expect(result.current.state.message).toBe(text);
+      expect(result.current.state.pendingChatAttachments[0]?.file).toBe(file);
+      expect(result.current.state.activeChatSessionID).toBe("");
+      expect(result.current.state.chatSessions).toEqual([]);
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/sessions/unknown"))).toBe(
+        false,
+      );
+      act(() =>
+        result.current.chat.actions.setPersonalChatPolicy(policy ? undefined : personalPolicy),
+      );
+      for (let retry = 0; retry < 2; retry++) {
+        await act(async () =>
+          result.current.actions.submitChat({ preventDefault: vi.fn() } as any),
+        );
+        expect(result.current.state.pendingChatAttachments[0]?.file).toBe(file);
+        expect(result.current.state.message).toBe(text);
+      }
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+    },
+  );
+
+  it("does not retarget a recovered Personal draft after changing work policy", async () => {
+    window.localStorage.setItem("hecate.model", "gpt-4o-mini");
+    fetchMock.mockImplementation(defaultBackendMock({ "/v1/models": personalModels }));
+    const draft = {
+      id: 21,
+      content: "Review this privately",
+      scope: composerDraftScope({
+        teammateID: "personal",
+        agentPresetID: personalPolicy.id,
+        model: "gpt-4o-mini",
+      }),
+    };
+    const { result } = renderRuntimeConsoleWithChatHook({
+      chatInitialState: {
+        personalChatPolicy: personalPolicy,
+        recoverableComposerDraft: draft,
+        activeRecoverableComposerDraftID: draft.id,
+      },
+    });
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    act(() => {
+      result.current.actions.setMessage(draft.content);
+      result.current.chat.actions.setPersonalChatPolicy(undefined);
+    });
+    await act(async () => {
+      await result.current.actions.submitChat({ preventDefault: vi.fn() } as any);
+    });
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    expect(result.current.state.message).toBe("");
+    expect(result.current.state.recoverableComposerDraft).toEqual(draft);
+    expect(result.current.state.activeRecoverableComposerDraftID).toBeNull();
+  });
+
+  it.each([
+    ["project", "Choose a project teammate"],
+    ["memory", "review this request"],
+    ["missing model support", "confirmed tool support"],
+    ["disabled work policy", "Choose a work policy"],
+  ])("never starts implicit work for %s", async (reason, error) => {
+    window.localStorage.setItem("hecate.model", "gpt-4o-mini");
+    const projects =
+      reason === "project"
+        ? [{ id: "proj", name: "Project", roots: [], created_at: "", updated_at: "" }]
+        : [];
+    if (projects.length) window.localStorage.setItem("hecate.project", "proj");
+    fetchMock.mockImplementation(
+      defaultBackendMock({
+        "/hecate/v1/projects": () => jsonResponse({ object: "projects", data: projects }),
+        ...(reason === "missing model support" ? {} : { "/v1/models": personalModels }),
+      }),
+    );
+    const { result } = renderRuntimeConsoleHook({
+      projects,
+      chatInitialState:
+        reason === "disabled work policy"
+          ? { personalChatPolicy: { ...personalPolicy, tools_enabled: false } }
+          : undefined,
+    });
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    const prompt = reason === "memory" ? "/remember private" : "Check the plan";
+    act(() => result.current.actions.setMessage(prompt));
+    await act(async () => {
+      await result.current.actions.submitChat({ preventDefault: vi.fn() } as any);
+    });
+    expect(result.current.state.chatError).toContain(error);
+    expect(result.current.state.message).toBe(prompt);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  });
+
+  it.each(["missing", "different owner", "different id"])(
+    "does not turn a legacy draft into new work when its chat lookup returns %s",
+    async (reason) => {
+      window.localStorage.setItem("hecate.model", "gpt-4o-mini");
+      window.localStorage.setItem("hecate.chatToolsEnabled", "false");
+      fetchMock.mockImplementation(
+        defaultBackendMock({
+          "/v1/models": personalModels,
+          "/hecate/v1/chat/sessions/legacy": () =>
+            reason === "missing"
+              ? new Response("Not found", { status: 404 })
+              : jsonResponse({
+                  object: "chat_session",
+                  data: {
+                    id: reason === "different id" ? "other" : "legacy",
+                    agent_id: reason === "different owner" ? "external" : "hecate",
+                  },
+                }),
+        }),
+      );
+      const { result } = renderRuntimeConsoleWithChatHook();
+      await waitFor(() => expect(result.current.state.loading).toBe(false));
+      const file = new File(["private"], "private.txt", { type: "text/plain" });
+      act(() => {
+        result.current.chat.actions.setActiveChatSessionID("legacy");
+        result.current.actions.setMessage("Legacy prompt");
+        result.current.actions.setPendingChatAttachments([{ id: "file", file }]);
+      });
+      await act(async () => {
+        await result.current.actions.submitChat({ preventDefault: vi.fn() } as any);
+      });
+      expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/sessions/legacy"))).toBe(
+        true,
+      );
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+      expect(result.current.state.message).toBe("Legacy prompt");
+      expect(result.current.state.pendingChatAttachments[0]?.file).toBe(file);
+      expect(result.current.state.activeChatSessionID).toBe("legacy");
+      expect(result.current.state.activeChatSession).toBeNull();
+    },
+  );
+
   it("serializes implicit session creation when a detached draft is submitted twice", async () => {
     window.localStorage.setItem("hecate.chatToolsEnabled", "false");
     window.localStorage.setItem("hecate.model", "gpt-4o-mini");
     let createCount = 0;
     let messageCount = 0;
     let createBody: unknown = null;
+    let messageBody: unknown = null;
     let resolveCreate: ((response: Response) => void) | undefined;
     const createdSession = {
+      ...personalOwner,
+      agent_preset: personalPolicy,
       id: "chat_implicit",
       title: "Recovered prompt",
       agent_id: "hecate",
@@ -1731,6 +2134,7 @@ describe("useRuntimeConsole", () => {
     };
     fetchMock.mockImplementation(
       defaultBackendMock({
+        "/v1/models": personalModels,
         "/hecate/v1/chat/sessions": (init) => {
           if (init?.method === "POST") {
             createCount += 1;
@@ -1742,8 +2146,9 @@ describe("useRuntimeConsole", () => {
           return jsonResponse({ object: "chat_sessions", data: [] });
         },
         "/hecate/v1/chat/sessions/chat_implicit/stream": () => emptyStreamResponse(),
-        "/hecate/v1/chat/sessions/chat_implicit/messages": () => {
+        "/hecate/v1/chat/sessions/chat_implicit/messages": (init) => {
           messageCount += 1;
+          messageBody = JSON.parse(String(init?.body ?? "{}"));
           return jsonResponse({
             object: "chat_session",
             data: {
@@ -1762,7 +2167,9 @@ describe("useRuntimeConsole", () => {
       }),
     );
 
-    const { result } = renderRuntimeConsoleHook();
+    const { result } = renderRuntimeConsoleHook({
+      chatInitialState: { personalChatPolicy: personalPolicy },
+    });
     await waitFor(() => expect(result.current.state.loading).toBe(false));
     await waitFor(() => expect(result.current.state.model).toBe("gpt-4o-mini"));
     act(() => {
@@ -1785,7 +2192,18 @@ describe("useRuntimeConsole", () => {
 
     expect(createCount).toBe(1);
     expect(messageCount).toBe(1);
-    expect(createBody).toMatchObject({ agent_id: "hecate", workspace_mode: "persistent" });
+    expect(createBody).toMatchObject({
+      agent_id: "hecate",
+      teammate_id: "personal",
+      agent_preset_id: personalPolicy.id,
+      workspace_mode: "persistent",
+    });
+    expect(createBody).toMatchObject({ title: expect.stringMatching(/^Personal · /) });
+    expect(JSON.stringify(createBody)).not.toContain("Recovered prompt");
+    expect(createBody).not.toHaveProperty("workspace");
+    expect(messageBody).toMatchObject({ content: "Recovered prompt", tools_enabled: true });
+    expect(messageBody).not.toHaveProperty("workspace");
+    expect(messageBody).not.toHaveProperty("system_prompt");
     expect(result.current.state.activeChatSessionID).toBe("chat_implicit");
   });
 
@@ -1810,6 +2228,7 @@ describe("useRuntimeConsole", () => {
         model: "gpt-4o-mini",
       };
       const createdSession = {
+        ...personalOwner,
         id: "chat_background",
         title: "Background chat",
         agent_id: "hecate",
@@ -1820,6 +2239,7 @@ describe("useRuntimeConsole", () => {
       };
       fetchMock.mockImplementation(
         defaultBackendMock({
+          "/v1/models": personalModels,
           "/hecate/v1/chat/sessions": (init) => {
             if (init?.method === "POST") {
               createStarted = true;
@@ -1892,6 +2312,7 @@ describe("useRuntimeConsole", () => {
     let resolveFirstMessage: ((response: Response) => void) | undefined;
     const messageBodies: string[] = [];
     const createdSession = {
+      ...personalOwner,
       id: "chat_serial_turn",
       title: "First prompt",
       agent_id: "hecate",
@@ -1924,6 +2345,7 @@ describe("useRuntimeConsole", () => {
     };
     fetchMock.mockImplementation(
       defaultBackendMock({
+        "/v1/models": personalModels,
         "/hecate/v1/chat/sessions": (init) =>
           init?.method === "POST"
             ? new Promise<Response>((resolve) => {
@@ -1991,6 +2413,7 @@ describe("useRuntimeConsole", () => {
     let sessionCreateCount = 0;
     let messageCount = 0;
     const createdSession = {
+      ...personalOwner,
       id: "chat_retry_message",
       title: "Retry prompt",
       agent_id: "hecate",
@@ -2003,6 +2426,7 @@ describe("useRuntimeConsole", () => {
     };
     fetchMock.mockImplementation(
       defaultBackendMock({
+        "/v1/models": personalModels,
         "/hecate/v1/chat/sessions": (init) => {
           if (init?.method === "POST") {
             sessionCreateCount += 1;
@@ -2256,6 +2680,21 @@ describe("useRuntimeConsole", () => {
     },
   );
 
+  function projectConversation(id: string) {
+    const project: ProjectRecord = { id, name: "Team", roots: [], created_at: "", updated_at: "" };
+    window.localStorage.setItem("hecate.project", id);
+    return {
+      project,
+      listProjects: () => jsonResponse({ object: "projects", data: [project] }),
+      request: { projectID: id, teammateID: "tm", expectedMembershipRevision: "v1" },
+      session: {
+        project_id: id,
+        teammate: { id: "tm", name: "Sam", project_id: id, membership_revision: "v1" },
+        workspace_mode: "persistent" as const,
+      },
+    };
+  }
+
   it("does not let dashboard hydration started during session creation replace the created session", async () => {
     window.localStorage.setItem("hecate.chatSessionID", "chat_a");
     let createCount = 0;
@@ -2325,6 +2764,7 @@ describe("useRuntimeConsole", () => {
           object: "chat_session",
           data: {
             ...staleSession,
+            ...personalOwner,
             id: "chat_new",
             title: "New chat",
             created_at: "2026-07-13T10:00:01Z",
@@ -2367,6 +2807,8 @@ describe("useRuntimeConsole", () => {
         defaultBackendMock({
           "/hecate/v1/chat/sessions": () =>
             jsonResponse({ object: "chat_sessions", data: [activeSession] }),
+          "/hecate/v1/chat/sessions/chat_failed_with_newer_draft": () =>
+            jsonResponse({ object: "chat_session", data: activeSession }),
           "/hecate/v1/chat/sessions/chat_failed_with_newer_draft/stream": () =>
             emptyStreamResponse(),
           "/hecate/v1/chat/sessions/chat_failed_with_newer_draft/messages": () =>
@@ -2435,6 +2877,8 @@ describe("useRuntimeConsole", () => {
       defaultBackendMock({
         "/hecate/v1/chat/sessions": () =>
           jsonResponse({ object: "chat_sessions", data: [activeSession] }),
+        "/hecate/v1/chat/sessions/chat_manual_saved_retry": () =>
+          jsonResponse({ object: "chat_session", data: activeSession }),
         "/hecate/v1/chat/sessions/chat_manual_saved_retry/stream": () => emptyStreamResponse(),
         "/hecate/v1/chat/sessions/chat_manual_saved_retry/messages": () =>
           jsonResponse({
@@ -2613,6 +3057,7 @@ describe("useRuntimeConsole", () => {
     let resolveCreate: ((response: Response) => void) | undefined;
     fetchMock.mockImplementation(
       defaultBackendMock({
+        "/v1/models": personalModels,
         "/hecate/v1/chat/sessions": (init) =>
           init?.method === "POST"
             ? new Promise<Response>((resolve) => {
@@ -2622,7 +3067,9 @@ describe("useRuntimeConsole", () => {
       }),
     );
 
-    const { result } = renderRuntimeConsoleHook();
+    const { result } = renderRuntimeConsoleHook({
+      chatInitialState: { personalChatPolicy: personalPolicy },
+    });
     await waitFor(() => expect(result.current.state.loading).toBe(false));
     await waitFor(() => expect(result.current.state.model).toBe("gpt-4o-mini"));
     act(() => {
@@ -2654,6 +3101,7 @@ describe("useRuntimeConsole", () => {
     expect(result.current.state.message).toBe("Later draft B");
     expect(result.current.state.recoverableComposerDraft).toMatchObject({
       content: "Submitted prompt A",
+      scope: { teammateID: "personal", workspace: "", agentPresetID: personalPolicy.id },
     });
     expect(result.current.state.activeRecoverableComposerDraftID).toBeNull();
     expect(result.current.state.chatCreating).toBe(false);
@@ -2678,6 +3126,7 @@ describe("useRuntimeConsole", () => {
       model: "gpt-4o-mini",
     };
     const nextSession = {
+      ...personalOwner,
       id: "chat_explicit_next",
       title: "Next chat",
       agent_id: "hecate",
@@ -2690,6 +3139,8 @@ describe("useRuntimeConsole", () => {
     };
     fetchMock.mockImplementation(
       defaultBackendMock({
+        "/hecate/v1/chat/sessions/chat_prior_turn": () =>
+          jsonResponse({ object: "chat_session", data: priorSession }),
         "/hecate/v1/chat/sessions": (init) =>
           init?.method === "POST"
             ? jsonResponse({ object: "chat_session", data: nextSession })
@@ -2781,11 +3232,14 @@ describe("useRuntimeConsole", () => {
     };
     const nextSession = {
       ...priorSession,
+      ...personalOwner,
       id: "chat_create_finishes_last",
       title: "Next chat",
     };
     fetchMock.mockImplementation(
       defaultBackendMock({
+        "/hecate/v1/chat/sessions/chat_prior_finishes_first": () =>
+          jsonResponse({ object: "chat_session", data: priorSession }),
         "/hecate/v1/chat/sessions": (init) =>
           init?.method === "POST"
             ? new Promise<Response>((resolve) => {
@@ -2881,6 +3335,8 @@ describe("useRuntimeConsole", () => {
       defaultBackendMock({
         "/hecate/v1/chat/sessions": () =>
           jsonResponse({ object: "chat_sessions", data: [activeSession] }),
+        "/hecate/v1/chat/sessions/chat_existing_idle": () =>
+          jsonResponse({ object: "chat_session", data: activeSession }),
         "/hecate/v1/chat/sessions/chat_existing_idle/stream": () => emptyStreamResponse(),
         "/hecate/v1/chat/sessions/chat_existing_idle/messages": () => {
           messageCount += 1;
@@ -2944,6 +3400,7 @@ describe("useRuntimeConsole", () => {
             return jsonResponse({
               object: "chat_session",
               data: {
+                ...personalOwner,
                 id: "chat_auto_empty",
                 title: "Hecate Chat",
                 agent_id: "hecate",
@@ -3182,12 +3639,12 @@ describe("useRuntimeConsole", () => {
             return jsonResponse({
               object: "chat_session",
               data: {
+                ...personalOwner,
                 id: "chat_empty_hecate",
                 title: "Hecate Chat",
                 agent_id: "hecate",
                 provider: "",
                 model: "",
-                workspace: "/tmp/hecate",
                 status: "idle",
                 messages: [],
               },
@@ -3209,10 +3666,12 @@ describe("useRuntimeConsole", () => {
     });
 
     expect(createBody).toMatchObject({
+      teammate_id: "personal",
+      workspace_mode: "persistent",
       agent_id: "hecate",
       model: "",
-      workspace: "/tmp/hecate",
     });
+    expect(createBody).not.toHaveProperty("workspace");
     expect(result.current.state.activeChatSessionID).toBe("chat_empty_hecate");
     expect(result.current.state.activeChatSession?.agent_id).toBe("hecate");
     expect(result.current.state.activeChatSession?.model).toBe("");
@@ -3233,12 +3692,12 @@ describe("useRuntimeConsole", () => {
             return jsonResponse({
               object: "chat_session",
               data: {
+                ...personalOwner,
                 id: "chat_stale_model",
                 title: "Hecate Chat",
                 agent_id: "hecate",
                 provider: "",
                 model: "",
-                workspace: "/tmp/hecate",
                 status: "idle",
                 messages: [],
               },
@@ -3260,9 +3719,12 @@ describe("useRuntimeConsole", () => {
     });
 
     expect(createBody).toMatchObject({
+      teammate_id: "personal",
+      workspace_mode: "persistent",
       agent_id: "hecate",
       model: "",
     });
+    expect(createBody).not.toHaveProperty("workspace");
     expect(result.current.state.activeChatSessionID).toBe("chat_stale_model");
     expect(result.current.state.chatError).toBe("");
   });
@@ -3328,12 +3790,12 @@ describe("useRuntimeConsole", () => {
         workspace: "",
         workspace_mode: "persistent",
       };
-      const ordinary = {
+      const destination = {
         id: "new",
         title: "New chat",
         agent_id: agentID,
         status: "idle",
-        workspace: "/project",
+        ...(agentID === "hecate" ? personalOwner : { workspace: "/project" }),
       };
       let finish!: (response: Response) => void;
       let deferred = true;
@@ -3341,7 +3803,7 @@ describe("useRuntimeConsole", () => {
         defaultBackendMock({
           "/hecate/v1/chat/sessions": (init) =>
             init?.method === "POST"
-              ? jsonResponse({ object: "chat_session", data: ordinary })
+              ? jsonResponse({ object: "chat_session", data: destination })
               : jsonResponse({
                   object: "chat_sessions",
                   data: [{ ...teammate, message_count: 0 }],
@@ -3368,9 +3830,9 @@ describe("useRuntimeConsole", () => {
       await waitFor(() => expect(finish).toBeDefined());
       expect(result.current.state.activeChatSession).toBeNull();
       expect(result.current.state.message).toBe("Private draft");
-      // The sidebar deselects and creates synchronously in the same click.
+      // Only a switch to an External Agent still deselects before creation.
       await act(async () => {
-        void result.current.actions.selectChatSession("");
+        if (agentID !== "hecate") void result.current.actions.selectChatSession("");
         await result.current.actions.createChatSession({ agentID });
       });
       await act(async () => {
@@ -3378,7 +3840,7 @@ describe("useRuntimeConsole", () => {
         finish(jsonResponse({ object: "chat_session", data: teammate }));
         expect(await selection).toBe(false);
       });
-      expect(result.current.state.activeChatSessionID).toBe(ordinary.id);
+      expect(result.current.state.activeChatSessionID).toBe(destination.id);
       expect(result.current.state.message).toBe("");
       await act(async () => {
         await result.current.actions.selectChatSession(teammate.id);
@@ -3446,11 +3908,13 @@ describe("useRuntimeConsole", () => {
   it.each([
     ["personal", "policy-a", "ollama"],
     ["project", "policy-a", ""],
+    ["handoff", "policy-a", "ollama"],
     ["unconfirmed", "policy-b", "ollama"],
   ])(
     "pins the reviewed profile and uses its route on %s creation",
     async (scope, revision, provider) => {
-      const projectID = scope === "project" ? "proj" : "";
+      const handoff = scope === "handoff";
+      const projectID = scope === "project" || handoff ? "proj" : "";
       const membership = projectID ? "member-a" : undefined;
       const project: ProjectRecord = {
         id: "proj",
@@ -3463,7 +3927,7 @@ describe("useRuntimeConsole", () => {
       const preset = {
         id: "policy",
         name: "Review",
-        provider_hint: provider,
+        provider_hint: handoff ? "openai" : provider,
         model_hint: "profile-model",
         tools_enabled: true,
         writes_allowed: false,
@@ -3474,7 +3938,7 @@ describe("useRuntimeConsole", () => {
         title: "Work with Sam",
         agent_id: "hecate",
         provider,
-        model: preset.model_hint,
+        model: handoff ? "local-model" : preset.model_hint,
         project_id: projectID,
         workspace_mode: "persistent",
         status: "idle",
@@ -3523,6 +3987,7 @@ describe("useRuntimeConsole", () => {
           teammatePreset: preset,
           expectedExecutionRevision: "policy-a",
           agentPresetID: "ambient-policy",
+          ...(handoff ? { provider, model: session.model, draft: "Use the local route." } : {}),
         });
       });
       expect(body).toEqual({
@@ -3531,6 +3996,7 @@ describe("useRuntimeConsole", () => {
         workspace_mode: "persistent",
         rtk_enabled: false,
         expected_execution_revision: "policy-a",
+        ...(handoff ? { provider, model: session.model } : {}),
         ...(projectID ? { project_id: projectID, expected_membership_revision: membership } : {}),
       });
       const confirmed = scope !== "unconfirmed";
@@ -3539,7 +4005,7 @@ describe("useRuntimeConsole", () => {
       expect(result.current.state.providerFilter).toBe(
         confirmed ? provider || "auto" : initialProvider,
       );
-      expect(result.current.state.model).toBe(confirmed ? preset.model_hint : initialModel);
+      expect(result.current.state.model).toBe(confirmed ? session.model : initialModel);
     },
   );
 
@@ -3700,6 +4166,7 @@ describe("useRuntimeConsole", () => {
             return jsonResponse({
               object: "chat_session",
               data: {
+                ...personalOwner,
                 id: "chat_no_workspace",
                 title: "Hecate Chat",
                 agent_id: "hecate",
@@ -3724,6 +4191,8 @@ describe("useRuntimeConsole", () => {
     });
 
     expect(createBody).toMatchObject({
+      teammate_id: "personal",
+      workspace_mode: "persistent",
       agent_id: "hecate",
       provider: "ollama",
       model: "llama3.1:8b",
@@ -3738,7 +4207,7 @@ describe("useRuntimeConsole", () => {
     expect(result.current.state.chatErrorStatus).toBeNull();
   });
 
-  it("starts a direct Hecate chat when the selected model explicitly has no tools", async () => {
+  it("never downgrades a new personal conversation to direct mode for a model without tools", async () => {
     window.localStorage.setItem("hecate.chatTarget", "agent");
     window.localStorage.setItem("hecate.model", "llama3.1:8b");
     let createBody: any = null;
@@ -3765,7 +4234,8 @@ describe("useRuntimeConsole", () => {
             return jsonResponse({
               object: "chat_session",
               data: {
-                id: "chat_direct_tools_unavailable",
+                ...personalOwner,
+                id: "chat_teammate_tools_unavailable",
                 title: "Hecate Chat",
                 agent_id: "hecate",
                 provider: "",
@@ -3788,18 +4258,17 @@ describe("useRuntimeConsole", () => {
     });
 
     expect(createBody).toMatchObject({
+      teammate_id: "personal",
+      workspace_mode: "persistent",
       agent_id: "hecate",
       model: "llama3.1:8b",
     });
     expect(createBody).not.toHaveProperty("workspace");
-    expect(result.current.state.activeChatSessionID).toBe("chat_direct_tools_unavailable");
-    // chatTarget stays "agent"; the tools-off intent (auto-downgraded
-    // here because the model has no tool calling) is recorded on the
-    // per-session map.
+    expect(result.current.state.activeChatSessionID).toBe("chat_teammate_tools_unavailable");
     expect(result.current.state.chatTarget).toBe("agent");
     expect(
-      result.current.state.chatToolsEnabledBySessionID.get("chat_direct_tools_unavailable"),
-    ).toBe(false);
+      result.current.state.chatToolsEnabledBySessionID.get("chat_teammate_tools_unavailable"),
+    ).toBe(true);
     expect(result.current.state.chatError).toBe("");
   });
 
@@ -3867,6 +4336,7 @@ describe("useRuntimeConsole", () => {
             return jsonResponse({
               object: "chat_session",
               data: {
+                ...personalOwner,
                 id: "chat_no_workspace_selected",
                 title: "Hecate Chat",
                 agent_id: "hecate",
@@ -3891,6 +4361,8 @@ describe("useRuntimeConsole", () => {
     });
 
     expect(createBody).toMatchObject({
+      teammate_id: "personal",
+      workspace_mode: "persistent",
       agent_id: "hecate",
       model: "gpt-4o-mini",
       rtk_enabled: false,
@@ -5257,14 +5729,18 @@ describe("useRuntimeConsole", () => {
 
     it("keeps a project chat creation authoritative over a slower selection", async () => {
       window.localStorage.setItem("hecate.chatToolsEnabled", "false");
+      const owner = projectConversation("proj_1");
       let resolveSelection: ((response: Response) => void) | undefined;
       fetchMock.mockImplementation(
         defaultBackendMock({
+          "/hecate/v1/projects": owner.listProjects,
+          "/v1/models": personalModels,
           "/hecate/v1/chat/sessions": (init) => {
             if (init?.method === "POST") {
               return jsonResponse({
                 object: "chat_session",
                 data: {
+                  ...owner.session,
                   id: "chat_created",
                   title: "Created project chat",
                   agent_id: "hecate",
@@ -5287,7 +5763,7 @@ describe("useRuntimeConsole", () => {
         }),
       );
 
-      const { result } = renderRuntimeConsoleHook();
+      const { result } = renderRuntimeConsoleHook({ projects: [owner.project] });
       await waitFor(() => expect(result.current.state.loading).toBe(false));
 
       let selectionPromise!: Promise<boolean>;
@@ -5302,6 +5778,7 @@ describe("useRuntimeConsole", () => {
 
       await act(async () => {
         await result.current.actions.createChatSession({
+          ...owner.request,
           agentID: "hecate",
           provider: "openai",
           model: "gpt-4o-mini",
@@ -5346,7 +5823,7 @@ describe("useRuntimeConsole", () => {
           title: id === "chat_preempted" ? "Preempted project chat" : "Latest chat",
           agent_id: "hecate",
           status: "idle",
-          workspace: "/workspace",
+          ...(id === "chat_preempted" ? personalOwner : { workspace: "/workspace" }),
           messages: [],
           provider: "openai",
           model: "gpt-4o-mini",
@@ -5416,9 +5893,12 @@ describe("useRuntimeConsole", () => {
 
     it("does not regenerate a created project draft after the operator clears it", async () => {
       window.localStorage.setItem("hecate.chatToolsEnabled", "false");
+      const owner = projectConversation("proj_1");
       let createCount = 0;
       fetchMock.mockImplementation(
         defaultBackendMock({
+          "/hecate/v1/projects": owner.listProjects,
+          "/v1/models": personalModels,
           "/hecate/v1/chat/sessions": (init) => {
             if (init?.method === "POST") {
               createCount += 1;
@@ -5427,11 +5907,9 @@ describe("useRuntimeConsole", () => {
                 data: {
                   id: "chat_reusable",
                   title: "Reusable project chat",
-                  project_id: "proj_1",
+                  ...owner.session,
                   agent_id: "hecate",
                   status: "idle",
-                  workspace: "/workspace",
-                  workspace_mode: "persistent",
                   messages: [],
                   provider: "openai",
                   model: "gpt-4o-mini",
@@ -5446,11 +5924,9 @@ describe("useRuntimeConsole", () => {
               data: {
                 id: "chat_reusable",
                 title: "Reusable project chat",
-                project_id: "proj_1",
+                ...owner.session,
                 agent_id: "hecate",
                 status: "idle",
-                workspace: "/workspace",
-                workspace_mode: "persistent",
                 messages: [],
                 provider: "openai",
                 model: "gpt-4o-mini",
@@ -5459,11 +5935,11 @@ describe("useRuntimeConsole", () => {
         }),
       );
 
-      const { result } = renderRuntimeConsoleHook();
+      const { result } = renderRuntimeConsoleHook({ projects: [owner.project] });
       await waitFor(() => expect(result.current.state.loading).toBe(false));
       const request = {
         agentID: "hecate",
-        projectID: "proj_1",
+        ...owner.request,
         provider: "openai",
         model: "gpt-4o-mini",
         title: "Reusable project chat",
@@ -6451,6 +6927,7 @@ describe("useRuntimeConsole", () => {
           jsonResponse({
             object: "chat_session",
             data: {
+              ...personalOwner,
               id: "chat_new",
               title: "New chat",
               agent_id: "hecate",
@@ -8505,6 +8982,7 @@ describe("useRuntimeConsole", () => {
       });
 
       const created = {
+        ...personalOwner,
         id: "chat_after_reset",
         title: "Late Hecate chat",
         agent_id: "hecate",
@@ -8530,13 +9008,8 @@ describe("useRuntimeConsole", () => {
     });
 
     it("rejects a project-scoped Hecate chat created after its project deletion fence", async () => {
-      const project: ProjectRecord = {
-        id: "project_deleted",
-        name: "Deleted project",
-        roots: [],
-        created_at: "2026-07-13T10:00:00Z",
-        updated_at: "2026-07-13T10:00:00Z",
-      };
+      const owner = projectConversation("project_deleted");
+      const { project } = owner;
       let createCount = 0;
       let releaseCreate: ((response: Response) => void) | undefined;
       const deferredCreate = new Promise<Response>((resolve) => {
@@ -8547,7 +9020,7 @@ describe("useRuntimeConsole", () => {
           createCount += 1;
           return deferredCreate;
         }
-        return defaultBackendMock()(input, init);
+        return defaultBackendMock({ "/hecate/v1/projects": owner.listProjects })(input, init);
       });
 
       const { result } = renderRuntimeConsoleWithChatHook({ projects: [project] });
@@ -8557,7 +9030,7 @@ describe("useRuntimeConsole", () => {
       act(() => {
         create = result.current.runtimeConsole.actions.createChatSession({
           agentID: "hecate",
-          projectID: project.id,
+          ...owner.request,
         });
       });
       await waitFor(() => expect(createCount).toBe(1));
@@ -8573,7 +9046,7 @@ describe("useRuntimeConsole", () => {
       const created = {
         id: "chat_after_project_delete",
         title: "Late project chat",
-        project_id: project.id,
+        ...owner.session,
         agent_id: "hecate",
         status: "completed",
         workspace: "",
@@ -8717,6 +9190,7 @@ describe("useRuntimeConsole", () => {
       });
 
       const created = {
+        ...personalOwner,
         id: "implicit_after_reset",
         title: "Late implicit chat",
         agent_id: "hecate",
@@ -9713,6 +10187,7 @@ describe("useRuntimeConsole", () => {
         let streamCount = 0;
         let cancelRequestCount = 0;
         const createdSession = {
+          ...personalOwner,
           id: "created_after_stop",
           title: "Stopped first turn",
           agent_id: "hecate",
@@ -10918,6 +11393,7 @@ describe("useRuntimeConsole", () => {
           "/hecate/v1/chat/sessions/created_image_chat/attachments/attachment-created-chat/content",
       };
       const createdSession = (messages: Array<Record<string, unknown>> = []) => ({
+        ...personalOwner,
         id: "created_image_chat",
         title: "Inspect the map",
         agent_id: "hecate",

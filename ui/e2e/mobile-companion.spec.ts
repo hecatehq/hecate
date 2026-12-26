@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import { expect, mockGatewayAPIs, MOCK_SETTINGS_CONFIG_WITH_PROVIDERS, test } from "./fixtures";
+import {
+  expect,
+  mockGatewayAPIs,
+  MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+  MOCK_TOOL_MODELS,
+  test,
+} from "./fixtures";
 
 async function installMobileCompanionContext(page: Page) {
   await page.addInitScript(() => {
@@ -22,6 +28,7 @@ test("runs and continues a rootless chat in the mobile companion console", async
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const gateway = await mockGatewayAPIs(page, {
     settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    models: MOCK_TOOL_MODELS,
   });
   let createRequest: Record<string, unknown> | null = null;
   await page.route("/hecate/v1/chat/sessions", async (route) => {
@@ -52,8 +59,9 @@ test("runs and continues a rootless chat in the mobile companion console", async
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
-  await expect(page.getByText(/Tools off/).first()).toBeVisible();
-  await expect.poll(() => createRequest).not.toBeNull();
+  await expect
+    .poll(() => createRequest)
+    .toMatchObject({ teammate_id: "personal", workspace_mode: "persistent" });
   expect(createRequest).not.toHaveProperty("workspace");
 
   const providerPicker = page.getByRole("button", { name: /provider picker/i });
@@ -79,17 +87,18 @@ test("runs and continues a rootless chat in the mobile companion console", async
       .click();
   }
 
+  await expect(page.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill("hello from iPhone");
   await page.getByRole("button", { name: "Send message" }).click();
 
-  await expect(page.getByText("Direct response to: hello from iPhone")).toBeVisible();
+  await expect(page.getByText("Agent response to: hello from iPhone")).toBeVisible();
   await expect.poll(() => gateway.chatMessagePayloads.length).toBe(1);
   expect(gateway.chatMessagePayloads[0]).toMatchObject({
     content: "hello from iPhone",
     model: "gpt-4o",
     provider: "openai",
-    tools_enabled: false,
+    tools_enabled: true,
   });
 
   const selectedSession = await page.evaluate(() =>
@@ -100,9 +109,9 @@ test("runs and continues a rootless chat in the mobile companion console", async
 
   await page.reload();
   await page.waitForSelector(".hecate-activitybar");
-  await page.getByRole("link", { name: /Chat Hecate chat, Hecate/ }).click();
+  await page.getByRole("link", { name: /Chat Hecate chat, Personal teammate/ }).click();
   await expect(page.getByText("hello from iPhone", { exact: true })).toBeVisible();
-  await expect(page.getByText("Direct response to: hello from iPhone")).toBeVisible();
+  await expect(page.getByText("Agent response to: hello from iPhone")).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => window.localStorage.getItem("hecate.chatSessionID")))
     .toBe(selectedSession);

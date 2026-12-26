@@ -41,6 +41,7 @@ import { ApiError, type ChatMessage } from "../../lib/api";
 import type { MCPServerFormEntry } from "../../lib/mcp-server-form";
 import { parseStoredJSON, parseStoredString, usePersistedState } from "../../lib/persistedState";
 import { activeGoal, resolveProjectChatRecipient } from "../../lib/project-chat-recipient";
+import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { ModelFilter } from "../../types/model";
 import type { ProviderFilter } from "../../types/provider";
 import type {
@@ -80,6 +81,9 @@ export type ComposerDraftScope = {
   projectID: string;
   agentID: string;
   agentPresetID: string;
+  teammateID?: string;
+  membershipRevision?: string;
+  executionRevision?: string;
   provider: string;
   model: string;
   workspace: string;
@@ -99,6 +103,9 @@ export function composerDraftScope({
   projectID = "",
   agentID = "hecate",
   agentPresetID = "",
+  teammateID,
+  membershipRevision,
+  executionRevision,
   provider = "",
   model = "",
   workspace = "",
@@ -109,6 +116,7 @@ export function composerDraftScope({
     projectID: projectID.trim(),
     agentID: normalizedAgentID,
     agentPresetID: hecateOwned ? agentPresetID.trim() : "",
+    ...(hecateOwned && teammateID ? { teammateID, membershipRevision, executionRevision } : {}),
     provider: hecateOwned ? provider.trim() || "auto" : "",
     model: hecateOwned ? model.trim() : "",
     workspace: workspace.trim(),
@@ -123,6 +131,9 @@ export function composerDraftScopesMatch(
     left.projectID === right.projectID &&
     left.agentID === right.agentID &&
     left.agentPresetID === right.agentPresetID &&
+    left.teammateID === right.teammateID &&
+    left.membershipRevision === right.membershipRevision &&
+    left.executionRevision === right.executionRevision &&
     left.provider === right.provider &&
     left.model === right.model &&
     left.workspace === right.workspace
@@ -192,6 +203,9 @@ export type ChatState = {
   // pill in ChatSettingsPanel. Persisted under
   // `hecate.chatToolsEnabledBySessionID`.
   chatToolsEnabledBySessionID: Map<string, boolean>;
+  // The pending Personal conversation's reviewed policy, not a persisted
+  // default or a substitute for an established session's policy snapshot.
+  personalChatPolicy?: AgentPresetRecord;
   agentAdapterID: string;
   agentConfigOptions: ChatConfigOptionRecord[];
   agentMCPServers: MCPServerFormEntry[];
@@ -282,6 +296,7 @@ export type ChatActions = {
   setChatTargetBySessionID: Setter<Map<string, HecateChatTarget>>;
   setDefaultChatToolsEnabled: Setter<boolean>;
   setChatToolsEnabledBySessionID: Setter<Map<string, boolean>>;
+  setPersonalChatPolicy: Setter<AgentPresetRecord | undefined>;
   setAgentAdapterID: Setter<string>;
   setAgentConfigOptions: Setter<ChatConfigOptionRecord[]>;
   setAgentMCPServers: Setter<MCPServerFormEntry[]>;
@@ -440,6 +455,7 @@ export function ChatProvider({
     initialState?.chatToolsEnabledBySessionID ?? new Map(),
     { serialize: serializeChatToolsEnabledBySessionID },
   );
+  const [personalChatPolicy, setPersonalChatPolicy] = useState(initialState?.personalChatPolicy);
   const [agentAdapterID, setAgentAdapterID] = usePersistedState(
     "hecate.agentAdapterID",
     parseStoredString,
@@ -1741,6 +1757,7 @@ export function ChatProvider({
       deletedSessionIDs.add(sessionID);
     }
     clearDeletedSessionState(deletedSessionIDs, true);
+    setPersonalChatPolicy(undefined);
     if (chatCancellationOwnerRef.current) {
       const cancellationOwner = chatCancellationOwnerRef.current;
       chatCancellationOwnerRef.current = null;
@@ -1758,6 +1775,7 @@ export function ChatProvider({
       chatTargetBySessionID,
       defaultChatToolsEnabled,
       chatToolsEnabledBySessionID,
+      personalChatPolicy,
       agentAdapterID,
       agentConfigOptions,
       agentMCPServers,
@@ -1808,6 +1826,7 @@ export function ChatProvider({
       chatTargetBySessionID,
       defaultChatToolsEnabled,
       chatToolsEnabledBySessionID,
+      personalChatPolicy,
       agentAdapterID,
       agentConfigOptions,
       agentMCPServers,
@@ -1879,6 +1898,7 @@ export function ChatProvider({
       setChatTargetBySessionID,
       setDefaultChatToolsEnabled,
       setChatToolsEnabledBySessionID,
+      setPersonalChatPolicy,
       setAgentAdapterID,
       setAgentConfigOptions,
       setAgentMCPServers,

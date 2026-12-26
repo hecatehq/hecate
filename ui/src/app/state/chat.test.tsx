@@ -3,7 +3,13 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type QueuedChatMessage } from "./_shared";
-import { ChatProvider, useChat, type ChatCancellationOwner } from "./chat";
+import {
+  ChatProvider,
+  composerDraftScope,
+  composerDraftScopesMatch,
+  useChat,
+  type ChatCancellationOwner,
+} from "./chat";
 import { queuedChatMessageStorageKey } from "./queuedChatStorage";
 
 function persistQueuedRevision(
@@ -24,6 +30,25 @@ function persistQueuedRevision(
 function wrapper({ children }: { children: ReactNode }) {
   return <ChatProvider>{children}</ChatProvider>;
 }
+
+it("binds recoverable drafts to the exact teammate, membership, and execution revision", () => {
+  const owner = composerDraftScope({
+    teammateID: "sam",
+    membershipRevision: "member",
+    executionRevision: "profile",
+  });
+  expect(composerDraftScopesMatch(owner, { ...owner })).toBe(true);
+  for (const change of [
+    { teammateID: "other" },
+    { membershipRevision: "new-member" },
+    { executionRevision: "new-profile" },
+  ]) {
+    expect(composerDraftScopesMatch(owner, { ...owner, ...change })).toBe(false);
+  }
+  expect(
+    composerDraftScopesMatch(composerDraftScope({ teammateID: "personal" }), composerDraftScope()),
+  ).toBe(false);
+});
 
 describe("ChatProvider workspace-mode mutation ownership", () => {
   beforeEach(() => window.localStorage.clear());

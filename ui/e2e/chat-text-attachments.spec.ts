@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import {
   expect,
   test,
+  legacyChat,
   mockGatewayAPIs,
   MOCK_MODELS,
   MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
@@ -13,6 +14,7 @@ async function openNonvisionChat(page: Page, toolsEnabled: boolean) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const gateway = await mockGatewayAPIs(page, {
     settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    existingChat: toolsEnabled ? undefined : legacyChat({ provider: "openai", model: "gpt-4o" }),
     models: MOCK_MODELS.map((model) =>
       model.id === "gpt-4o"
         ? {
@@ -35,10 +37,11 @@ async function openNonvisionChat(page: Page, toolsEnabled: boolean) {
     window.localStorage.setItem("hecate.chatToolsEnabled", String(enabled));
     window.localStorage.setItem("hecate.providerFilter", "openai");
     window.localStorage.setItem("hecate.model", "gpt-4o");
-    window.localStorage.setItem("hecate.project", "proj_e2e");
   }, toolsEnabled);
   await page.goto("/");
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  if (toolsEnabled)
+    await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  else await page.getByRole("link", { name: /Chat Existing Hecate chat/ }).click();
   const providerPicker = page.getByRole("button", { name: /provider picker/i });
   await providerPicker.click();
   await page.getByRole("option").filter({ hasText: "OpenAI" }).first().click();
@@ -47,7 +50,10 @@ async function openNonvisionChat(page: Page, toolsEnabled: boolean) {
   await page.getByRole("option").filter({ hasText: "gpt-4o" }).first().click();
   await expect(modelPicker).toContainText("gpt-4o");
   await expect(
-    page.getByText(`Tools ${toolsEnabled ? "on" : "off"} · /tmp/hecate-e2e`, { exact: true }),
+    page.getByText(
+      toolsEnabled ? "Personal teammate · Hecate · Tools on" : "Tools off · /tmp/hecate-e2e",
+      { exact: true },
+    ),
   ).toBeVisible();
   await expect(
     page.getByText(

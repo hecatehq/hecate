@@ -39,6 +39,7 @@ export function resolveChatSetupRepairState({
   workspace,
   workspaceRequired,
   teammateToolsUnavailable,
+  providerFilter,
   selectedAgentID,
   selectedAgentName,
   selectedAgentAvailable,
@@ -53,6 +54,7 @@ export function resolveChatSetupRepairState({
   workspace: string;
   workspaceRequired?: boolean;
   teammateToolsUnavailable?: boolean;
+  providerFilter?: ProviderFilter;
   selectedAgentID?: string;
   selectedAgentName?: string;
   selectedAgentAvailable: boolean;
@@ -147,7 +149,9 @@ export function resolveChatSetupRepairState({
       kind: "teammate_tools_unavailable",
       title: "Choose a tool-capable model",
       message:
-        "Teammates require tools. Choose a model with tool support or check its capabilities in Connections.",
+        providerFilter === "auto"
+          ? "Auto needs matching tool support across providers. Choose a specific provider with confirmed tool support or select another model."
+          : "Teammates require tools. Choose a model with tool support or check its capabilities in Connections.",
       action: "open_connections",
       actionLabel: "Open Connections",
       tone: "amber",
@@ -230,23 +234,54 @@ function workspaceRepair(): ChatSetupRepairState {
   };
 }
 
-export function modelSelectionHasNoToolCalling({
-  models,
-  providerFilter,
-  model,
-  configuredProviders,
-}: {
+type ModelSelection = {
   models: ModelRecord[];
   providerFilter: ProviderFilter;
   model: string;
   configuredProviders: ConfiguredProviderRecord[];
-}): boolean {
-  if (!model) return false;
+};
+
+function matchingModels({ models, providerFilter, model, configuredProviders }: ModelSelection) {
+  // Model resolution uses EqualFold: Auto must include case variants even
+  // when the picker displayed the spelling from just one provider.
+  const modelID = model.trim().toLowerCase();
+  if (!modelID) return [];
   const providerAliases = providerAliasesForSelection(providerFilter, configuredProviders);
-  const matches = models.filter((entry) => {
-    if (entry.id !== model) return false;
+  return models.filter((entry) => {
+    if (entry.id.toLowerCase() !== modelID) return false;
     return !providerAliases || providerKeyMatches(entry.metadata?.provider, providerAliases);
   });
+}
+
+function routableModels(selection: ModelSelection) {
+  return matchingModels(selection).filter((entry) => {
+    const readiness = entry.metadata?.readiness;
+    return !readiness || (readiness.ready && readiness.routing_ready !== false);
+  });
+}
+
+// Like modelcaps.Aggregate, Auto requires agreement on the exact tool mode.
+// A manual check is tied to one provider instance and cannot qualify Auto.
+export function modelSelectionSupportsTaskMode(selection: ModelSelection): boolean {
+  const routes = routableModels(selection);
+  const mode = routes[0]?.metadata?.capabilities?.tool_calling;
+  if (!toolCallingSupportsTaskMode(mode)) return false;
+  if (selection.providerFilter && selection.providerFilter !== "auto") return true;
+  return routes.every(({ metadata }) => {
+    const caps = metadata?.capabilities;
+    if (!caps || caps.tool_calling !== mode) return false;
+    // The internal verification-applied flag is not on the wire. Treat the
+    // mixed basic result produced by modelapp.applyToolVerification as exact-only.
+    return !(
+      mode === "basic" &&
+      caps.source === "mixed" &&
+      caps.tool_verification?.status === "supported"
+    );
+  });
+}
+
+export function modelSelectionHasNoToolCalling(selection: ModelSelection): boolean {
+  const matches = matchingModels(selection);
   if (matches.length === 0) return false;
   return matches.every(
     (entry) => !toolCallingSupportsTaskMode(entry.metadata?.capabilities?.tool_calling),
@@ -259,28 +294,10 @@ export function toolCallingSupportsTaskMode(value?: string): boolean {
 
 export type ImageInputCapability = "unknown" | "none" | "supported";
 
-export function modelSelectionImageInputCapability({
-  models,
-  providerFilter,
-  model,
-  configuredProviders,
-}: {
-  models: ModelRecord[];
-  providerFilter: ProviderFilter;
-  model: string;
-  configuredProviders: ConfiguredProviderRecord[];
-}): ImageInputCapability {
-  if (!model) return "unknown";
-  const providerAliases = providerAliasesForSelection(providerFilter, configuredProviders);
-  const matches = models
-    .filter((entry) => {
-      if (entry.id !== model) return false;
-      return !providerAliases || providerKeyMatches(entry.metadata?.provider, providerAliases);
-    })
-    .filter((entry) => {
-      const readiness = entry.metadata?.readiness;
-      return !readiness || (readiness.ready && readiness.routing_ready !== false);
-    });
+export function modelSelectionImageInputCapability(
+  selection: ModelSelection,
+): ImageInputCapability {
+  const matches = routableModels(selection);
   if (matches.length === 0) return "unknown";
   const capabilities = matches.map((entry) =>
     normalizeImageInputCapability(entry.metadata?.capabilities?.image_input),

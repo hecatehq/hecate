@@ -25,6 +25,7 @@ import { withConfiguredDefaultModels } from "../../app/runtimeConsoleChatHelpers
 import {
   modelSelectionImageInputCapability,
   modelSelectionHasNoToolCalling,
+  modelSelectionSupportsTaskMode,
   normalizeImageInputCapability,
   resolveChatSetupRepairState,
   toolCallingSupportsTaskMode,
@@ -389,12 +390,15 @@ export function ChatView({
   //   2. The session is on a Hecate-shaped path overall (`isHecateChat`).
   //   3. The user has tools turned on for this session
   //      (`hecateChatToolsEnabled`).
-  const isHecateAgentChat = isHecateChat && state.chatTarget === "agent" && hecateChatToolsEnabled;
+  const newNative = isHecateChat && !state.activeChatSessionID && !state.activeChatSession;
+  const needsRoster = newNative && Boolean(projects.activeProjectID);
+  const isHecateAgentChat =
+    isHecateChat && state.chatTarget === "agent" && (newNative || hecateChatToolsEnabled);
   const isExternalAgentChat =
     activeSessionIsExternal || (!activeSessionIsHecate && state.chatTarget === "external_agent");
   const isTeammate = Boolean(state.activeChatSession?.teammate);
   const isProjectTeammate = isTeammate && Boolean(state.activeChatSession?.project_id);
-  const instructionsAvailable = isHecateChat && !isTeammate;
+  const instructionsAvailable = isHecateChat && !isTeammate && !newNative;
   const activeSessionID = state.activeChatSessionID;
   const selectedChatCancelling =
     chat.state.chatCancelling && chat.state.chatCancellingSessionID === activeSessionID;
@@ -662,14 +666,21 @@ export function ChatView({
           runtimeProvider: selectedRuntimeProvider,
         })
       : null;
+  const modelSelection = {
+    models: selectableModels,
+    providerFilter: state.providerFilter,
+    model: state.model,
+    configuredProviders,
+  };
   const hecateAgentToolsDisabledForModel = hecateAgentModelLocked
     ? !toolCallingSupportsTaskMode(state.activeChatSession?.capabilities?.tool_calling)
-    : modelSelectionHasNoToolCalling({
-        models: selectableModels,
-        providerFilter: state.providerFilter,
-        model: state.model,
-        configuredProviders,
-      });
+    : newNative || isTeammate
+      ? !modelSelectionSupportsTaskMode({
+          ...modelSelection,
+          // A picker filter cannot narrow the runtime's Auto route candidates.
+          models: providersAndModels.state.models,
+        })
+      : modelSelectionHasNoToolCalling(modelSelection);
   const hecateTaskToolsAvailable = isHecateAgentChat && !hecateAgentToolsDisabledForModel;
   // Until the first Task is linked this path names the source, not a managed
   // checkout. Never offer the source for review, discard, or Open in editor.
@@ -710,7 +721,8 @@ export function ChatView({
     isHecateAgentChat && hecateAgentModelLocked
       ? Boolean(hecateChatModelValue)
       : Boolean(state.model) && !modelRouteUnavailable && !selectedModelIssue;
-  const workspaceRequired = isExternalAgentChat || (hecateTaskToolsAvailable && !isTeammate);
+  const workspaceRequired =
+    isExternalAgentChat || (hecateTaskToolsAvailable && !isTeammate && !newNative);
   const activeHeaderSubline = buildActiveChatHeaderSubline({
     linkedProjectName,
     teammateLabel: activeTeammate?.id === "personal" ? activeTeammate.name : activeHeaderFallback,
@@ -737,7 +749,8 @@ export function ChatView({
     target: chatSetupRepairTarget,
     workspaceRequired,
     teammateToolsUnavailable:
-      isTeammate && !hecateAgentModelLocked && hecateAgentToolsDisabledForModel,
+      (isTeammate || newNative) && !hecateAgentModelLocked && hecateAgentToolsDisabledForModel,
+    providerFilter: state.providerFilter,
     hasConfiguredProviders,
     modelRouteUnavailable,
     selectedModelIssue,
@@ -755,11 +768,11 @@ export function ChatView({
   const pendingAttachments = chat.state.pendingChatAttachments;
   const draftHecateReadyForComposer =
     isHecateChat &&
-    (draftChatStarted || (!activeSessionID && (state.chatCreating || Boolean(state.message)))) &&
+    !needsRoster &&
+    (draftChatStarted || newNative) &&
     !selectedChatReady &&
     hecateChatModelReady &&
-    !selectedModelIssue &&
-    (!hecateTaskToolsAvailable || Boolean(state.agentWorkspace.trim()));
+    !selectedModelIssue;
   const draftExternalAgentReadyForComposer =
     isExternalAgentChat &&
     (draftChatStarted ||
@@ -781,7 +794,10 @@ export function ChatView({
     (selectedChatReady || draftExternalAgentReadyForComposer);
   const messageControlsVisible =
     externalMessageControlsVisible ||
-    ((selectedChatReady || draftHecateReadyForComposer) && hecateHasMessageControls);
+    ((selectedChatReady ||
+      draftHecateReadyForComposer ||
+      (newNative && !needsRoster && selectableModels.length > 0)) &&
+      hecateHasMessageControls);
   // Until the server confirms the teammate, there is no safe owner for a draft.
   const confirmingTeammate = startingTeammate && state.chatCreating && !activeSessionID;
   const composerShellVisible =
@@ -931,6 +947,7 @@ export function ChatView({
   }
 
   const sendDisabled =
+    needsRoster ||
     (!state.message.trim() && pendingAttachments.length === 0) ||
     state.chatCancelling ||
     workspaceModePending ||
@@ -1546,7 +1563,11 @@ export function ChatView({
             if (teammate) {
               setStartingTeammate(true);
               void actions
-                .createChatSession(projectID ? { ...teammate, projectID } : teammate)
+                .createChatSession({
+                  ...teammate,
+                  ...(projectID ? { projectID } : {}),
+                  ...(agentPresetID && teammate.teammateID === "personal" ? { agentPresetID } : {}),
+                })
                 .finally(() => setStartingTeammate(false));
               return;
             }
@@ -1728,6 +1749,8 @@ export function ChatView({
                 openExternalAgentSetup={openAgentSetup}
                 emptyState={
                   <ChatEmptyState
+                    newNative={newNative}
+                    needsRoster={needsRoster}
                     isTeammate={isTeammate}
                     isProjectTeammate={isProjectTeammate}
                     isAgentChat={isAgentChat}
@@ -1908,6 +1931,20 @@ export function ChatView({
               </span>
             )}
 
+            {newNative && !needsRoster && composerShellVisible && chat.state.personalChatPolicy && (
+              <div
+                role="status"
+                style={{
+                  padding: "4px 16px",
+                  color: "var(--t2)",
+                  fontSize: 12,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                Personal teammate · Work policy:{" "}
+                {chat.state.personalChatPolicy.name || chat.state.personalChatPolicy.id}
+              </div>
+            )}
             {composerShellVisible && (
               <ChatComposer
                 teammateLabel={activeTeammate && labelTeammate(activeTeammate)}
@@ -1916,7 +1953,7 @@ export function ChatView({
                 isAgentChat={isAgentChat}
                 isHecateChat={isHecateChat}
                 isExternalAgentChat={isExternalAgentChat}
-                hecateChatToolsEnabled={hecateChatToolsEnabled}
+                hecateChatToolsEnabled={newNative || hecateChatToolsEnabled}
                 hecateTaskToolsAvailable={hecateTaskToolsAvailable}
                 activeTurnKind={activeTurnKind}
                 activeSessionID={activeSessionID}
@@ -1978,7 +2015,7 @@ export function ChatView({
                 onOpenTask={onOpenTask ? openTaskFromChat : undefined}
                 onOpenTrace={onOpenTrace ? openTraceFromChat : undefined}
                 onOpenWorkspaceChanges={openWorkspaceChangesPanel}
-                onOpenChatSettings={openChatSettingsPanel}
+                onOpenChatSettings={selectedChatReady ? openChatSettingsPanel : undefined}
                 onOpenLinkedProject={
                   activeSessionProjectID && onNavigate ? () => openLinkedProject() : undefined
                 }

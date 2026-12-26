@@ -18,9 +18,6 @@ async function expectConnectionsWorkspace(page: Page) {
 }
 
 test("adding and deleting a provider keeps chat available", async ({ page }) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("hecate.project", "proj_e2e");
-  });
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
 
