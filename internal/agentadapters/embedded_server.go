@@ -308,8 +308,14 @@ func newEmbeddedACPServerWithTrust(adapter Adapter, providerPath string, baseEnv
 	version := embeddedAdapterVersion(adapter.ID)
 	switch adapter.ID {
 	case "codex":
+		if useACPV2(adapter) {
+			return codexadapter.NewProtocolServerWithRunner(version, runner), nil
+		}
 		return codexadapter.NewServerWithRunner(version, runner), nil
 	case "claude_code":
+		if useACPV2(adapter) {
+			return claudecodeadapter.NewProtocolServerWithRunner(version, runner), nil
+		}
 		return claudecodeadapter.NewServerWithRunner(version, runner), nil
 	default:
 		return nil, fmt.Errorf("adapter %q has no embedded ACP server", adapter.ID)

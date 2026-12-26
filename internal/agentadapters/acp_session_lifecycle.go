@@ -39,7 +39,7 @@ type acpSession struct {
 	workspace           string
 	mcpServers          []types.MCPServerConfig
 	peer                *acpPeer
-	conn                *acp.ClientSideConnection
+	conn                acpSessionConnection
 	client              *acpChatClient
 	nativeID            string
 	agentInfo           *agentcontrols.ImplementationInfo
@@ -78,6 +78,14 @@ type acpSession struct {
 }
 
 func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace, previousNativeSessionID string, selectedOptions []agentcontrols.ConfigOption, mcpServers []types.MCPServerConfig, logger *slog.Logger, coordinator *ApprovalCoordinator, metrics *telemetry.AgentAdapterMetrics, workspaceCoordinator *workspacecoord.Registry, terminalSupport bool) (*acpSession, bool, string, error) {
+	v2Enabled := useACPV2(adapter)
+	if v2Enabled {
+		if len(mcpServers) > 0 || len(selectedOptions) > 0 {
+			return nil, false, "", fmt.Errorf("experimental ACP v2 does not support MCP or selected session configuration")
+		}
+		terminalSupport = false
+		adapter.NativeSessionScope = NativeSessionScopeProcess
+	}
 	if terminalSupport && workspaceCoordinator == nil {
 		return nil, false, "", fmt.Errorf("workspace coordination is required when ACP terminal support is enabled")
 	}
@@ -152,7 +160,16 @@ func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace,
 			slog.String("workspace", workspace),
 		)
 	}
-	conn := newGuardedACPClientSideConnection(client, peer.stdin, peer.stdout, protocolLogger)
+	var conn acpSessionConnection
+	if v2Enabled {
+		conn = newACPV2Connection(client, peer.stdin, peer.stdout, protocolLogger, func() {
+			closeCtx, cancel := context.WithTimeout(context.Background(), acpShutdownCloseTimeout)
+			defer cancel()
+			_ = peer.Close(closeCtx)
+		})
+	} else {
+		conn = newGuardedACPClientSideConnection(client, peer.stdin, peer.stdout, protocolLogger)
+	}
 	session.conn = conn
 	initCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -844,7 +861,7 @@ func preserveManagedConfigOptions(options, previous []agentcontrols.ConfigOption
 	return out
 }
 
-func applySelectedACPModel(ctx context.Context, conn *acp.ClientSideConnection, nativeID string, adapter Adapter, options, selected []agentcontrols.ConfigOption) ([]agentcontrols.ConfigOption, error) {
+func applySelectedACPModel(ctx context.Context, conn acpSessionConnection, nativeID string, adapter Adapter, options, selected []agentcontrols.ConfigOption) ([]agentcontrols.ConfigOption, error) {
 	value := selectedConfigOptionValue(selected, "model")
 	if value == "" || strings.HasPrefix(value, "__hecate_no_") {
 		return options, nil
@@ -882,7 +899,7 @@ func applySelectedACPModel(ctx context.Context, conn *acp.ClientSideConnection, 
 	return options, nil
 }
 
-func applySelectedACPConfigOptions(ctx context.Context, conn *acp.ClientSideConnection, nativeID string, adapter Adapter, options, selected []agentcontrols.ConfigOption) ([]agentcontrols.ConfigOption, error) {
+func applySelectedACPConfigOptions(ctx context.Context, conn acpSessionConnection, nativeID string, adapter Adapter, options, selected []agentcontrols.ConfigOption) ([]agentcontrols.ConfigOption, error) {
 	if len(selected) == 0 || conn == nil || strings.TrimSpace(nativeID) == "" {
 		return options, nil
 	}
@@ -1079,7 +1096,7 @@ func (s *acpSession) shutdown(ctx context.Context, mode acpSessionShutdownMode) 
 	return errors.Join(peerErr, turnErr, cleanupErr)
 }
 
-func closeNativeACPSession(ctx context.Context, conn *acp.ClientSideConnection, nativeID string, logger *slog.Logger) {
+func closeNativeACPSession(ctx context.Context, conn acpSessionConnection, nativeID string, logger *slog.Logger) {
 	if conn == nil || strings.TrimSpace(nativeID) == "" {
 		return
 	}
@@ -1094,7 +1111,7 @@ func closeNativeACPSession(ctx context.Context, conn *acp.ClientSideConnection, 
 	}
 }
 
-func deleteNativeACPSession(ctx context.Context, conn *acp.ClientSideConnection, nativeID string, logger *slog.Logger) bool {
+func deleteNativeACPSession(ctx context.Context, conn acpSessionConnection, nativeID string, logger *slog.Logger) bool {
 	if conn == nil || strings.TrimSpace(nativeID) == "" {
 		return false
 	}
@@ -1113,7 +1130,7 @@ func deleteNativeACPSession(ctx context.Context, conn *acp.ClientSideConnection,
 	return true
 }
 
-func deleteOrCloseNativeACPSession(ctx context.Context, conn *acp.ClientSideConnection, nativeID string, logger *slog.Logger) {
+func deleteOrCloseNativeACPSession(ctx context.Context, conn acpSessionConnection, nativeID string, logger *slog.Logger) {
 	if deleted := deleteNativeACPSession(ctx, conn, nativeID, logger); deleted {
 		return
 	}

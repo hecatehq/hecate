@@ -1191,3 +1191,29 @@ adapter exposing a provider-specific diff shape.
   Future work may reuse more task-runtime primitives for artifacts, event
   history, retention, and trace correlation, but Hecate should not pretend it
   owns the external agent's runtime loop.
+
+## Experimental ACP v2
+
+Set `HECATE_EXPERIMENTAL_ACP_V2=1` before starting Hecate to use ACP v2 with
+its owned embedded Codex and Claude Code adapters. V1 remains the default;
+third-party and process-override adapters continue to use v1. Unset the variable
+or set it to `0` to return to v1 on the next session launch.
+
+This path supports baseline sessions, asynchronous prompt insertion followed by
+foreground completion, assistant text, tool snapshots/chunks, one-operation
+permissions through Hecate's existing approval coordinator, cancellation, and
+close. A prompt is complete only after idle, and cancelled work drains before
+prompt inputs are cleaned up. Explicit tool clears replace stale operator
+activity fields. Existing executable trust, environment allowlists, workspace
+policies, prompt resource staging, redaction, and process-tree cleanup apply.
+
+V2 currently rejects MCP setup and selected session configuration. Terminal
+callbacks, command discovery, usage/thought projection, background work, and
+persistent provider-session adoption are not enabled. Both owned adapters use
+process-scoped recovery for this path: after a restart, Hecate reports a fresh
+native session instead of claiming durable provider continuity. Retained Hecate
+chat history remains available to the operator. Custom or command permission
+subjects decline until their context can be represented in the approval view.
+
+The standalone adapters opt in separately with `--experimental-acp-v2`.
+This switch does not change `hecate acp serve`, which currently serves v1.
