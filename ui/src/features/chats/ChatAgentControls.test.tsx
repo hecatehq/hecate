@@ -306,7 +306,7 @@ describe("NewChatAgentButton", () => {
     expect(option.title).toContain("agent catalog");
   });
 
-  it("creates a Hecate chat from a compact primary button", async () => {
+  it("names the Personal teammate on the compact primary action", async () => {
     const onCreate = vi.fn();
     render(
       <NewChatAgentButton
@@ -318,8 +318,13 @@ describe("NewChatAgentButton", () => {
       />,
     );
 
-    const create = screen.getByRole("button", { name: "New Hecate chat" });
+    const create = screen.getByRole("button", { name: "New personal conversation" });
     expect(create).toHaveStyle({ minHeight: "30px" });
+    expect(create).toHaveAttribute("title", "Start a conversation with your Personal teammate");
+    expect(chatAgentOptionStatus("hecate")).toMatchObject({
+      label: "built-in",
+      title: chatAgentOption("hecate", []).title,
+    });
 
     await userEvent.setup().click(create);
     expect(onCreate).toHaveBeenCalledWith("hecate");
@@ -401,7 +406,7 @@ describe("NewChatAgentButton", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Choose agent for new chat" })).toHaveStyle({
+    expect(screen.getByRole("button", { name: "Choose agent for new conversation" })).toHaveStyle({
       minHeight: "30px",
     });
   });
@@ -487,7 +492,7 @@ describe("NewChatAgentButton", () => {
     );
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Choose agent for new chat" }));
+    await user.click(screen.getByRole("button", { name: "Choose agent for new conversation" }));
     const grok = screen.getByRole("option", { name: /Grok Build/ });
     expect(grok).not.toHaveAttribute("aria-disabled");
     expect(grok).toHaveAttribute(
@@ -526,11 +531,11 @@ describe("NewChatAgentButton", () => {
     );
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("hecate"));
-    expect(screen.getByRole("button", { name: "New Hecate chat" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeTruthy();
     onChange.mockClear();
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Choose agent for new chat" }));
+    await user.click(screen.getByRole("button", { name: "Choose agent for new conversation" }));
     const codex = screen.getByRole("option", { name: /Codex/ });
     expect(codex).toHaveAttribute("title", expect.stringContaining("Review and approve"));
     await user.click(codex);
@@ -553,7 +558,7 @@ describe("NewChatAgentButton", () => {
     );
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Choose agent for new chat" }));
+    await user.click(screen.getByRole("button", { name: "Choose agent for new conversation" }));
     await user.click(screen.getByRole("option", { name: /codex/i }));
 
     expect(onChange).toHaveBeenCalledWith("codex");
@@ -581,9 +586,9 @@ describe("NewChatAgentButton", () => {
       />,
     );
     expect(onChange).toHaveBeenCalledExactlyOnceWith("hecate");
-    expect(screen.getByRole("button", { name: "New Hecate chat" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeVisible();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Choose agent for new chat" }));
+    await user.click(screen.getByRole("button", { name: "Choose agent for new conversation" }));
     expect(screen.queryByRole("option", { name: /Cursor Agent/ })).toBeNull();
     await user.click(screen.getByRole("option", { name: /Grok Build/ }));
     expect(onChange).toHaveBeenLastCalledWith("grok_build");
@@ -635,7 +640,7 @@ describe("NewChatAgentButton", () => {
     );
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Choose agent for new chat" }));
+    await user.click(screen.getByRole("button", { name: "Choose agent for new conversation" }));
     expect(screen.getByRole("option", { name: /Grok Build/ })).toBeTruthy();
     expect(screen.getByRole("option", { name: /Cursor Agent \(legacy\)/ })).toBeTruthy();
 

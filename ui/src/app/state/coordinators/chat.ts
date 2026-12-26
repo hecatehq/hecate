@@ -652,7 +652,6 @@ export function findReusableEmptyDraftSession(
 }
 
 export type CreateChatSessionOptions = Partial<NewTeammateChat> & {
-  workspaceSkills?: import("../../../types/workspace-skill").WorkspaceSkillSelection[];
   agentID?: string;
   agentPresetID?: string;
   projectID?: string;
@@ -3923,7 +3922,6 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         ...options,
         agentID: "hecate",
         agentPresetID: teammateID === "personal" ? personalChatPolicy?.id : undefined,
-        workspaceSkills: undefined,
         projectID: rosterProjectID,
         // Never take a different conversation's composer text.
         draft: options?.draft ?? "",

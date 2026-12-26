@@ -10,6 +10,7 @@ import { useChatActions } from "../../app/state/coordinators/chat";
 import { useNewChatAgentID, useChatTarget } from "../../app/state/derived";
 import { useWiredSettingsActions } from "../../app/state/coordinators/wired";
 import { formatAbsoluteTime } from "../../lib/format";
+import { projectFolderRepair } from "../../lib/chat-setup-readiness";
 import { projectDefaultWorkspace } from "../../lib/project-workspace";
 import { chatTeammateLabeler } from "../../lib/teammate-labels";
 import { isHecateChatPreset, teammatePermissions } from "../../lib/teammate-profile";
@@ -36,7 +37,10 @@ import type { ChatAgentOptionID } from "./ChatAgentControls";
 import { ChatBrowserPolicySummary } from "./ChatBrowserPolicySummary";
 import { ChatTeammatePicker, type PickerTrigger } from "./ChatTeammatePicker";
 import { TeammateProfiles, type ProfileConversation } from "./TeammateProfiles";
-import type { WorkspaceSkillSelection } from "../../types/workspace-skill";
+
+type ConversationStart =
+  | (ProfileConversation & { projectID?: string; agentPresetID?: string })
+  | { agentID: string; projectID: string };
 
 export type SidebarSession = {
   teammate?: ChatSessionRecord["teammate"];
@@ -44,7 +48,6 @@ export type SidebarSession = {
   title?: string;
   project_id?: string;
   message_count: number;
-  provider_call_count: number;
   last_provider?: string;
   last_model?: string;
   agent_brand?: string;
@@ -56,21 +59,13 @@ export type SidebarSession = {
 };
 
 type Props = {
-  isAgentChat: boolean;
   workspaceMutationPending?: boolean;
   // Session activation: ChatView wires this to focus the composer
   // textarea and dispatch selectChatSession. Keeping the
   // coordination on the parent side avoids the sidebar reaching across
   // the canvas for the composer ref.
   onSelectSession: (sessionID: string, mode?: "push" | "replace") => Promise<boolean>;
-  // New-chat creation. Gated on agent readiness inside the sidebar.
-  onCreateChat: (
-    agentID: ChatAgentOptionID,
-    projectID: string,
-    agentPresetID?: string,
-    workspaceSkills?: WorkspaceSkillSelection[],
-    teammate?: ProfileConversation,
-  ) => void;
+  onCreateChat: (request: ConversationStart) => void;
   onChooseWorkspace: () => void;
   onClose?: () => void;
   closeButtonRef?: Ref<HTMLButtonElement>;
@@ -81,7 +76,6 @@ type Props = {
 };
 
 export function ChatSidebar({
-  isAgentChat,
   workspaceMutationPending = false,
   onSelectSession,
   onCreateChat,
@@ -146,7 +140,6 @@ export function ChatSidebar({
     title: s.title,
     project_id: s.project_id ?? "",
     message_count: s.message_count,
-    provider_call_count: 0,
     last_provider: s.agent_id && s.agent_id !== "hecate" ? s.agent_id : s.provider,
     last_model: s.agent_id && s.agent_id !== "hecate" ? s.status : s.model,
     agent_brand: sidebarSessionBrand(s),
@@ -174,7 +167,6 @@ export function ChatSidebar({
             title: "Deleted chat cleanup required",
             project_id: message.project_id ?? "",
             message_count: 0,
-            provider_call_count: 0,
             status_label: "cleanup required",
             created_at: message.created_at,
             updated_at: message.created_at,
@@ -238,9 +230,11 @@ export function ChatSidebar({
     : chat.state.agentWorkspace.trim();
   const useRosterButton = newChatAgentID === "hecate" && Boolean(projects.activeProjectID);
   const personalLaunch = newChatAgentID === "hecate" && !projects.activeProjectID;
-  const selectedNewChatUsesWorkspace = newChatAgentID !== "hecate";
-  const workspaceRequiredForNewChat =
-    isAgentChat && selectedNewChatUsesWorkspace && !workspaceForNewChat;
+  const workspaceRequiredForNewChat = newChatAgentID !== "hecate" && !workspaceForNewChat;
+  const projectRepair =
+    workspaceRequiredForNewChat && projects.activeProjectID
+      ? projectFolderRepair(activeProject)
+      : null;
   const chatSessionCreateInFlight = chat.actions.isChatSessionCreateInFlight();
   const attachmentTurnInFlight = chat.actions.hasChatAttachmentTurn();
   const ownershipMutationInFlight = chat.state.chatOwnershipMutationInFlight;
@@ -336,13 +330,13 @@ export function ChatSidebar({
     setSidebarQuery("");
     // Let the coordinator capture the current draft before it changes the
     // selected session. The personal policy never overrides a named profile.
-    onCreateChat(
-      "hecate",
-      projects.activeProjectID,
-      teammate.teammateID === "personal" ? selectedHecatePreset?.id : undefined,
-      undefined,
-      teammate,
-    );
+    onCreateChat({
+      ...teammate,
+      ...(projects.activeProjectID ? { projectID: projects.activeProjectID } : {}),
+      ...(teammate.teammateID === "personal" && selectedHecatePreset
+        ? { agentPresetID: selectedHecatePreset.id }
+        : {}),
+    });
   }
 
   function newChatButton(roster?: PickerTrigger) {
@@ -365,16 +359,19 @@ export function ChatSidebar({
         createLabel={
           roster
             ? "New project teammate conversation"
-            : workspaceRequiredForNewChat
+            : workspaceRequiredForNewChat && !projectRepair
               ? `Choose folder for ${chatAgentOption(newChatAgentID, agentAdapters).label}`
               : undefined
         }
-        createDisabled={createDisabled || (Boolean(roster) && !activeProject)}
+        createDisabled={
+          createDisabled || Boolean(projectRepair) || (Boolean(roster) && !activeProject)
+        }
         createTitle={
           workspaceMutationPending
             ? "Wait for the workspace discard to finish"
             : workspaceRequiredForNewChat
-              ? `${chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder on the selected runtime`
+              ? (projectRepair?.message ??
+                `${chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder on the selected runtime`)
               : chatCreating || chatSessionCreateInFlight
                 ? "A new chat is already being created"
                 : attachmentTurnInFlight
@@ -391,7 +388,7 @@ export function ChatSidebar({
           onOpenAgentSetup(adapterID);
         }}
         onCreate={(agentID) => {
-          if (reportWorkspaceMutationBlock()) return;
+          if (projectRepair || reportWorkspaceMutationBlock()) return;
           if (chatCreating || chat.actions.isChatCreationActive()) return;
           if (workspaceRequiredForNewChat) {
             onChooseWorkspace();
@@ -409,7 +406,7 @@ export function ChatSidebar({
           if (hasAttachmentDrafts()) return;
           if (agentID !== newChatAgentID) chatActions.setNewChatAgent(agentID);
           void onSelectSession("");
-          onCreateChat(agentID, projects.activeProjectID);
+          onCreateChat({ agentID, projectID: projects.activeProjectID });
         }}
       />
     );
@@ -498,7 +495,7 @@ export function ChatSidebar({
                 className="btn btn-ghost btn-sm chat-sidebar-close"
                 onClick={onClose}
                 ref={closeButtonRef}
-                title="Return to chat"
+                title="Return to conversation"
                 type="button"
               >
                 <Icon d={Icons.chevL} size={13} />
@@ -564,7 +561,6 @@ export function ChatSidebar({
                       style={{ minWidth: 0 }}
                       id={newChatPolicySelectID}
                       className="input"
-                      aria-label="Work policy for new Hecate chat"
                       aria-describedby={`${policyStatusID} ${newChatPolicySummaryID}`}
                       aria-invalid={policyStale || undefined}
                       value={policyStale ? previousPolicyValue : newHecatePresetID}
@@ -643,9 +639,13 @@ export function ChatSidebar({
                       padding: "6px 2px 0",
                     }}
                   >
-                    Projects are optional. {chatAgentOption(newChatAgentID, agentAdapters).label}{" "}
-                    needs a folder because it can read and edit files. Choose Hecate for a managed
-                    workspace.
+                    {projectRepair?.message ?? (
+                      <>
+                        Projects are optional.{" "}
+                        {chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder
+                        because it can read and edit files. Choose Hecate for a managed workspace.
+                      </>
+                    )}
                   </div>
                 )}
                 {!chatCreating && savedRecoveryNotice && (
@@ -665,10 +665,10 @@ export function ChatSidebar({
               </div>
               <div style={{ padding: "4px 8px 8px" }}>
                 <input
-                  aria-label="Search chats"
+                  aria-label="Search conversations"
                   className="input"
                   onChange={(e) => setSidebarQuery(e.target.value)}
-                  placeholder="Search chats"
+                  placeholder="Search conversations"
                   ref={chatSearchInputRef}
                   style={{ height: 28, fontSize: 12, padding: "0 8px" }}
                   value={sidebarQuery}
@@ -868,7 +868,7 @@ export function ChatSidebar({
                               fontFamily: "var(--font-mono)",
                             }}
                           >
-                            {isAgentChat && s.agent_brand && (
+                            {s.agent_brand && (
                               <BrandAvatar
                                 brand={s.agent_brand}
                                 fallback={s.agent_label || s.agent_brand}
@@ -891,25 +891,12 @@ export function ChatSidebar({
                               </span>
                             )}
                             <span style={{ flexShrink: 0 }}>
-                              {isAgentChat && sidebarSessionIsDraft(s)
-                                ? "draft"
-                                : `${s.message_count} msg`}
+                              {sidebarSessionIsDraft(s) ? "draft" : `${s.message_count} msg`}
                             </span>
-                            {isAgentChat ? (
-                              !sidebarSessionIsDraft(s) &&
-                              s.status_label && (
-                                <>
-                                  <span style={{ color: "var(--t4)" }}>·</span>
-                                  <span>{s.status_label}</span>
-                                </>
-                              )
-                            ) : (
+                            {!sidebarSessionIsDraft(s) && s.status_label && (
                               <>
                                 <span style={{ color: "var(--t4)" }}>·</span>
-                                <span>
-                                  {s.provider_call_count} call
-                                  {s.provider_call_count === 1 ? "" : "s"}
-                                </span>
+                                <span>{s.status_label}</span>
                               </>
                             )}
                           </div>
@@ -923,15 +910,15 @@ export function ChatSidebar({
             {projectSessions.length === 0 && (
               <EntityIndexState style={{ padding: "16px 12px" }}>
                 {sessions.length === 0
-                  ? "No chats yet"
+                  ? "No conversations yet"
                   : projects.activeProjectID
-                    ? "No chats in this project yet"
-                    : "No unprojected chats yet"}
+                    ? "No conversations in this project yet"
+                    : "No conversations outside projects yet"}
               </EntityIndexState>
             )}
             {projectSessions.length > 0 && filteredSessions.length === 0 && (
               <EntityIndexState style={{ padding: "16px 12px" }}>
-                No matching chats
+                No matching conversations
               </EntityIndexState>
             )}
           </EntityIndexList>

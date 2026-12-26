@@ -74,10 +74,10 @@ missing, restore it or start fresh.
 
 ## Personal teammate conversations
 
-In **Teammates**, select **No project**. With no conversation selected,
-send your first message to start with the **Personal teammate**. The main
-**New** action starts a fresh personal conversation. Both paths use the
-selected tools-enabled Work policy. Use **New** beside **Teammates** to
+In **Teammates**, select **No project** and choose **Hecate** in the agent
+menu. With no conversation selected, send your first message to start with
+the **Personal teammate**. You can also choose **New personal conversation**.
+Both paths use **Personal teammate · Work policy**. Use **New** beside **Teammates** to
 pick someone from the [teammate directory](../operator/projects.md#teammates-and-project-rosters)
 instead. A named teammate uses their own profile, not the personal selection.
 Check any **Chat profile** shown beside a name and choose a model that
@@ -140,9 +140,10 @@ workspace. The console adds the quoted excerpt to the composer only after
 the runtime confirms the recipient. No report text is sent in the create
 request. Edit the draft and send it as a normal turn.
 
-1. Select a project in **Teammates**. For an empty roster, choose
+1. Select a project in **Teammates**. With **Hecate** selected, choose
+   **New project teammate conversation**. For an empty roster, choose
    **Open project roster** to [add someone](../operator/projects.md#teammates-and-project-rosters)
-   and then return to **Teammates**. Under **Project teammates**, choose **New**
+   and then return to **Teammates**. Open the picker
    and pick a [roster member](../operator/projects.md#teammates-and-project-rosters).
    No responsibility is required. Check the source folder shown in the picker.
 2. Choose a tool-capable model and send the first message. For example, ask
@@ -543,7 +544,16 @@ When a project is selected in the Teammates sidebar, new Hecate and External Age
 chat sessions are created with that `project_id`, and the chat list shows only
 chats for the active project. When an open chat is linked to a project, the chat
 header exposes a compact project shortcut that selects that project and opens
-the Projects workspace. Project-linked Hecate Chat also exposes a compact
+the Projects workspace.
+
+An External Agent started from the Teammates sidebar uses the selected
+project's default folder. If the project has none, choose **Open project**
+and use **Project settings → Add folder → Save settings**. To work outside
+the project, select **No project** and choose a folder. An existing agent
+session keeps its own workspace when you return to it. Native teammates
+can start in an empty managed workspace.
+
+Project-linked Hecate Chat also exposes a compact
 composer action that deterministically drafts a Project Assistant proposal from
 the current message and hands it to the Projects review surface. The same path
 is available as the Hecate-owned `/proposal <request>` chat command for
@@ -553,6 +563,7 @@ selecting one only inserts the command scaffold, and submitting it drafts from
 the text after the command. That handoff is proposal data only; it does not send
 a chat message, create project records, call the model-backed draft path, or
 apply the proposal.
+
 When tools are on, project-linked Hecate Chat can also let the model call the
 Hecate-owned `draft_project_proposal` tool from ordinary natural-language
 planning intent. That produces a `project_assistant_proposal` task artifact on
@@ -578,9 +589,11 @@ also pause and return the same conflict. The same API composition gate covers
 both Hecate and embedded Cairnline project authority without moving portable
 project identity into Hecate storage.
 
-Hecate Chat treats model/provider readiness as part of composition, not a
-send-time surprise. If no configured provider has routable models, the empty
-state points at provider setup or local runtime discovery. If models exist but
+If you're setting up a model for the first time, open **Connections** or
+choose a detected local provider in **Teammates**. If the provider is already
+configured but has no routable models, load a model in the provider and refresh
+Connections. External Agent sessions use the agent's own model settings.
+If models exist but
 the currently selected model is no longer reported by the selected provider
 (for example after changing Ollama models), the composer is blocked with the
 selected model, provider route, discovered-model count, health, and next steps
@@ -603,13 +616,10 @@ The UI should prefer those fields over local guesswork whenever they are
 present; client-side inference is only a fallback for stale sessions or older
 payloads.
 
-The chat setup surface has one repair contract shared by the empty state, the
-composer notice, and disabled-send copy. When a prompt cannot be sent, the UI
-should pick one primary operator action: **Go to Connections**, **Choose
-workspace**, **Enable tools**, **Use suggested model**, or **Open setup** for a
-coding-agent integration. Avoid adding local one-off blockers in the Chat view; put
-new send blockers behind the shared readiness resolver so the same reason and
-CTA are visible before and after the transcript has messages.
+The empty state, composer notice and disabled-send copy share a readiness
+check. Follow the suggested action to open **Connections**, choose a workspace,
+use a suggested model or open setup for an External Agent. You don't need to
+choose a folder to start a Personal conversation.
 
 Connections owns the provider repair workflow that backs those chat actions.
 If the chat CTA sends an operator to Connections, the summary card should show
@@ -637,13 +647,14 @@ allow provider failover, or survive a governor model rewrite. Hecate rechecks
 those fences at every final dispatch, including a queued run, retry, or delayed
 stream.
 
-Hecate Chat also has one per-chat **Instructions** field. With tools off, the
+Existing native chats without a teammate have an **Instructions** field. With tools off, the
 instructions are sent as the direct model turn's `system_prompt`. With tools
 on, the same text becomes the per-task system prompt for the Hecate-owned
 `agent_loop` task, layered under the global, tenant, and workspace
 `AGENTS.md` / `CLAUDE.md` prompts. Once a chat has messages the field is locked
-so historical segments keep the instructions they were created with; start a
-new chat to change them. External Agent chats do not use this field because
+so historical segments keep the instructions they were created with.
+For new conversations, choose a Work policy or teammate profile with the
+instructions you need. External Agent chats do not use this field because
 each agent owns its configuration. External-agent model, reasoning, and mode
 controls appear near the message composer when the agent exposes them.
 Hecate-managed launch controls can appear before the first External Agent chat
@@ -719,8 +730,9 @@ the frozen instructions. Select smaller files or use a model with more context.
 
 Creation checks each selected fingerprint and freezes the exact bytes. If a
 file changed or disappeared, creation fails rather than loading a different
-version. Chat settings show the frozen selection; create a new chat to change
-it. Direct-model and tools-on turns use the same snapshot, and backing Tasks,
+version. Chat settings show the frozen selection. A different selection
+requires creating another non-teammate session through the API.
+Direct-model and tools-on turns use the same snapshot, and backing Tasks,
 retries, and continuations never reread the live files.
 
 Skills are instructions, not permission grants. Selecting one does not enable
@@ -747,10 +759,11 @@ the first successful approved use confirms it as working. See
 overrides, and troubleshooting. Then create a Work policy for Hecate Chat
 (or Any) with Tools enabled.
 Enable **Static browser evidence**, **Browser interaction**, or both, and list
-the exact allowed HTTP(S) origins. Select that policy when creating a new chat;
-the policy preview and Chat settings show the frozen grants and origins.
-Existing chats do not acquire permissions from later policy edits. Create a new
-chat to select a different browser policy.
+the exact allowed HTTP(S) origins. Select it under **Personal teammate · Work policy**
+or assign it to a named teammate's Chat profile. Personal conversations keep
+the grants and origins shown in Chat settings at creation. Start a new personal
+conversation to change them. For project conversations, review the recipient's
+permissions in the **@** picker before sending each turn.
 
 With Tools on, `browser_inspect` can capture script-disabled static text and
 `browser_flow` can perform one declared sequence of up to six exact accessible
@@ -793,8 +806,9 @@ evidence, and cleanup limits.
 
 ```mermaid
 flowchart LR
-    Policy["Session or teammate Work policy"] --> Snapshot["Frozen Chat grants and exact origins"]
+    Policy["Personal or existing session Work policy"] --> Snapshot["Frozen Chat grants and exact origins"]
     Snapshot --> Task["Tools-on backing Task snapshot"]
+    Project["Project recipient's current Chat profile"] --> Task
     Task --> Gate["Runtime and origin checks"]
     Setup["Explicit browser selection in Settings<br/>or environment override"] --> Gate
     Gate --> Approval["Operator approval in Chat"]
@@ -1377,8 +1391,9 @@ Submitting a project command without text after the command returns a composer
 notice and does not draft a proposal. Unknown slash commands in Hecate Chat are
 submitted as ordinary chat text, matching the normal composer path.
 
-Hecate Chat settings also own **Workspace execution**, the **Tools** toggle,
-and the optional **Compact command output** toggle. **Managed workspace**
+In existing native sessions without a teammate, Chat settings include
+**Workspace execution** and the **Tools** toggle. **Compact command output**
+is also available in teammate conversations. **Managed workspace**
 (`persistent` or `ephemeral`) keeps the selected source folder untouched and
 provisions task-backed turns in a separate Hecate-owned workspace. **Current
 folder** (`in_place`) lets tools write directly to the selected folder and is

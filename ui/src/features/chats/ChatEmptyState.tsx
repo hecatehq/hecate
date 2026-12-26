@@ -16,7 +16,6 @@ type Props = {
   isTeammate?: boolean;
   sharedWorkspace?: boolean;
   isProjectTeammate?: boolean;
-  isAgentChat: boolean;
   isHecateChat: boolean;
   isExternalAgentChat: boolean;
   externalAgentSessionPrepared: boolean;
@@ -26,7 +25,7 @@ type Props = {
   selectedModelIssue: SelectedModelIssue | null;
   modelMutationDisabled?: boolean;
   agentRouteUnavailable: boolean;
-  nothingRunnable: boolean;
+  needsFirstConnection: boolean;
   agentAdapters: AgentAdapterRecord[];
   selectedAgent?: AgentAdapterRecord;
   selectedAgentUnavailable: boolean;
@@ -39,10 +38,10 @@ type Props = {
   onOpenProviders: () => void;
   onUseSuggestedModel: (model: string) => void;
   onChooseWorkspace: () => void;
+  onOpenProject: () => void;
   onOpenAgentSetup: () => void;
   onQuickAddLocalProviders: (providers: LocalProviderDiscoveryRecord[]) => void;
   onRefreshQuickLocalProviders: () => void;
-  onSwitchTarget: (target: "agent" | "external_agent") => void;
   rtkAvailable: boolean;
   rtkPath: string;
   rtkEnabled: boolean;
@@ -56,7 +55,6 @@ export function ChatEmptyState({
   isTeammate,
   sharedWorkspace,
   isProjectTeammate,
-  isAgentChat,
   isHecateChat,
   isExternalAgentChat,
   externalAgentSessionPrepared,
@@ -66,7 +64,7 @@ export function ChatEmptyState({
   selectedModelIssue,
   modelMutationDisabled = false,
   agentRouteUnavailable,
-  nothingRunnable,
+  needsFirstConnection,
   agentAdapters,
   selectedAgent,
   selectedAgentUnavailable,
@@ -79,10 +77,10 @@ export function ChatEmptyState({
   onOpenProviders,
   onUseSuggestedModel,
   onChooseWorkspace,
+  onOpenProject,
   onOpenAgentSetup,
   onQuickAddLocalProviders,
   onRefreshQuickLocalProviders,
-  onSwitchTarget,
   rtkAvailable,
   rtkPath,
   rtkEnabled,
@@ -114,7 +112,7 @@ export function ChatEmptyState({
       ? "Hecate prepared the ACP session in this workspace. Send a message to start any deferred prompt-serving vendor process and verify its authentication."
       : "Hecate found the installed app. New chat re-resolves it and prepares the ACP session; the first message starts any deferred prompt-serving vendor process."
     : needsRoster
-      ? "Open Project teammates in the sidebar and choose who starts the conversation."
+      ? "Select New project teammate conversation in the sidebar and choose who starts."
       : newNative
         ? "Tools are on. Your first message starts work in an empty managed workspace."
         : sharedWorkspace
@@ -124,36 +122,36 @@ export function ChatEmptyState({
             : isTeammate
               ? "This conversation starts with an empty managed workspace outside your projects."
               : "Ask a question, inspect the workspace, or describe the change you want to make.";
-  const title =
-    isAgentChat && selectedAgentUnavailable
-      ? `${selectedAgent?.name || "Selected agent"} is unavailable`
-      : isExternalAgentChat && agentRouteUnavailable
-        ? "No available coding agent"
-        : nothingRunnable
-          ? "Connect a model or agent"
-          : selectedModelIssue
-            ? selectedModelIssue.title
-            : setupRepair
-              ? setupRepair.title
-              : hecateModelUnavailable
-                ? "No routable model"
-                : readyTitle;
-  const detail =
-    isAgentChat && selectedAgentUnavailable
-      ? `Hecate could not start ${selectedAgent?.name || "the selected agent"} because its CLI is not ready in this environment.`
-      : isExternalAgentChat && agentRouteUnavailable
-        ? "Hecate did not find any supported coding-agent CLI in the known operator locations."
-        : nothingRunnable
-          ? "Add a model provider in Connections or set up a supported external agent. Hecate will keep chats, approvals, files, and traces together once something can run."
-          : selectedModelIssue
-            ? selectedModelIssue.message
-            : setupRepair
-              ? setupRepair.message
-              : hecateModelUnavailable
-                ? "Add a provider with discovered models before sending through Hecate."
-                : readyDetail;
+  const title = selectedAgentUnavailable
+    ? `${selectedAgent?.name || "Selected agent"} is unavailable`
+    : isExternalAgentChat && agentRouteUnavailable
+      ? "No available coding agent"
+      : needsFirstConnection
+        ? "Connect a model or agent"
+        : selectedModelIssue
+          ? selectedModelIssue.title
+          : setupRepair
+            ? setupRepair.title
+            : hecateModelUnavailable
+              ? "No routable model"
+              : readyTitle;
+  const detail = selectedAgentUnavailable
+    ? `Hecate could not start ${selectedAgent?.name || "the selected agent"} because its CLI is not ready in this environment.`
+    : isExternalAgentChat && agentRouteUnavailable
+      ? "Hecate did not find any supported coding-agent CLI in the known operator locations."
+      : needsFirstConnection
+        ? "Open Connections to add a model with tool support for your teammates or set up an external agent."
+        : selectedModelIssue
+          ? selectedModelIssue.message
+          : setupRepair
+            ? setupRepair.message
+            : hecateModelUnavailable
+              ? "Add a provider with discovered models before sending through Hecate."
+              : readyDetail;
   const emptyRepairAction = setupRepair;
   const startGuideItems = buildStartGuideItems({
+    newNative,
+    needsRoster,
     agentAdapters: agentAdapters.filter(isExternalAgentChoice),
     hasConfiguredProviders,
     isRemoteRuntime,
@@ -174,6 +172,9 @@ export function ChatEmptyState({
       case "choose_workspace":
         onChooseWorkspace();
         return;
+      case "open_project":
+        onOpenProject();
+        return;
       case "open_agent_setup":
         onOpenAgentSetup();
         return;
@@ -184,13 +185,19 @@ export function ChatEmptyState({
     <div style={emptyStateShellStyle}>
       <div style={emptyStateHeaderStyle}>
         <div style={emptyStateKickerStyle}>
-          {isExternalAgentChat ? "External agent" : "Hecate chat"}
+          {isExternalAgentChat
+            ? "External agent"
+            : newNative || isTeammate
+              ? "Teammates"
+              : "Hecate chat"}
         </div>
         <div style={emptyStateTitleStyle}>{title}</div>
         <div style={emptyStateDetailStyle}>{detail}</div>
       </div>
-      {!isTeammate && (!newNative || setupRepair) && <StartGuide items={startGuideItems} />}
-      {isAgentChat && (agentRouteUnavailable || selectedAgentUnavailable) && (
+      {isHecateChat && !isTeammate && (!newNative || setupRepair) && (
+        <StartGuide items={startGuideItems} />
+      )}
+      {(agentRouteUnavailable || selectedAgentUnavailable) && (
         <AgentSetupHints adapters={agentAdapters} selectedID={selectedAgent?.id} />
       )}
       {isHecateChat && selectedModelIssue && (
@@ -245,24 +252,6 @@ export function ChatEmptyState({
                 <Icon d={Icons.connections} size={13} /> Open Connections
               </button>
             )}
-          {agentRouteUnavailable && !isAgentChat && (
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={() => onSwitchTarget("external_agent")}
-              type="button"
-            >
-              <Icon d={Icons.terminal} size={13} /> Check agents
-            </button>
-          )}
-          {!agentRouteUnavailable && !isAgentChat && (
-            <button
-              className="btn btn-ghost btn-sm"
-              onClick={() => onSwitchTarget("agent")}
-              type="button"
-            >
-              <Icon d={Icons.terminal} size={13} /> Use agent
-            </button>
-          )}
         </div>
       )}
       {isHecateChat &&
@@ -324,6 +313,8 @@ function StartGuide({ items }: { items: StartGuideItem[] }) {
 }
 
 function buildStartGuideItems({
+  newNative,
+  needsRoster,
   agentAdapters,
   hasConfiguredProviders,
   isRemoteRuntime,
@@ -331,6 +322,8 @@ function buildStartGuideItems({
   selectedModelIssue,
   setupRepair,
 }: {
+  newNative?: boolean;
+  needsRoster?: boolean;
   agentAdapters: AgentAdapterRecord[];
   hasConfiguredProviders: boolean;
   isRemoteRuntime: boolean;
@@ -339,7 +332,10 @@ function buildStartGuideItems({
   setupRepair: ChatSetupRepairState | null;
 }): StartGuideItem[] {
   const modelNeedsAttention =
-    !hasConfiguredProviders || modelRouteUnavailable || Boolean(selectedModelIssue);
+    !hasConfiguredProviders ||
+    modelRouteUnavailable ||
+    Boolean(selectedModelIssue) ||
+    setupRepair?.kind === "teammate_tools_unavailable";
   const agentFound = agentAdapters.some((adapter) => adapter.available);
   const personalRemoteAgentLogin = agentAdapters.some(
     (adapter) => adapter.remote_credential_ok && adapter.remote_credential_mode === "local_login",
@@ -347,19 +343,25 @@ function buildStartGuideItems({
   const workspaceNeedsAttention = setupRepair?.action === "choose_workspace";
   return [
     {
-      detail: isRemoteRuntime
-        ? "Add an API-key provider in Connections."
-        : "Add a provider, or use detected local model apps.",
+      detail: hasConfiguredProviders
+        ? "Check model availability and tool support in Connections."
+        : isRemoteRuntime
+          ? "Add an API-key provider in Connections."
+          : "Add a provider, or use detected local model apps.",
       icon: Icons.model,
       label: "Models",
       status: modelNeedsAttention ? "Needed" : "Ready",
       tone: modelNeedsAttention ? "needed" : "ready",
     },
     {
-      detail: "Choose a folder when chats need files, diffs, tasks, or project context.",
+      detail: needsRoster
+        ? "Choose a project teammate to start in a managed workspace."
+        : newNative
+          ? "Your Personal teammate starts in an empty managed workspace."
+          : "Choose a folder for your agent to work in.",
       icon: Icons.folder,
       label: "Workspace",
-      status: workspaceNeedsAttention ? "Needed" : "Optional",
+      status: newNative ? "Managed" : workspaceNeedsAttention ? "Needed" : "Optional",
       tone: workspaceNeedsAttention ? "needed" : "optional",
     },
     {

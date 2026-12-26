@@ -40,7 +40,7 @@ async function openNonvisionChat(page: Page, toolsEnabled: boolean) {
   }, toolsEnabled);
   await page.goto("/");
   if (toolsEnabled)
-    await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+    await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   else await page.getByRole("link", { name: /Chat Existing Hecate chat/ }).click();
   const providerPicker = page.getByRole("button", { name: /provider picker/i });
   await providerPicker.click();

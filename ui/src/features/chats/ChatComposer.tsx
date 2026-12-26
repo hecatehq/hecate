@@ -2525,6 +2525,7 @@ function updateDraftAgentConfigOptions(
 
 export function repairActionIcon(repair: ChatSetupRepairState) {
   switch (repair.action) {
+    case "open_project":
     case "choose_workspace":
       return Icons.folder;
     case "open_agent_setup":

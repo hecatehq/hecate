@@ -525,14 +525,14 @@ describe("ChatView input", () => {
       ],
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    expect(screen.getByRole("button", { name: "New Hecate chat" })).toBeTruthy();
-    const picker = screen.getByRole("button", { name: "Choose agent for new chat" });
+    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeTruthy();
+    const picker = screen.getByRole("button", { name: "Choose agent for new conversation" });
 
     const user = userEvent.setup();
     await user.click(picker);
     const options = within(screen.getByRole("listbox")).getAllByRole("option");
     expect(options.map((option) => option.textContent?.replace(/\s+/g, " ").trim())).toEqual([
-      "Hecatelocal",
+      "Hecatebuilt-in",
       "Codexsetup",
       "Claude Codesetup",
       "Grok Buildsetup",
@@ -658,6 +658,90 @@ describe("ChatView input", () => {
     expect(createChatSession).not.toHaveBeenCalled();
   });
 
+  const approvedGrokBuild = {
+    id: "grok_build",
+    name: "Grok Build",
+    kind: "acp",
+    command: "grok",
+    available: true,
+    status: "available",
+    cost_mode: "external",
+    executable_trust: {
+      schema_version: "hecate.external-agent-executable.v1",
+      state: "approved",
+    },
+  };
+
+  it.each([
+    { projectAvailable: true, workspace: "" },
+    { projectAvailable: false, workspace: "/unrelated" },
+  ])(
+    "blocks new external agents without a project folder (project available $projectAvailable)",
+    async ({ projectAvailable, workspace }) => {
+      const project = linkedProjectFixture();
+      const onNavigate = vi.fn();
+      const createChatSession = vi.fn();
+      const chooseAgentWorkspace = vi.fn();
+      const fixture = setup(
+        {
+          activeProjectID: project.id,
+          projects: projectAvailable ? [project] : [],
+          activeChatSessionID: "",
+          chatTarget: "external_agent",
+          agentAdapterID: "grok_build",
+          newChatAgentID: "grok_build",
+          agentWorkspace: workspace,
+          message: "Keep my draft",
+          agentAdapters: [approvedGrokBuild],
+        },
+        { createChatSession, chooseAgentWorkspace },
+      );
+      render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, fixture));
+      expect(screen.getByRole("button", { name: "New Grok Build chat" })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: /^Choose (folder|workspace)/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
+      const sidebar = within(screen.getByRole("complementary", { name: "Teammates" }));
+      expect(
+        sidebar.getByText(projectAvailable ? /Add folder.*No project/ : /unavailable.*No project/),
+      ).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: "Open project" }));
+      expect(onNavigate).toHaveBeenCalledWith("projects", { projectID: project.id });
+      expect(createChatSession).not.toHaveBeenCalled();
+      expect(chooseAgentWorkspace).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { projectID: "", label: "Choose folder for Grok Build", disabled: false },
+    { projectID: "proj_1", label: "New Grok Build chat", disabled: true },
+  ])(
+    "keeps a resumed external agent's own folder separate from $label",
+    ({ projectID, label, disabled }) => {
+      const fixture = setup({
+        activeProjectID: projectID,
+        projects: [linkedProjectFixture()],
+        chatTarget: "external_agent",
+        agentAdapterID: "grok_build",
+        newChatAgentID: "grok_build",
+        agentWorkspace: "",
+        agentAdapters: [approvedGrokBuild],
+        activeChatSession: {
+          id: "resumed",
+          agent_id: "grok_build",
+          project_id: projectID,
+          workspace: "/session/owned",
+          status: "idle",
+          messages: [],
+        },
+        message: "Continue here",
+      });
+      render(withRuntimeConsole(<ChatView />, fixture));
+      expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Choose workspace" })).toBeNull();
+      expect(screen.getByRole("button", { name: label })).toHaveProperty("disabled", disabled);
+    },
+  );
+
   it("uses the selected project root as the workspace for new external-agent chats", async () => {
     const createChatSession = vi.fn(async () => undefined);
     const project: ProjectRecord = {
@@ -731,7 +815,7 @@ describe("ChatView input", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    const newChatButton = screen.getByRole("button", { name: "New Hecate chat" });
+    const newChatButton = screen.getByRole("button", { name: "New personal conversation" });
     expect(newChatButton).not.toBeDisabled();
     expect(
       screen.queryByText("Choose a workspace in the chat view before starting agent chats."),
@@ -757,7 +841,7 @@ describe("ChatView input", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    const newChatButton = screen.getByRole("button", { name: "New Hecate chat" });
+    const newChatButton = screen.getByRole("button", { name: "New personal conversation" });
     expect(newChatButton).not.toBeDisabled();
     expect(
       screen.queryByText("Choose a workspace in the chat view before starting agent chats."),
@@ -3448,7 +3532,7 @@ describe("ChatView input", () => {
     const { rerender } = render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "New Hecate chat" }));
+    await user.click(screen.getByRole("button", { name: "New personal conversation" }));
     await user.click(screen.getByRole("button", { name: "Chat settings" }));
     await user.click(screen.getByRole("button", { name: "Compact command output on" }));
     expect(setHecateRTKEnabled).toHaveBeenCalledWith(false);
@@ -3600,7 +3684,7 @@ describe("ChatView input", () => {
   it("disables the send button when message is empty", () => {
     const { state, actions } = setup({ message: "" });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    fireEvent.click(screen.getByRole("button", { name: /new .* chat/i }));
+    fireEvent.click(screen.getByRole("button", { name: "New personal conversation" }));
     const send = document.querySelector("button[type='submit']") as HTMLButtonElement;
     expect(send.disabled).toBe(true);
   });
@@ -5052,7 +5136,25 @@ describe("ChatView input", () => {
     expect(screen.getByText("LM Studio endpoint already exists")).toBeTruthy();
   });
 
-  it("shows a first-run setup state when providers and agents are unavailable", () => {
+  it("explains the managed workspace before the first Personal conversation", () => {
+    const { state, actions } = setup({
+      activeChatSession: null,
+      agentWorkspace: "",
+      settingsConfig: { backend: "memory", providers: [], policy_rules: [], events: [] },
+      providerScopedModels: [],
+      agentAdapters: [],
+    });
+    render(withRuntimeConsole(<ChatView />, { state, actions }));
+    const guide = within(screen.getByLabelText("Start checklist"));
+    expect(
+      guide.getByText("Your Personal teammate starts in an empty managed workspace."),
+    ).toBeVisible();
+    expect(guide.getByText("Managed")).toBeVisible();
+    expect(screen.queryByText("Hecate chat")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Choose folder/ })).toBeNull();
+  });
+
+  it("keeps the existing chat composer when providers and agents are unavailable", () => {
     const { state, actions } = setup({
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
@@ -5077,8 +5179,8 @@ describe("ChatView input", () => {
     expect(screen.getByText("Workspace")).toBeTruthy();
     expect(screen.getByText("Agents")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Open Connections/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "New Hecate chat" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Choose agent for new chat" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choose agent for new conversation" })).toBeTruthy();
     const textarea = screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
     expect(textarea.disabled).toBe(false);
     const send = screen.getByRole("button", { name: "Send message" }) as HTMLButtonElement;
@@ -7637,14 +7739,14 @@ describe("ChatView teammates sidebar", () => {
     return date.toISOString();
   }
 
-  it("shows 'No chats yet' when chatSessions is empty", () => {
+  it("shows 'No conversations yet' when chatSessions is empty", () => {
     const { state, actions } = setup({
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
       chatSessions: [],
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    expect(screen.getByText(/No chats yet/i)).toBeTruthy();
+    expect(screen.getByText(/No conversations yet/i)).toBeTruthy();
   });
 
   it("renders one row per chat with title", () => {
@@ -7725,7 +7827,7 @@ describe("ChatView teammates sidebar", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Search chats"), "anthropic");
+    await user.type(screen.getByLabelText("Search conversations"), "anthropic");
     expect(screen.getByText("Budget check")).toBeTruthy();
     expect(screen.queryByText("Release notes cleanup")).toBeNull();
   });
@@ -7754,7 +7856,7 @@ describe("ChatView teammates sidebar", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Search chats"), "failed");
+    await user.type(screen.getByLabelText("Search conversations"), "failed");
     expect(screen.getByText("Cursor repro")).toBeTruthy();
     expect(screen.queryByText("Codex refactor")).toBeNull();
   });
@@ -8076,8 +8178,8 @@ describe("ChatView external-agent target", () => {
     await user.click(traceButton);
     expect(onOpenTrace).toHaveBeenCalledWith("req_codex_123456");
     expect(screen.getAllByText("Codex").length).toBeGreaterThan(0);
-    const agentPicker = screen.getByRole("button", { name: "Choose agent for new chat" });
-    expect(screen.getByRole("button", { name: "New Hecate chat" })).toBeTruthy();
+    const agentPicker = screen.getByRole("button", { name: "Choose agent for new conversation" });
+    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeTruthy();
     await user.click(agentPicker);
     const claudeOption = screen.getByRole("option", { name: /Claude Code/ });
     expect(claudeOption).not.toHaveAttribute("aria-disabled");
@@ -8210,7 +8312,7 @@ describe("ChatView external-agent target", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Choose agent for new chat" }));
+    await user.click(screen.getByRole("button", { name: "Choose agent for new conversation" }));
     await user.click(screen.getByText("Claude Code"));
     expect(setNewChatAgent).toHaveBeenCalledWith("claude_code");
   });
@@ -8244,7 +8346,7 @@ describe("ChatView external-agent target", () => {
 
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
-    await screen.findByRole("button", { name: "Choose agent for new chat" });
+    await screen.findByRole("button", { name: "Choose agent for new conversation" });
     expect(screen.getByText("Codex found")).toBeTruthy();
     expect(
       screen.getByText(
@@ -10526,6 +10628,14 @@ describe("ChatView external-agent target", () => {
   it("requires a workspace before sending to an external agent", () => {
     const { state, actions } = setup({
       chatTarget: "external_agent",
+      providerFilter: "openai",
+      model: "unavailable-model",
+      settingsConfig: {
+        backend: "memory",
+        providers: [{ id: "openai", name: "OpenAI", kind: "cloud", credential_configured: true }],
+        policy_rules: [],
+        events: [],
+      },
       message: "run codex",
       agentWorkspace: "",
       agentAdapters: [
@@ -10542,6 +10652,8 @@ describe("ChatView external-agent target", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
+    expect(screen.queryByLabelText("Start checklist")).toBeNull();
+    expect(screen.getByRole("button", { name: "Choose workspace" })).toBeVisible();
     const send = document.querySelector("button[type='submit']") as HTMLButtonElement;
     expect(send.disabled).toBe(true);
   });
@@ -10957,7 +11069,7 @@ describe("ChatView session title", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /New Hecate chat/i }));
+    await user.click(screen.getByRole("button", { name: /New personal conversation/i }));
 
     expect(createChatSession).toHaveBeenCalled();
     expect(screen.queryByText("New chat")).toBeNull();
@@ -11763,7 +11875,7 @@ describe("ChatView New chat button", () => {
     const { rerender } = render(
       withRuntimeConsole(<ChatView onSelectChat={onSelectChat} />, { state, actions }),
     );
-    await user.click(screen.getByRole("button", { name: /new .* chat/i }));
+    await user.click(screen.getByRole("button", { name: "New personal conversation" }));
     expect(createChatSession).toHaveBeenCalled();
     const nextState = setup({
       ...state,
@@ -11806,7 +11918,7 @@ describe("ChatView New chat button", () => {
     const user = userEvent.setup();
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
-    await user.click(screen.getByRole("button", { name: /new .* chat/i }));
+    await user.click(screen.getByRole("button", { name: "New personal conversation" }));
 
     expect(selectChatSession).not.toHaveBeenCalled();
     expect(createChatSession).not.toHaveBeenCalled();
@@ -11940,7 +12052,7 @@ describe("ChatView session focus", () => {
       ]),
     });
     const view = render(withRuntimeConsole(<ChatView />, { state, actions }));
-    const searchInput = screen.getByRole("textbox", { name: "Search chats" });
+    const searchInput = screen.getByRole("textbox", { name: "Search conversations" });
     searchInput.focus();
 
     view.rerender(
@@ -11970,7 +12082,7 @@ describe("ChatView session focus", () => {
     const user = userEvent.setup();
     const { rerender } = render(withRuntimeConsole(<ChatView />, { state, actions }));
     // Move focus elsewhere to detect the jump.
-    const searchInput = screen.getByRole("textbox", { name: "Search chats" });
+    const searchInput = screen.getByRole("textbox", { name: "Search conversations" });
     searchInput.focus();
     expect(document.activeElement).toBe(searchInput);
     // Click the chat row — the only user-driven chat switch.
@@ -11995,7 +12107,7 @@ describe("ChatView session focus", () => {
       activeChatSessionID: "",
     });
     const { rerender } = render(withRuntimeConsole(<ChatView />, { state, actions }));
-    const searchInput = screen.getByRole("textbox", { name: "Search chats" });
+    const searchInput = screen.getByRole("textbox", { name: "Search conversations" });
     searchInput.focus();
     const next = { ...state, activeChatSessionID: "s1" };
     rerender(withRuntimeConsole(<ChatView />, { state: next, actions }));
@@ -12041,7 +12153,7 @@ describe("ChatView history pagination", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    await user.type(screen.getByRole("textbox", { name: "Search chats" }), "older match");
+    await user.type(screen.getByRole("textbox", { name: "Search conversations" }), "older match");
     expect(screen.queryByRole("button", { name: "Search earlier chats" })).toBeNull();
     expect(loadMoreChatSessions).not.toHaveBeenCalled();
   });

@@ -217,7 +217,13 @@ export function ChatView({
   const providerActions = useWiredProviderActions();
   const dashboardActions = useWiredDashboardActions();
   const activeProjectWorkspace = projectDefaultWorkspace(projects.activeProject);
-  const agentWorkspace = chat.state.agentWorkspace || activeProjectWorkspace;
+  const newProjectAgent =
+    chatTarget === "external_agent" &&
+    !chat.state.activeChatSessionID &&
+    Boolean(projects.activeProjectID);
+  const agentWorkspace = newProjectAgent
+    ? activeProjectWorkspace
+    : chat.state.agentWorkspace || activeProjectWorkspace;
   const isRemoteRuntime = isRemoteRuntimeSession(runtime.state.sessionInfo);
   const requiresTypedWorkspacePath = isRemoteRuntime || isMobileTauriRuntime();
   const runtimeLabel = runtime.state.sessionInfo?.runtime_host.label?.trim() || "selected runtime";
@@ -311,7 +317,6 @@ export function ChatView({
     selectChatSession: chatActions.selectChatSession,
     setAgentWorkspace: chatActions.updateAgentWorkspace,
     setChatConfigOption: chatActions.setChatConfigOption,
-    setChatTarget: chatActions.setChatTarget,
     setChatToolsEnabled: chatActions.setChatToolsEnabled,
     setHecateRTKEnabled: chatActions.setHecateRTKEnabled,
     setHecateWorkspaceMode: chatActions.setHecateWorkspaceMode,
@@ -513,7 +518,7 @@ export function ChatView({
   const selectableModels = (() => {
     // Scope the model list to providers the operator has explicitly
     // configured. The /v1/models endpoint may return models from
-    // env-driven providers too, but those aren't routable from Chats
+    // env-driven providers too, but those aren't routable from Teammates
     // unless the settings store knows about them.
     if (!providerConfigLoaded) return state.providerScopedModels;
     if (configuredProviders.length === 0) return [];
@@ -624,9 +629,12 @@ export function ChatView({
     Boolean(selectedAgent) &&
     !selectedAgent?.available &&
     selectedAgent?.remote_credential_ok !== false;
-  // newChatAgentID is already computed at the top of the component
-  // via useNewChatAgentID(); no need to re-derive here.
-  const nothingRunnable = !state.loading && modelRouteUnavailable && agentRouteUnavailable;
+  const needsFirstConnection =
+    isHecateChat &&
+    !state.loading &&
+    !hasConfiguredProviders &&
+    modelRouteUnavailable &&
+    agentRouteUnavailable;
   const activeHecateAgentSegment = activeTaskBackedHecateSegment(state.activeChatSession);
   const hecateAgentBusy =
     isHecateChat &&
@@ -662,7 +670,11 @@ export function ChatView({
     : selectedProviderName;
   const latestChatUsage = isAgentChat ? findLatestAgentUsage(state.activeChatSession) : null;
   const selectedModelIssue =
-    !hecateAgentModelLocked && providerConfigLoaded && state.model && selectableModels.length > 0
+    isHecateChat &&
+    !hecateAgentModelLocked &&
+    providerConfigLoaded &&
+    state.model &&
+    selectableModels.length > 0
       ? buildSelectedModelIssue({
           model: state.model,
           providerFilter: state.providerFilter,
@@ -694,6 +706,10 @@ export function ChatView({
     isProjectTeammate && !state.activeChatSession?.task_id
       ? ""
       : state.activeChatSession?.workspace || (isTeammate ? "" : state.agentWorkspace);
+  // Switching project scopes resets the new-session folder. An existing
+  // external session still sends from its own workspace.
+  const workspaceForTurn =
+    isExternalAgentChat && selectedChatReady ? activeWorkspacePath : state.agentWorkspace;
   // Keep marks when closing the inspector, but never carry them into another chat.
   const workspaceReviewMarks = useRef<WorkspaceReviewMarks>(new Map());
   useLayoutEffect(() => {
@@ -760,13 +776,14 @@ export function ChatView({
     hasConfiguredProviders,
     modelRouteUnavailable,
     selectedModelIssue,
-    workspace: state.agentWorkspace,
+    workspace: workspaceForTurn,
     selectedAgentID: selectedAgent?.id,
     selectedAgentName: selectedAgent?.name,
     selectedAgentAvailable: Boolean(selectedAgent?.available),
     anyAgentAvailable: availableAgents.length > 0,
     externalAgentSetupRequired: externalAgentLaunchBlocked,
     selectedAgentReadiness,
+    newAgentProject: newProjectAgent ? projects.activeProject : undefined,
   });
   const externalAgentModelRequired = externalAgentRequiresModelSelection(
     externalAgentConfigOptions,
@@ -967,7 +984,7 @@ export function ChatView({
     (!isAgentChat && modelRouteUnavailable) ||
     (!agentBusy &&
       isExternalAgentChat &&
-      (!state.agentWorkspace.trim() || !selectedAgent?.available)) ||
+      (!workspaceForTurn.trim() || !selectedAgent?.available)) ||
     (!agentBusy && isExternalAgentChat && externalAgentLaunchBlocked) ||
     (!agentBusy &&
       isHecateAgentChat &&
@@ -1542,7 +1559,6 @@ export function ChatView({
     <MasterDetailWorkspace className={`chat-view${sidebarOpen ? " chat-view--sidebar-open" : ""}`}>
       {sidebarOpen && (
         <ChatSidebar
-          isAgentChat={isAgentChat}
           onOpenProjectRoster={
             onNavigate &&
             ((projectID) => {
@@ -1575,30 +1591,20 @@ export function ChatView({
             textareaRef.current?.focus();
             return true;
           }}
-          onCreateChat={(agentID, projectID, agentPresetID, workspaceSkills, teammate) => {
+          onCreateChat={(request) => {
             if (blockForWorkspaceDiscard()) return;
             createdChatNavigationPendingRef.current = true;
             setApprovalModal(null);
             setChatSettingsOpen(false);
+            const teammate = "teammateID" in request;
             setDraftChatStarted(!teammate);
             focusComposerWhenReady();
             if (teammate) {
               setStartingTeammate(true);
-              void actions
-                .createChatSession({
-                  ...teammate,
-                  ...(projectID ? { projectID } : {}),
-                  ...(agentPresetID && teammate.teammateID === "personal" ? { agentPresetID } : {}),
-                })
-                .finally(() => setStartingTeammate(false));
+              void actions.createChatSession(request).finally(() => setStartingTeammate(false));
               return;
             }
-            void actions.createChatSession({
-              agentID,
-              projectID,
-              agentPresetID,
-              workspaceSkills,
-            });
+            void actions.createChatSession(request);
           }}
           onChooseWorkspace={() => void chooseWorkspace()}
           closeButtonRef={sidebarCloseButtonRef}
@@ -1776,7 +1782,6 @@ export function ChatView({
                     isTeammate={isTeammate}
                     sharedWorkspace={Boolean(activeTeammate?.workspace_origin_id)}
                     isProjectTeammate={isProjectTeammate}
-                    isAgentChat={isAgentChat}
                     isHecateChat={isHecateChat}
                     isExternalAgentChat={isExternalAgentChat}
                     externalAgentSessionPrepared={selectedChatReady}
@@ -1786,7 +1791,7 @@ export function ChatView({
                     selectedModelIssue={selectedModelIssue}
                     modelMutationDisabled={selectedChatCancelling || workspaceDiscardPending}
                     agentRouteUnavailable={isExternalAgentChat && agentRouteUnavailable}
-                    nothingRunnable={nothingRunnable}
+                    needsFirstConnection={needsFirstConnection}
                     agentAdapters={state.agentAdapters}
                     selectedAgent={selectedAgent}
                     selectedAgentUnavailable={selectedAgentUnavailable}
@@ -1810,16 +1815,16 @@ export function ChatView({
                       actions.setModel(model);
                     }}
                     onChooseWorkspace={() => void chooseWorkspace()}
+                    onOpenProject={() => {
+                      if (canOpenProject())
+                        onNavigate?.("projects", { projectID: projects.activeProjectID });
+                    }}
                     onOpenAgentSetup={() => openAgentSetup()}
                     onQuickAddLocalProviders={(discoveries) => {
                       if (blockForWorkspaceDiscard()) return;
                       void quickAddLocalProviders(discoveries);
                     }}
                     onRefreshQuickLocalProviders={refreshQuickLocalProviders}
-                    onSwitchTarget={(target) => {
-                      if (blockForWorkspaceDiscard()) return;
-                      actions.setChatTarget(target);
-                    }}
                     rtkAvailable={state.hecateRTKAvailable}
                     rtkPath={state.hecateRTKPath}
                     rtkEnabled={state.hecateRTKEnabled}

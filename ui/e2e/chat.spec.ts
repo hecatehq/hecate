@@ -12,9 +12,8 @@ import {
 import { Buffer } from "node:buffer";
 import type { Page } from "@playwright/test";
 
-// Chat tests need a populated provider list — without one, AppShell hides
-// the chat workspace behind a "No model providers configured" placeholder. Override
-// the default empty-list mock with the populated fixture for every chat test.
+// Teammate conversations need a tool-capable model. First-run tests override
+// this fixture to exercise setup without a provider.
 const test = baseTest.extend<{ page: Page }>({
   page: async ({ page }, use) => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -28,12 +27,11 @@ const test = baseTest.extend<{ page: Page }>({
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  // Chat is the default workspace
   await page.waitForSelector(".hecate-activitybar");
 });
 
-async function startHecateChat(page: Page) {
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+async function startPersonalConversation(page: Page) {
+  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect(page.getByText(/^Personal teammate · Hecate · Tools (on|required)$/)).toBeVisible();
 }
 
@@ -53,15 +51,9 @@ async function chooseComposerModel(page: Page, model = "claude-sonnet-4-6") {
   await expect(modelBtn).toContainText(model);
 }
 
-async function switchToModel(page: Page, selectModel = true) {
-  await startHecateChat(page);
-  const useModel = page.getByRole("button", { name: "Use model", exact: true });
-  if (await useModel.isVisible()) {
-    await useModel.click();
-  }
-  if (selectModel) {
-    await chooseComposerModel(page);
-  }
+async function startWithModel(page: Page) {
+  await startPersonalConversation(page);
+  await chooseComposerModel(page);
 }
 
 async function mockAvailableAgentAdapters(page: Page) {
@@ -123,7 +115,7 @@ async function mockAvailableAgentAdapters(page: Page) {
 }
 
 test("renders the message textarea and send button", async ({ page }) => {
-  await startHecateChat(page);
+  await startPersonalConversation(page);
   await expect(page.locator("textarea")).toBeVisible();
   await expect(page.locator("button[type='submit']")).toBeVisible();
 });
@@ -207,7 +199,7 @@ test("browser dictation records and inserts an editable draft", async ({ page })
     });
   });
 
-  await startHecateChat(page);
+  await startPersonalConversation(page);
   const start = page.getByRole("button", { name: "Start dictation" });
   await expect(start).toBeEnabled();
   await start.click();
@@ -269,7 +261,7 @@ test("browser-managed dictation inserts a draft without a provider upload", asyn
   await page.reload();
   await page.waitForSelector(".hecate-activitybar");
 
-  await startHecateChat(page);
+  await startPersonalConversation(page);
   const route = page.getByRole("combobox", { name: "Dictation route" });
   await expect(route).toHaveValue("");
   await route.selectOption("client:web-speech:browser-managed");
@@ -283,26 +275,29 @@ test("browser-managed dictation inserts a draft without a provider upload", asyn
 });
 
 test("send button is disabled when message is empty", async ({ page }) => {
-  await startHecateChat(page);
+  await startPersonalConversation(page);
   await page.locator("textarea").fill("");
   await expect(page.locator("button[type='submit']")).toBeDisabled();
 });
 
 test("send button becomes enabled when message has content", async ({ page }) => {
-  await switchToModel(page);
+  await startWithModel(page);
   await page.locator("textarea").fill("Hello");
   await expect(page.locator("button[type='submit']")).toBeEnabled();
 });
 
-test("empty Hecate Chat points operators to Connections before send", async ({ page }) => {
+test("empty Teammates workspace explains setup before the first send", async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockGatewayAPIs(page);
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
 
-  // Brand-new users land directly on the chat empty state with the
-  // onboarding panel — no "click New Hecate chat to get started" detour.
   await expect(page.getByText("Connect a model or agent")).toBeVisible();
+  await expect(
+    page.getByText("Your Personal teammate starts in an empty managed workspace."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "New personal conversation" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New Hecate chat" })).toHaveCount(0);
   await page.getByRole("button", { name: "Open Connections" }).click();
   await expect(page.locator(".hecate-activitybar [aria-current='page']")).toHaveAttribute(
     "aria-label",
@@ -311,7 +306,7 @@ test("empty Hecate Chat points operators to Connections before send", async ({ p
 });
 
 test("model picker opens and lists models from mock data", async ({ page }) => {
-  await switchToModel(page);
+  await startWithModel(page);
   // Wait for models to load, then open the picker
   const modelBtn = page.getByRole("button", { name: /model picker/i });
   await modelBtn.click();
@@ -322,7 +317,7 @@ test("model picker opens and lists models from mock data", async ({ page }) => {
 });
 
 test("model picker filters by search input", async ({ page }) => {
-  await switchToModel(page);
+  await startWithModel(page);
   const modelBtn = page.getByRole("button", { name: /model picker/i });
   await modelBtn.click();
 
@@ -336,7 +331,7 @@ test("model picker filters by search input", async ({ page }) => {
 test("Hecate composer provider and model controls match shared chat dropdowns", async ({
   page,
 }) => {
-  await startHecateChat(page);
+  await startPersonalConversation(page);
 
   const providerBtn = page.getByRole("button", { name: /provider picker/i });
   await expect(providerBtn).toContainText("provider");
@@ -355,7 +350,7 @@ test("Hecate composer provider and model controls match shared chat dropdowns", 
 });
 
 test("selecting a model closes the picker and updates the button label", async ({ page }) => {
-  await switchToModel(page, false);
+  await startPersonalConversation(page);
   const modelBtn = page.getByRole("button", { name: /model picker/i });
   await modelBtn.click();
 
@@ -410,7 +405,7 @@ test("named local connections submit their own provider and model", async ({ pag
     }),
   );
   await page.goto("/");
-  await startHecateChat(page);
+  await startPersonalConversation(page);
   const picker = page.getByRole("button", { name: /provider picker/i });
   await picker.click();
   await page.getByRole("option", { name: "Ollama", exact: true }).click();
@@ -432,7 +427,7 @@ test("named local connections submit their own provider and model", async ({ pag
 });
 
 test("provider picker shows healthy providers", async ({ page }) => {
-  await switchToModel(page, false);
+  await startPersonalConversation(page);
   const healthyProviders = MOCK_PROVIDERS.filter((p) => p.healthy);
   const providerBtn = page.getByRole("button", { name: /provider picker/i });
   await providerBtn.click();
@@ -444,7 +439,7 @@ test("provider picker shows healthy providers", async ({ page }) => {
 });
 
 test("New chat keeps an unsent draft on the active empty chat", async ({ page }) => {
-  await switchToModel(page);
+  await startWithModel(page);
   let createStarted = false;
   let createCount = 0;
   let releaseCreate: (() => void) | undefined;
@@ -460,16 +455,20 @@ test("New chat keeps an unsent draft on the active empty chat", async ({ page })
   });
 
   await page.locator("textarea").fill("some prior message");
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).evaluate((button) => {
-    (button as HTMLButtonElement).click();
-    (button as HTMLButtonElement).click();
-  });
+  await page
+    .getByRole("button", { name: "New personal conversation", exact: true })
+    .evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click();
+    });
   await expect.poll(() => createStarted).toBe(true);
   await expect.poll(() => createCount).toBe(1);
   await expect(page.getByText("Starting teammate conversation…")).toBeVisible();
   await expect(page.locator("textarea")).toHaveCount(0);
   await expect(page.locator("button[type='submit']")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "New Hecate chat", exact: true })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "New personal conversation", exact: true }),
+  ).toBeDisabled();
   await expect(page.getByRole("button", { name: "Stop active task" })).toHaveCount(0);
   await expect(page.getByText(/Hecate Chat is working/)).toHaveCount(0);
 
@@ -481,7 +480,9 @@ test("New chat keeps an unsent draft on the active empty chat", async ({ page })
   await page.locator('a[href*="chat=chat-e2e-1"]').click();
   await expect(page.locator("textarea")).toHaveValue("some prior message");
   await expect(page.locator("button[type='submit']")).toBeEnabled();
-  await expect(page.getByRole("button", { name: "New Hecate chat", exact: true })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "New personal conversation", exact: true }),
+  ).toBeEnabled();
 });
 
 test("New chat creates an external-agent session with controls before the first prompt", async ({
@@ -603,7 +604,7 @@ test("New chat creates an external-agent session with controls before the first 
   await commands.getByRole("option", { name: "Insert /web command" }).click();
   await expect(composer).toHaveValue("/web ");
 
-  await page.getByRole("button", { name: "Choose agent for new chat" }).click();
+  await page.getByRole("button", { name: "Choose agent for new conversation" }).click();
   await expect(page.getByRole("option", { name: /Codex/ })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -636,7 +637,7 @@ test("personal conversations do not inspect or inherit frozen workspace skills",
   const createRequest = page.waitForRequest(
     (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
   );
-  await startHecateChat(page);
+  await startPersonalConversation(page);
   const create = (await createRequest).postDataJSON();
   expect(create).toMatchObject({ teammate_id: "personal", workspace_mode: "persistent" });
   expect(create).not.toHaveProperty("workspace_skills");
@@ -644,7 +645,7 @@ test("personal conversations do not inspect or inherit frozen workspace skills",
   expect(inspections).toEqual([]);
 });
 
-test("New Hecate chat uses a managed personal teammate even with tools off and no folder", async ({
+test("New personal conversation uses a managed personal teammate even with tools off and no folder", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -656,7 +657,7 @@ test("New Hecate chat uses a managed personal teammate even with tools off and n
   const createRequest = page.waitForRequest(
     (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
   );
-  await startHecateChat(page);
+  await startPersonalConversation(page);
   const create = (await createRequest).postDataJSON();
   expect(create).toMatchObject({
     agent_id: "hecate",
@@ -823,7 +824,7 @@ test("a teammate never falls back to direct chat for a model without tool suppor
     if (req.method() === "POST" && req.url().endsWith("/messages")) sends.push(req.url());
   });
   await page.goto("/chats");
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chat settings" })).toBeVisible();
   await chooseComposerModel(page);
   await expect(page.getByText("Choose a tool-capable model").first()).toBeVisible();
@@ -1075,7 +1076,9 @@ test("external-agent running turns keep controls stable and request cancel throu
   await page.locator("textarea").fill("Keep running while I inspect the controls [[keep-running]]");
   await page.locator("button[type='submit']").click();
 
-  await expect(page.getByRole("button", { name: "Choose agent for new chat" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Choose agent for new conversation" }),
+  ).toBeVisible();
   await expect(page.locator("textarea")).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop external agent" })).toBeVisible();
 
@@ -1180,11 +1183,14 @@ test("New chat falls back to Hecate when the remembered external agent needs set
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
 
-  const newHecateChat = page.getByRole("button", { name: "New Hecate chat", exact: true });
-  await expect(newHecateChat).toBeVisible();
-  await expect(newHecateChat).toBeEnabled();
+  const newPersonalConversation = page.getByRole("button", {
+    name: "New personal conversation",
+    exact: true,
+  });
+  await expect(newPersonalConversation).toBeVisible();
+  await expect(newPersonalConversation).toBeEnabled();
 
-  await page.getByRole("button", { name: "Choose agent for new chat" }).click();
+  await page.getByRole("button", { name: "Choose agent for new conversation" }).click();
   const grokOption = page.getByRole("option", { name: /Grok Build/ });
   await expect(grokOption).not.toHaveAttribute("aria-disabled");
   await expect(grokOption).toHaveAttribute(
@@ -1192,7 +1198,7 @@ test("New chat falls back to Hecate when the remembered external agent needs set
     /^Open Connections to set up Grok Build, then sign in with grok login\./,
   );
 
-  await newHecateChat.click();
+  await newPersonalConversation.click();
   await expect
     .poll(() => createBody)
     .toMatchObject({
@@ -1445,7 +1451,7 @@ test("keeps desktop file controls and dictation setup actions separate", async (
       value: undefined,
     });
   });
-  await switchToModel(page);
+  await startWithModel(page);
 
   const composerActions = page.getByRole("group", { name: "Composer actions" });
   const dictationRoute = page.getByRole("combobox", { name: "Dictation route" });
@@ -1593,7 +1599,7 @@ test("keeps repair actions out of active dictation in a narrow desktop composer"
   });
   await page.reload();
   await page.waitForSelector(".hecate-activitybar");
-  await switchToModel(page);
+  await startWithModel(page);
 
   const retry = page.getByRole("button", { name: "Retry dictation route check" });
   await expect(retry).toBeVisible();
@@ -1684,7 +1690,7 @@ test("keeps the phone composer controls contained when dictation needs setup", a
       value: undefined,
     });
   });
-  await switchToModel(page);
+  await startWithModel(page);
 
   const textarea = page.getByRole("textbox", { name: "Message" });
   const form = textarea.locator("xpath=ancestor::form");
@@ -1766,7 +1772,7 @@ test("moves focus into and back from a phone replacement panel opened by slash c
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await switchToModel(page);
+  await startWithModel(page);
 
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill("/settings");
@@ -1781,7 +1787,7 @@ test("moves focus into and back from a phone replacement panel opened by slash c
 });
 
 test("Enter-switch toggle is visible in the input toolbar and clickable", async ({ page }) => {
-  await switchToModel(page);
+  await startWithModel(page);
   // The label is one of "↵ to send" or "⌘+↵ to send" / "Ctrl+↵ to send" depending on OS.
   const toggle = page.locator("button").filter({ hasText: /↵ to send/ });
   await expect(toggle).toBeVisible();
@@ -1792,7 +1798,7 @@ test("Enter-switch toggle is visible in the input toolbar and clickable", async 
 });
 
 test("Enter-switch preference persists across reload via localStorage", async ({ page }) => {
-  await switchToModel(page);
+  await startWithModel(page);
   const toggle = page.locator("button").filter({ hasText: /↵ to send/ });
   const initial = await toggle.textContent();
   await toggle.click();
@@ -1801,7 +1807,7 @@ test("Enter-switch preference persists across reload via localStorage", async ({
 
   await page.reload();
   await page.waitForSelector(".hecate-activitybar");
-  await switchToModel(page);
+  await startWithModel(page);
   const reloaded = page.locator("button").filter({ hasText: /↵ to send/ });
   await expect(reloaded).toHaveText(after ?? "");
 });
@@ -1827,7 +1833,7 @@ test("workspace selection persists across reload", async ({ page }) => {
 // required for cloud provider X" wire message is humanized into a
 // Connections repair action before reaching the DOM.
 test("chat error renders inline with the humanized message", async ({ page }) => {
-  await switchToModel(page);
+  await startWithModel(page);
   await page.route(/\/hecate\/v1\/chat\/sessions\/[^/]+\/messages$/, (route) =>
     route.fulfill({
       status: 400,
@@ -2045,74 +2051,42 @@ test("agent chat previews failed tool stdout and stderr in Advanced details", as
   await expect(page.getByText("No output preview was captured for this snapshot.")).toHaveCount(0);
 });
 
-test("empty model chat can add all detected local providers in one click", async ({ page }) => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  await mockGatewayAPIs(page);
-  const created: Array<Record<string, unknown>> = [];
-  await page.route("/hecate/v1/settings/providers", async (route) => {
-    if (route.request().method() === "POST") {
-      created.push(JSON.parse(route.request().postData() ?? "{}"));
-    }
-    await route.fallback();
+for (const start of ["before", "after"] as const) {
+  test(`add detected providers ${start} opening a Personal conversation`, async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await mockGatewayAPIs(page);
+    const created: Array<Record<string, unknown>> = [];
+    await page.route("/hecate/v1/settings/providers", async (route) => {
+      if (route.request().method() === "POST") {
+        created.push(JSON.parse(route.request().postData() ?? "{}"));
+      }
+      await route.fallback();
+    });
+
+    await page.goto("/");
+    await page.waitForSelector(".hecate-activitybar");
+    if (start === "after") await startPersonalConversation(page);
+
+    await expect(page.getByText("Detected locally")).toBeVisible();
+    await expect(page.getByText("Ollama", { exact: true })).toBeVisible();
+    await expect(page.getByText("LM Studio", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Deselect Ollama" })).toContainText("Installed");
+    await expect(page.getByRole("button", { name: "Deselect LM Studio" })).toContainText("Running");
+    await expect(page.getByRole("button", { name: "Open Connections" })).toHaveCount(1);
+
+    await page.getByRole("button", { name: "Add selected" }).click();
+
+    await expect
+      .poll(() => created.map((body) => String(body.preset_id)).sort((a, b) => a.localeCompare(b)))
+      .toEqual(["lmstudio", "ollama"]);
+    await expect(page.getByText("No routable model")).toBeVisible();
+    await expect(page.getByText(/refresh Connections after loading a model/)).toBeVisible();
+    await expect(page.getByText("Connect a model or agent")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Add selected/i })).toHaveCount(0);
   });
+}
 
-  await page.goto("/");
-  await page.waitForSelector(".hecate-activitybar");
-  await switchToModel(page, false);
-
-  await expect(page.getByText("Detected locally")).toBeVisible();
-  await expect(page.getByText("Ollama", { exact: true })).toBeVisible();
-  await expect(page.getByText("LM Studio", { exact: true })).toBeVisible();
-  await expect(page.getByText("Installed")).toBeVisible();
-  await expect(page.getByText("Running")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open Connections" })).toHaveCount(1);
-
-  await page.getByRole("button", { name: "Add selected" }).click();
-
-  await expect
-    .poll(() => created.map((body) => String(body.preset_id)).sort((a, b) => a.localeCompare(b)))
-    .toEqual(["lmstudio", "ollama"]);
-  await expect(page.getByText("Connect a model or agent")).toBeVisible();
-  await expect(
-    page.getByText(/Add a model provider in Connections or set up a supported external agent/),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: /Add selected/i })).toHaveCount(0);
-});
-
-test("empty Hecate Agent chat can add all detected local providers in one click", async ({
-  page,
-}) => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  await mockGatewayAPIs(page);
-  const created: Array<Record<string, unknown>> = [];
-  await page.route("/hecate/v1/settings/providers", async (route) => {
-    if (route.request().method() === "POST") {
-      created.push(JSON.parse(route.request().postData() ?? "{}"));
-    }
-    await route.fallback();
-  });
-
-  await page.goto("/");
-  await page.waitForSelector(".hecate-activitybar");
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
-
-  await expect(page.getByText("Detected locally")).toBeVisible();
-  await expect(page.getByText("Ollama", { exact: true })).toBeVisible();
-  await expect(page.getByText("LM Studio", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open Connections" })).toHaveCount(1);
-
-  await page.getByRole("button", { name: "Add selected" }).click();
-
-  await expect
-    .poll(() => created.map((body) => String(body.preset_id)).sort((a, b) => a.localeCompare(b)))
-    .toEqual(["lmstudio", "ollama"]);
-  await expect(page.getByText("Connect a model or agent")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Add selected/i })).toHaveCount(0);
-});
-
-test("local provider quick-add makes model chat runnable without detected-provider setup", async ({
-  page,
-}) => {
+test("local provider quick-add makes the Personal teammate ready to work", async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockGatewayAPIs(page);
   const createdPresets = new Set<string>();
@@ -2224,7 +2198,7 @@ test("local provider quick-add makes model chat runnable without detected-provid
 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect(page.getByText("Detected locally")).toBeVisible();
 
   await page.getByRole("button", { name: "Add selected" }).click();
@@ -3799,12 +3773,11 @@ test("configured provider with no models shows troubleshooting, not detected-pro
 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
-  await switchToModel(page, false);
+  await startPersonalConversation(page);
 
-  await expect(page.getByText("Connect a model or agent")).toBeVisible();
-  await expect(
-    page.getByText(/Add a model provider in Connections or set up a supported external agent/),
-  ).toBeVisible();
+  await expect(page.getByText("No routable model")).toBeVisible();
+  await expect(page.getByText(/refresh Connections after loading a model/)).toBeVisible();
+  await expect(page.getByText("Connect a model or agent")).toHaveCount(0);
   await expect(page.getByText("Detected locally")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Add selected/i })).toHaveCount(0);
 });
@@ -3916,7 +3889,7 @@ test("selected-model readiness can switch to the backend-suggested fallback mode
 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
 
   await chooseComposerModel(page, "gpt-4o-mini");
   await expect(page.getByRole("button", { name: /model picker/i })).toContainText("gpt-4o-mini");

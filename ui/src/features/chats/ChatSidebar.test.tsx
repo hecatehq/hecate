@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChat } from "../../app/state/chat";
@@ -29,21 +30,16 @@ function AtomicCreationHarness({
   onCreateChat,
   onSelectSession,
 }: {
-  onCreateChat: (agentID: ChatAgentOptionID, projectID: string, agentPresetID?: string) => void;
+  onCreateChat: ComponentProps<typeof ChatSidebar>["onCreateChat"];
   onSelectSession: (sessionID: string) => Promise<boolean>;
 }) {
   const chat = useChat();
   return (
     <ChatSidebar
-      isAgentChat
       onSelectSession={onSelectSession}
-      onCreateChat={(agentID, projectID, agentPresetID) => {
+      onCreateChat={(request) => {
         if (chat.actions.beginChatCreation() === null) return;
-        if (agentPresetID) {
-          onCreateChat(agentID, projectID, agentPresetID);
-          return;
-        }
-        onCreateChat(agentID, projectID);
+        onCreateChat(request);
       }}
       onChooseWorkspace={() => undefined}
       onOpenAgentSetup={() => undefined}
@@ -90,7 +86,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={onSelectSession}
           onCreateChat={onCreateChat}
           onChooseWorkspace={() => undefined}
@@ -99,7 +94,7 @@ describe("ChatSidebar new-chat creation", () => {
         { state, actions: createRuntimeConsoleActions() },
       ),
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Search conversations" }), {
       target: { value: "samuel" },
     });
     const link = screen.getByRole("link", { name: "Chat Budget, Samuel" });
@@ -112,7 +107,7 @@ describe("ChatSidebar new-chat creation", () => {
     const trigger = screen.getByRole("button", { name: "New teammate conversation" });
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole("button", { name: "Sam · 87654321" }));
-    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, {
+    expect(onCreateChat).toHaveBeenCalledWith({
       teammateID: "tm_87654321",
     });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -146,7 +141,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={async () => true}
           onCreateChat={onCreateChat}
           onChooseWorkspace={() => undefined}
@@ -172,7 +166,7 @@ describe("ChatSidebar new-chat creation", () => {
     const named = await screen.findByRole("button", { name: "Personal teammate · 11111111" });
     expect(screen.getByRole("button", { name: "Personal teammate" })).toBeVisible();
     fireEvent.click(named);
-    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, {
+    expect(onCreateChat).toHaveBeenCalledWith({
       teammateID: reserved.id,
     });
   });
@@ -183,7 +177,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={async () => true}
           onCreateChat={onCreateChat}
           onChooseWorkspace={() => undefined}
@@ -200,7 +193,7 @@ describe("ChatSidebar new-chat creation", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("button", { name: "Personal teammate" }));
-    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, {
+    expect(onCreateChat).toHaveBeenCalledWith({
       teammateID: "personal",
     });
   });
@@ -211,7 +204,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={onSelectSession}
           onCreateChat={onCreateChat}
           onChooseWorkspace={() => undefined}
@@ -227,9 +219,10 @@ describe("ChatSidebar new-chat creation", () => {
       ),
     );
     expect(screen.queryByRole("button", { name: "Choose skills" })).toBeNull();
-    expect(screen.getByText("Personal teammate · Work policy")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "New Hecate chat" }));
-    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", undefined, undefined, {
+    expect(screen.getByRole("combobox", { name: "Personal teammate · Work policy" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "New Hecate chat" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New personal conversation" }));
+    expect(onCreateChat).toHaveBeenCalledWith({
       teammateID: "personal",
     });
     expect(onSelectSession).not.toHaveBeenCalled();
@@ -255,7 +248,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={onSelectSession}
           onCreateChat={onCreateChat}
           onChooseWorkspace={() => undefined}
@@ -267,8 +259,8 @@ describe("ChatSidebar new-chat creation", () => {
         },
       ),
     );
-    expect(screen.queryByRole("button", { name: "New Hecate chat" })).toBeNull();
-    expect(screen.queryByRole("combobox", { name: "Work policy for new Hecate chat" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New personal conversation" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Personal teammate · Work policy" })).toBeNull();
     const trigger = screen.getByRole("button", { name: "New project teammate conversation" });
     expect(getProjectRoster).not.toHaveBeenCalled();
     fireEvent.click(trigger);
@@ -282,7 +274,8 @@ describe("ChatSidebar new-chat creation", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole("button", { name: "Sasha" }));
-    expect(onCreateChat).toHaveBeenCalledWith("hecate", "p", undefined, undefined, {
+    expect(onCreateChat).toHaveBeenCalledWith({
+      projectID: "p",
       teammateID: "tm",
       expectedMembershipRevision: "v2",
     });
@@ -309,7 +302,7 @@ describe("ChatSidebar new-chat creation", () => {
       ),
     );
 
-    const newChatButton = screen.getByRole("button", { name: "New Hecate chat" });
+    const newChatButton = screen.getByRole("button", { name: "New personal conversation" });
     const defaultBrowserSummary = screen.getByRole("group", { name: "Browser permissions" });
     expect(defaultBrowserSummary).toHaveTextContent(
       "Browser permissions are disabled without a Work policy",
@@ -322,14 +315,13 @@ describe("ChatSidebar new-chat creation", () => {
 
     expect(onSelectSession).not.toHaveBeenCalled();
     expect(onCreateChat).toHaveBeenCalledTimes(1);
-    expect(onCreateChat).toHaveBeenCalledWith("hecate", "");
+    expect(onCreateChat).toHaveBeenCalledWith({ teammateID: "personal" });
   });
 
   it("requires the original route before changing a recovered Personal draft's policy", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={async () => true}
           onCreateChat={vi.fn()}
           onChooseWorkspace={() => undefined}
@@ -357,7 +349,7 @@ describe("ChatSidebar new-chat creation", () => {
         },
       ),
     );
-    const picker = screen.getByRole("combobox", { name: "Work policy for new Hecate chat" });
+    const picker = screen.getByRole("combobox", { name: "Personal teammate · Work policy" });
     expect(picker).toBeDisabled();
     expect(picker).toHaveAccessibleDescription(/Restore auto \/ first-model/);
   });
@@ -386,7 +378,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={async () => true}
           onCreateChat={onCreateChat}
           onChooseWorkspace={() => undefined}
@@ -396,7 +387,7 @@ describe("ChatSidebar new-chat creation", () => {
       ),
     );
     const refresh = screen.getByRole("button", { name: "Refresh work policies" });
-    const select = screen.getByRole("combobox", { name: "Work policy for new Hecate chat" });
+    const select = screen.getByRole("combobox", { name: "Personal teammate · Work policy" });
     fireEvent.focus(select);
     await screen.findByRole("option", { name: "Review" });
     fireEvent.change(select, { target: { value: policy.id } });
@@ -475,7 +466,6 @@ describe("ChatSidebar new-chat creation", () => {
     const sidebar = (newChatAgentID: ChatAgentOptionID) =>
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={async () => true}
           onCreateChat={onCreateChat}
           onChooseWorkspace={() => undefined}
@@ -502,7 +492,7 @@ describe("ChatSidebar new-chat creation", () => {
     const { rerender } = render(sidebar("hecate"));
 
     const presetSelect = screen.getByRole("combobox", {
-      name: "Work policy for new Hecate chat",
+      name: "Personal teammate · Work policy",
     });
     expect(mockedGetAgentPresets).not.toHaveBeenCalled();
     fireEvent.focus(presetSelect);
@@ -532,8 +522,9 @@ describe("ChatSidebar new-chat creation", () => {
     expect(browserSummary).toHaveTextContent("Tools alone does not grant access");
     expect(browserSummary).toHaveTextContent("browser readiness is not implied");
 
-    fireEvent.click(screen.getByRole("button", { name: "New Hecate chat" }));
-    expect(onCreateChat).toHaveBeenCalledWith("hecate", "", "chat_review", undefined, {
+    fireEvent.click(screen.getByRole("button", { name: "New personal conversation" }));
+    expect(onCreateChat).toHaveBeenCalledWith({
+      agentPresetID: "chat_review",
       teammateID: "personal",
     });
     vi.mocked(getTeammates).mockResolvedValue({
@@ -541,7 +532,7 @@ describe("ChatSidebar new-chat creation", () => {
       data: [{ id: "tm", name: "Sasha", created_at: "", updated_at: "" }],
     });
     rerender(sidebar("claude_code"));
-    expect(screen.queryByRole("combobox", { name: "Work policy for new Hecate chat" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Personal teammate · Work policy" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New teammate conversation" }));
     const personal = await screen.findByRole("button", {
       name: /Personal teammate/,
@@ -551,12 +542,13 @@ describe("ChatSidebar new-chat creation", () => {
     );
     expect(personal).toHaveTextContent("https://app.example.test");
     fireEvent.click(personal);
-    expect(onCreateChat).toHaveBeenLastCalledWith("hecate", "", "chat_review", undefined, {
+    expect(onCreateChat).toHaveBeenLastCalledWith({
+      agentPresetID: "chat_review",
       teammateID: "personal",
     });
     fireEvent.click(screen.getByRole("button", { name: "New teammate conversation" }));
     fireEvent.click(await screen.findByRole("button", { name: "Sasha" }));
-    expect(onCreateChat).toHaveBeenLastCalledWith("hecate", "", undefined, undefined, {
+    expect(onCreateChat).toHaveBeenLastCalledWith({
       teammateID: "tm",
     });
   });
@@ -584,7 +576,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={async () => true}
           onCreateChat={() => undefined}
           onChooseWorkspace={() => undefined}
@@ -625,7 +616,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={async () => true}
           onCreateChat={() => undefined}
           onChooseWorkspace={() => undefined}
@@ -644,7 +634,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={async () => true}
           onCreateChat={() => undefined}
           onChooseWorkspace={() => undefined}
@@ -654,9 +643,11 @@ describe("ChatSidebar new-chat creation", () => {
       ),
     );
 
-    expect(screen.getByRole("button", { name: "New Hecate chat" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "New teammate conversation" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Choose agent for new chat" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Choose agent for new conversation" }),
+    ).toBeDisabled();
   });
 
   it("blocks chat selection and creation while a workspace discard owns the chat surface", () => {
@@ -679,7 +670,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           workspaceMutationPending
           onSelectSession={onSelectSession}
           onCreateChat={onCreateChat}
@@ -690,8 +680,10 @@ describe("ChatSidebar new-chat creation", () => {
       ),
     );
 
-    expect(screen.getByRole("button", { name: "New Hecate chat" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Choose agent for new chat" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Choose agent for new conversation" }),
+    ).toBeDisabled();
     const chatRow = screen.getByRole("button", { name: /^Chat Other work/ });
     expect(chatRow).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(chatRow);
@@ -744,7 +736,6 @@ describe("ChatSidebar new-chat creation", () => {
       render(
         withRuntimeConsole(
           <ChatSidebar
-            isAgentChat
             onSelectSession={async () => true}
             onCreateChat={() => undefined}
             onChooseWorkspace={() => undefined}
@@ -810,7 +801,6 @@ describe("ChatSidebar new-chat creation", () => {
     render(
       withRuntimeConsole(
         <ChatSidebar
-          isAgentChat
           onSelectSession={async () => true}
           onCreateChat={() => undefined}
           onChooseWorkspace={() => undefined}
@@ -824,7 +814,7 @@ describe("ChatSidebar new-chat creation", () => {
     const storageGetter = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
       throw new DOMException("storage denied", "SecurityError");
     });
-    fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Search conversations" }), {
       target: { value: "cleanup" },
     });
 
