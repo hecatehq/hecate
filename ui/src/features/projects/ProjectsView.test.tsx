@@ -64,6 +64,7 @@ import {
   getProjectWorkRoles,
   getProjectRoster,
   getTeammates,
+  getTeammateResponsibilities,
   putProjectRosterMember,
   draftProjectAssistant,
   promoteProjectMemoryCandidate,
@@ -424,6 +425,11 @@ vi.mock("../../lib/api", async (importOriginal) => {
     })),
     getProjectRoster: vi.fn(async () => ({ object: "project_roster", data: [] })),
     getTeammates: vi.fn(async () => ({ object: "teammates", data: [] })),
+    getTeammateResponsibilities: vi.fn(async () => ({
+      object: "teammate_responsibilities",
+      data: [],
+      has_more: false,
+    })),
     putProjectRosterMember: vi.fn(),
     getProjectWorkItems: vi.fn(async () => ({
       object: "project_work_items",
@@ -1631,6 +1637,7 @@ afterEach(() => {
   vi.mocked(getProjectWorkRoles).mockReset();
   vi.mocked(getTeammates).mockReset();
   vi.mocked(getProjectRoster).mockReset();
+  vi.mocked(getTeammateResponsibilities).mockReset();
   vi.mocked(putProjectRosterMember).mockReset();
   vi.mocked(getProjectWorkItems).mockReset();
   vi.mocked(getProjectWorkItem).mockReset();
@@ -2243,8 +2250,7 @@ describe("ProjectsView index", () => {
       data: member,
     });
     render(<WorkProjects />, { wrapper: directWrapper({ projects: [project] }) });
-    const addAssignment = await screen.findByRole("button", { name: "Add assignment" });
-    const trigger = screen.getByRole("button", { name: "Project roster" });
+    const trigger = await screen.findByRole("button", { name: "Project roster" });
     expect(getTeammates).not.toHaveBeenCalled();
     const user = userEvent.setup();
     await user.click(trigger);
@@ -2264,9 +2270,47 @@ describe("ProjectsView index", () => {
     expect(await roster.findByText("Athena")).toBeVisible();
     await user.keyboard("{Escape}");
     expect(trigger).toHaveFocus();
-    await user.click(addAssignment);
+    await user.click(await screen.findByRole("button", { name: "Add assignment" }));
     expect(await screen.findByText(/On the roster: Athena/)).toBeVisible();
     expect(createProjectAssignment).not.toHaveBeenCalled();
+  });
+
+  it("opens recurring work only for the chosen membership and restores roster focus", async () => {
+    resetProjectWorkMocks();
+    window.localStorage.setItem("hecate.project", project.id);
+    const now = "2026-06-01T10:00:00Z";
+    const teammate = { id: "athena", name: "Athena", created_at: now, updated_at: now };
+    vi.mocked(getTeammates).mockResolvedValue({ object: "teammates", data: [teammate] });
+    vi.mocked(getProjectRoster).mockResolvedValue({
+      object: "project_roster",
+      data: [
+        {
+          project_id: project.id,
+          teammate_id: teammate.id,
+          membership_revision: "m1",
+          updated_at: now,
+        },
+      ],
+    });
+    render(<WorkProjects />, { wrapper: directWrapper({ projects: [project] }) });
+    const trigger = await screen.findByRole("button", { name: "Project roster" });
+    const user = userEvent.setup();
+    await user.click(trigger);
+    const roster = within(await screen.findByRole("dialog", { name: "Project roster" }));
+    await roster.findByText("Athena");
+    expect(getTeammateResponsibilities).not.toHaveBeenCalled();
+    await user.click(roster.getByRole("button", { name: "Recurring work for Athena" }));
+    await screen.findByText(/No recurring work yet/);
+    expect(getTeammateResponsibilities).toHaveBeenCalledWith(
+      project.id,
+      teammate.id,
+      "m1",
+      expect.any(AbortSignal),
+    );
+    await user.keyboard("{Escape}");
+    expect(await screen.findByRole("button", { name: "Recurring work for Athena" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
   });
 
   it("keeps cockpit controls and work coordination in stable regions when work items exist", async () => {

@@ -141,6 +141,7 @@ import type {
 import type {
   AssignmentTeammateSelection,
   ChatTeammateSelection,
+  CreateTeammateResponsibilityPayload,
   ProjectRosterMemberResponse,
   ProjectRosterResponse,
   RosterRemovalPayload,
@@ -154,6 +155,7 @@ import type {
   TeammatePayload,
   TeammateRecallResponse,
   TeammateResponse,
+  TeammateResponsibilitiesResponse,
   TeammatesResponse,
 } from "../types/teammate";
 
@@ -927,6 +929,28 @@ export function deleteTeammate(id: string): Promise<void> {
 
 function projectRosterURL(projectID: string) {
   return `${HECATE_API}/projects/${encodeURIComponent(projectID)}/roster`;
+}
+
+function teammateResponsibilitiesURL(projectID: string, teammateID: string) {
+  return `${projectRosterURL(projectID)}/${encodeURIComponent(teammateID)}/responsibilities`;
+}
+
+export function getTeammateResponsibilities(
+  projectID: string,
+  teammateID: string,
+  revision: string,
+  signal?: AbortSignal,
+): Promise<TeammateResponsibilitiesResponse> {
+  const query = new URLSearchParams({ expected_membership_revision: revision });
+  return fetchJSON(`${teammateResponsibilitiesURL(projectID, teammateID)}?${query}`, { signal });
+}
+
+export function createTeammateResponsibility(
+  projectID: string,
+  teammateID: string,
+  body: CreateTeammateResponsibilityPayload,
+): Promise<TaskResponse> {
+  return fetchJSON(teammateResponsibilitiesURL(projectID, teammateID), { method: "POST", body });
 }
 
 export function getProjectRoster(

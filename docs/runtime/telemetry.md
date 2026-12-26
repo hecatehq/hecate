@@ -306,6 +306,10 @@ Normalized results are:
 
 ### Project learning
 
+`teammates.responsibilities.list` and `teammates.responsibilities.create`
+mark roster requests. They carry the backend and HTTP method, not the owner,
+folder, title or instructions. Scheduled work uses normal Task Run traces.
+
 `teammates.memory.observe` marks an eligible native package observation.
 It can be skipped during project deletion or roster changes. A recording
 error uses a fixed status description and doesn't fail the Task. Do not

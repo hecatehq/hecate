@@ -8,6 +8,8 @@ export type ScheduleLoadState = "loading" | "loaded" | "error";
 export type ScheduleHistoryState = "idle" | "loading" | "loaded" | "error";
 
 type Props = {
+  // When opened from another dialog, replace it so there is only one focus trap.
+  dialog?: { defaultKind: "once" | "cron"; onClose: () => void };
   schedule: TaskScheduleRecord | null;
   occurrences: TaskScheduleOccurrenceRecord[];
   availability?: ScheduleLoadState;
@@ -139,6 +141,7 @@ function describedBy(helpID: string, errorID: string, hasError: boolean): string
 }
 
 export function TaskScheduleControl({
+  dialog,
   schedule,
   occurrences,
   availability = "loaded",
@@ -150,8 +153,10 @@ export function TaskScheduleControl({
   onSave,
   onDelete,
 }: Props) {
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<"once" | "cron">("once");
+  const [open, setOpen] = useState(Boolean(dialog));
+  const close = dialog?.onClose ?? (() => setOpen(false));
+  const defaultKind = dialog?.defaultKind ?? "once";
+  const [kind, setKind] = useState<"once" | "cron">(schedule?.kind ?? defaultKind);
   const [enabled, setEnabled] = useState(true);
   const [timezone, setTimezone] = useState(browserTimezone());
   const [runAt, setRunAt] = useState(toLocalDateTimeInput());
@@ -174,7 +179,7 @@ export function TaskScheduleControl({
 
   useEffect(() => {
     if (!open) return;
-    setKind(schedule?.kind ?? "once");
+    setKind(schedule?.kind ?? defaultKind);
     setEnabled(schedule?.enabled ?? true);
     setTimezone(schedule?.kind === "cron" ? schedule.timezone : browserTimezone());
     setRunAt(toLocalDateTimeInput(schedule?.run_at));
@@ -182,7 +187,7 @@ export function TaskScheduleControl({
     setFormError("");
     setFieldErrors({});
     setConfirmDelete(false);
-  }, [open, schedule]);
+  }, [open, schedule, defaultKind]);
 
   useLayoutEffect(() => {
     const deletePending = operation === "delete";
@@ -247,7 +252,7 @@ export function TaskScheduleControl({
     setFieldErrors({});
     try {
       const shouldClose = await onSave(payload);
-      if (shouldClose !== false) setOpen(false);
+      if (shouldClose !== false) close();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not save the schedule.";
       const field = errorField(message, kind);
@@ -266,7 +271,7 @@ export function TaskScheduleControl({
     setFieldErrors({});
     try {
       const shouldClose = await onDelete();
-      if (shouldClose !== false) setOpen(false);
+      if (shouldClose !== false) close();
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Could not remove the schedule.");
     }
@@ -274,31 +279,33 @@ export function TaskScheduleControl({
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        className="btn btn-ghost btn-sm"
-        type="button"
-        disabled={disabled || busy || scheduleUnavailable}
-        onClick={() => setOpen(true)}
-        title={
-          availability === "loading"
-            ? "Loading this Task's Schedule"
+      {!dialog && (
+        <button
+          ref={triggerRef}
+          className="btn btn-ghost btn-sm"
+          type="button"
+          disabled={disabled || busy || scheduleUnavailable}
+          onClick={() => setOpen(true)}
+          title={
+            availability === "loading"
+              ? "Loading this Task's Schedule"
+              : availability === "error"
+                ? availabilityError || "This Task's Schedule is unavailable"
+                : schedule
+                  ? `Edit schedule: ${scheduleSummary(schedule)}`
+                  : "Schedule future Runs"
+          }
+          style={{ maxWidth: "min(100%, 360px)", overflow: "hidden", textOverflow: "ellipsis" }}
+        >
+          {availability === "loading"
+            ? "Loading schedule…"
             : availability === "error"
-              ? availabilityError || "This Task's Schedule is unavailable"
+              ? "Schedule unavailable"
               : schedule
-                ? `Edit schedule: ${scheduleSummary(schedule)}`
-                : "Schedule future Runs"
-        }
-        style={{ maxWidth: "min(100%, 360px)", overflow: "hidden", textOverflow: "ellipsis" }}
-      >
-        {availability === "loading"
-          ? "Loading schedule…"
-          : availability === "error"
-            ? "Schedule unavailable"
-            : schedule
-              ? scheduleVisibleStatus(schedule)
-              : "Schedule"}
-      </button>
+                ? scheduleVisibleStatus(schedule)
+                : "Schedule"}
+        </button>
+      )}
       {open && (
         <Modal
           title={schedule ? "Edit task schedule" : "Schedule this task"}
@@ -306,7 +313,7 @@ export function TaskScheduleControl({
           initialFocusRef={initialFocusRef}
           returnFocusRef={triggerRef}
           dismissible={!busy}
-          onClose={() => setOpen(false)}
+          onClose={close}
           footer={
             <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
               {confirmDelete && (
@@ -321,7 +328,15 @@ export function TaskScheduleControl({
                   undone.
                 </div>
               )}
-              <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: 8,
+                  width: "100%",
+                }}
+              >
                 {schedule && (
                   <button
                     ref={confirmDeleteRef}
@@ -515,6 +530,26 @@ export function TaskScheduleControl({
                 <span id="task-schedule-cron-help" className="field-hint">
                   Five fields: minute, hour, day of month, month, day of week. No seconds.
                 </span>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {[
+                    ["Weekdays at 09:00", "0 9 * * 1-5"],
+                    ["Daily at 09:00", "0 9 * * *"],
+                  ].map(([label, expression]) => (
+                    <button
+                      type="button"
+                      key={expression}
+                      disabled={formDisabled}
+                      aria-pressed={cronExpression === expression}
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        setCronExpression(expression);
+                        clearFieldError("cron");
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 {fieldErrors.cron && (
                   <span
                     id="task-schedule-cron-error"

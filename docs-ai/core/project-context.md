@@ -192,6 +192,17 @@ of normal project history. A restart loses launch authority; preserve
 pending Task approvals and require an explicit versioned continuation.
 Do not silently replace a goal, replay a draft or schedule it.
 
+Recurring teammate work is a standalone Hecate Task, not a goal, Chat,
+portable role or assignment. Resolve the current roster member under the
+project/roster gate, freeze a tools-enabled Task policy via
+`taskapp.CreateResponsibility`, then let the operator review the Task before
+enabling its ordinary Schedule. Filter by exact project and membership
+before limiting. No Chat history, private recall or execution profile grants.
+Recheck membership and any active canonical project source at enrollment
+and each new attempt. Preserve pause/delete on stale membership and the
+normal finish-vs-stop choice for active runs. Keep fresh managed snapshots
+separate from their source, without Git metadata or workspace system prompts.
+
 Work history is a read-only baseline, not verified evidence. Derive a
 bounded first-run sample from task state only for explicitly attributed
 native work. Keep personal contact IDs distinct from project membership.

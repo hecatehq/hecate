@@ -158,6 +158,13 @@ type Task struct {
 	MCPServers []MCPServerConfig
 }
 
+// IsTeammateResponsibility distinguishes standalone roster-owned work from
+// a conversation or assignment. A schedule is optional and separately managed.
+func (t Task) IsTeammateResponsibility() bool {
+	return t.ProjectID != "" && t.Teammate.TeammateID != "" &&
+		t.OriginKind == "" && t.OriginID == "" && t.WorkItemID == "" && t.AssignmentID == ""
+}
+
 // OutcomeTeammateID uses only frozen attribution on native work. In
 // particular, an ordinary project Task does not acquire a recipient from
 // its role, policy or the project's current roster.

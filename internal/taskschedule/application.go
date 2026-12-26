@@ -10,6 +10,7 @@ import (
 
 	"github.com/hecatehq/hecate/internal/apperrors"
 	"github.com/hecatehq/hecate/internal/taskstate"
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 var (
@@ -18,6 +19,8 @@ var (
 	ErrTaskIDRequired                 = errors.New("task id is required")
 	ErrTaskNotFound                   = errors.New("task not found")
 	ErrChatOwnedTaskCannotBeScheduled = errors.New("chat-owned tasks cannot be scheduled")
+	ErrPrivateRecallCannotBeScheduled = errors.New("tasks with private teammate recall cannot be scheduled; create a task without recall")
+	ErrTeammateAdmissionUnavailable   = errors.New("could not verify the task's teammate for scheduling")
 	ErrScheduleNotFound               = errors.New("task schedule not found")
 	ErrScheduleUpdateConflict         = errors.New("task schedule changed while updating; reload and try again")
 	ErrOnceScheduleElapsed            = errors.New("once schedule fired or changed while updating; choose a future run_at")
@@ -25,18 +28,24 @@ var (
 
 const maxScheduleUpdateAttempts = 8
 
+// TeammateAdmission pins the reviewed membership through the schedule write.
+// It grants no future run authority: the runner checks each occurrence anew.
+type TeammateAdmission func(context.Context, types.Task) (context.Context, func(), error)
+
 type Application struct {
-	store taskstate.ScheduleStore
-	tasks taskstate.Store
-	idgen func(string) string
-	now   func() time.Time
+	store         taskstate.ScheduleStore
+	tasks         taskstate.Store
+	idgen         func(string) string
+	now           func() time.Time
+	beginTeammate TeammateAdmission
 }
 
 type Options struct {
-	Store       taskstate.ScheduleStore
-	Tasks       taskstate.Store
-	IDGenerator func(string) string
-	Now         func() time.Time
+	Store         taskstate.ScheduleStore
+	Tasks         taskstate.Store
+	IDGenerator   func(string) string
+	Now           func() time.Time
+	BeginTeammate TeammateAdmission
 }
 
 type UpsertCommand struct {
@@ -49,7 +58,10 @@ type UpsertCommand struct {
 }
 
 func New(opts Options) *Application {
-	app := &Application{store: opts.Store, tasks: opts.Tasks, idgen: opts.IDGenerator, now: opts.Now}
+	app := &Application{
+		store: opts.Store, tasks: opts.Tasks, idgen: opts.IDGenerator, now: opts.Now,
+		beginTeammate: opts.BeginTeammate,
+	}
 	if app.idgen == nil {
 		app.idgen = newResourceID
 	}
@@ -79,6 +91,20 @@ func (app *Application) Upsert(ctx context.Context, cmd UpsertCommand) (taskstat
 	}
 	if strings.TrimSpace(task.OriginKind) == "chat" {
 		return taskstate.TaskSchedule{}, apperrors.Validation(ErrChatOwnedTaskCannotBeScheduled)
+	}
+	if cmd.Enabled && task.TeammateRecall != nil {
+		return taskstate.TaskSchedule{}, apperrors.Validation(ErrPrivateRecallCannotBeScheduled)
+	}
+	if cmd.Enabled && task.Teammate != (types.TaskTeammate{}) {
+		if app.beginTeammate == nil {
+			return taskstate.TaskSchedule{}, ErrTeammateAdmissionUnavailable
+		}
+		var release func()
+		ctx, release, err = app.beginTeammate(ctx, task)
+		if err != nil {
+			return taskstate.TaskSchedule{}, err
+		}
+		defer release()
 	}
 
 	contended := false

@@ -270,6 +270,7 @@ type while preserving the status and remediation fields.
 - [Core resources](#core-resources)
   - [Task fields](#task-fields)
   - [Run fields](#run-fields)
+  - [Recurring teammate work](#recurring-teammate-work)
   - [Schedule fields and endpoints](#schedule-fields-and-endpoints)
   - [Report-only QA workflow](#report-only-qa-workflow)
 - [Lifecycle endpoints](#lifecycle-endpoints)
@@ -453,6 +454,46 @@ committed ceiling.
   continuation Runs omit these fields. `scheduled_for` is the trigger's
   nominal UTC instant and may precede `started_at` after runtime downtime.
 
+### Recurring teammate work
+
+Use `/hecate/v1/projects/{id}/roster/{teammate_id}/responsibilities` for a
+current project member. These are standalone native Tasks, not portable
+roles, assignments or Chat Tasks. Read the membership revision from the
+[project roster](#teammates-and-project-rosters). Both operations return
+`409 conflict` if membership changed or removal is pending.
+
+- `GET` requires exactly one query parameter, `expected_membership_revision`.
+  Returns `{"object":"teammate_responsibilities","data":[{"id":"task_1","title":"Review","status":"not_started"}],"has_more":false}`.
+  Includes unscheduled and paused Tasks. The latest 100 by update time
+  for this exact membership appear first. Use Tasks for older work.
+- `POST` takes one JSON object. The example shows all required fields:
+
+```json
+{
+  "expected_membership_revision": "<current revision>",
+  "title": "Release checklist",
+  "prompt": "Read RELEASE.md and report unchecked items.",
+  "agent_preset_id": "review_qa"
+}
+```
+
+For the example, also supply `source_root` with the exact absolute path
+of an active project folder containing RELEASE.md. Omit it for an empty
+workspace. The optional route fields are `requested_provider` and
+`requested_model`; a resolved provider needs a model. Optional
+`budget_micros_usd` is a nonnegative integer (zero means no Task ceiling).
+Use a single-line title up to 120 characters, nonempty prompt up to 8192
+bytes and a tools-enabled native Task Work policy. Unknown, duplicate,
+null or invalid fields, including a missing or empty policy ID, return
+`400 invalid_request`. An unknown policy ID returns `404 not_found`.
+
+Success returns `201 Created` with the usual `{"object":"task","data":...}`
+envelope. Hecate snapshots the member, role if any, membership revision
+and effective policy. The Task is **not started or scheduled**. Review it,
+then use its ID with the Schedule endpoints below. Each occurrence uses a
+[fresh managed workspace](agent-runtime.md#workspace-modes). Neither Chat
+execution profiles nor private recall apply.
+
 ### Schedule fields and endpoints
 
 A Task may have at most one `task_schedule`. The Schedule is a trigger, not a
@@ -495,6 +536,11 @@ returns the same stable `404 not_found` response as any other missing Task.
 `PUT` for a Chat-owned Task returns `400 invalid_request` with
 `chat-owned tasks cannot be scheduled`, whether the submitted Schedule is
 enabled or paused.
+
+Enabling a Schedule on a Task with private recall returns `400`. Enabling
+or editing an enabled Schedule for a stale teammate or unavailable recurring
+source returns `409`. Admission rechecks both for each new attempt; a failed
+check produces no Run. Pause and delete remain available through Tasks.
 
 `PUT` requires `kind`, `timezone`, and the boolean `enabled` field. Supported
 kinds are:

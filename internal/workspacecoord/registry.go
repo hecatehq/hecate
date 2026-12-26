@@ -46,6 +46,11 @@ func (err *ClosedError) Error() string { return ErrClosed.Error() }
 
 func (err *ClosedError) Unwrap() error { return ErrClosed }
 
+// DefaultManagedRoot is shared by source validation and workspace provisioning.
+func DefaultManagedRoot() string {
+	return filepath.Join(os.TempDir(), "hecate-workspaces")
+}
+
 // CanonicalWorkspace returns the stable process-local coordination key for a
 // workspace path. Resolving symlinks prevents aliases of the same directory
 // from entering independent coordination domains.

@@ -2,7 +2,10 @@ import type { AgentPresetRecord } from "../types/agent-preset";
 import type { ChatAgentPresetSnapshotRecord } from "../types/chat";
 import type { TeammateRecord } from "../types/teammate";
 
-type Preview = Omit<ChatAgentPresetSnapshotRecord, "instructions">;
+type Preview = Omit<
+  ChatAgentPresetSnapshotRecord,
+  "instructions" | "id" | "name" | "tools_enabled"
+>;
 
 export function isHecateChatPreset(preset: AgentPresetRecord): boolean {
   const surface = preset.surface.trim();

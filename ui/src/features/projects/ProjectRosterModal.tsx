@@ -1,10 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import type { AgentPresetRecord } from "../../types/agent-preset";
-import type { ProjectWorkRoleRecord } from "../../types/project";
+import type { ProjectRootRecord, ProjectWorkRoleRecord } from "../../types/project";
 import type { RosterRemovalMode, RosterRemovalReview, TeammateRecord } from "../../types/teammate";
 import { TeammateExperience } from "../shared/TeammateWorkHistory";
-import { InlineError, Modal } from "../shared/ui";
+import { InlineError, Modal, type ProviderOption } from "../shared/ui";
+import { ProjectRecurringWork } from "./ProjectRecurringWork";
 import { TeammateProfileField, TeammateProfileLabel } from "./TeammateProfileField";
 import { workStatusLabel } from "./projectDisplay";
 import {
@@ -16,6 +17,9 @@ import type { RosterChange, useProjectRoster } from "./useProjectRoster";
 
 type Props = {
   projectName: string;
+  roots: ProjectRootRecord[];
+  providerOptions: ProviderOption[];
+  onOpenTask?: (id: string) => void;
   agentPresets: AgentPresetRecord[] | undefined;
   agentPresetsError: string;
   roles: ProjectWorkRoleRecord[];
@@ -28,6 +32,9 @@ type Review = RosterRemovalReview & { revision: string; changed: boolean };
 
 export function ProjectRosterModal({
   projectName,
+  roots,
+  providerOptions,
+  onOpenTask,
   agentPresets,
   agentPresetsError,
   roles,
@@ -36,6 +43,13 @@ export function ProjectRosterModal({
 }: Props) {
   const [mode, setMode] = useState<Mode>("list");
   const [id, setID] = useState("");
+  const [recurring, setRecurring] = useState<{ id: string; revision: string }>();
+  const recurringRef = useRef<HTMLButtonElement>(null);
+  // The recurring-work dialogs replace the roster, so its original Modal
+  // unmounts before the operator actually leaves this flow.
+  const rosterTrigger = useRef(
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
   const [roleID, setRoleID] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -75,7 +89,7 @@ export function ProjectRosterModal({
   const missingRole = roleID && !roles.some((item) => item.id === roleID);
   const valid = (!identity || name.trim().length > 0) && !missingRole;
   const initialFocus = {
-    list: addRef,
+    list: id && memberships.has(id) ? recurringRef : addRef,
     add: available.length ? teammateRef : nameRef,
     edit: nameRef,
     responsibility: roleRef,
@@ -91,8 +105,8 @@ export function ProjectRosterModal({
 
   const { watchDepartures } = roster;
   useLayoutEffect(() => {
-    if (mode === "list" && !pending && !confirmingMemory) return watchDepartures();
-  }, [mode, pending, confirmingMemory, watchDepartures]);
+    if (mode === "list" && !pending && !confirmingMemory && !recurring) return watchDepartures();
+  }, [mode, pending, confirmingMemory, recurring, watchDepartures]);
 
   function show(next: Mode, teammate?: TeammateRecord) {
     setReview(undefined);
@@ -164,9 +178,42 @@ export function ProjectRosterModal({
     }
   }
 
+  if (recurring) {
+    const member = memberships.get(recurring.id);
+    if (!member || member.removal_mode || member.membership_revision !== recurring.revision) {
+      return (
+        <Modal
+          title="Recurring work"
+          returnFocusRef={rosterTrigger}
+          onClose={onClose}
+          footer={null}
+        >
+          <InlineError message="Membership changed. Reopen the roster and choose a current teammate." />
+        </Modal>
+      );
+    }
+    return (
+      <ProjectRecurringWork
+        member={member}
+        label={roster.labels.get(recurring.id) ?? ""}
+        projectName={projectName}
+        roots={roots}
+        providerOptions={providerOptions}
+        agentPresets={agentPresets}
+        agentPresetsError={agentPresetsError}
+        onOpenTask={onOpenTask}
+        onBack={() => {
+          setID(recurring.id);
+          setRecurring(undefined);
+        }}
+      />
+    );
+  }
+
   return (
     <Modal
       title="Project roster"
+      returnFocusRef={rosterTrigger}
       bodyRegionLabel={review ? "Affected work" : undefined}
       dismissible={!pending && !confirmingMemory}
       focusToken={!pending && review ? review : `${mode}:${roster.loading}:${pending}`}
@@ -332,6 +379,19 @@ export function ProjectRosterModal({
                     </div>
                   )}
                   <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                    {!removing && (
+                      <button
+                        ref={id === item.id ? recurringRef : undefined}
+                        className="btn btn-ghost btn-sm"
+                        type="button"
+                        aria-label={`Recurring work for ${label}`}
+                        onClick={() =>
+                          setRecurring({ id: item.id, revision: membership.membership_revision })
+                        }
+                      >
+                        Recurring work
+                      </button>
+                    )}
                     {!removing && (
                       <button
                         className="btn btn-ghost btn-sm"
@@ -540,10 +600,10 @@ export function ProjectRosterModal({
             )}
             {mode === "responsibility" && (currentRole ?? "") !== roleID && (
               <div role="status" style={projectWorkSubtleTextStyle}>
-                {currentRole &&
-                  "Existing tasks keep their history. Changing or removing this responsibility blocks further runs of those tasks as this teammate. "}
-                Private lessons in this project will need review and correction. Sharing with this
-                teammate will end.
+                Existing tasks keep their history. Changing or removing this responsibility blocks
+                further runs of those tasks as this teammate, including recurring work. Private
+                lessons in this project will need review and correction. Sharing with this teammate
+                will end.
               </div>
             )}
             {mode === "delete" && (

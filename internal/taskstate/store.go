@@ -31,6 +31,9 @@ type TaskFilter struct {
 	Status    string
 	ProjectID *string
 	Limit     int
+	// Responsibility restricts results to standalone native Tasks for one
+	// exact project membership. Incomplete scope matches nothing.
+	Responsibility *types.TaskTeammate
 }
 
 type ArtifactFilter struct {

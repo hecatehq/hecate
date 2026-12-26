@@ -24,6 +24,23 @@ export type ProjectRosterMemberRecord = {
   updated_at: string;
 };
 
+export type TeammateResponsibilitiesResponse = {
+  object: "teammate_responsibilities";
+  data: Pick<import("./task").TaskRecord, "id" | "title" | "status">[];
+  has_more: boolean;
+};
+
+export type CreateTeammateResponsibilityPayload = {
+  expected_membership_revision: string;
+  title: string;
+  prompt: string;
+  agent_preset_id: string;
+  source_root?: string;
+  requested_provider?: string;
+  requested_model?: string;
+  budget_micros_usd?: number;
+};
+
 export type RosterRemovalMode = "finish" | "stop";
 export type RosterRemovalPayload = { expected_membership_revision: string } & (
   | { mode?: never; review_token?: never }

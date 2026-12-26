@@ -668,12 +668,16 @@ trigger attached to one Task; it creates an ordinary Run only when it fires.
 flowchart TD
     Caller["POST /hecate/v1/tasks/{id}/start"] --> TasksApi["Tasks API"]
     TasksApi --> Runner["Orchestrator runner"]
+    Roster["Project roster · Recurring work"] -->|"pin membership and Work policy"| Saved["Standalone Task<br/>no trigger yet"]
+    Saved -->|"operator review"| ScheduleEditor
     ScheduleEditor["PUT /hecate/v1/tasks/{id}/schedule"] --> ScheduleApi["Schedule API"]
+    ScheduleApi -->|"on enable for named work"| Admission["Check membership and applicable source"]
     ScheduleApi --> ScheduleState["Schedule state<br/>+ occurrence ledger"]
     Clock["In-process scheduler<br/>polls due times"] --> Scheduler["Schedule manager"]
     Scheduler -->|"list due"| ScheduleState
     ScheduleState -->|"atomic claim + advance"| Scheduler
     Scheduler -->|"no active Run"| Runner
+    Runner -->|"each new named attempt"| Admission
     Scheduler -->|"another Run active"| Skipped["Occurrence skipped<br/>(no backlog)"]
 
     Runner -->|"agent_loop, incomplete explicit route"| ErrModel["422 model_not_configured<br/>(no run created)"]

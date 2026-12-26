@@ -4151,6 +4151,15 @@ export function ProjectsView({
           <ProjectRosterModal
             key={selectedProject.id}
             projectName={selectedProject.name}
+            roots={selectedProject.roots}
+            providerOptions={providerOptions}
+            onOpenTask={
+              onOpenTask &&
+              ((taskID) => {
+                setRosterOpen(false);
+                onOpenTask(taskID);
+              })
+            }
             agentPresets={agentPresetsLoading ? undefined : agentPresets}
             agentPresetsError={agentPresetsError}
             roles={loadedProjectID === selectedProject.id ? roles : []}

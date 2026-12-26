@@ -17,6 +17,45 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
+func TestResponsibilityUsesFreshSnapshotsOutsideSource(t *testing.T) {
+	t.Parallel()
+	source, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := types.Task{ID: "duty", ProjectID: "project", Teammate: types.TaskTeammate{TeammateID: "member"}, WorkingDirectory: source, WorkspaceMode: "ephemeral"}
+	managed := filepath.Join(source, "managed")
+	if _, err := NewWorkspaceManager(managed).planProvision(task, types.TaskRun{ID: "bad"}); err == nil || !strings.Contains(err.Error(), "overlaps") {
+		t.Fatalf("overlap error = %v", err)
+	}
+	if _, err := os.Stat(managed); !os.IsNotExist(err) {
+		t.Fatalf("created directory before rejecting overlap: %v", err)
+	}
+	manager := NewWorkspaceManager(t.TempDir())
+	if err := os.WriteFile(filepath.Join(source, ".git"), []byte("gitdir: ../outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"first", "second"} {
+		if err := os.WriteFile(filepath.Join(source, "note"), []byte(id), 0600); err != nil {
+			t.Fatal(err)
+		}
+		path, err := manager.Provision(t.Context(), task, types.TaskRun{ID: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(path, ".git")); !os.IsNotExist(err) {
+			t.Fatalf("unexpected git metadata: %v", err)
+		}
+		if data, err := os.ReadFile(filepath.Join(path, "note")); err != nil || string(data) != id || path == source {
+			t.Fatalf("snapshot = %q in %s, error %v", data, path, err)
+		}
+	}
+	task.WorkingDirectory = filepath.Join(source, "gone")
+	if _, err := manager.planProvision(task, types.TaskRun{ID: "missing"}); err == nil {
+		t.Fatal("missing source silently used an empty workspace")
+	}
+}
+
 func TestIsGitRepositoryDetectsGitMetadata(t *testing.T) {
 	dir := t.TempDir()
 

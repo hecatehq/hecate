@@ -77,9 +77,12 @@ func (s *MemoryStore) GetTask(_ context.Context, id string) (types.Task, bool, e
 	return cloneTask(task), true, nil
 }
 
-func (s *MemoryStore) ListTasks(_ context.Context, filter TaskFilter) ([]types.Task, error) {
+func (s *MemoryStore) ListTasks(ctx context.Context, filter TaskFilter) ([]types.Task, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if filter.Responsibility != nil {
+		return s.listResponsibilitiesLocked(ctx, filter)
+	}
 	items := make([]types.Task, 0, len(s.tasks))
 	for _, task := range s.tasks {
 		if filter.Status != "" && task.Status != filter.Status {

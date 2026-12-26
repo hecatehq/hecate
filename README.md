@@ -355,6 +355,11 @@ Hecate saves the objective, owner and progress in the conversation. Each
 launch can run up to three Tasks while the runtime is open. Return to
 review the result, answer a blocker or continue from the last report.
 
+For a repeating check, open **Recurring work** beside a teammate on the
+project roster. [Create a Task and review its permissions](docs/operator/projects.md#recurring-work)
+before scheduling it. For example, ask Athena to check the release checklist
+every weekday at 09:00 and report anything missing.
+
 ### Chat with or without tools
 
 Hecate Chat keeps direct model turns and tools-on task-backed turns in one
