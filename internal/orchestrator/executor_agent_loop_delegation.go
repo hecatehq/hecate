@@ -12,12 +12,19 @@ import (
 const AgentToolDelegateToTeammate = "delegate_to_teammate"
 
 func delegationLeg(task types.Task, run types.TaskRun) bool {
-	return run.DelegationProviderInstance.Valid() && run.GoalProviderInstance == (types.ProviderInstanceIdentity{}) &&
+	return run.GoalRole == "" && run.DelegationProviderInstance.Valid() && run.GoalProviderInstance == (types.ProviderInstanceIdentity{}) &&
 		coordinatedTeammateRun(task, run)
 }
 
 func delegationAvailable(task types.Task, run types.TaskRun) bool {
-	if !delegationLeg(task, run) || run.DelegationTargets[0] == "" || run.DelegationTargets[0] == run.DelegationTargets[1] {
+	if run.GoalRole == types.GoalRoleLead {
+		return goalLeg(task, run)
+	}
+	return delegationLeg(task, run) && validDelegationTargets(task, run)
+}
+
+func validDelegationTargets(task types.Task, run types.TaskRun) bool {
+	if run.DelegationTargets[0] == "" || run.DelegationTargets[0] == run.DelegationTargets[1] {
 		return false
 	}
 	for _, id := range run.DelegationTargets {

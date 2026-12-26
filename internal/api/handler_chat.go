@@ -1181,8 +1181,8 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 	if !decodeChatSubmission(w, r, &req) {
 		return
 	}
-	if req.Goal != nil && (len(req.DelegationTargets) > 0 || strings.TrimSpace(req.ClientRequestID) == "") {
-		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "a background goal requires a client request ID and a single owner")
+	if req.Goal != nil && strings.TrimSpace(req.ClientRequestID) == "" {
+		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "a background goal requires a client request ID")
 		return
 	}
 	if (req.Goal != nil || len(req.DelegationTargets) > 0) && (session.Teammate == nil || session.ProjectID == "" || !isHecateChatSession(session) ||

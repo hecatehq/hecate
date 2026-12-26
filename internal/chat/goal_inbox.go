@@ -128,7 +128,7 @@ func (item *Session) appendGoalMetadata(m *Message) {
 		Role: m.Role, Teammate: cloneTeammateSnapshot(m.Teammate), TurnID: m.TurnID,
 		TaskID: m.TaskID, RunID: m.RunID, Status: m.Status,
 		CreatedAt: m.CreatedAt.UTC(), CompletedAt: m.CompletedAt.UTC(),
-		Context: ContextPacket{GoalID: m.Context.GoalID, GoalOutcome: m.Context.GoalOutcome},
+		Context: ContextPacket{GoalID: m.Context.GoalID, GoalOutcome: m.Context.GoalOutcome, GoalDelegateID: m.Context.GoalDelegateID},
 	})
 	item.UpdatedAt = m.CompletedAt.UTC()
 	if item.UpdatedAt.IsZero() {
@@ -193,7 +193,8 @@ func (s *SQLiteStore) goalInboxQuery(projectID string, limit int) (string, []any
         SELECT s.id, s.project_id, s.teammate, m.role, m.teammate, m.turn_id,
                m.task_id, m.run_id, m.status, m.created_at, m.completed_at,
                COALESCE(m.context_packet%[3]s ->> 'goal_id', ''),
-               COALESCE(m.context_packet%[3]s ->> 'goal_outcome', '')
+               COALESCE(m.context_packet%[3]s ->> 'goal_outcome', ''),
+               COALESCE(m.context_packet%[3]s ->> 'goal_delegate_id', '')
           FROM recent r JOIN %[2]s s ON s.id = r.session_id
           JOIN %[1]s m ON m.session_id = r.session_id AND m.sequence BETWEEN r.root_seq AND r.last_seq AND (
               m.sequence IN (r.root_seq, r.launch_seq) OR
@@ -231,7 +232,7 @@ func (s *SQLiteStore) listGoals(ctx context.Context, projectID string, limit int
 		var completed sql.NullTime
 		var m Message
 		if err := rows.Scan(&id, &projectID, &binding, &m.Role, &owner, &m.TurnID, &m.TaskID, &m.RunID,
-			&m.Status, &m.CreatedAt, &completed, &m.Context.GoalID, &m.Context.GoalOutcome); err != nil {
+			&m.Status, &m.CreatedAt, &completed, &m.Context.GoalID, &m.Context.GoalOutcome, &m.Context.GoalDelegateID); err != nil {
 			return nil, fmt.Errorf("scan chat goal inbox: %w", err)
 		}
 		if len(items) == 0 || items[len(items)-1].ID != id {

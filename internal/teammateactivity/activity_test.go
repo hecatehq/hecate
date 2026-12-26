@@ -42,6 +42,40 @@ func TestProfile_SeparatesDurableGoalRunsFromOtherWork(t *testing.T) {
 	}
 }
 
+func TestProfile_InterruptedGoalTracksOnlyItsHelpersApproval(t *testing.T) {
+	t.Parallel()
+	owner := &chat.TeammateSnapshot{ID: "owner", ProjectID: "project", MembershipRevision: "one"}
+	helper := &chat.TeammateSnapshot{ID: "helper", ProjectID: "project", MembershipRevision: "two", RoleID: "role"}
+	s := chat.Session{ID: "session", ProjectID: "project", Teammate: owner, Messages: []chat.Message{
+		{Role: "user", TurnID: "turn", Teammate: owner, Context: chat.ContextPacket{GoalID: "turn"}},
+		{Role: "assistant", TurnID: "turn", Teammate: owner, TaskID: "first", RunID: "one", Status: "completed",
+			Context: chat.ContextPacket{GoalOutcome: chat.GoalOutcomeDelegated, GoalDelegateID: helper.ID}},
+		{Role: "assistant", TurnID: "turn", Teammate: helper, TaskID: "second", RunID: "two", Status: "cancelled", Context: chat.ContextPacket{GoalOutcome: "interrupted"}},
+	}}
+	members := []projectruntime.RosterMember{
+		{ProjectID: "project", TeammateID: "owner", MembershipRevision: "one"},
+		{ProjectID: "project", TeammateID: "helper", MembershipRevision: "two", RoleID: "role"},
+	}
+	run := taskstate.TeammateActivityRun{ProjectID: "project", TeammateID: "helper", MembershipRevision: "two", RoleID: "role",
+		SessionID: "session", TurnID: "turn", TaskID: "second", RunID: "two", Goal: true, Status: "awaiting_approval"}
+	projectRun := func() []Profile {
+		return project("project", members, []taskstate.TeammateActivityRun{run}, []chat.Session{s}, func(s chat.Session) chat.Session { return s })
+	}
+	profiles := projectRun()
+	if len(profiles) != 2 || profiles[0].Status != "awaiting_approval" || len(profiles[0].Goals) != 1 ||
+		profiles[0].Goals[0].Status != "awaiting_approval" || profiles[1].Status != "awaiting_approval" || len(profiles[1].Goals) != 0 {
+		t.Fatalf("approval transferred goal ownership: %+v", profiles)
+	}
+	members[1].MembershipRevision = "rejoined"
+	if got := projectRun(); got[0].Status != "awaiting_approval" || got[1].Status != "idle" {
+		t.Fatalf("lost pending approval or reassigned it to new membership: %+v", got)
+	}
+	run.MembershipRevision = "rejoined"
+	if got := projectRun(); got[0].Status != "interrupted" || got[1].Status != "awaiting_approval" {
+		t.Fatalf("approval from another membership linked to goal: %+v", got)
+	}
+}
+
 type fullWindow struct{}
 
 func (fullWindow) ListTeammateActivity(_ context.Context, _ string, limit int) ([]taskstate.TeammateActivityRun, error) {

@@ -1012,6 +1012,7 @@ export function ChatComposer(props: ChatComposerProps) {
     if (goal.request) {
       void chatActions.submitChat(e, {
         goal: goal.request,
+        ...(goal.targets ? { delegation_targets: goal.targets } : {}),
         ...(recall.fresh ? { start_fresh: true } : {}),
       });
       goal.clear();
@@ -1156,7 +1157,8 @@ export function ChatComposer(props: ChatComposerProps) {
         borderTop: "1px solid var(--border)",
         padding: "10px 12px",
         background: "var(--bg1)",
-        flexShrink: 0,
+        flexShrink: goal.request ? 1 : 0,
+        overflowY: goal.request ? "auto" : undefined,
       }}
     >
       {!composerVisible && chatError && (

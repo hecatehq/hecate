@@ -9,9 +9,25 @@ import (
 
 const AgentToolReportGoalProgress = "report_goal_progress"
 
+// One goal pin covers every step. A helper uses its own Task and policy
+// but has neither authority to delegate nor authority to report progress.
+func goalLeg(task types.Task, run types.TaskRun) bool {
+	if !run.GoalProviderInstance.Valid() || run.DelegationProviderInstance != (types.ProviderInstanceIdentity{}) ||
+		!coordinatedTeammateRun(task, run) {
+		return false
+	}
+	switch run.GoalRole {
+	case types.GoalRoleLead:
+		return validDelegationTargets(task, run)
+	case "", types.GoalRoleHelper:
+		return run.DelegationTargets == ([2]string{})
+	default:
+		return false
+	}
+}
+
 func goalProgressAvailable(task types.Task, run types.TaskRun) bool {
-	return run.GoalProviderInstance.Valid() && run.DelegationProviderInstance == (types.ProviderInstanceIdentity{}) &&
-		run.DelegationTargets == ([2]string{}) && coordinatedTeammateRun(task, run)
+	return run.GoalRole != types.GoalRoleHelper && goalLeg(task, run)
 }
 
 func goalProgressTool() types.Tool {

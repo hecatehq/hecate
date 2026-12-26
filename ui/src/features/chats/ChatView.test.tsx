@@ -1058,7 +1058,86 @@ describe("ChatView input", () => {
       tools_enabled: true,
     });
     expect(screen.queryByLabelText("Queued messages")).toBeNull();
+    expect(vi.mocked(createChatMessage).mock.calls[0][1]).not.toHaveProperty("delegation_targets");
     expect(createChatMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("limits goal helpers to two reviewed peers and sends their exact revisions", async () => {
+    const { state, initial, next, roster } = projectTeammateFixture();
+    const extra = [
+      { id: "tm_c", name: "Pax" },
+      { id: "tm_d", name: "Sam" },
+    ];
+    roster.data.push(
+      ...extra.map(({ id }) => ({
+        ...roster.data[0],
+        teammate_id: id,
+        membership_revision: id + "-rev",
+      })),
+    );
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: [
+        ...[initial, ...extra].map(({ id, name }) => ({
+          id,
+          name,
+          created_at: "",
+          updated_at: "",
+        })),
+        directoryContact(next, "reviewed"),
+      ],
+    });
+    const user = userEvent.setup();
+    const submitChat = vi.fn();
+    render(
+      withRuntimeConsole(
+        <ChatView />,
+        setup({ ...state, providerFilter: "openai" }, { submitChat }),
+      ),
+    );
+    await user.click(await screen.findByRole("button", { name: "Background goal" }));
+    await user.click(screen.getByText("Goal helpers"));
+    expect(screen.queryByRole("checkbox", { name: /Avery/ })).toBeNull();
+    await user.click(screen.getByRole("checkbox", { name: /Jordan.*Review.*Read-only/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Pax/ }));
+    expect(screen.getByRole("checkbox", { name: /Sam/ })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Start goal" }));
+    expect(submitChat).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      goal: { action: "start" },
+      delegation_targets: [
+        {
+          teammate_id: next.id,
+          expected_membership_revision: next.membership_revision,
+          expected_execution_revision: "reviewed",
+        },
+        { teammate_id: "tm_c", expected_membership_revision: "tm_c-rev" },
+      ],
+    });
+  });
+
+  it("blocks stale goal helpers and clears the grant on cancellation", async () => {
+    const { state, roster } = projectTeammateFixture();
+    const user = userEvent.setup();
+    const submitChat = vi.fn();
+    render(
+      withRuntimeConsole(
+        <ChatView />,
+        setup({ ...state, providerFilter: "openai" }, { submitChat }),
+      ),
+    );
+    await user.click(await screen.findByRole("button", { name: "Background goal" }));
+    await user.click(screen.getByText("Goal helpers"));
+    await user.click(screen.getByRole("checkbox", { name: /Jordan/ }));
+    roster.data[1].membership_revision = "rejoined";
+    await user.click(screen.getByRole("button", { name: "Refresh project roster" }));
+    expect(await screen.findByText(/Goal setup changed/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start goal" })).toBeDisabled();
+    await user.click(screen.getByRole("textbox", { name: "Message" }));
+    await user.keyboard("{Enter}");
+    expect(submitChat).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel goal setup" }));
+    await user.click(await screen.findByText("Delegate this turn"));
+    expect(screen.getByRole("checkbox", { name: /Jordan/ })).not.toBeChecked();
   });
 
   it.each([
@@ -1307,15 +1386,21 @@ describe("ChatView input", () => {
     const message = screen.getByRole("textbox", { name: "Message" });
     expect(message).toHaveFocus();
     expect(createChatMessage).not.toHaveBeenCalled();
+    await user.click(screen.getByText("Goal helpers"));
+    await user.click(screen.getByRole("checkbox", { name: /Jordan/ }));
     await user.clear(message);
     await user.type(message, "Add regression tests");
     await user.click(screen.getByRole("button", { name: "Send feedback" }));
     await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(1));
     expect(vi.mocked(createChatMessage).mock.calls[0][1]).toMatchObject({
       goal: { action: "continue", goal_id: "original", expected_turn_id: "latest" },
+      delegation_targets: [{ teammate_id: "tm_b", expected_membership_revision: "v2" }],
       content: "Add regression tests",
     });
     expect(acceptChatGoal).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Request changes" }));
+    await user.click(screen.getByText("Goal helpers"));
+    expect(screen.getByRole("checkbox", { name: /Jordan/ })).not.toBeChecked();
   });
 
   it("never retargets a goal after a recipient change or downgrades Enter to a normal send", async () => {

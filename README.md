@@ -355,10 +355,11 @@ have Hermes implement a change, Apollo review it, and report back.
 [Delegation](docs/runtime/chat-sessions.md#delegating-a-project-turn)
 stays within that message and uses each teammate's own permissions.
 
-Want one teammate to keep working while you leave the thread? Choose
+Want work to continue while you leave the thread? Choose
 [**Background goal**](docs/runtime/chat-sessions.md#background-goals).
-Hecate saves the objective, owner and progress in the conversation. Each
-launch can run up to three Tasks while the runtime is open. Return to
+Optionally open **Goal helpers** and choose up to two project teammates.
+The owner can ask one of them for help, then returns to verify and report.
+Each launch, including help, runs up to three Tasks while Hecate is open. Return to
 review the result, answer a blocker or continue from the last report.
 When the goal is **Ready for review**, choose **Accept & close** to record
 your decision, or **Request changes** to send the teammate feedback.

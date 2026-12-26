@@ -162,7 +162,7 @@ the lead gets a short report and can decide what to do next.
 
 ### Background goals
 
-Use a goal when **one teammate** should keep working while you leave the
+Use a goal when a teammate should keep working while you leave the
 conversation. For example:
 
 > Athena, prepare the release notes from the changes in this workspace.
@@ -170,10 +170,12 @@ conversation. For example:
 
 1. In a project teammate conversation, choose the owner with **@** and
    select a specific tool-capable provider and model.
-2. Select **Background goal**, write the objective and choose **Start goal**.
-   This is a live, text-only launch. Don't select delegates, attachments,
+2. Select **Background goal** and write the objective. Optionally open
+   **Goal helpers** and choose up to two other project teammates. Review
+   their work policies: they may have broader permissions than the owner.
+3. Choose **Start goal**. This is a live, text-only launch without attachments,
    private lessons, a fixed session preset or per-message MCP servers.
-3. You can close the browser tab or switch chats. **Keep the Hecate runtime
+4. You can close the browser tab or switch chats. **Keep the Hecate runtime
    running.** Return to the conversation and expand **Goal** to see the
    objective, latest report and total Task count. Inspect the Task links,
    approvals and file changes in the usual places.
@@ -181,9 +183,20 @@ conversation. For example:
 Each launch authorizes **up to three sequential Tasks** in the same managed
 workspace. Each has its own costs, approvals and execution limits. A progress
 report can start the next Task, ask for input or submit the result for
-review. A plain answer or reaching the step limit pauses the goal.
+review. A plain answer from the owner or reaching the step limit without a
+final decision pauses the goal.
 **Ready for review** is the teammate's assessment, not a verified outcome.
 **Stop** prevents further steps; it doesn't undo edits.
+
+On the first Task, the owner can either work alone or ask **one** approved
+helper for a specific piece of work. For example, Athena can ask Hermes to
+check the links. Hermes gets the objective, your current guidance and
+Athena's brief, with access to the shared files under Hermes's own policy.
+The previous report and conversation aren't automatically forwarded.
+Hermes can't delegate or close the goal. After a successful reply, Athena
+gets a short excerpt to verify and uses the third Task to report back.
+Review all three Tasks in the conversation. Select helpers again if you want
+them available when continuing or requesting changes.
 
 To find a goal while it's running, open **Teammates → Profiles** in the
 project and choose its owner. For example, if Hermes started the thread but

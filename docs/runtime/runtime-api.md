@@ -6006,12 +6006,18 @@ and the selected owner's current membership and execution revisions:
   "client_request_id": "release-1",
   "teammate_id": "athena",
   "expected_membership_revision": "athena-rev",
-  "goal": { "action": "start" }
+  "goal": { "action": "start" },
+  "delegation_targets": [{ "teammate_id": "hermes", "expected_membership_revision": "hermes-rev" }]
 }
 ```
 
-Use the same explicit model and input restrictions as delegation, with no
-`delegation_targets`. The trimmed objective or guidance is limited to 8,192
+Use the same explicit model and input restrictions as delegation. Omit
+`delegation_targets` for a solo launch. On `start` or `continue`, the optional
+list authorizes the owner to choose **one** helper on the first Task only.
+The helper and returning owner consume the remaining two Tasks, not a
+separate delegation allowance. Each assistant row identifies its own
+teammate; only the owner's progress supplies the goal report. Send fresh
+revisions for each launch. The trimmed objective or guidance is limited to 8,192
 UTF-8 bytes. The first launch returns `202` after the user row is committed.
 Read the full session or subscribe to its normal event stream. An exact
 replay returns `200` with the current session, not a second launch.

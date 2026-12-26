@@ -199,9 +199,14 @@ Project background goals belong to Hecate, not Cairnline. Derive the
 current goal from typed transcript links and settled progress, not message
 text. Commit the keyed user row before accepting background work. Keep
 the lifecycle lease until terminal writes drain; HTTP disconnect is not
-Stop. Only a successful typed progress call may advance a live launch.
-Fence each of at most three fresh sequential Tasks by the same membership,
-work policy, managed workspace and provider instance. Keep the goal out
+Stop. Only the first owner Task with explicit helpers can delegate instead
+of reporting. Spend the same three sequential Tasks on owner → helper →
+owner. Use one goal provider pin and managed workspace. Recheck the
+reviewed roster and rebuild each participant's own policy on handoff.
+Exclude mutable workspace system instructions on both automatic handoffs.
+Give the helper neither coordination tool. Persist the requested helper
+ID for attribution only; match the active step to its actor but keep goal
+ownership, progress and acceptance with the owner. Keep the goal out
 of normal project history. A restart loses launch authority; preserve
 pending Task approvals and require an explicit versioned continuation.
 Do not silently replace a goal, replay a draft or schedule it.

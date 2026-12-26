@@ -377,6 +377,15 @@ const (
 	GoalProgressCompleted = "completed"
 )
 
+// GoalRole is private launch authority, never inferred from a transcript.
+// The zero value leaves ordinary owner checkpoints and non-goal runs alone.
+type GoalRole string
+
+const (
+	GoalRoleLead   GoalRole = "lead"
+	GoalRoleHelper GoalRole = "helper"
+)
+
 type TaskRun struct {
 	ID     string
 	TaskID string
@@ -420,6 +429,7 @@ type TaskRun struct {
 	// A goal checkpoint is private to the first attempt of its own Task.
 	// Neither the connection pin nor the report carries over on retry.
 	GoalProviderInstance ProviderInstanceIdentity `json:",omitzero"`
+	GoalRole             GoalRole                 `json:",omitempty"`
 	GoalProgress         TeammateGoalProgress     `json:",omitzero"`
 	// PriorCostMicrosUSD is the cumulative LLM spend of every prior
 	// run in this run's resume chain (excluding this run itself).

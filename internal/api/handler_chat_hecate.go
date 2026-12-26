@@ -323,20 +323,33 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			return
 		}
 		releaseRoster = release
+		if req.Goal != nil || len(req.DelegationTargets) > 0 {
+			route, routeErr := h.recallRoute(r.Context(), session.Provider, session.Model)
+			if routeErr != nil {
+				h.writeChatTurnAdmissionFailure(w, r, session.ID, chatapp.Validation(errors.New("choose an explicit provider and model for a goal or delegation")))
+				return
+			}
+			session.Provider = route.Provider
+			if req.Goal != nil {
+				goalInstance = route.Instance
+			} else {
+				delegationInstance = route.Instance
+			}
+		}
+		if len(req.DelegationTargets) > 0 {
+			delegation, err = h.chatApplication().PrepareDelegation(r.Context(), session, projectTurn, req.delegationRecipients(), content)
+			if err != nil {
+				h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
+				return
+			}
+		}
 		if req.Goal != nil {
-			goal, goalInstance, err = h.prepareGoal(r.Context(), &session, projectTurn, *req.Goal, turnID, content)
+			goal, err = chatapp.PrepareGoal(session, projectTurn, chatapp.GoalCommand(*req.Goal), turnID, content, delegation)
 			if err != nil {
 				h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
 				return
 			}
 			goalID = goal.ID
-		}
-		if len(req.DelegationTargets) > 0 {
-			delegation, delegationInstance, err = h.prepareDelegation(r.Context(), &session, projectTurn, req, content)
-			if err != nil {
-				h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
-				return
-			}
 		}
 		if projectTurn.Preset != nil {
 			// Turn-local only. The task freezes the effective policy; the
@@ -469,7 +482,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			InputRef: inputRef, InputProviderInstance: admittedInputProviderInstance, ToolCallingVerification: admittedToolCallingVerification,
 			SystemPrompt: taskSystemPrompt, ForceNewTask: forceNewTask, MCPServers: mcpServers,
 			DelegationProviderInstance: delegationInstance, DelegationTargets: delegation.Targets(),
-			GoalProviderInstance: goalInstance,
+			GoalProviderInstance: goalInstance, GoalRole: goal.Role(),
 		},
 	}
 	if goal != nil {
@@ -478,7 +491,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		background = true
 		go func() {
 			defer finish()
-			h.runBackgroundGoal(runCtx, exec, segment, goal)
+			h.runBackgroundGoal(runCtx, exec, segment, goal, req.SystemPrompt)
 		}()
 		WriteJSON(w, http.StatusAccepted, accepted)
 		return
@@ -1299,9 +1312,12 @@ func (h *Handler) finishHecateAgentMessage(ctx context.Context, sessionID, messa
 			updateLessonDelivery(&message.Context, types.TaskRun{Status: status})
 		}
 		if run != nil {
-			if run.GoalProviderInstance.Valid() && message.Status == "completed" {
+			if run.GoalProviderInstance.Valid() && message.Status == "completed" && run.GoalRole != types.GoalRoleHelper {
 				message.Context.GoalOutcome = run.GoalProgress.Status
-				if message.Context.GoalOutcome == "" {
+				if run.GoalRole == types.GoalRoleLead && run.DelegationRequest.TeammateID != "" {
+					message.Context.GoalOutcome = chat.GoalOutcomeDelegated
+					message.Context.GoalDelegateID = run.DelegationRequest.TeammateID
+				} else if message.Context.GoalOutcome == "" {
 					message.Context.GoalOutcome = "paused"
 				}
 			}

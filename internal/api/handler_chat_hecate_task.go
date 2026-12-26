@@ -34,6 +34,8 @@ type hecateAgentTaskOrchestrator struct {
 
 type hecateAgentTaskRunCommand struct {
 	GoalProviderInstance       types.ProviderInstanceIdentity
+	GoalRole                   types.GoalRole
+	AutomaticHandoff           bool
 	DelegationTargets          [2]string
 	DelegationProviderInstance types.ProviderInstanceIdentity
 	TeammateRecall             *types.TeammateRecall
@@ -131,6 +133,11 @@ func (o hecateAgentTaskOrchestrator) startNewTask(ctx context.Context, cmd hecat
 		CreatedAt:          now,
 		UpdatedAt:          now,
 	}
+	if cmd.AutomaticHandoff {
+		// A colleague may have edited workspace instructions. Never elevate
+		// those files to system instructions for a different participant.
+		task.WorkspaceSystemPromptPolicy = types.WorkspaceSystemPromptExclude
+	}
 	if cmd.Session.AgentID == chat.DefaultAgentID && cmd.Session.ProjectID == "" && cmd.Session.Teammate != nil {
 		task.PersonalTeammateID = cmd.Session.Teammate.ID
 	}
@@ -153,6 +160,7 @@ func (o hecateAgentTaskOrchestrator) startNewTask(ctx context.Context, cmd hecat
 	result, err := o.runner.StartTaskWithRunInitializer(ctx, task, o.resourceID, func(run *types.TaskRun) {
 		run.DelegationTargets = cmd.DelegationTargets
 		run.GoalProviderInstance = cmd.GoalProviderInstance
+		run.GoalRole = cmd.GoalRole
 		run.DelegationProviderInstance = cmd.DelegationProviderInstance
 		run.InputRef = strings.TrimSpace(cmd.InputRef)
 		run.ToolCallingVerification = cmd.ToolCallingVerification

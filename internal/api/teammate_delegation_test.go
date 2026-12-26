@@ -331,15 +331,18 @@ func TestTeammateDelegation_BoundedSerialRequests(t *testing.T) {
 	}
 }
 
-func TestTeammateDelegation_WorkerMustStillObtainApproval(t *testing.T) {
-	f := newDelegationFixture(t, 0)
-	list := &types.ChatResponse{Model: "gpt-4o-mini", Choices: []types.ChatChoice{{
+func delegationListCall() *types.ChatResponse {
+	return &types.ChatResponse{Model: "gpt-4o-mini", Choices: []types.ChatChoice{{
 		FinishReason: "tool_calls",
 		Message: types.Message{Role: "assistant", ToolCalls: []types.ToolCall{{
 			ID: "call_list", Type: "function", Function: types.ToolCallFunction{Name: "list_dir", Arguments: `{"path":"."}`},
 		}}},
 	}}}
-	f.provider.responses = slices.Insert(f.provider.responses, 1, list)
+}
+
+func TestTeammateDelegation_WorkerMustStillObtainApproval(t *testing.T) {
+	f := newDelegationFixture(t, 0)
+	f.provider.responses = slices.Insert(f.provider.responses, 1, delegationListCall())
 	server := httptest.NewServer(f.handler)
 	t.Cleanup(server.Close)
 	stream := startStreamCollector(t, server.URL, strings.TrimPrefix(f.path, teammateChatsPath+"/"))
