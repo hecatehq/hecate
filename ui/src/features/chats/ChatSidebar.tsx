@@ -487,7 +487,7 @@ export function ChatSidebar({
                 className="btn btn-ghost btn-sm chat-sidebar-close"
                 onClick={onClose}
                 ref={closeButtonRef}
-                title="Return to chat"
+                title="Return to conversation"
                 type="button"
               >
                 <Icon d={Icons.chevL} size={13} />
@@ -653,10 +653,10 @@ export function ChatSidebar({
               </div>
               <div style={{ padding: "4px 8px 8px" }}>
                 <input
-                  aria-label="Search chats"
+                  aria-label="Search conversations"
                   className="input"
                   onChange={(e) => setSidebarQuery(e.target.value)}
-                  placeholder="Search chats"
+                  placeholder="Search conversations"
                   ref={chatSearchInputRef}
                   style={{ height: 28, fontSize: 12, padding: "0 8px" }}
                   value={sidebarQuery}
@@ -898,15 +898,15 @@ export function ChatSidebar({
             {projectSessions.length === 0 && (
               <EntityIndexState style={{ padding: "16px 12px" }}>
                 {sessions.length === 0
-                  ? "No chats yet"
+                  ? "No conversations yet"
                   : projects.activeProjectID
-                    ? "No chats in this project yet"
-                    : "No unprojected chats yet"}
+                    ? "No conversations in this project yet"
+                    : "No conversations outside projects yet"}
               </EntityIndexState>
             )}
             {projectSessions.length > 0 && filteredSessions.length === 0 && (
               <EntityIndexState style={{ padding: "16px 12px" }}>
-                No matching chats
+                No matching conversations
               </EntityIndexState>
             )}
           </EntityIndexList>

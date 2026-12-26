@@ -2070,8 +2070,8 @@ for (const start of ["before", "after"] as const) {
     await expect(page.getByText("Detected locally")).toBeVisible();
     await expect(page.getByText("Ollama", { exact: true })).toBeVisible();
     await expect(page.getByText("LM Studio", { exact: true })).toBeVisible();
-    await expect(page.getByText("Installed")).toBeVisible();
-    await expect(page.getByText("Running")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Deselect Ollama" })).toContainText("Installed");
+    await expect(page.getByRole("button", { name: "Deselect LM Studio" })).toContainText("Running");
     await expect(page.getByRole("button", { name: "Open Connections" })).toHaveCount(1);
 
     await page.getByRole("button", { name: "Add selected" }).click();
