@@ -246,19 +246,26 @@ test("cloud shortcuts, disclosures and alias search work from the keyboard", asy
     .click();
   const picker = dialog(page);
   await expect(picker.locator(".add-provider-picker-grid button")).toHaveCount(4);
+  await expect(picker.locator(".add-provider-picker-grid button").nth(0)).toContainText("Ollama");
+  await expect(picker.locator(".add-provider-picker-grid button").nth(1)).toContainText(
+    "LM Studio",
+  );
   await expect(picker.getByText(/share port 8080/)).toBeVisible();
   await picker.getByRole("button", { name: "Cloud", exact: true }).click();
   const cards = picker.locator(".add-provider-picker-grid button");
   await expect(cards).toHaveCount(6);
-  for (const name of ["OpenAI", "Anthropic", "Google Gemini", "OpenRouter", "DeepSeek", "Groq"]) {
+  for (const name of ["OpenAI", "Anthropic", "Google Gemini", "xAI", "DeepSeek", "Mistral"]) {
     await expect(picker.getByText(name, { exact: true })).toBeVisible();
   }
   const platforms = picker.getByRole("button", { name: /Inference platforms/ });
   await expect(platforms).toHaveAttribute("aria-expanded", "false");
   await platforms.press("Enter");
+  await expect(picker.getByText("Groq", { exact: true })).toBeVisible();
   await expect(picker.getByText("Fireworks AI")).toBeVisible();
   await platforms.press("Space");
   await expect(picker.getByText("Fireworks AI")).toHaveCount(0);
+  await picker.getByRole("button", { name: /Gateways/ }).press("Enter");
+  await expect(picker.getByText("OpenRouter", { exact: true })).toBeVisible();
   const search = picker.getByRole("searchbox", { name: "Search providers" });
   await search.fill("missing-provider");
   await expect(picker.getByRole("status")).toHaveText(/No matching providers/);

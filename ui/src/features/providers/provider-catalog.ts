@@ -2,16 +2,20 @@ import type { ProviderPresetRecord } from "../../types/provider";
 
 // This only orders the catalog supplied by the runtime. Never add presets the
 // runtime didn't advertise, and keep newly introduced ones discoverable.
-const shortcuts = ["openai", "anthropic", "gemini", "openrouter", "deepseek", "groq"];
+// Start with providers for which modelcaps recognizes tool-capable families.
+// Only the selected model's runtime metadata determines teammate eligibility.
+const shortcuts = ["openai", "anthropic", "gemini", "xai", "deepseek", "mistral"];
+const localShortcuts = ["ollama", "lmstudio"];
 const platforms = new Set([
   "cerebras",
   "deepinfra",
   "fireworks",
+  "groq",
   "huggingface",
   "nvidia",
   "together_ai",
 ]);
-const gateways = new Set(["requesty", "vercel_ai_gateway"]);
+const gateways = new Set(["openrouter", "requesty", "vercel_ai_gateway"]);
 const aliases: Record<string, string[]> = {
   alibaba: ["Qwen", "DashScope", "Model Studio"],
   anthropic: ["Claude"],
@@ -47,6 +51,16 @@ export function cloudProviderCatalog(presets: ProviderPresetRecord[], query: str
     ),
   );
   return { featured: matches, groups: [] };
+}
+
+// Show runtimes with native tool metadata first. Discovery can change badges
+// while the picker is open, so never move a button based on live status.
+export function localProviderCatalog(presets: ProviderPresetRecord[]) {
+  const local = presets.filter((preset) => preset.kind === "local");
+  return [
+    ...localShortcuts.flatMap((id) => local.filter((preset) => preset.id === id)),
+    ...local.filter((preset) => !localShortcuts.includes(preset.id)),
+  ];
 }
 
 export function isAlibabaWorkspaceURL(value: string): boolean {

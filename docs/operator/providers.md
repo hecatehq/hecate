@@ -34,8 +34,10 @@ Click **Add provider** to open the modal:
 
 1. Pick **Cloud** or **Local** at the top.
 2. Select a preset or **Custom** for an OpenAI-compatible endpoint. The Cloud
-   tab shows OpenAI, Anthropic, Google Gemini, OpenRouter, DeepSeek and Groq
-   first. Expand **More model providers**, **Inference platforms** or
+   tab shows OpenAI, Anthropic, Google Gemini, xAI, DeepSeek and Mistral
+   first. Hecate recognizes tool support for specific model families from
+   these providers. Look for Groq in **Inference platforms** and OpenRouter in
+   **Gateways**. Expand **More model providers**, **Inference platforms** or
    **Gateways**, or search all groups by provider or model family (for example
    Claude, Kimi, GLM or Qwen). This order has no effect on routing.
 3. Fill in the form:
@@ -43,6 +45,11 @@ Click **Add provider** to open the modal:
    - **Endpoint URL** is shown for local and custom providers and for Alibaba Cloud, which requires your workspace endpoint.
    - **API Key** is shown for cloud and custom-cloud providers; stored encrypted at rest with `HECATE_CONTROL_PLANE_SECRET_KEY`.
 4. Click **Add provider**.
+
+The Local tab starts with Ollama and LM Studio when available. They can
+report tool support through their native model metadata. Check the specific
+model before choosing it for a teammate. All advertised local presets remain
+visible, and discovery never changes their order.
 
 The Local tab also runs a lightweight discovery check before you choose a
 preset. Hecate checks whether the expected command is on `PATH` (`ollama`,
