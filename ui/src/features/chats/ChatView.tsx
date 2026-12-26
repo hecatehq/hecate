@@ -217,7 +217,13 @@ export function ChatView({
   const providerActions = useWiredProviderActions();
   const dashboardActions = useWiredDashboardActions();
   const activeProjectWorkspace = projectDefaultWorkspace(projects.activeProject);
-  const agentWorkspace = chat.state.agentWorkspace || activeProjectWorkspace;
+  const newProjectAgent =
+    chatTarget === "external_agent" &&
+    !chat.state.activeChatSessionID &&
+    Boolean(projects.activeProjectID);
+  const agentWorkspace = newProjectAgent
+    ? activeProjectWorkspace
+    : chat.state.agentWorkspace || activeProjectWorkspace;
   const isRemoteRuntime = isRemoteRuntimeSession(runtime.state.sessionInfo);
   const requiresTypedWorkspacePath = isRemoteRuntime || isMobileTauriRuntime();
   const runtimeLabel = runtime.state.sessionInfo?.runtime_host.label?.trim() || "selected runtime";
@@ -700,6 +706,10 @@ export function ChatView({
     isProjectTeammate && !state.activeChatSession?.task_id
       ? ""
       : state.activeChatSession?.workspace || (isTeammate ? "" : state.agentWorkspace);
+  // Switching project scopes resets the new-session folder. An existing
+  // external session still sends from its own workspace.
+  const workspaceForTurn =
+    isExternalAgentChat && selectedChatReady ? activeWorkspacePath : state.agentWorkspace;
   // Keep marks when closing the inspector, but never carry them into another chat.
   const workspaceReviewMarks = useRef<WorkspaceReviewMarks>(new Map());
   useLayoutEffect(() => {
@@ -766,13 +776,14 @@ export function ChatView({
     hasConfiguredProviders,
     modelRouteUnavailable,
     selectedModelIssue,
-    workspace: state.agentWorkspace,
+    workspace: workspaceForTurn,
     selectedAgentID: selectedAgent?.id,
     selectedAgentName: selectedAgent?.name,
     selectedAgentAvailable: Boolean(selectedAgent?.available),
     anyAgentAvailable: availableAgents.length > 0,
     externalAgentSetupRequired: externalAgentLaunchBlocked,
     selectedAgentReadiness,
+    newAgentProject: newProjectAgent ? projects.activeProject : undefined,
   });
   const externalAgentModelRequired = externalAgentRequiresModelSelection(
     externalAgentConfigOptions,
@@ -973,7 +984,7 @@ export function ChatView({
     (!isAgentChat && modelRouteUnavailable) ||
     (!agentBusy &&
       isExternalAgentChat &&
-      (!state.agentWorkspace.trim() || !selectedAgent?.available)) ||
+      (!workspaceForTurn.trim() || !selectedAgent?.available)) ||
     (!agentBusy && isExternalAgentChat && externalAgentLaunchBlocked) ||
     (!agentBusy &&
       isHecateAgentChat &&
@@ -1804,6 +1815,10 @@ export function ChatView({
                       actions.setModel(model);
                     }}
                     onChooseWorkspace={() => void chooseWorkspace()}
+                    onOpenProject={() => {
+                      if (canOpenProject())
+                        onNavigate?.("projects", { projectID: projects.activeProjectID });
+                    }}
                     onOpenAgentSetup={() => openAgentSetup()}
                     onQuickAddLocalProviders={(discoveries) => {
                       if (blockForWorkspaceDiscard()) return;

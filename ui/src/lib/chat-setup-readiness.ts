@@ -1,6 +1,7 @@
 import type { SelectedModelIssue } from "./provider-issues";
 import type { ExternalAgentReadiness } from "./external-agent-readiness";
 import type { ModelRecord } from "../types/model";
+import type { ProjectRecord } from "../types/project";
 import type { ConfiguredProviderRecord, ProviderFilter } from "../types/provider";
 import { providerAliasesForKey, providerKeyMatches } from "./provider-utils";
 
@@ -17,6 +18,7 @@ export type ChatSetupRepairKind =
 
 export type ChatSetupRepairAction =
   | "open_connections"
+  | "open_project"
   | "choose_workspace"
   | "use_suggested_model"
   | "open_agent_setup";
@@ -46,6 +48,7 @@ export function resolveChatSetupRepairState({
   anyAgentAvailable,
   externalAgentSetupRequired,
   selectedAgentReadiness,
+  newAgentProject,
 }: {
   target: ChatSetupTarget;
   hasConfiguredProviders: boolean;
@@ -61,6 +64,9 @@ export function resolveChatSetupRepairState({
   anyAgentAvailable: boolean;
   externalAgentSetupRequired: boolean;
   selectedAgentReadiness?: ExternalAgentReadiness;
+  // Undefined for a standalone launch or a resumed session. Null means the
+  // selected project is missing from this catalog.
+  newAgentProject?: ProjectRecord | null;
 }): ChatSetupRepairState | null {
   if (target === "external_agent") {
     // A hosted missing-credential response is also `available: false`. Route
@@ -106,6 +112,7 @@ export function resolveChatSetupRepairState({
       };
     }
     if (!workspace.trim()) {
+      if (newAgentProject !== undefined) return projectFolderRepair(newAgentProject);
       return workspaceRepair();
     }
     return null;
@@ -221,6 +228,19 @@ function externalAgentSetupMessage(
     default:
       return `${agent} needs local CLI sign-in before Hecate can start an External Agent chat.`;
   }
+}
+
+export function projectFolderRepair(project: ProjectRecord | null): ChatSetupRepairState {
+  return {
+    kind: "workspace_required",
+    title: project ? "Project folder required" : "Project unavailable",
+    message: project
+      ? "Choose Add folder in Project settings and save, or select No project to work outside this project."
+      : "This project is unavailable. Check Projects or select No project to choose a folder.",
+    action: "open_project",
+    actionLabel: "Open project",
+    tone: "amber",
+  };
 }
 
 function workspaceRepair(): ChatSetupRepairState {
