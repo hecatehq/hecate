@@ -160,11 +160,10 @@ describe("ProvidersView empty state", () => {
 
     expect(screen.getByText("No model providers configured")).toBeTruthy();
     expect(
-      screen.getByText("Add a local or cloud provider to start routing requests"),
-    ).toBeTruthy();
-    // Both the header button and empty state button should be present
-    const addButtons = screen.getAllByText("Add provider");
-    expect(addButtons.length).toBeGreaterThan(0);
+      screen.getByText(/Personal and project teammates need a model that supports tools/),
+    ).toBeVisible();
+    expect(screen.getByText(/External agents use their own credentials/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add provider" })).toBeVisible();
   });
 });
 
@@ -622,8 +621,8 @@ describe("ProvidersView edit modal", () => {
           healthy: true,
           status: "healthy",
           routing_ready: true,
-          models: ["m1", "m2", "m3"],
-          model_count: 3,
+          models: ["m1", "m2", "m3", "m4", "m5"],
+          model_count: 5,
         }),
       ],
       models: [
@@ -654,6 +653,25 @@ describe("ProvidersView edit modal", () => {
             readiness: { ready: false, routing_ready: false },
           },
         },
+        {
+          id: "m4",
+          owned_by: "ollama",
+          metadata: { provider: "ollama", capabilities: { tool_calling: "parallel" } },
+        },
+        {
+          id: "m5",
+          owned_by: "ollama-dev",
+          metadata: {
+            provider: "ollama-dev",
+            capabilities: { tool_calling: "unknown" },
+            readiness: { ready: true, routing_ready: true },
+          },
+        },
+        {
+          id: "m5",
+          owned_by: "ollama",
+          metadata: { provider: "ollama", capabilities: { tool_calling: "none" } },
+        },
       ],
     });
     const actions = { ...createRuntimeConsoleActions(), verifyModelToolSupport };
@@ -667,7 +685,11 @@ describe("ProvidersView edit modal", () => {
       "title",
       expect.stringContaining("Hecate never executes the returned tool"),
     );
+    expect(screen.getAllByText("Tool support available")).toHaveLength(2);
+    expect(screen.getByText("Tool support unavailable")).toBeVisible();
     expect(screen.getAllByText("Tool support unknown")).toHaveLength(2);
+    expect(verify).toHaveAccessibleDescription(/one provider request that may incur a charge/i);
+    expect(verifyModelToolSupport).not.toHaveBeenCalled();
 
     await user.click(verify);
     expect(verifyModelToolSupport).toHaveBeenCalledWith("ollama", "m2");
