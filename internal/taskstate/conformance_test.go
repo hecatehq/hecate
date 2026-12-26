@@ -67,6 +67,40 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreListTasksFilterAndLimit(t, factory(t))
 	})
+	t.Run(name+"/TeammateReview", func(t *testing.T) {
+		t.Parallel()
+		store := factory(t)
+		ctx := t.Context()
+		at := time.Now().UTC().Truncate(time.Microsecond)
+		task := types.Task{ID: "first", ProjectID: "project", OriginKind: types.TaskOriginTeammateReview, OriginID: "source-run", ReviewSourceTaskID: "source",
+			Teammate: types.TaskTeammate{TeammateID: "reviewer", Name: "Hermes", MembershipRevision: "member"},
+			Status:   types.TaskStatusNotStarted, CreatedAt: at, UpdatedAt: at, ExecutionKind: "agent_loop"}
+		results := make(chan error, 2)
+		for _, id := range []string{"first", "other"} {
+			claim := task
+			claim.ID = id
+			go func() { results <- store.CreateTeammateReview(ctx, claim) }()
+		}
+		a, b := <-results, <-results
+		if !(a == nil && errors.Is(b, ErrReviewRequested) || b == nil && errors.Is(a, ErrReviewRequested)) {
+			t.Fatalf("concurrent claims: %v, %v", a, b)
+		}
+		rows, err := store.ListTeammateReviews(ctx, 2)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("reviews: %+v %v", rows, err)
+		}
+		task.ID = rows[0].TaskID
+		if rows[0] != ReviewStatus(task) || EligibleFailureSource(task, task.ProjectID) {
+			t.Fatalf("review: %+v", rows[0])
+		}
+		if err := store.DeleteTask(ctx, task.ID); err != nil {
+			t.Fatal(err)
+		}
+		task.ID = "new"
+		if err := store.CreateTeammateReview(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run(name+"/ListTaskResponsibilities", func(t *testing.T) {
 		t.Parallel()
 		runStoreListTaskResponsibilities(t, factory(t))

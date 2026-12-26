@@ -372,9 +372,7 @@ test("open a proactive report on a phone, even when a newer run exists by the ti
   expect(writes).toEqual([]);
 });
 
-test("forward one report and review it in a different teammate's mailbox after reload", async ({
-  page,
-}) => {
+async function openMessageSender(page: Page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const project_id = "proj_e2e";
   const members = [
@@ -420,6 +418,17 @@ test("forward one report and review it in a different teammate's mailbox after r
     created_at: "2026-07-14T08:30:00Z",
   };
   const posts: unknown[] = [];
+  const review = {
+    task_id: "review",
+    run_id: "review-run",
+    project_id,
+    teammate_id: "peer",
+    teammate_name: "Hermes",
+    source_task_id: source.task_id,
+    source_run_id: source.run_id,
+    status: "queued",
+    updated_at: new Date().toISOString(),
+  };
   await page.route("**/roster/peer/messages**", (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -428,6 +437,8 @@ test("forward one report and review it in a different teammate's mailbox after r
       posts.push(req.postDataJSON());
       if (url.pathname.endsWith("/preview"))
         return route.fulfill({ json: { object: "teammate_message_review", data: preview } });
+      if (url.pathname.endsWith("/review"))
+        return route.fulfill({ status: 201, json: { object: "teammate_review", data: review } });
       return route.fulfill({ status: 201, json: { object: "teammate_message", data: receipt } });
     }
     if (url.pathname.endsWith("/m1"))
@@ -442,6 +453,13 @@ test("forward one report and review it in a different teammate's mailbox after r
   const send = page.getByRole("dialog", { name: "Message teammate" });
   await send.getByRole("combobox", { name: "Recipient" }).selectOption("peer");
   await expect(send).toContainText(reportFinding);
+  return { send, source, posts, writes, gateway, review, project_id };
+}
+
+test("forward one report and review it in a different teammate's mailbox after reload", async ({
+  page,
+}) => {
+  const { send, source, posts, writes, gateway, project_id } = await openMessageSender(page);
   await send.getByRole("button", { name: "Send to mailbox" }).click();
   await expect(send).toContainText("Sent to Hermes");
   expect(posts).toEqual([source, { ...source, preview_digest: "digest" }]);
@@ -469,6 +487,120 @@ test("forward one report and review it in a different teammate's mailbox after r
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
     /> Two builds need investigation/,
   );
+  expect(gateway.chatMessagePayloads).toEqual([]);
+});
+
+test("request a single independent review and open the review and the exact original from Inbox", async ({
+  page,
+}) => {
+  const { send, source, posts, writes, gateway, review } = await openMessageSender(page);
+  await send.getByRole("checkbox", { name: "Request a one-time review" }).check();
+  await expect(send).toContainText("empty, read-only workspace");
+  const submit = send.getByRole("button", { name: "Send & request review" });
+  await expect(submit).toBeDisabled();
+  await send.getByRole("button", { name: "Any provider" }).click();
+  await send.getByRole("option", { name: /OpenAI/ }).click();
+  await send.getByRole("button", { name: /Model picker/ }).click();
+  await send.getByRole("option", { name: "gpt-4o-mini" }).click();
+  await expect(submit).toBeDisabled();
+  await send.getByRole("spinbutton", { name: "Cost ceiling (USD)" }).fill("0.25");
+  await submit.click();
+  await expect(send).toContainText("Review Task created for Hermes");
+  expect(posts).toEqual([
+    source,
+    {
+      ...source,
+      preview_digest: "digest",
+      requested_provider: "openai",
+      requested_model: "gpt-4o-mini",
+      budget_micros_usd: 250000,
+    },
+  ]);
+  const result = "Check whether both builds use the new cache.";
+  const task = {
+    id: review.task_id,
+    project_id: review.project_id,
+    execution_kind: "agent_loop",
+    origin_kind: "teammate_review",
+    origin_id: source.run_id,
+    review_source_task_id: source.task_id,
+    title: "Review teammate report",
+    prompt: reportFinding,
+    status: "completed",
+    latest_run_id: review.run_id,
+    teammate: { teammate_id: "peer", membership_revision: "new", name: "Hermes", role_id: "" },
+  };
+  const run = {
+    id: review.run_id,
+    task_id: task.id,
+    project_id: review.project_id,
+    status: "completed",
+    number: 1,
+    model_call_count: 1,
+  };
+  const answer = {
+    id: "final",
+    task_id: task.id,
+    run_id: run.id,
+    kind: "summary",
+    name: "agent-final-answer.txt",
+    storage_kind: "inline",
+    mime_type: "text/plain",
+    status: "ready",
+    content_text: result,
+  };
+  await page.route(/\/hecate\/v1\/tasks\/review\b/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() !== "GET") writes.push(path);
+    if (path.endsWith("/stream")) {
+      const event = {
+        data: { run, terminal: true, sequence: 1, activity: [], artifacts: [answer] },
+      };
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: `data: ${JSON.stringify(event)}\n\n`,
+      });
+    }
+    const data = path.endsWith("/review")
+      ? task
+      : path.endsWith("/runs")
+        ? [run]
+        : path.endsWith("/artifacts")
+          ? [answer]
+          : [];
+    return route.fulfill({ json: { object: path.endsWith("/review") ? "task" : "list", data } });
+  });
+  await page.route("/hecate/v1/teammate-inbox", (route) =>
+    route.fulfill({
+      json: {
+        object: "teammate_inbox",
+        data: [],
+        has_more: false,
+        reviews: [{ ...review, status: "completed" }],
+        reviews_have_more: false,
+      },
+    }),
+  );
+  await send.getByRole("button", { name: "Open review Task" }).click();
+  await expect(page).toHaveURL(/task=review&run=review-run/);
+  const heading = page.getByRole("heading", { name: "Teammate review" });
+  await expect(heading).toBeFocused();
+  await expect(page.getByRole("region", { name: "Teammate review" })).toContainText(result);
+  await expect(page.getByRole("button", { name: "Message teammate" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Set schedule" })).toHaveCount(0);
+  await page.reload();
+  const trigger = page.getByRole("button", { name: "Reviews · 1" });
+  await trigger.click();
+  const inbox = page.getByRole("dialog", { name: "Inbox" });
+  await expect(inbox).not.toContainText(result);
+  await expect(inbox).not.toContainText(reportFinding);
+  await inbox.getByRole("button", { name: /^Open original: Hermes/ }).click();
+  await expect(page).toHaveURL(/task=scheduled&run=run-1/);
+  await expect(page.getByRole("heading", { name: "Teammate report" })).toBeFocused();
+  await trigger.click();
+  await inbox.getByRole("button", { name: /^Hermes · Review complete/ }).click();
+  await expect(heading).toBeFocused();
+  expect(writes).toEqual([]);
   expect(gateway.chatMessagePayloads).toEqual([]);
 });
 

@@ -17,7 +17,8 @@ var ErrFailureSourceChanged = errors.New("source Task for the failure trigger is
 // response can request one review, but its failure can never start work.
 func EligibleFailureSource(task types.Task, projectID string) bool {
 	return projectID != "" && task.ID != "" && task.ProjectID == projectID &&
-		task.OriginKind != "chat" && task.TeammateRecall == nil && !task.IsTeammateResponsibility()
+		task.OriginKind != "chat" && task.OriginKind != types.TaskOriginTeammateReview &&
+		task.TeammateRecall == nil && !task.IsTeammateResponsibility()
 }
 
 func failureSubscriptionMatches(schedule TaskSchedule, source, target types.Task) bool {

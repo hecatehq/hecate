@@ -384,6 +384,11 @@ to read the final answer in the original Task run. Choose **Ask Athena**
 to start a new conversation with a quote from the report. You can edit the
 question and quote before sending.
 
+For a second opinion, choose **Message teammate** on a completed project
+Run. Check the excerpt, select **Request a one-time review**, and set the
+model and cost ceiling. Follow the [review](docs/operator/projects.md#one-time-reviews)
+in **Inbox**. Sending to the mailbox alone never starts a Task.
+
 ### Tools and approvals in Chat
 
 New native conversations always use teammates. Tools stay on, but a

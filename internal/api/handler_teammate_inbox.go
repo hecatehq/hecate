@@ -38,6 +38,8 @@ type teammateInboxResponse struct {
 	HasMore         bool                  `json:"has_more"`
 	Reports         []teammateInboxReport `json:"reports"`
 	ReportsHaveMore bool                  `json:"reports_have_more"`
+	Reviews         []teammateReviewItem  `json:"reviews"`
+	ReviewsHaveMore bool                  `json:"reviews_have_more"`
 }
 
 func (h *Handler) HandleTeammateInbox(w http.ResponseWriter, r *http.Request) {
@@ -77,7 +79,12 @@ func (h *Handler) HandleTeammateInbox(w http.ResponseWriter, r *http.Request) {
 			StepCount: row.StepCount, ArtifactCount: row.ArtifactCount,
 		})
 	}
+	reviews := make([]teammateReviewItem, len(inbox.Reviews))
+	for i, row := range inbox.Reviews {
+		reviews[i] = renderTeammateReview(row)
+	}
 	WriteJSON(w, http.StatusOK, teammateInboxResponse{
+		Reviews: reviews, ReviewsHaveMore: inbox.ReviewsHaveMore,
 		Object: "teammate_inbox", Data: items, HasMore: inbox.HasMore,
 		Reports: reports, ReportsHaveMore: inbox.ReportsHaveMore,
 	})

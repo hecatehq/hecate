@@ -692,6 +692,7 @@ func renderTaskItem(task types.Task) TaskItem {
 		WorkspaceSystemPromptPolicy:           task.WorkspaceSystemPromptPolicy,
 		ExecutionProfile:                      task.ExecutionProfile,
 		OriginKind:                            task.OriginKind,
+		ReviewSourceTaskID:                    task.ReviewSourceTaskID,
 		OriginID:                              task.OriginID,
 		ConversationTurnRequired:              task.OriginKind == "chat" && (task.PersonalTeammateID != "" || task.Teammate.TeammateID != ""),
 		Repo:                                  task.Repo,

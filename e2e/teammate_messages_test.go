@@ -7,13 +7,15 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestTeammateMessagesSQLiteRestart(t *testing.T) {
 	var calls atomic.Int32
-	upstream, _ := scriptedTaskUpstream(t, func(int) e2eBrowserCall { calls.Add(1); return e2eBrowserCall{} })
+	upstream, captured := scriptedTaskUpstream(t, func(int) e2eBrowserCall { calls.Add(1); return e2eBrowserCall{} })
 	dir := t.TempDir()
 	start := func(t *testing.T) string {
 		t.Helper()
@@ -25,7 +27,7 @@ func TestTeammateMessagesSQLiteRestart(t *testing.T) {
 		ID, Excerpt string
 		Digest      string `json:"preview_digest"`
 	}
-	var mailbox, query, id string
+	var mailbox, query, id, request string
 	var preview receipt
 	if !t.Run("deliver", func(t *testing.T) {
 		api := start(t)
@@ -49,6 +51,7 @@ func TestTeammateMessagesSQLiteRestart(t *testing.T) {
 		if preview.Excerpt == "" || preview.Digest == "" {
 			t.Fatal("missing review")
 		}
+		request = fmt.Sprintf(`{%s,"preview_digest":%q,"requested_provider":"fake","requested_model":%q,"budget_micros_usd":1000000}`, source, preview.Digest, agentLoopE2EModel)
 		id = postJSONDecodeStatus[struct{ Data receipt }](t, api+mailbox+query, fmt.Sprintf(`{%s,"preview_digest":%q}`, source, preview.Digest), http.StatusCreated).Data.ID
 		if id == "" {
 			t.Fatal("missing receipt")
@@ -56,8 +59,15 @@ func TestTeammateMessagesSQLiteRestart(t *testing.T) {
 	}) {
 		return
 	}
-	t.Run("review", func(t *testing.T) {
-		base := start(t) + mailbox
+	type reviewRow struct {
+		TaskID string `json:"task_id"`
+		RunID  string `json:"run_id"`
+		Status string
+	}
+	var review reviewRow
+	if !t.Run("review", func(t *testing.T) {
+		api := start(t)
+		base := api + mailbox
 		rows := getJSON[struct{ Data []receipt }](t, base+query).Data
 		if len(rows) != 1 || rows[0].ID != id || rows[0].Excerpt != "" || rows[0].Digest != "" {
 			t.Fatal("expected metadata only")
@@ -65,6 +75,28 @@ func TestTeammateMessagesSQLiteRestart(t *testing.T) {
 		got := getJSON[struct{ Data receipt }](t, base+"/"+id+query).Data
 		if got.Excerpt != preview.Excerpt || got.Digest != preview.Digest || calls.Load() != 1 {
 			t.Fatal("message changed or model called")
+		}
+		review = postJSONDecodeStatus[struct{ Data reviewRow }](t, base+"/review"+query, request, http.StatusCreated).Data
+		if review.RunID == "" || review.TaskID == "" {
+			t.Fatalf("missing review run: %+v", review)
+		}
+		run := waitForE2ETaskRunTerminal(t, strings.TrimSuffix(api, "/hecate/v1"), review.TaskID, review.RunID, 15*time.Second)
+		if run.Status != "completed" || calls.Load() != 2 {
+			t.Fatalf("review: %+v (%d calls)", run, calls.Load())
+		}
+		last := captured.lastBody()
+		if !strings.Contains(fmt.Sprint(last["messages"]), preview.Excerpt) || strings.Contains(fmt.Sprint(last["messages"]), "Summarize your findings.") || requestAdvertisedTool(last, "file_write") || requestAdvertisedTool(last, "shell_exec") {
+			t.Fatal("expected only the reviewed excerpt and read-only tools")
+		}
+	}) {
+		return
+	}
+	t.Run("inspect after restart", func(t *testing.T) {
+		api := start(t)
+		postJSONDecodeStatus[map[string]any](t, api+mailbox+"/review"+query, request, http.StatusConflict)
+		inbox := getJSON[struct{ Reviews []reviewRow }](t, api+"/teammate-inbox")
+		if len(inbox.Reviews) != 1 || inbox.Reviews[0].TaskID != review.TaskID || inbox.Reviews[0].RunID != review.RunID || inbox.Reviews[0].Status != "completed" || calls.Load() != 2 {
+			t.Fatalf("unexpected reviews: %+v", inbox)
 		}
 	})
 }

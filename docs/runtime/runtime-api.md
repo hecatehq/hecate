@@ -4091,13 +4091,14 @@ Every operation requires exactly one query parameter,
 `expected_membership_revision`, for the **recipient**. These operator
 endpoints are remote-safe and return `Cache-Control: private, no-store`.
 
-| Method and suffix      | Response object           | Effect                                                         |
-| ---------------------- | ------------------------- | -------------------------------------------------------------- |
-| `POST /preview`        | `teammate_message_review` | Preview a native project teammate's completed Run.             |
-| `POST`                 | `teammate_message`        | Store the reviewed reference; return metadata with status 201. |
-| `GET`                  | `teammate_messages`       | List up to 20 metadata records, oldest first.                  |
-| `GET /{message_id}`    | `teammate_message_review` | Revalidate and read the quoted source without consuming it.    |
-| `DELETE /{message_id}` | No body                   | Dismiss only this reference; status 204.                       |
+| Method and suffix      | Response object           | Effect                                                                   |
+| ---------------------- | ------------------------- | ------------------------------------------------------------------------ |
+| `POST /preview`        | `teammate_message_review` | Preview a native project teammate's completed Run.                       |
+| `POST /review`         | `teammate_review`         | Create one review Task instead of delivering to the mailbox; status 201. |
+| `POST`                 | `teammate_message`        | Store the reviewed reference; return metadata with status 201.           |
+| `GET`                  | `teammate_messages`       | List up to 20 metadata records, oldest first.                            |
+| `GET /{message_id}`    | `teammate_message_review` | Revalidate and read the quoted source without consuming it.              |
+| `DELETE /{message_id}` | No body                   | Dismiss only this reference; status 204.                                 |
 
 Send this body to `POST /preview`:
 
@@ -4118,6 +4119,25 @@ body and post to the base path. The digest binds both memberships and the
 original final answer; it is not an execution credential. Metadata contains
 the source and recipient fields, `id` and `created_at`, never the excerpt
 or digest. Reading a delivered message includes both metadata and review.
+
+For **one-time review**, send the four preview request fields plus
+`preview_digest`, `requested_model`, optional `requested_provider`, and
+positive integer `budget_micros_usd` to `POST /review`. The server recomputes
+the quote and both membership revisions. No user-supplied excerpt, policy
+or workspace is accepted. This creates a native Task with the recipient's
+frozen roster identity, Review QA policy, `origin_kind: teammate_review`,
+`origin_id` set to the source Run and `review_source_task_id` set to its Task.
+The quoted evidence persists in that Task independently of the source.
+Duplicate requests for the same recipient membership and source Run return
+409 even with different routing or budget, until the review Task is deleted.
+
+The `data` object has `project_id`, `teammate_id`, `teammate_name`, `task_id`,
+`run_id` (when started), `status`, `source_task_id`, `source_run_id` and
+`updated_at`. A 201 confirms **creation**, not completion: check the Task for
+approvals or a `not_started` result. The [teammate inbox](#teammate-inbox)
+returns this same shape in `reviews` (20 most recently updated Tasks with
+boolean `reviews_have_more`, independent of alerts and scheduled reports).
+Inspect the saved Task before retrying an ambiguous start.
 
 Invalid input or self-delivery returns 400. A missing message returns 404.
 Stale membership, unavailable or changed source, duplicate pending Run or a

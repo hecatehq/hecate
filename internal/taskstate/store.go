@@ -447,6 +447,8 @@ type TerminalRunTransitionResult struct {
 type Store interface {
 	Backend() string
 	CreateTask(ctx context.Context, task types.Task) (types.Task, error)
+	CreateTeammateReview(ctx context.Context, task types.Task) error
+	ListTeammateReviews(ctx context.Context, limit int) ([]TeammateReviewStatus, error)
 	GetTask(ctx context.Context, id string) (types.Task, bool, error)
 	ListTasks(ctx context.Context, filter TaskFilter) ([]types.Task, error)
 	UpdateTask(ctx context.Context, task types.Task) (types.Task, error)

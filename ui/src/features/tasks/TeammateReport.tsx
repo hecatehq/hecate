@@ -46,6 +46,8 @@ function finalAnswer(run: TaskRunRecord, artifacts: TaskArtifactRecord[]) {
 export function TeammateReport({ task, run, artifacts, headingRef, target }: Props) {
   const [expanded, setExpanded] = useState(false);
   const member = task.teammate;
+  const review = task.origin_kind === "teammate_review";
+  const title = review ? "Teammate review" : "Teammate report";
   // Use frozen attribution, even if the schedule or roster has since changed.
   if (
     !member?.teammate_id?.trim() ||
@@ -54,16 +56,21 @@ export function TeammateReport({ task, run, artifacts, headingRef, target }: Pro
     !task.project_id?.trim() ||
     task.project_id !== run.project_id ||
     task.execution_kind !== "agent_loop" ||
-    task.origin_kind ||
-    task.origin_id ||
+    (review
+      ? !task.origin_id?.trim() ||
+        !task.review_source_task_id?.trim() ||
+        run.schedule_id ||
+        run.schedule_occurrence_id
+      : task.origin_kind ||
+        task.origin_id ||
+        !run.schedule_id?.trim() ||
+        !run.schedule_occurrence_id?.trim() ||
+        !run.scheduled_for ||
+        !Number.isFinite(Date.parse(run.scheduled_for))) ||
     run.source_ref ||
     !standalone(task) ||
     !standalone(run) ||
-    run.status !== "completed" ||
-    !run.schedule_id?.trim() ||
-    !run.schedule_occurrence_id?.trim() ||
-    !run.scheduled_for ||
-    !Number.isFinite(Date.parse(run.scheduled_for))
+    run.status !== "completed"
   )
     return null;
   const answer = artifacts && finalAnswer(run, artifacts);
@@ -75,7 +82,7 @@ export function TeammateReport({ task, run, artifacts, headingRef, target }: Pro
   const long = answer && preview !== answer.text;
   return (
     <section
-      aria-label="Teammate report"
+      aria-label={title}
       style={{
         padding: "12px 16px",
         borderBottom: "1px solid var(--border)",
@@ -93,7 +100,7 @@ export function TeammateReport({ task, run, artifacts, headingRef, target }: Pro
           tabIndex={-1}
           style={{ margin: 0 }}
         >
-          Teammate report
+          {title}
         </h2>
         <span style={{ fontSize: 12, color: "var(--t1)" }}>
           <bdi>{(member.name || member.teammate_id).replace(/[\p{Cc}\p{Cf}]/gu, "�")}</bdi>
@@ -109,7 +116,7 @@ export function TeammateReport({ task, run, artifacts, headingRef, target }: Pro
             {expanded ? "Show less" : "Read more"}
           </button>
         )}
-        {answer && target && target.project.id === task.project_id && (
+        {!review && answer && target && target.project.id === task.project_id && (
           <ReportFollowUp
             key={JSON.stringify([task.id, run.id, member.teammate_id, member.membership_revision])}
             target={target}

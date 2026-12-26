@@ -311,6 +311,29 @@ their role invalidates the message. If the original Task is deleted or its
 answer changes, the message can no longer be opened. Dismiss the reference
 to free its slot.
 
+### One-time reviews
+
+To get a second opinion on Athena's report, open the completed Run in
+**Tasks → Run overview → Message teammate**. Pick Hermes, check the exact
+excerpt for sensitive information and select **Request a one-time review**.
+Choose a model, enter a positive cost ceiling and choose **Send & request
+review**. This creates a separate Task instead of a mailbox message.
+
+Hermes evaluates the quote, not the underlying files. The built-in
+**Review QA** policy requires approval for tools and starts in an empty
+read-only workspace without network or browser access. The model still
+receives the quote, which is retained in the review Task's prompt, even
+if you delete the source. No private notebook, previous approvals,
+transcript or other files are copied.
+
+Open **Inbox** to check progress and open the review or its source Run.
+The newest 20 reviews appear separately from pending approvals. If the
+request times out, check **Inbox** or **Tasks** before trying again. A
+saved Task that hasn't started can be started from Tasks. You can retry
+the review there; a second request for the same Run and membership is
+blocked while the review Task exists. A review can't be scheduled, used
+as a failure trigger or forwarded as another teammate message.
+
 ### Recurring work
 
 Use a **Background goal** to advance one objective in a conversation.

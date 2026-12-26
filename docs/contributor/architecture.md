@@ -792,6 +792,10 @@ flowchart TD
     Answer -->|"Ask · preview quote"| FollowUp["Check original membership + current Chat profile"]
     FollowUp -->|"Open draft · runtime confirms recipient"| Draft["New project conversation · unsent quote"]
     Answer -->|"Operator reviews peer and excerpt"| Mailbox["projectruntime · pending message references"]
+    Answer -->|"Explicit one-time review · model and ceiling"| PeerReview["Verify excerpt + both current memberships"]
+    PeerReview -->|"Insert once · source Run + recipient"| ReviewTask["Task · Review QA · fresh workspace"]
+    ReviewTask --> State
+    State -->|"One-time review status + source IDs"| Signals
     Owners -->|"Both membership revisions"| Mailbox
     Mailbox -->|"Recipient profile · Messages"| ReadMessage["projectapp · validate original Run and digest"]
     State -->|"Exact final answer"| ReadMessage
