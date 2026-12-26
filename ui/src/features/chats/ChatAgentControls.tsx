@@ -40,7 +40,8 @@ export function NewChatAgentButton({
   createExpanded,
   createButtonRef,
   createTitle,
-  createDisabled,
+  createDisabled: creationBlocked,
+  fallbackBlockReason,
   selectionDisabled = false,
   onChange,
   onCreate,
@@ -55,6 +56,7 @@ export function NewChatAgentButton({
   createButtonRef?: Ref<HTMLButtonElement>;
   createTitle?: string;
   createDisabled?: boolean;
+  fallbackBlockReason?: string;
   selectionDisabled?: boolean;
   onChange: (value: ChatAgentOptionID) => void;
   onCreate: (value: ChatAgentOptionID) => void;
@@ -80,7 +82,10 @@ export function NewChatAgentButton({
   const selectedDisabled =
     (selectedAdapter && !isExternalAgentChoice(selectedAdapter)) ||
     (disableUnavailable && !selectedStatus.ready);
-  const effectiveSelected = selectedDisabled ? chatAgentOption("hecate", adapters) : selected;
+  const blockedFallback = selectedDisabled && selected.id !== "hecate" && fallbackBlockReason;
+  const createDisabled = creationBlocked || Boolean(blockedFallback);
+  const effectiveSelected =
+    selectedDisabled && !blockedFallback ? chatAgentOption("hecate", adapters) : selected;
   const effectiveAdapter =
     effectiveSelected.id === "hecate"
       ? undefined
@@ -95,6 +100,7 @@ export function NewChatAgentButton({
       }. Any prompt-serving vendor invocation and authentication deferred by an embedded bridge happen when the first message is sent`
     : "";
   const createActionTitle =
+    blockedFallback ||
     createTitle ||
     (startsExternalAgent
       ? externalAgentLaunchDisclosure
@@ -102,16 +108,15 @@ export function NewChatAgentButton({
 
   const fallbackRequestedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!selectedDisabled || selected.id === "hecate" || selectionDisabled) {
+    if (!selectedDisabled || selected.id === "hecate" || selectionDisabled || blockedFallback) {
       fallbackRequestedFor.current = null;
       return;
     }
-    // A pending file or ownership change can reject this request. A notice
-    // rerenders the sidebar with a new callback, not a new selection.
+    // Retry after a blocker clears, not when a notice recreates the callback.
     if (fallbackRequestedFor.current === selected.id) return;
     fallbackRequestedFor.current = selected.id;
     onChange("hecate");
-  }, [onChange, selected.id, selectedDisabled, selectionDisabled]);
+  }, [onChange, selected.id, selectedDisabled, selectionDisabled, blockedFallback]);
 
   useEffect(() => {
     if (!open) return;

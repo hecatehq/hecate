@@ -312,6 +312,13 @@ export function ChatSidebar({
         healthByID={agentAdapterHealthByID}
         disableUnavailable
         selectionDisabled={chatCreating || chatSessionCreateInFlight || workspaceMutationPending}
+        fallbackBlockReason={
+          attachmentTurnInFlight || ownershipMutationInFlight
+            ? "Wait for the current chat operation to finish before switching agents"
+            : chat.state.pendingChatAttachments.length
+              ? "Choose an agent or clear the attached files before switching automatically"
+              : undefined
+        }
         createLabel={
           roster
             ? "New project teammate conversation"
