@@ -86,6 +86,13 @@ recipient for you. When a project action prepares a new chat draft, pick
 a current teammate first. Review the draft, route and recipient before
 sending. Existing conversation links still open the original conversation.
 
+For a [recurring work report](../operator/projects.md#teammate-inbox),
+**Ask** targets only the original project member. **Open draft** creates
+a separate conversation with the current Chat profile and a fresh managed
+workspace. The console adds the quoted excerpt to the composer only after
+the runtime confirms the recipient. No report text is sent in the create
+request. Edit the draft and send it as a normal turn.
+
 1. Select a project in **Teammates**. Under **Project teammates**, choose **New**
    and pick a [roster member](../operator/projects.md#teammates-and-project-rosters).
    No responsibility is required. Check the source folder shown in the picker.

@@ -3849,6 +3849,102 @@ describe("useRuntimeConsole", () => {
     },
   );
 
+  it.each([
+    ["confirmed", "followup", "Question\n> Private finding"],
+    ["edited", "followup", "Typed while opening"],
+    ["wrong member", "", ""],
+    ["unsaved draft", "", "My unsaved draft"],
+  ])(
+    "keeps report context out of the unconfirmed composer and recovery slot (%s)",
+    async (scenario, expectedSession, expectedMessage) => {
+      const project: ProjectRecord = {
+        id: "proj",
+        name: "Team",
+        roots: [],
+        created_at: "",
+        updated_at: "",
+      };
+      window.localStorage.setItem("hecate.project", project.id);
+      const parked = {
+        id: 8,
+        content: "Unrelated recovery",
+        scope: composerDraftScope({
+          agentID: "hecate",
+          projectID: project.id,
+          teammateID: "tm",
+          membershipRevision: "member",
+          provider: "auto",
+          model: "",
+        }),
+      };
+      const reportDraft = "Question\n> Private finding";
+      let finish: ((response: Response) => void) | undefined;
+      fetchMock.mockImplementation(
+        defaultBackendMock({
+          "/hecate/v1/projects": () => jsonResponse({ object: "projects", data: [project] }),
+          "/hecate/v1/chat/sessions": (init) => {
+            if (init?.method !== "POST") return jsonResponse({ object: "chat_sessions", data: [] });
+            expect(String(init.body)).not.toContain("Private finding");
+            return new Promise<Response>((resolve) => {
+              finish = resolve;
+            });
+          },
+        }),
+      );
+      const { result } = renderRuntimeConsoleHook({
+        projects: [project],
+        chatInitialState: { recoverableComposerDraft: parked },
+      });
+      await waitFor(() => expect(result.current.state.loading).toBe(false));
+      if (scenario === "unsaved draft")
+        act(() => result.current.actions.setMessage("My unsaved draft"));
+      let create!: Promise<void>;
+      act(() => {
+        create = result.current.actions.createChatSession({
+          projectID: project.id,
+          teammateID: "tm",
+          expectedMembershipRevision: "member",
+          reportDraft,
+        });
+      });
+      const unsaved = scenario === "unsaved draft";
+      await waitFor(() => expect(Boolean(finish)).toBe(!unsaved));
+      expect(result.current.state.message).toBe(unsaved ? "My unsaved draft" : "");
+      expect(result.current.state.recoverableComposerDraft).toEqual(parked);
+      if (scenario === "edited")
+        act(() => result.current.actions.setMessage("Typed while opening"));
+      await act(async () => {
+        finish?.(
+          jsonResponse({
+            object: "chat_session",
+            data: {
+              id: "followup",
+              agent_id: "hecate",
+              project_id: project.id,
+              workspace_mode: "persistent",
+              title: "Report follow-up",
+              status: "idle",
+              messages: [],
+              teammate: {
+                id: "tm",
+                name: "Sam",
+                project_id: project.id,
+                membership_revision: scenario === "wrong member" ? "rejoined" : "member",
+              },
+            },
+          }),
+        );
+        await create;
+      });
+      expect(result.current.state.recoverableComposerDraft).toEqual(parked);
+      expect(result.current.state.chatError).toMatch(
+        scenario === "wrong member" ? /did not confirm/ : /^$/,
+      );
+      expect(result.current.state.activeChatSessionID).toBe(expectedSession);
+      expect(result.current.state.message).toBe(expectedMessage);
+    },
+  );
+
   it("does not retarget a newer draft or workspace when teammate creation finishes late", async () => {
     const source = {
       id: "source",

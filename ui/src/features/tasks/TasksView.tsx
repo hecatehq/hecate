@@ -54,6 +54,7 @@ import type {
 } from "../../types/task";
 import { TaskList, type TaskListFilter } from "./TaskList";
 import { TaskDetail } from "./TaskDetail";
+import type { ReportFollowUpTarget } from "./ReportFollowUp";
 import { NewTaskSlideOver, type CreateTaskPayload } from "./NewTaskSlideOver";
 import type { ScheduleHistoryState, ScheduleLoadState } from "./TaskScheduleControl";
 import { ProjectScopePanel } from "../projects/ProjectScopePanel";
@@ -236,6 +237,7 @@ export function TasksView({
   focusIntent,
   onFocusRequestHandled,
   onOpenChat,
+  onOpenReportDraft,
   onOpenTrace,
   onSelectionChange,
 }: {
@@ -243,6 +245,7 @@ export function TasksView({
   focusIntent?: TaskFocusRequest | null;
   onFocusRequestHandled?: (nonce: number) => void;
   onOpenChat?: (sessionID: string, messageID?: string) => void;
+  onOpenReportDraft?: ReportFollowUpTarget["onOpen"];
   onOpenTrace?: (requestID: string) => void;
   onSelectionChange?: (
     taskID: string | null,
@@ -1519,6 +1522,13 @@ export function TasksView({
           notice={notice}
           onSelectRun={(id) => void handleSelectRun(id)}
           onOpenChat={onOpenChat}
+          reportTarget={
+            onOpenReportDraft &&
+            projects.activeProject &&
+            projects.activeProject.id === selectedTask.project_id
+              ? { project: projects.activeProject, onOpen: onOpenReportDraft }
+              : undefined
+          }
           onOpenTaskList={() => {
             setTaskIndexOpen(true);
             window.requestAnimationFrame(() => taskIndexHeadingRef.current?.focus());
