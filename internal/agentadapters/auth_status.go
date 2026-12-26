@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+const geminiSignInHint = "Run gemini in Terminal with an eligible Code Assist account, or set GEMINI_API_KEY for the Hecate runtime. Google Gemini model provider keys stay separate."
+
 // DetectAuthStatus supports the bounded Connections session check. Most
 // branches inspect local credential hints, while Claude may run its bounded
 // `auth status` command.
@@ -50,6 +52,10 @@ func detectAuthStatus(ctx context.Context, adapter Adapter) (string, string) {
 			return AuthStatusOK, ""
 		}
 		return AuthStatusUnauthenticated, "Run cursor-agent login, or set CURSOR_API_KEY for the adapter environment."
+	case "gemini_cli":
+		// CLI settings and the desktop app can both create ~/.gemini.
+		// Let the ACP session establish whether this account can sign in.
+		return AuthStatusUnknown, ""
 	case "grok_build":
 		if envAny("XAI_API_KEY", "PROVIDER_XAI_API_KEY") {
 			return AuthStatusOK, ""
@@ -66,6 +72,8 @@ func detectAuthStatus(ctx context.Context, adapter Adapter) (string, string) {
 
 func adapterSignInHint(adapter Adapter) string {
 	switch adapter.ID {
+	case "gemini_cli":
+		return geminiSignInHint
 	case "codex":
 		return "Run codex login, or set OPENAI_API_KEY for the adapter environment."
 	case "claude_code":
@@ -81,6 +89,8 @@ func adapterSignInHint(adapter Adapter) string {
 
 func adapterAppMissingHint(adapter Adapter) string {
 	switch adapter.ID {
+	case "gemini_cli":
+		return "Install Gemini CLI with native --acp support and make gemini and Node available to Hecate."
 	case "codex":
 		return "Install Codex CLI, then sign in with Codex."
 	case "claude_code":

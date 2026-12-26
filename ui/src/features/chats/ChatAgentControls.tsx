@@ -10,6 +10,7 @@ import type {
 } from "../../types/provider";
 import {
   externalAgentExecutableTrustApproved,
+  externalAgentLoginCommand,
   isExternalAgentChoice,
   resolveExternalAgentReadiness,
 } from "../../lib/external-agent-readiness";
@@ -531,8 +532,9 @@ function adapterSetupTitle(
 ): string {
   const name = adapterDisplayName(optionID, adapter);
   const cleanDetail = sanitizedAdapterDetail(detail);
-  const action = adapterLoginCommand(optionID)
-    ? `Open Connections to set up ${name}, then sign in with ${adapterLoginCommand(optionID)}.`
+  const command = externalAgentLoginCommand(optionID);
+  const action = command
+    ? `Open Connections to set up ${name}, then sign in with ${command}.`
     : `Open Connections to set up ${name}.`;
   return cleanDetail ? `${action} ${cleanDetail}` : action;
 }
@@ -547,7 +549,7 @@ function adapterAuthSetupTitle(
   if (remoteCredentialHint) {
     return `Open Connections to enable ${name} for remote access. ${remoteCredentialHint}`;
   }
-  const command = adapterLoginCommand(optionID);
+  const command = externalAgentLoginCommand(optionID);
   const action = command
     ? `Run ${command} in Terminal, then use Check again in Connections or retry the chat.`
     : `Open Connections to sign in to ${name}.`;
@@ -583,21 +585,6 @@ function sanitizedAdapterDetail(detail: string | undefined): string {
   if (trimmed.includes("HECATE_AGENT_ADAPTER_DEV_OVERRIDES")) return "";
   if (trimmed.startsWith("forced ")) return "";
   return trimmed;
-}
-
-function adapterLoginCommand(optionID: ChatAgentOptionID): string {
-  switch (optionID) {
-    case "codex":
-      return "codex login";
-    case "claude_code":
-      return "claude /login";
-    case "cursor_agent":
-      return "cursor-agent login";
-    case "grok_build":
-      return "grok login";
-    default:
-      return "";
-  }
 }
 
 function adapterDisplayName(optionID: ChatAgentOptionID, adapter?: AgentAdapterRecord): string {

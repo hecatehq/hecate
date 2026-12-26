@@ -64,7 +64,7 @@ export function resolveExternalAgentReadiness(
   const checkedByProbe = health?.status === "ready" && !launchBlocked;
   const authStatus = adapter.auth_status;
   const authError = adapter.auth_error;
-  const loginCommand = externalAgentLoginCommand(adapter);
+  const loginCommand = externalAgentLoginCommand(adapter.id);
   const setupHint = externalAgentSetupHint(adapter);
   const signInHint = externalAgentSignInHint(adapter);
   const localAuthNeedsRepair =
@@ -275,8 +275,10 @@ export function externalAgentExecutableTrustApproved(
   return adapter?.executable_trust?.state === "approved";
 }
 
-export function externalAgentLoginCommand(adapter: AgentAdapterRecord): string {
-  switch (adapter.id) {
+export function externalAgentLoginCommand(adapterID: string): string {
+  switch (adapterID) {
+    case "gemini_cli":
+      return "gemini";
     case "codex":
       return "codex login";
     case "claude_code":
@@ -292,6 +294,8 @@ export function externalAgentLoginCommand(adapter: AgentAdapterRecord): string {
 
 export function externalAgentSignInHint(adapter: AgentAdapterRecord): string {
   switch (adapter.id) {
+    case "gemini_cli":
+      return "Run gemini in Terminal with an eligible Code Assist account, or set GEMINI_API_KEY for the Hecate runtime. Google Gemini model provider keys stay separate.";
     case "codex":
       return "Run codex login in Terminal, then use Check again or retry the chat.";
     case "claude_code":
@@ -306,6 +310,9 @@ export function externalAgentSignInHint(adapter: AgentAdapterRecord): string {
 }
 
 export function externalAgentSetupHint(adapter: AgentAdapterRecord): string {
+  if (adapter.id === "gemini_cli") {
+    return "Install Gemini CLI with native --acp support. Make gemini and Node available to Hecate. The Gemini desktop app alone does not provide the CLI.";
+  }
   if (adapter.id === "codex") {
     return "Install Codex separately, then run codex login. Hecate checks official CLI locations, supported macOS app bundles, and PATH; the ACP adapter is built in.";
   }

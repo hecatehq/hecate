@@ -1162,8 +1162,13 @@ func TestAgentAdaptersReturnsBuiltIns(t *testing.T) {
 	if response.Object != "agent_adapters" {
 		t.Fatalf("object = %q, want agent_adapters", response.Object)
 	}
-	if len(response.Data) != 4 {
-		t.Fatalf("adapter count = %d, want 4", len(response.Data))
+	if want := len(agentadapters.BuiltIns()); len(response.Data) != want {
+		t.Fatalf("adapter count = %d, want %d", len(response.Data), want)
+	}
+	gemini := findAgentAdapterResponseItem(t, response.Data, "gemini_cli")
+	if gemini.Kind != "acp" || gemini.Command != "gemini" || gemini.Embedded || gemini.CostMode != "external" ||
+		gemini.SupportsAuthenticate || gemini.SupportsLogout {
+		t.Fatalf("unexpected Gemini CLI catalog entry: %+v", gemini)
 	}
 
 	foundCodex := false
@@ -1268,6 +1273,7 @@ func TestAgentAdaptersListDoesNotRunAdapterDiagnostics(t *testing.T) {
 		"claude",
 		"cursor-agent",
 		"grok",
+		"gemini",
 	} {
 		path := filepath.Join(dir, name)
 		body := "#!/bin/sh\n" +
@@ -1285,8 +1291,8 @@ func TestAgentAdaptersListDoesNotRunAdapterDiagnostics(t *testing.T) {
 	client := newAPITestClient(t, handler)
 	response := mustRequestJSON[AgentAdapterResponse](client, http.MethodGet, "/hecate/v1/agent-adapters", "")
 
-	if len(response.Data) != 4 {
-		t.Fatalf("adapter count = %d, want 4", len(response.Data))
+	if want := len(agentadapters.BuiltIns()); len(response.Data) != want {
+		t.Fatalf("adapter count = %d, want %d", len(response.Data), want)
 	}
 	for _, item := range response.Data {
 		if item.AdapterVersion != "" || item.AgentVersion != "" {
@@ -1336,8 +1342,8 @@ func TestAgentAdaptersHonorsDiscoveryOverride(t *testing.T) {
 	handler := NewServer(logger, NewHandler(config.Config{}, logger, nil, nil, nil, nil))
 	client := newAPITestClient(t, handler)
 	response := mustRequestJSON[AgentAdapterResponse](client, http.MethodGet, "/hecate/v1/agent-adapters", "")
-	if len(response.Data) != 4 {
-		t.Fatalf("adapter count = %d, want 4", len(response.Data))
+	if want := len(agentadapters.BuiltIns()); len(response.Data) != want {
+		t.Fatalf("adapter count = %d, want %d", len(response.Data), want)
 	}
 	for _, item := range response.Data {
 		if item.Available || item.Status != agentadapters.StatusMissing || item.Path != "" {

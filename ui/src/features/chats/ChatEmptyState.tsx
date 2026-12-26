@@ -1,7 +1,12 @@
 import { type CSSProperties, useEffect, useState } from "react";
 
 import { type ChatSetupRepairState } from "../../lib/chat-setup-readiness";
-import { isExternalAgentChoice } from "../../lib/external-agent-readiness";
+import {
+  externalAgentLoginCommand,
+  externalAgentSetupHint,
+  externalAgentSignInHint,
+  isExternalAgentChoice,
+} from "../../lib/external-agent-readiness";
 import type { SelectedModelIssue } from "../../lib/provider-issues";
 import type { AgentAdapterHealthRecord, AgentAdapterRecord } from "../../types/agent-adapter";
 import type { LocalProviderDiscoveryRecord, ProviderPresetRecord } from "../../types/provider";
@@ -496,7 +501,7 @@ function buildStartGuideItems({
         ? personalRemoteAgentLogin
           ? "Use this Mac's configured CLI sign-ins; credentials stay on the Mac."
           : "Configure a remote-safe agent credential in Connections."
-        : "Use Codex, Claude Code, or Grok Build once ready.",
+        : "Review an installed coding agent in Connections, then choose its workspace.",
       icon: Icons.terminal,
       label: "Agents",
       status: agentFound ? "Found" : agentAdapters.length > 0 ? "Setup" : "Unavailable",
@@ -725,6 +730,13 @@ function agentSetupHint(adapter: AgentAdapterRecord): {
   note?: string;
 } {
   switch (adapter.id) {
+    case "gemini_cli":
+      return {
+        label: adapter.name,
+        action: externalAgentSetupHint(adapter),
+        commands: [{ label: "Auth", command: externalAgentLoginCommand(adapter.id) }],
+        note: externalAgentSignInHint(adapter),
+      };
     case "codex":
       return {
         label: "Codex",
