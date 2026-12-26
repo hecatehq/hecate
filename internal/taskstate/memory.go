@@ -160,6 +160,12 @@ func (s *MemoryStore) DeleteTask(_ context.Context, id string) error {
 	for scheduleID, schedule := range s.schedules {
 		if schedule.TaskID == id {
 			s.deleteTaskScheduleLocked(scheduleID)
+		} else if schedule.SourceTaskID == id && schedule.Enabled {
+			schedule.Enabled, schedule.PendingRunID, schedule.NextRunAt = false, "", time.Time{}
+			schedule.Revision++
+			schedule.UpdatedAt = time.Now().UTC()
+			s.schedules[scheduleID] = schedule
+			s.skipEventClaimsLocked(scheduleID, schedule.UpdatedAt)
 		}
 	}
 	for key, occurrence := range s.occurrences {
@@ -682,6 +688,9 @@ func (s *MemoryStore) ApplyRunTerminalTransition(_ context.Context, tr TerminalR
 	} else {
 		s.tasks[task.ID] = cloneTask(task)
 		s.storeRunLocked(run)
+		if run.Status == "failed" {
+			s.signalFailureLocked(storedTask, run.ID, finishedAt)
+		}
 	}
 	if tr.ApprovalResolution != nil {
 		s.approvals[resolvedApproval.ID] = cloneApproval(resolvedApproval)

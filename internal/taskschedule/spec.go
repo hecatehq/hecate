@@ -13,7 +13,8 @@ import (
 
 var (
 	ErrKindRequired           = errors.New("schedule kind is required")
-	ErrKindInvalid            = errors.New("schedule kind must be once or cron")
+	ErrKindInvalid            = errors.New("schedule kind must be once, cron or task_failed")
+	ErrFailureSource          = errors.New("task_failed requires a teammate responsibility and a different, non-chat, non-responsibility source Task in the same project")
 	ErrTimezoneRequired       = errors.New("schedule timezone is required")
 	ErrTimezoneInvalid        = errors.New("schedule timezone is invalid")
 	ErrRunAtRequired          = errors.New("run_at is required for a once schedule")
@@ -33,9 +34,24 @@ func Normalize(schedule taskstate.TaskSchedule, now time.Time) (taskstate.TaskSc
 	schedule.Timezone = strings.TrimSpace(schedule.Timezone)
 	schedule.RunAt = schedule.RunAt.UTC()
 	schedule.NextRunAt = time.Time{}
+	schedule.SourceTaskID = strings.TrimSpace(schedule.SourceTaskID)
+	schedule.PendingRunID = ""
 
 	if schedule.Kind == "" {
 		return taskstate.TaskSchedule{}, ErrKindRequired
+	}
+	if schedule.Kind == taskstate.TaskScheduleKindTaskFailed {
+		if schedule.SourceTaskID == "" || schedule.SourceTaskID == schedule.TaskID || len(schedule.SourceTaskID) > 256 || strings.ContainsRune(schedule.SourceTaskID, 0) {
+			return taskstate.TaskSchedule{}, ErrFailureSource
+		}
+		if schedule.CronExpression != "" || !schedule.RunAt.IsZero() {
+			return taskstate.TaskSchedule{}, errors.New("task_failed cannot specify a time or cron expression")
+		}
+		schedule.Timezone = "UTC"
+		return schedule, nil
+	}
+	if schedule.SourceTaskID != "" {
+		return taskstate.TaskSchedule{}, errors.New("source_task_id requires a task_failed schedule")
 	}
 	if schedule.Kind != taskstate.TaskScheduleKindOnce && schedule.Kind != taskstate.TaskScheduleKindCron {
 		return taskstate.TaskSchedule{}, ErrKindInvalid
@@ -88,7 +104,7 @@ func Normalize(schedule taskstate.TaskSchedule, now time.Time) (taskstate.TaskSc
 // calls this with its current wall clock, rather than the just-fired time, so
 // missed cron occurrences coalesce into one run after downtime.
 func NextAfter(schedule taskstate.TaskSchedule, after time.Time) (time.Time, error) {
-	if schedule.Kind == taskstate.TaskScheduleKindOnce {
+	if schedule.Kind == taskstate.TaskScheduleKindOnce || schedule.Kind == taskstate.TaskScheduleKindTaskFailed {
 		return time.Time{}, nil
 	}
 	if schedule.Kind != taskstate.TaskScheduleKindCron {

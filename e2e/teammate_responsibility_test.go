@@ -12,6 +12,74 @@ import (
 	"time"
 )
 
+func TestTeammateResponsibilityFailureRestart(t *testing.T) {
+	upstream, _ := scriptedTaskUpstream(t, func(int) e2eBrowserCall { return e2eBrowserCall{} })
+	dir := t.TempDir()
+	start := func(t *testing.T) string {
+		t.Helper()
+		return gatewayServer(t, "HECATE_BACKEND=sqlite", "HECATE_DATA_DIR="+dir, "HECATE_SQLITE_PATH="+filepath.Join(dir, "events.db"), "HECATE_TASK_APPROVAL_POLICIES=",
+			"PROVIDER_FAKE_API_KEY=dummy", "PROVIDER_FAKE_BASE_URL="+upstream, "PROVIDER_FAKE_KIND=local", "PROVIDER_FAKE_MODELS="+agentLoopE2EModel)
+	}
+	var taskID, sourceID, sourceRun string
+	if !t.Run("fail the watched Task", func(t *testing.T) {
+		host := start(t)
+		api := host + "/hecate/v1"
+		project := postJSONDecodeStatus[e2eProjectResponse](t, api+"/projects", `{"name":"Builds"}`, http.StatusCreated).Data.ID
+		member, revision := addProjectRosterMember(t, api, project, "Athena")
+		base := "/projects/" + project + "/roster/" + member + "/responsibilities"
+		body := fmt.Sprintf(`{"title":"Build review","prompt":"Report risks","agent_preset_id":"review_qa","expected_membership_revision":%q,"requested_provider":"fake","requested_model":%q}`, revision, agentLoopE2EModel)
+		taskID = postJSONDecodeStatus[e2eTaskResponse](t, api+base, body, http.StatusCreated).Data.ID
+		work := t.TempDir()
+		source := fmt.Sprintf(`{"title":"Build","prompt":"Build only","project_id":%q,"execution_kind":"shell","shell_command":"exit 1","working_directory":%q,"sandbox_allowed_root":%q,"workspace_mode":"in_place"}`, project, work, work)
+		sourceID = postJSONDecode[e2eTaskResponse](t, api+"/tasks", source).Data.ID
+		trigger := fmt.Sprintf(`{"kind":"task_failed","source_task_id":%q,"enabled":true}`, sourceID)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, api+"/tasks/"+taskID+"/schedule", strings.NewReader(trigger))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("save failure trigger: %s %s", resp.Status, readBody(t, resp))
+		}
+		sourceRun = postJSONDecode[e2eTaskRunResponse](t, api+"/tasks/"+sourceID+"/start", `{}`).Data.ID
+		if failed := waitForE2ETaskRunTerminal(t, host, sourceID, sourceRun, 10*time.Second); failed.Status != "failed" {
+			t.Fatalf("source did not fail: %+v", failed)
+		}
+	}) {
+		return
+	}
+	t.Run("dispatch after restart", func(t *testing.T) {
+		host := start(t)
+		path := host + "/hecate/v1/tasks/" + taskID + "/schedule/occurrences"
+		for end := time.Now().Add(25 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+			rows := getJSON[struct {
+				Data []struct {
+					SourceTask string `json:"source_task_id"`
+					SourceRun  string `json:"source_run_id"`
+					RunID      string `json:"run_id"`
+					Status     string `json:"status"`
+				}
+			}](t, path).Data
+			if len(rows) == 0 || rows[0].Status == "claimed" {
+				continue
+			}
+			if len(rows) != 1 || rows[0].SourceTask != sourceID || rows[0].SourceRun != sourceRun || rows[0].Status != "started" {
+				t.Fatalf("failure occurrence: %+v", rows)
+			}
+			if run := waitForE2ETaskRunTerminal(t, host, taskID, rows[0].RunID, 15*time.Second); run.Status != "completed" || run.ModelCallCount == 0 {
+				t.Fatalf("triggered Run: %+v", run)
+			}
+			return
+		}
+		t.Fatal("event was not dispatched")
+	})
+}
+
 // Verify persistence through the real server, without waiting for a particular
 // wall-clock minute. API tests advance the scheduler directly for dispatch.
 func TestTeammateResponsibilitySQLiteRestart(t *testing.T) {

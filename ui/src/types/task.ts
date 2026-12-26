@@ -139,7 +139,8 @@ export type TaskRunSourceRefRecord = {
 export type TaskScheduleRecord = {
   id: string;
   task_id: string;
-  kind: "once" | "cron";
+  kind: "once" | "cron" | "task_failed";
+  source_task_id?: string;
   cron_expression?: string;
   timezone: string;
   run_at?: string;
@@ -152,6 +153,8 @@ export type TaskScheduleRecord = {
 export type TaskScheduleOccurrenceRecord = {
   id: string;
   task_id: string;
+  source_task_id?: string;
+  source_run_id?: string;
   schedule_id: string;
   scheduled_for: string;
   status: "claimed" | "started" | "skipped" | "failed";

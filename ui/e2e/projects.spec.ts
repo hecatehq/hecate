@@ -187,6 +187,23 @@ test("Project roster reviews a recurring Task before scheduling and pausing it",
     },
   );
   let schedule: TaskScheduleRecord | undefined;
+  await page.route(/\/hecate\/v1\/tasks\?limit=200&project_id=/, (route) =>
+    route.fulfill({
+      json: {
+        object: "tasks",
+        data: [
+          {
+            id: "build",
+            title: "Check builds",
+            project_id: project.id,
+            status: "completed",
+            prompt: "Build",
+          },
+          task,
+        ],
+      },
+    }),
+  );
   await page.route(/\/hecate\/v1\/task-schedules\?task_id=task_r$/, (route) =>
     route.fulfill({ json: { object: "task_schedules", data: schedule ? [schedule] : [] } }),
   );
@@ -203,7 +220,7 @@ test("Project roster reviews a recurring Task before scheduling and pausing it",
       task_id: task.id,
       created_at: NOW,
       updated_at: NOW,
-      next_run_at: body.enabled ? "2099-01-02T09:00:00Z" : undefined,
+      next_run_at: body.enabled && body.kind === "cron" ? "2099-01-02T09:00:00Z" : undefined,
     };
     await route.fulfill({ json: { object: "task_schedule", data: schedule } });
   });
@@ -251,6 +268,19 @@ test("Project roster reviews a recurring Task before scheduling and pausing it",
       cron_expression: "0 9 * * *",
     })),
   );
+  await button("Edit schedule").press("Enter");
+  await page.getByLabel("When a Task fails").check();
+  await page.getByLabel("Schedule enabled").check();
+  await expect(button("Save schedule")).toBeDisabled();
+  await page.getByLabel("Watch project Task").selectOption("build");
+  await button("Save schedule").press("Enter");
+  await expect(page.getByText("When a project Task fails")).toBeVisible();
+  expect(updates.at(-1)).toEqual({
+    kind: "task_failed",
+    timezone: "UTC",
+    enabled: true,
+    source_task_id: "build",
+  });
   await page.keyboard.press("Escape");
   await expect(button("Review Morning review")).toBeVisible();
   await page.keyboard.press("Escape");

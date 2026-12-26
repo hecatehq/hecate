@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { UpsertTaskSchedulePayload } from "../../lib/api";
 import type { TaskScheduleOccurrenceRecord, TaskScheduleRecord } from "../../types/task";
 import { Modal } from "../shared/ui";
+import { useFailureSources } from "./useFailureSources";
 
 export type ScheduleOperation = "save" | "delete" | null;
 export type ScheduleLoadState = "loading" | "loaded" | "error";
 export type ScheduleHistoryState = "idle" | "loading" | "loaded" | "error";
 
 type Props = {
+  responsibilityProjectID?: string;
   // When opened from another dialog, replace it so there is only one focus trap.
   dialog?: { defaultKind: "once" | "cron"; onClose: () => void };
   schedule: TaskScheduleRecord | null;
@@ -77,6 +79,9 @@ export function scheduleIsCompletedOneOff(schedule: TaskScheduleRecord): boolean
 }
 
 export function scheduleSummary(schedule: TaskScheduleRecord): string {
+  if (schedule.kind === "task_failed") {
+    return schedule.enabled ? "When a project Task fails" : "Task failure trigger paused";
+  }
   if (scheduleIsCompletedOneOff(schedule)) {
     return schedule.run_at
       ? `Completed · ${formatScheduleDateTime(schedule.run_at, schedule.timezone)}`
@@ -92,6 +97,11 @@ export function scheduleSummary(schedule: TaskScheduleRecord): string {
 }
 
 export function scheduleVisibleStatus(schedule: TaskScheduleRecord): string {
+  if (schedule.kind === "task_failed") {
+    return schedule.enabled && schedule.next_run_at
+      ? "Task failure pending"
+      : scheduleSummary(schedule);
+  }
   if (scheduleIsCompletedOneOff(schedule)) return "Completed schedule";
   if (!schedule.enabled) return "Schedule paused";
   if (schedule.next_run_at) {
@@ -113,7 +123,9 @@ function occurrenceLabel(occurrence: TaskScheduleOccurrenceRecord): string {
     case "started":
       return occurrence.run_id ? `Started Run ${occurrence.run_id}` : "Started a Run";
     case "skipped":
-      return "Skipped because another Run was active";
+      return occurrence.source_run_id && occurrence.error
+        ? `Skipped · ${occurrence.error}`
+        : "Skipped because another Run was active";
     case "failed":
       return occurrence.error || "Could not start the Run";
     default:
@@ -121,7 +133,8 @@ function occurrenceLabel(occurrence: TaskScheduleOccurrenceRecord): string {
   }
 }
 
-function errorField(message: string, kind: "once" | "cron"): ScheduleField | null {
+function errorField(message: string, kind: TaskScheduleRecord["kind"]): ScheduleField | null {
+  if (kind === "task_failed") return null;
   const normalized = message.toLowerCase();
   if (normalized.includes("timezone") || normalized.includes("time zone")) return "timezone";
   if (normalized.includes("cron")) return "cron";
@@ -142,6 +155,7 @@ function describedBy(helpID: string, errorID: string, hasError: boolean): string
 
 export function TaskScheduleControl({
   dialog,
+  responsibilityProjectID,
   schedule,
   occurrences,
   availability = "loaded",
@@ -156,7 +170,12 @@ export function TaskScheduleControl({
   const [open, setOpen] = useState(Boolean(dialog));
   const close = dialog?.onClose ?? (() => setOpen(false));
   const defaultKind = dialog?.defaultKind ?? "once";
-  const [kind, setKind] = useState<"once" | "cron">(schedule?.kind ?? defaultKind);
+  const [kind, setKind] = useState<TaskScheduleRecord["kind"]>(schedule?.kind ?? defaultKind);
+  const [sourceID, setSourceID] = useState(schedule?.source_task_id ?? "");
+  const { sources, refresh } = useFailureSources(
+    open && kind === "task_failed" ? responsibilityProjectID : undefined,
+  );
+  const selected = sources?.tasks.find((task) => task.id === sourceID);
   const [enabled, setEnabled] = useState(true);
   const [timezone, setTimezone] = useState(browserTimezone());
   const [runAt, setRunAt] = useState(toLocalDateTimeInput());
@@ -170,16 +189,22 @@ export function TaskScheduleControl({
   const wasDeletePendingRef = useRef(operation === "delete");
   const runAtRef = useRef<HTMLInputElement>(null);
   const cronRef = useRef<HTMLInputElement>(null);
+  const failureRef = useRef<HTMLInputElement>(null);
   const timezoneRef = useRef<HTMLInputElement>(null);
   const timezoneOptions = useMemo(availableTimezones, []);
   const busy = operation !== null;
   const scheduleUnavailable = availability !== "loaded";
   const formDisabled = disabled || busy || scheduleUnavailable;
-  const initialFocusRef = kind === "once" ? runAtRef : cronRef;
+  const invalidSource =
+    kind === "task_failed" &&
+    (!sourceID || (!selected && (enabled || sourceID !== schedule?.source_task_id)));
+  const initialFocusRef =
+    kind === "task_failed" ? failureRef : kind === "once" ? runAtRef : cronRef;
 
   useEffect(() => {
     if (!open) return;
     setKind(schedule?.kind ?? defaultKind);
+    setSourceID(schedule?.source_task_id ?? "");
     setEnabled(schedule?.enabled ?? true);
     setTimezone(schedule?.kind === "cron" ? schedule.timezone : browserTimezone());
     setRunAt(toLocalDateTimeInput(schedule?.run_at));
@@ -222,8 +247,8 @@ export function TaskScheduleControl({
   }
 
   async function submit() {
-    if (formDisabled) return;
-    const normalizedTimezone = timezone.trim();
+    if (formDisabled || invalidSource) return;
+    const normalizedTimezone = kind === "task_failed" ? "UTC" : timezone.trim();
     if (!normalizedTimezone) {
       showFieldError("timezone", "Choose an IANA timezone.");
       return;
@@ -233,7 +258,9 @@ export function TaskScheduleControl({
       timezone: normalizedTimezone,
       enabled,
     };
-    if (kind === "once") {
+    if (kind === "task_failed") {
+      payload.source_task_id = sourceID;
+    } else if (kind === "once") {
       const parsedRunAt = new Date(runAt);
       if (!runAt || Number.isNaN(parsedRunAt.getTime()) || parsedRunAt.getTime() <= Date.now()) {
         showFieldError("runAt", "Choose a future date and time.");
@@ -357,7 +384,7 @@ export function TaskScheduleControl({
                   className="btn btn-primary"
                   type="submit"
                   form="task-schedule-form"
-                  disabled={formDisabled}
+                  disabled={formDisabled || invalidSource}
                   style={{ marginLeft: "auto" }}
                   aria-describedby="task-schedule-runtime-note"
                 >
@@ -419,7 +446,9 @@ export function TaskScheduleControl({
                 <dd style={{ margin: 0, color: "var(--t1)" }}>{scheduleSummary(schedule)}</dd>
                 {schedule.next_run_at && (
                   <>
-                    <dt style={{ color: "var(--t3)" }}>Next Run</dt>
+                    <dt style={{ color: "var(--t3)" }}>
+                      {schedule.kind === "task_failed" ? "Failure received" : "Next Run"}
+                    </dt>
                     <dd style={{ margin: 0, color: "var(--t0)" }}>
                       <time dateTime={schedule.next_run_at}>
                         {formatScheduleDateTime(schedule.next_run_at, schedule.timezone)}
@@ -430,8 +459,10 @@ export function TaskScheduleControl({
               </dl>
             )}
             <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-              <legend className="field-label">Frequency</legend>
-              <div style={{ display: "flex", gap: 14, marginTop: 7 }}>
+              <legend className="field-label">
+                {responsibilityProjectID ? "Trigger" : "Frequency"}
+              </legend>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 7 }}>
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   <input
                     type="radio"
@@ -460,10 +491,81 @@ export function TaskScheduleControl({
                   />
                   Recurring
                 </label>
+                {responsibilityProjectID && (
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <input
+                      ref={failureRef}
+                      type="radio"
+                      name="schedule-kind"
+                      value="task_failed"
+                      checked={kind === "task_failed"}
+                      disabled={formDisabled}
+                      onChange={() => {
+                        setKind("task_failed");
+                        setFieldErrors({});
+                      }}
+                    />
+                    When a Task fails
+                  </label>
+                )}
               </div>
             </fieldset>
 
-            {kind === "once" ? (
+            {kind === "task_failed" ? (
+              <div className="field">
+                <label className="field-label" htmlFor="task-schedule-source">
+                  Watch project Task
+                </label>
+                <select
+                  id="task-schedule-source"
+                  className="input"
+                  value={sourceID}
+                  disabled={formDisabled || !sources?.tasks.length}
+                  onChange={(event) => setSourceID(event.target.value)}
+                  aria-describedby="task-schedule-source-help"
+                >
+                  <option value="">Choose a Task</option>
+                  {sourceID && !selected && (
+                    <option value={sourceID} disabled>
+                      Saved Task · {sourceID}
+                    </option>
+                  )}
+                  {sources?.tasks.map((task) => (
+                    <option key={task.id} value={task.id}>
+                      {task.title} · {task.id}
+                    </option>
+                  ))}
+                </select>
+                {!sources && <span role="status">Loading project Tasks…</span>}
+                {sources?.error && (
+                  <div role="alert">
+                    {sources.error}{" "}
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      type="button"
+                      disabled={formDisabled}
+                      onClick={refresh}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+                {sources &&
+                  !sources.error &&
+                  (!sources.tasks.length || (sourceID && !selected)) && (
+                    <span role="status">
+                      {sourceID
+                        ? "The saved Task is not in this list. Pause the trigger or choose another Task."
+                        : "Create a regular Task in this project first."}
+                    </span>
+                  )}
+                <span className="field-hint" id="task-schedule-source-help">
+                  From the latest 200 project Tasks, excluding conversations and other
+                  responsibilities. Only new failed Runs trigger work. The teammate runs its saved
+                  instructions without the failed Task’s files, prompt or output.
+                </span>
+              </div>
+            ) : kind === "once" ? (
               <div className="field">
                 <label className="field-label" htmlFor="task-schedule-run-at">
                   Run at
@@ -562,52 +664,54 @@ export function TaskScheduleControl({
               </div>
             )}
 
-            <div className="field">
-              <label className="field-label" htmlFor="task-schedule-timezone">
-                Timezone
-              </label>
-              <input
-                id="task-schedule-timezone"
-                name="schedule-timezone"
-                ref={timezoneRef}
-                className="input"
-                autoComplete="off"
-                required
-                readOnly={kind === "once"}
-                disabled={formDisabled}
-                list="task-schedule-timezones"
-                value={timezone}
-                onChange={(event) => {
-                  setTimezone(event.target.value);
-                  clearFieldError("timezone");
-                }}
-                aria-invalid={Boolean(fieldErrors.timezone)}
-                aria-describedby={describedBy(
-                  "task-schedule-timezone-help",
-                  "task-schedule-timezone-error",
-                  Boolean(fieldErrors.timezone),
-                )}
-              />
-              <datalist id="task-schedule-timezones">
-                {timezoneOptions.map((zone) => (
-                  <option key={zone} value={zone} />
-                ))}
-              </datalist>
-              <span id="task-schedule-timezone-help" className="field-hint">
-                {kind === "once"
-                  ? "One-off times use this device's IANA timezone and are stored as an exact instant."
-                  : "Use an IANA name such as Europe/Madrid or UTC. Recurring Runs follow daylight-saving changes in this zone."}
-              </span>
-              {fieldErrors.timezone && (
-                <span
-                  id="task-schedule-timezone-error"
-                  role="alert"
-                  style={{ color: "var(--red)", fontSize: 11 }}
-                >
-                  {fieldErrors.timezone}
+            {kind !== "task_failed" && (
+              <div className="field">
+                <label className="field-label" htmlFor="task-schedule-timezone">
+                  Timezone
+                </label>
+                <input
+                  id="task-schedule-timezone"
+                  name="schedule-timezone"
+                  ref={timezoneRef}
+                  className="input"
+                  autoComplete="off"
+                  required
+                  readOnly={kind === "once"}
+                  disabled={formDisabled}
+                  list="task-schedule-timezones"
+                  value={timezone}
+                  onChange={(event) => {
+                    setTimezone(event.target.value);
+                    clearFieldError("timezone");
+                  }}
+                  aria-invalid={Boolean(fieldErrors.timezone)}
+                  aria-describedby={describedBy(
+                    "task-schedule-timezone-help",
+                    "task-schedule-timezone-error",
+                    Boolean(fieldErrors.timezone),
+                  )}
+                />
+                <datalist id="task-schedule-timezones">
+                  {timezoneOptions.map((zone) => (
+                    <option key={zone} value={zone} />
+                  ))}
+                </datalist>
+                <span id="task-schedule-timezone-help" className="field-hint">
+                  {kind === "once"
+                    ? "One-off times use this device's IANA timezone and are stored as an exact instant."
+                    : "Use an IANA name such as Europe/Madrid or UTC. Recurring Runs follow daylight-saving changes in this zone."}
                 </span>
-              )}
-            </div>
+                {fieldErrors.timezone && (
+                  <span
+                    id="task-schedule-timezone-error"
+                    role="alert"
+                    style={{ color: "var(--red)", fontSize: 11 }}
+                  >
+                    {fieldErrors.timezone}
+                  </span>
+                )}
+              </div>
+            )}
 
             <label style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
               <input
@@ -630,9 +734,9 @@ export function TaskScheduleControl({
               id="task-schedule-runtime-note"
               style={{ fontSize: 12, lineHeight: 1.55, color: "var(--t2)" }}
             >
-              This Hecate runtime starts scheduled Runs. After downtime, missed times coalesce into
-              one Run; if another Run is active, that occurrence is skipped. Normal approvals still
-              apply.
+              {kind === "task_failed"
+                ? "Hecate combines pending failures into one Run and skips it if this responsibility is busy. Normal approvals and costs apply. Pausing discards unstarted triggers, not active Runs."
+                : "This Hecate runtime starts scheduled Runs. After downtime, missed times coalesce into one Run; if another Run is active, that occurrence is skipped. Normal approvals still apply."}
             </div>
 
             {formError && (
@@ -683,7 +787,15 @@ export function TaskScheduleControl({
                           borderTop: "1px solid var(--border)",
                         }}
                       >
-                        <span style={{ color: "var(--t1)", fontSize: 12 }}>
+                        <span
+                          style={{ color: "var(--t1)", fontSize: 12, overflowWrap: "anywhere" }}
+                        >
+                          {occurrence.source_run_id && (
+                            <span style={{ display: "block" }}>
+                              Failed Task {occurrence.source_task_id} · Run{" "}
+                              {occurrence.source_run_id}
+                            </span>
+                          )}
                           {occurrenceLabel(occurrence)}
                         </span>
                         <time

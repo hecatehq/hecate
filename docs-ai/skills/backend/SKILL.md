@@ -336,6 +336,16 @@ focused on request setup, polling, and cancellation.
 
 ### Change task APIs
 
+For `task_failed` teammate responsibilities, keep the signal in the first
+`ApplyRunTerminalTransition` commit, never an SSE consumer or a model poll.
+Validate the same-project source at enrollment; never watch a conversation,
+private recall or another responsibility. Coalesce only unclaimed signals.
+Move IDs, not error text, prompts, files or other authority, into Schedule
+history. Keep pending signal cleanup and invalidation of unstarted claims
+atomic with pause, replacement and source deletion. Reuse normal scheduled
+Task admission, including roster and source-root checks. Test the same
+behavior on memory, SQLite and Postgres.
+
 Task HTTP handlers should stay thin: parse path/query/body, choose the
 HTTP status/error envelope, and render response DTOs. Task creation,
 task/run loading, active-run conflict checks, approval resolution dispatch,

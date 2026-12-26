@@ -5,6 +5,7 @@ package api
 // value from an omitted field.
 type PutTaskScheduleRequest struct {
 	Kind           string `json:"kind"`
+	SourceTaskID   string `json:"source_task_id,omitempty"`
 	CronExpression string `json:"cron_expression,omitempty"`
 	Timezone       string `json:"timezone"`
 	RunAt          string `json:"run_at,omitempty"`
@@ -28,6 +29,7 @@ type TaskScheduleOccurrencesResponse struct {
 
 type TaskScheduleItem struct {
 	ID             string `json:"id"`
+	SourceTaskID   string `json:"source_task_id,omitempty"`
 	TaskID         string `json:"task_id"`
 	Kind           string `json:"kind"`
 	CronExpression string `json:"cron_expression,omitempty"`
@@ -41,6 +43,8 @@ type TaskScheduleItem struct {
 
 type TaskScheduleOccurrenceItem struct {
 	ID           string `json:"id"`
+	SourceTaskID string `json:"source_task_id,omitempty"`
+	SourceRunID  string `json:"source_run_id,omitempty"`
 	TaskID       string `json:"task_id"`
 	ScheduleID   string `json:"schedule_id"`
 	ScheduledFor string `json:"scheduled_for"`

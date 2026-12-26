@@ -50,6 +50,7 @@ type Options struct {
 
 type UpsertCommand struct {
 	TaskID         string
+	SourceTaskID   string
 	Kind           string
 	CronExpression string
 	Timezone       string
@@ -127,6 +128,7 @@ func (app *Application) Upsert(ctx context.Context, cmd UpsertCommand) (taskstat
 			schedule.ID = app.idgen("schedule")
 		}
 		schedule.Kind = cmd.Kind
+		schedule.SourceTaskID = cmd.SourceTaskID
 		schedule.CronExpression = cmd.CronExpression
 		schedule.Timezone = cmd.Timezone
 		schedule.RunAt = cmd.RunAt
@@ -139,9 +141,33 @@ func (app *Application) Upsert(ctx context.Context, cmd UpsertCommand) (taskstat
 			}
 			return taskstate.TaskSchedule{}, apperrors.Validation(err)
 		}
+		if schedule.Kind == taskstate.TaskScheduleKindTaskFailed {
+			if !task.IsTeammateResponsibility() || task.ExecutionKind != "agent_loop" || task.WorkflowMode != "" {
+				return taskstate.TaskSchedule{}, apperrors.Validation(ErrFailureSource)
+			}
+			// A pause must remain available even if the source has since
+			// disappeared. Re-enabling always checks the live source again.
+			same := found && existing.Kind == schedule.Kind && existing.SourceTaskID == schedule.SourceTaskID
+			if !same || schedule.Enabled {
+				source, exists, err := app.tasks.GetTask(ctx, schedule.SourceTaskID)
+				if err != nil {
+					return taskstate.TaskSchedule{}, err
+				}
+				if !exists || !taskstate.EligibleFailureSource(source, task.ProjectID) {
+					return taskstate.TaskSchedule{}, apperrors.Validation(ErrFailureSource)
+				}
+			}
+			// Don't throw away a pending event on an idempotent PUT.
+			if same && existing.Enabled == schedule.Enabled {
+				return existing, nil
+			}
+		}
 		stored, applied, err := app.store.CompareAndSwapTaskSchedule(ctx, taskstate.TaskScheduleCompareAndSwap{
 			Schedule: schedule, ExpectedRevision: expectedRevision,
 		})
+		if errors.Is(err, taskstate.ErrFailureSourceChanged) {
+			return taskstate.TaskSchedule{}, apperrors.Conflict(ErrFailureSource)
+		}
 		if err != nil {
 			return taskstate.TaskSchedule{}, app.mapTaskDeletionRace(ctx, taskID, err)
 		}

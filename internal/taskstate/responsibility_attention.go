@@ -44,7 +44,7 @@ func (s *MemoryStore) ListResponsibilityUpdates(ctx context.Context, attentionLi
 			return ResponsibilityUpdates{}, err
 		}
 		schedule := s.schedules[o.ScheduleID]
-		if schedule.Enabled && schedule.Kind == TaskScheduleKindCron && o.ScheduledFor.After(latest[o.ScheduleID].ScheduledFor) {
+		if schedule.Enabled && (schedule.Kind == TaskScheduleKindCron || schedule.Kind == TaskScheduleKindTaskFailed) && o.ScheduledFor.After(latest[o.ScheduleID].ScheduledFor) {
 			latest[o.ScheduleID] = o
 		}
 	}
@@ -103,7 +103,7 @@ func (s *SQLiteStore) ListResponsibilityUpdates(ctx context.Context, attentionLi
 			SELECT id FROM %[4]s WHERE schedule_id = s.id ORDER BY scheduled_for DESC LIMIT 1
 		) AND o.task_id = s.task_id
 		LEFT JOIN %[5]s r ON r.id = o.run_id AND r.task_id = t.id
-		WHERE s.enabled AND s.kind = 'cron'
+		WHERE s.enabled AND s.kind IN ('cron', 'task_failed')
 		  AND t.payload%[1]s ->> 'ProjectID' IS NOT NULL
 		  AND t.payload%[1]s -> 'Teammate' ->> 'TeammateID' IS NOT NULL
 		  AND t.payload%[1]s -> 'Teammate' ->> 'RoleID' IS NOT NULL

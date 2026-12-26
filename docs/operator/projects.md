@@ -314,8 +314,8 @@ to free its slot.
 ### Recurring work
 
 Use a **Background goal** to advance one objective in a conversation.
-Use **Recurring work** to repeat the same instructions on a clock, starting
-fresh each time. This is a Hecate Task, separate from a portable project
+Use **Recurring work** to repeat the same instructions on a clock or when
+a Task fails, starting fresh each time. This is a Hecate Task, separate from a portable project
 responsibility (role). A teammate doesn't need a role to own one.
 
 1. Open the project roster. Next to a teammate, choose **Recurring work**
@@ -335,6 +335,22 @@ responsibility (role). A teammate doesn't need a role to own one.
    Task** to inspect runs, handle approvals or read the result. Pause to
    stop new triggers without interrupting an active run. Deleting the
    Schedule removes its trigger history, not the Task or its runs.
+
+For a failure-triggered review, choose **Set schedule → When a Task fails**
+and select one Task in the same project. For example, watch a build Task
+and give Athena these instructions: “Inspect the release configuration in
+your project copy. Report any missing files and suggest what to check next.”
+Athena sees her saved instructions and the folder you chose, **not** the
+failed Task's prompt, output, or workspace. **Recent occurrences** shows
+the source Task and failed Run IDs so you can inspect that failure in Tasks.
+
+The picker lists eligible Tasks among the latest 200 in the project.
+Conversations and other teammate responsibilities cannot trigger work.
+Only new **failed** Runs count, not cancellations, old failures or missed
+triggers while paused. If several fail before the scheduler picks up work,
+only the latest triggers a review. Pausing, changing the watched Task or
+deleting that Task drops pending triggers. A deleted source leaves the
+schedule paused. Check **Inbox → Reports** for the latest completed review.
 
 Only select small, trusted folders. Each scheduled run copies the current files,
 including ignored and untracked files that may contain secrets. It excludes

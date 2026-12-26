@@ -86,6 +86,7 @@ describe("TaskScheduleControl dialog", () => {
     const trigger = screen.getByRole("button", { name: "Schedule" });
     await user.click(trigger);
     expect(screen.getByRole("dialog", { name: "Schedule this task" })).toBeTruthy();
+    expect(screen.queryByLabelText("When a Task fails")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Run at")).toBeTruthy();
     expect(screen.getByLabelText("Timezone")).toBeTruthy();
     expect(screen.getByLabelText(/Schedule enabled/)).toBeTruthy();

@@ -374,7 +374,8 @@ your decision, or **Request changes** to send the teammate feedback.
 For a repeating check, open **Recurring work** beside a teammate on the
 project roster. [Create a Task and review its permissions](docs/operator/projects.md#recurring-work)
 before scheduling it. For example, ask Athena to check the release checklist
-every weekday at 09:00 and report anything missing.
+every weekday at 09:00, or choose **When a Task fails** to run her review
+only after a specific project Task fails.
 
 Open **Inbox** in the status bar. **Waiting for you** counts approvals, goals
 that need attention and failed recurring work. **Reports** shows completed
