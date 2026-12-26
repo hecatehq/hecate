@@ -136,6 +136,10 @@ review. A plain answer or reaching the step limit pauses the goal.
 **Ready for review** is the teammate's assessment, not a verified outcome.
 **Stop** prevents further steps; it doesn't undo edits.
 
+You can return to a checkpoint from the [teammate inbox](../operator/projects.md#teammate-inbox).
+It links to the conversation without copying your objective or the teammate's
+report. A new launch replaces the previous checkpoint in the inbox.
+
 For **Needs input** or **Paused**, select the original owner, review their
 current policy, choose **Continue this goal**, type your guidance and
 choose **Continue goal**. This sends the original objective, last reported

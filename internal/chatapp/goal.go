@@ -9,7 +9,7 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
-const maxGoalSteps = 3
+const maxGoalSteps = chat.MaxGoalSteps
 
 // ProjectGoal is a projection of attributed conversation rows, never a
 // resumable job. A launch needs a separate, live operator decision.

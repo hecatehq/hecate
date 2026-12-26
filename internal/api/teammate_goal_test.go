@@ -365,6 +365,11 @@ func TestTeammateGoal_BackgroundWorkStillRequiresApproval(t *testing.T) {
 	}
 	f.send(body)
 	s := f.wait("awaiting_approval")
+	waiting := mustRequestJSON[pendingApprovalsResponse](f.apiTestClient, "GET", "/hecate/v1/approvals/pending", "").Data
+	signals := mustRequestJSON[teammateInboxResponse](f.apiTestClient, "GET", "/hecate/v1/teammate-inbox", "").Data
+	if len(waiting) != 1 || waiting[0].TaskID != s.TaskID || waiting[0].RunID != s.LatestRunID || len(signals) != 0 {
+		t.Fatal("only the approval owner should signal a pending decision")
+	}
 	path := "/hecate/v1/tasks/" + s.TaskID + "/approvals"
 	approvals := mustRequestJSON[TaskApprovalsResponse](f.apiTestClient, "GET", path, "").Data
 	if len(approvals) != 1 || approvals[0].Status != "pending" || approvals[0].RunID != s.LatestRunID || s.Goal.Steps != 1 || f.provider.CallCount() != 1 {
@@ -373,6 +378,10 @@ func TestTeammateGoal_BackgroundWorkStillRequiresApproval(t *testing.T) {
 	f.mustRequestStatus(200, "POST", path+"/"+approvals[0].ID+"/resolve", `{"decision":"approve"}`)
 	done := f.wait("review")
 	requireChatReviewTask(t, f.apiTestClient, done)
+	signals = mustRequestJSON[teammateInboxResponse](f.apiTestClient, "GET", "/hecate/v1/teammate-inbox", "").Data
+	if len(signals) != 1 || signals[0].Status != "review" || signals[0].GoalID != s.Goal.ID {
+		t.Fatal("expected a review notification after the approval settled")
+	}
 	if done.LatestRunID != s.LatestRunID || done.Goal.Report != "Checked." || f.provider.CallCount() != 1 {
 		t.Fatal("approval must settle the original checkpoint, not restart the model")
 	}

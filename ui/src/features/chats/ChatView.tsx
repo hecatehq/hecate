@@ -88,9 +88,16 @@ import {
   pendingHecateTaskApprovals,
 } from "./HecateTaskApprovalsBanner";
 
+export type ChatFocusRequest = {
+  chatID: string;
+  messageID: string;
+  nonce: number;
+  goal?: { id: string; turnID: string };
+};
+
 type Props = {
   focusMessageID?: string | null;
-  focusRequest?: { chatID: string; messageID: string; nonce: number } | null;
+  focusRequest?: ChatFocusRequest | null;
   onNavigate?: (workspace: "connections" | "tasks" | "overview" | "settings" | "projects") => void;
   onOpenTask?: (taskID: string, runID?: string) => void;
   onOpenTrace?: (requestID: string) => void;
@@ -359,6 +366,7 @@ export function ChatView({
   const [quickAddingProviders, setQuickAddingProviders] = useState(false);
   const [taskApprovalBusyID, setTaskApprovalBusyID] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const goalDetailsRef = useRef<HTMLDetailsElement>(null);
   const focusComposerAfterNewChatRef = useRef(false);
   const createdChatNavigationPendingRef = useRef(false);
   const workspaceRefreshStateRef = useRef({ agentBusy: false, sessionID: "" });
@@ -1144,6 +1152,48 @@ export function ChatView({
   }, [phoneMasterDetailLayout, rightPanelOpen, sidebarOpen]);
 
   useEffect(() => {
+    if (
+      workspaceDiscardPending ||
+      !selectedChatReady ||
+      focusRequest?.chatID !== activeSessionID ||
+      !focusRequest.goal
+    )
+      return;
+    const goal = state.activeChatSession?.goal;
+    const details = goalDetailsRef.current;
+    if (details && goal?.id === focusRequest.goal.id && goal.turn_id === focusRequest.goal.turnID) {
+      // On phones both panels replace the conversation. Wait for the next
+      // commit to reveal it and finish panel focus restoration first.
+      focusComposerAfterNewChatRef.current = false;
+      if (phoneMasterDetailLayout && (sidebarOpen || rightPanelOpen)) {
+        setSidebarOpen(false);
+        setChatSettingsOpen(false);
+        setWorkspaceChangesOpen(false);
+        return;
+      }
+      details.open = true;
+      details.querySelector("summary")?.focus();
+    } else {
+      settingsActions.setNoticeMessage(
+        "error",
+        "This goal has changed. Check the latest conversation.",
+      );
+    }
+    onFocusRequestHandled?.(focusRequest.nonce);
+  }, [
+    activeSessionID,
+    focusRequest,
+    onFocusRequestHandled,
+    phoneMasterDetailLayout,
+    rightPanelOpen,
+    selectedChatReady,
+    settingsActions,
+    sidebarOpen,
+    state.activeChatSession?.goal,
+    workspaceDiscardPending,
+  ]);
+
+  useEffect(() => {
     if (!selectedChatReady || !activeWorkspacePath.trim()) {
       setWorkspaceChangesOpen(false);
     }
@@ -1664,7 +1714,7 @@ export function ChatView({
                 isHecateAgentChat={isHecateAgentChat}
                 activeSessionID={activeSessionID}
                 focusMessageID={focusMessageID}
-                focusRequest={focusRequest}
+                focusRequest={focusRequest?.goal ? null : focusRequest}
                 transcriptItems={transcriptItems}
                 visibleMessageCount={visibleMessages.length}
                 streaming={streaming}
@@ -1871,6 +1921,7 @@ export function ChatView({
                 activeTurnKind={activeTurnKind}
                 activeSessionID={activeSessionID}
                 textareaRef={textareaRef}
+                goalDetailsRef={goalDetailsRef}
                 compactLayout={phoneMasterDetailLayout}
                 composerVisible={composerVisible}
                 composerInputDisabled={implicitSessionAllocation}

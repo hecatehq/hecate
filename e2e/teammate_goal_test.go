@@ -70,6 +70,22 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 	}
 	var member, body, session string
 	var blocked goalChatResponse
+	checkInbox := func(t *testing.T, api string, expected goalChatResponse) {
+		t.Helper()
+		got := getJSON[struct {
+			Data []struct {
+				Source, Status string
+				SessionID      string `json:"session_id"`
+				GoalID         string `json:"goal_id"`
+				TurnID         string `json:"turn_id"`
+			}
+		}](t, api+"/teammate-inbox")
+		g := expected.Data.Goal
+		if len(got.Data) != 1 || got.Data[0].Source != "goal" || got.Data[0].Status != g.Status ||
+			got.Data[0].SessionID != session || got.Data[0].GoalID != g.ID || got.Data[0].TurnID != g.TurnID {
+			t.Fatalf("inbox does not match %s goal: %+v", g.Status, got.Data)
+		}
+	}
 	if !t.Run("launch", func(t *testing.T) {
 		api := start(t)
 		project := postJSONDecodeStatus[e2eProjectResponse](t, api+"/projects", `{"name":"Release"}`, http.StatusCreated).Data.ID
@@ -79,6 +95,7 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 		body = `{"content":"Draft the release plan and confirm it with me.","client_request_id":"launch","goal":{"action":"start"},` + member + `}`
 		ack := postJSONDecodeStatus[goalChatResponse](t, path+"/messages", body, http.StatusAccepted)
 		blocked = wait(t, path, "blocked")
+		checkInbox(t, api, blocked)
 		if ack.Data.Goal.ID == "" || blocked.Data.Goal.ID != ack.Data.Goal.ID || blocked.Data.Goal.Steps != 2 || blocked.Data.Workspace == "" {
 			t.Fatal("missing durable checkpoint")
 		}
@@ -86,7 +103,9 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 		return
 	}
 	t.Run("continue", func(t *testing.T) {
-		path := start(t) + "/chat/sessions/" + session
+		api := start(t)
+		checkInbox(t, api, blocked)
+		path := api + "/chat/sessions/" + session
 		replay := postJSONDecode[goalChatResponse](t, path+"/messages", body)
 		if replay.Data != blocked.Data || replay.Data.Goal.Report != "Approve the plan?" || calls.Load() != 3 {
 			t.Fatalf("checkpoint changed on restart or replay: %+v", replay.Data.Goal)
@@ -94,6 +113,7 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 		req := fmt.Sprintf(`{"content":"Verify the approved plan.","client_request_id":"resume","goal":{"action":"continue","goal_id":%q,"expected_turn_id":%q},%s}`, blocked.Data.Goal.ID, blocked.Data.Goal.TurnID, member)
 		postJSONDecodeStatus[goalChatResponse](t, path+"/messages", req, http.StatusAccepted)
 		done := wait(t, path, "review")
+		checkInbox(t, api, done)
 		if done.Data.Goal.ID != blocked.Data.Goal.ID || done.Data.Goal.Steps != 3 || done.Data.Workspace != blocked.Data.Workspace || !requestHasToolResult(captured.lastBody(), "call-read_file", "goal-proof-327") {
 			t.Fatalf("goal did not verify original file after restart: %+v", done.Data.Goal)
 		}

@@ -197,6 +197,7 @@ func registerHecateAgentRoutes(mux *http.ServeMux, handler *Handler) {
 	mux.HandleFunc("GET /hecate/v1/chat/sessions/{id}/messages/{message_id}/files/{path...}", handler.HandleChatMessageFileDiff)
 	mux.HandleFunc("GET /hecate/v1/chat/sessions/{id}/messages/{message_id}/context", handler.HandleChatMessageContext)
 	mux.HandleFunc("GET /hecate/v1/approvals/pending", handler.HandlePendingApprovals)
+	mux.HandleFunc("GET /hecate/v1/teammate-inbox", handler.HandleTeammateInbox)
 	mux.HandleFunc("GET /hecate/v1/chat/sessions/{id}/approvals", handler.HandleListChatApprovals)
 	mux.HandleFunc("GET /hecate/v1/chat/sessions/{id}/approvals/{approval_id}", handler.HandleGetChatApproval)
 	mux.HandleFunc("POST /hecate/v1/chat/sessions/{id}/approvals/{approval_id}/resolve", handler.HandleResolveChatApproval)

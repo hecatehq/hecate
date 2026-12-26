@@ -162,6 +162,7 @@ var remoteRuntimeAllowedRoutes = []remoteRuntimeRoutePattern{
 	{method: http.MethodGet, path: "/hecate/v1/chat/sessions/{id}/messages/{message_id}/files/{path...}"},
 	{method: http.MethodGet, path: "/hecate/v1/chat/sessions/{id}/messages/{message_id}/context"},
 	{method: http.MethodGet, path: "/hecate/v1/approvals/pending"},
+	{method: http.MethodGet, path: "/hecate/v1/teammate-inbox"},
 	{method: http.MethodGet, path: "/hecate/v1/chat/sessions/{id}/approvals"},
 	{method: http.MethodGet, path: "/hecate/v1/chat/sessions/{id}/approvals/{approval_id}"},
 	{method: http.MethodPost, path: "/hecate/v1/chat/sessions/{id}/approvals/{approval_id}/resolve"},

@@ -372,7 +372,17 @@ func TestTaskScheduleAPI_StaleMembershipBlocksDispatchAndReenable(t *testing.T) 
 	if runs, err := h.taskStore.ListRuns(t.Context(), task.ID); err != nil || len(runs) != 0 {
 		t.Fatalf("stale dispatch created a run: count=%d, err=%v", len(runs), err)
 	}
+	rec := c.mustRequestStatus(200, "GET", "/hecate/v1/teammate-inbox", "")
+	items := decodeRecorder[teammateInboxResponse](t, rec).Data
+	if len(items) != 1 || items[0].Source != "responsibility" || items[0].TaskID != task.ID ||
+		items[0].Status != "trigger_failed" || items[0].RunID != "" || items[0].OccurrenceID == "" ||
+		strings.Contains(rec.Body.String(), history[0].Error) {
+		t.Fatalf("unexpected failure notification: %s", rec.Body)
+	}
 	c.mustRequestStatus(200, "PUT", path, pauseCron)
+	if got := mustRequestJSON[teammateInboxResponse](c, "GET", "/hecate/v1/teammate-inbox", ""); len(got.Data) != 0 {
+		t.Fatal("paused responsibility still needs attention")
+	}
 	c.mustRequestStatus(409, "PUT", path, enableCron)
 }
 

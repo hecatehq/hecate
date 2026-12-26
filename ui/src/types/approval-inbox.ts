@@ -12,3 +12,32 @@ export type PendingApprovalsResponse = {
   data: PendingApproval[];
   has_more: boolean;
 };
+
+export type TeammateInboxItem = {
+  project_id: string;
+  teammate_id: string;
+  teammate_name: string;
+  updated_at: string;
+} & (
+  | {
+      source: "goal";
+      session_id: string;
+      goal_id: string;
+      turn_id: string;
+      status: "blocked" | "paused" | "interrupted" | "failed" | "review";
+    }
+  | {
+      source: "responsibility";
+      task_id: string;
+      title: string;
+      occurrence_id: string;
+      status: "trigger_failed" | "run_failed";
+      run_id?: string;
+    }
+);
+
+export type TeammateInboxResponse = {
+  object: "teammate_inbox";
+  data: TeammateInboxItem[];
+  has_more: boolean;
+};

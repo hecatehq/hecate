@@ -7,6 +7,7 @@ import { useRuntime } from "./state/runtime";
 import { useSettings } from "./state/settings";
 import { useChatTarget } from "./state/derived";
 import { ApprovalInbox } from "./ApprovalInbox";
+import type { ChatFocusRequest } from "../features/chats/ChatView";
 import { useChatActions } from "./state/coordinators/chat";
 import { useWiredSettingsActions } from "./state/coordinators/wired";
 import { deriveSessionState } from "./runtimeConsoleDashboard";
@@ -81,7 +82,6 @@ type WorkspaceDefinition = {
 };
 
 type TaskFocusRequest = { taskID: string; runID?: string; nonce: number };
-type ChatFocusRequest = { chatID: string; messageID: string; nonce: number };
 type TraceFocusRequest = { requestID: string; nonce: number };
 type ProjectChatRequest = {
   projectID: string;
@@ -663,9 +663,13 @@ function AuthenticatedShell({
     return openExistingChat(sessionID, messageID);
   }
 
-  async function openExistingChat(sessionID: string, messageID?: string) {
+  async function openExistingChat(
+    sessionID: string,
+    messageID?: string,
+    goal?: ChatFocusRequest["goal"],
+  ) {
     const navigationGeneration = ++taskChatNavigationGenerationRef.current;
-    setChatFocusRequest({ chatID: sessionID, messageID: messageID ?? "", nonce: Date.now() });
+    setChatFocusRequest({ chatID: sessionID, messageID: messageID ?? "", goal, nonce: Date.now() });
     if (onChatNavigate) {
       onChatNavigate({ chatID: sessionID, messageID: messageID || null });
       return;
@@ -959,21 +963,34 @@ function AuthenticatedShell({
         <span className="hecate-statusbar__brand">hecate</span>
         <ApprovalInbox
           disabled={chatWorkspaceDiscardPending}
+          projectName={(id) =>
+            projects.state.projects.find((project) => project.id === id)?.name || id
+          }
           agentName={(id) =>
             providersAndModels.state.agentAdapters.find((agent) => agent.id === id)?.name || id
           }
           onReview={(entry) => {
-            if (entry.source === "task") {
+            if (entry.source === "task" || entry.source === "responsibility") {
               openTaskFromChat(entry.task_id, entry.run_id);
               return;
             }
+            const goal =
+              entry.source === "goal" ? { id: entry.goal_id, turnID: entry.turn_id } : undefined;
             if (
               activeWorkspace === "chats" &&
               chat.actions.currentActiveChatSessionID() === entry.session_id &&
               chat.state.activeChatSession?.id === entry.session_id &&
               chatNavigation?.chatID === entry.session_id
-            )
+            ) {
+              if (goal)
+                setChatFocusRequest({
+                  chatID: entry.session_id,
+                  messageID: "",
+                  goal,
+                  nonce: Date.now(),
+                });
               return;
+            }
             if (
               chat.actions.hasPendingChatAttachments() ||
               chat.actions.hasChatAttachmentTurn() ||
@@ -985,7 +1002,7 @@ function AuthenticatedShell({
               );
               return;
             }
-            void openExistingChat(entry.session_id);
+            void openExistingChat(entry.session_id, undefined, goal);
           }}
         />
         {runtimeVersion && (

@@ -100,6 +100,9 @@ The status-bar approval inbox is a read-only navigation aid. Keep native
 Chat approvals on their Task/Run owner; route External Agent requests to the
 owning Chat. Do not fetch transcripts for the count, duplicate permissions,
 or resolve from stale inbox state. Preserve draft and discard navigation guards.
+Keep approvals first, independent of the teammate inbox request and errors.
+Hiding applies only to the exact teammate event in the current tab. Navigate
+to the original Chat or Task; never start work from a notification.
 
 Organize the UI around operator jobs, not components:
 

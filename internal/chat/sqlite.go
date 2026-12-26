@@ -976,6 +976,13 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 	); err != nil {
 		return fmt.Errorf("migrate sqlite agent chat messages index: %w", err)
 	}
+	goalIndex := storage.BoundedIdentifier(strings.Trim(s.messagesTable, `"`) + "_goal_launch_idx")
+	if _, err := s.client.DB().ExecContext(ctx, fmt.Sprintf(
+		`CREATE INDEX IF NOT EXISTS "%s" ON %s (session_id, sequence) WHERE %s`,
+		goalIndex, s.messagesTable, s.goalLaunchPredicate(""),
+	)); err != nil {
+		return fmt.Errorf("index %s chat goal launches: %w", s.backend, err)
+	}
 	sessionsIndex := strings.Trim(s.sessionsTable, `"`) + "_updated_idx"
 	if _, err := s.client.DB().ExecContext(
 		ctx,

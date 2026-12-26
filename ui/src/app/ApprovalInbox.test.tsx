@@ -1,12 +1,40 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { getPendingApprovals } from "../lib/api";
+import { getPendingApprovals, getTeammateInbox } from "../lib/api";
 import { ApprovalInbox } from "./ApprovalInbox";
-import type { PendingApprovalsResponse } from "../types/approval-inbox";
+import type { PendingApprovalsResponse, TeammateInboxResponse } from "../types/approval-inbox";
 
-vi.mock("../lib/api", () => ({ getPendingApprovals: vi.fn() }));
+vi.mock("../lib/api", () => ({ getPendingApprovals: vi.fn(), getTeammateInbox: vi.fn() }));
 const fetchApprovals = vi.mocked(getPendingApprovals);
+const fetchTeammates = vi.mocked(getTeammateInbox);
+const teammateInbox: TeammateInboxResponse = {
+  object: "teammate_inbox",
+  data: [],
+  has_more: false,
+};
+const owner = {
+  project_id: "project",
+  teammate_id: "tm",
+  teammate_name: "Athena",
+  updated_at: "2026-02-01T12:00:04Z",
+};
+const goal = {
+  ...owner,
+  source: "goal",
+  session_id: "chat",
+  goal_id: "goal",
+  turn_id: "turn",
+  status: "blocked",
+} as const;
+const responsibility = {
+  ...owner,
+  source: "responsibility",
+  task_id: "task",
+  occurrence_id: "occurrence",
+  title: "Test changes",
+  status: "trigger_failed",
+} as const;
 const snapshot: PendingApprovalsResponse = {
   object: "pending_approvals",
   data: [
@@ -31,12 +59,18 @@ const snapshot: PendingApprovalsResponse = {
 };
 beforeEach(() => {
   fetchApprovals.mockReset().mockResolvedValue(snapshot);
+  fetchTeammates.mockReset().mockResolvedValue(teammateInbox);
 });
 function setup() {
   const user = userEvent.setup();
   const onReview = vi.fn();
   const view = render(
-    <ApprovalInbox disabled={false} onReview={onReview} agentName={() => "Test agent"} />,
+    <ApprovalInbox
+      disabled={false}
+      onReview={onReview}
+      agentName={() => "Test agent"}
+      projectName={() => "My project"}
+    />,
   );
   return { user, onReview, ...view };
 }
@@ -53,7 +87,7 @@ it.each(["Task · shell command", "Test agent · file write"])(
 it("distinguishes an unavailable feed from an empty inbox and restores focus", async () => {
   fetchApprovals.mockRejectedValue(new Error("private diagnostic"));
   const { user } = setup();
-  const trigger = await screen.findByRole("button", { name: /Approvals · unavailable/ });
+  const trigger = await screen.findByRole("button", { name: /Inbox · partial/ });
   await user.click(trigger);
   expect(await screen.findByRole("alert")).not.toHaveTextContent("private diagnostic");
   fetchApprovals.mockResolvedValue({ ...snapshot, data: [] });
@@ -68,8 +102,118 @@ it("aborts on unmount and marks truncated results", async () => {
   await user.click(await screen.findByRole("button", { name: "Waiting for you · 2+" }));
   expect(await screen.findByText(/oldest 50/)).toBeVisible();
   fetchApprovals.mockImplementationOnce(() => new Promise<PendingApprovalsResponse>(() => {}));
+  fetchTeammates.mockImplementationOnce(() => new Promise<TeammateInboxResponse>(() => {}));
   await user.click(screen.getByRole("button", { name: "Refresh" }));
   const signal = fetchApprovals.mock.calls.at(-1)?.[0];
+  const teammateSignal = fetchTeammates.mock.calls.at(-1)?.[0];
   unmount();
   expect(signal?.aborted).toBe(true);
+  expect(teammateSignal).not.toBe(signal);
+  expect(teammateSignal?.aborted).toBe(true);
+});
+
+it("keeps approvals actionable when teammate updates fail and refreshes independently", async () => {
+  fetchTeammates.mockRejectedValue(new Error("private diagnostic"));
+  const { user, onReview } = setup();
+  await user.click(await screen.findByRole("button", { name: "Waiting for you · 2 · partial" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load teammate updates");
+  expect(screen.queryByText(/private diagnostic/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Task · shell command/ })).toBeEnabled();
+  fetchTeammates.mockResolvedValue({ ...teammateInbox, data: [goal], has_more: true });
+  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByText(/Older updates/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Waiting for you · 3" })).toBeVisible();
+  const [approvals, teammates] = screen.getAllByRole("region");
+  expect(approvals).toHaveAccessibleName("Approvals");
+  expect(within(approvals).queryByRole("button", { name: /Hide/ })).not.toBeInTheDocument();
+  expect(teammates).toHaveAccessibleName("Teammates");
+  await user.click(screen.getByRole("button", { name: /Task · shell command/ }));
+  expect(onReview).toHaveBeenCalledWith(snapshot.data[0]);
+});
+
+it.each([
+  { ...goal, session_id: "" },
+  { ...responsibility, run_id: "unexpected" },
+  { ...responsibility, status: "run_failed" as const },
+])("keeps a malformed teammate row (%j) from breaking a pending decision", async (row) => {
+  fetchTeammates.mockResolvedValue({ ...teammateInbox, data: [row] });
+  const { user, onReview } = setup();
+  await user.click(await screen.findByRole("button", { name: "Waiting for you · 2 · partial" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load teammate updates");
+  await user.click(screen.getByRole("button", { name: /Task · shell command/ }));
+  expect(onReview).toHaveBeenCalledWith(snapshot.data[0]);
+});
+
+it.each([
+  null,
+  { ...snapshot.data[0], kind: 42 },
+  { ...snapshot.data[0], run_id: "" },
+  { ...snapshot.data[1], session_id: "" },
+  { ...snapshot.data[1], source: "unknown" },
+])("keeps a malformed approval (%j) from breaking teammate navigation", async (row) => {
+  fetchApprovals.mockResolvedValue({ ...snapshot, data: [row] } as PendingApprovalsResponse);
+  fetchTeammates.mockResolvedValue({ ...teammateInbox, data: [goal] });
+  const { user, onReview } = setup();
+  await user.click(await screen.findByRole("button", { name: "Waiting for you · 1 · partial" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load approvals");
+  await user.click(screen.getByRole("button", { name: /^Athena · Goal needs input/ }));
+  expect(onReview).toHaveBeenCalledWith(goal);
+});
+
+it("never waits for unavailable approvals before showing an update", async () => {
+  fetchApprovals.mockImplementation(() => new Promise<PendingApprovalsResponse>(() => {}));
+  fetchTeammates.mockResolvedValue({ ...teammateInbox, data: [responsibility] });
+  const { user, onReview, unmount } = setup();
+  await user.click(await screen.findByRole("button", { name: "Waiting for you · 1" }));
+  expect(screen.getByText("Checking for approvals…")).toBeVisible();
+  await user.click(
+    await screen.findByRole("button", { name: /^Athena .* My project · Task · Test changes/ }),
+  );
+  expect(onReview).toHaveBeenCalledWith(responsibility);
+  unmount();
+  expect(fetchApprovals.mock.calls.at(-1)?.[0].aborted).toBe(true);
+});
+
+it("hides only the current event, preserves keyboard focus and lets the operator restore it", async () => {
+  fetchApprovals.mockResolvedValue({ ...snapshot, data: [] });
+  fetchTeammates.mockResolvedValue({ ...teammateInbox, data: [goal] });
+  const { user, onReview } = setup();
+  const trigger = await screen.findByRole("button", { name: "Waiting for you · 1" });
+  await user.click(trigger);
+  await user.click(await screen.findByRole("button", { name: /Hide for this session/ }));
+  expect(screen.getByRole("button", { name: /Show hidden/ })).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(trigger).toHaveTextContent(/^Inbox$/);
+  fetchTeammates.mockResolvedValue({
+    ...teammateInbox,
+    data: [{ ...goal, updated_at: "2026-02-02T18:00:00Z" }],
+  });
+  await user.click(trigger);
+  await user.click(await screen.findByRole("button", { name: /Show hidden/ }));
+  expect(trigger).toHaveTextContent(/^Inbox$/);
+  await user.click(screen.getByRole("button", { name: /Restore/ }));
+  expect(trigger).toHaveTextContent("Waiting for you · 1");
+  expect(onReview).not.toHaveBeenCalled();
+  await user.click(
+    screen.getByRole("button", { name: /^Athena · Goal needs input .*Chat · chat/ }),
+  );
+  expect(onReview).toHaveBeenCalledWith(expect.objectContaining({ goal_id: goal.goal_id }));
+});
+
+it.each([
+  [goal, { ...goal, status: "review" as const }],
+  [goal, { ...goal, turn_id: "turn-2" }],
+  [responsibility, { ...responsibility, occurrence_id: "next" }],
+])("resurfaces new work for %j", async (initial, changed) => {
+  fetchApprovals.mockResolvedValue({ ...snapshot, data: [] });
+  fetchTeammates.mockResolvedValue({ ...teammateInbox, data: [initial] });
+  const { user } = setup();
+  const trigger = await screen.findByRole("button", { name: "Waiting for you · 1" });
+  await user.click(trigger);
+  await user.click(await screen.findByRole("button", { name: /Hide for this session/ }));
+  expect(trigger).toHaveTextContent(/^Inbox$/);
+  fetchTeammates.mockResolvedValue({ ...teammateInbox, data: [changed] });
+  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByRole("button", { name: /Hide for this session/ })).toBeEnabled();
+  expect(trigger).toHaveTextContent("Waiting for you · 1");
 });
