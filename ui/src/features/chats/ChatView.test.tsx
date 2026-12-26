@@ -868,6 +868,7 @@ describe("ChatView input", () => {
       const fixture = setup(
         {
           activeProjectID: project.id,
+          activeChatSessionID: "",
           projects: [project],
           pendingChatAttachments: pending
             ? [{ id: "draft", file: new File(["image"], "map.png", { type: "image/png" }) }]
@@ -927,6 +928,7 @@ describe("ChatView input", () => {
     const fixture = setup(
       {
         activeProjectID: project.id,
+        activeChatSessionID: "",
         projects: [project],
         agentWorkspace: "/unrelated",
         chatSessions: [
@@ -3338,10 +3340,10 @@ describe("ChatView input", () => {
       chatTarget: "agent",
       projects: [
         {
-          id: "proj_1",
+          ...linkedProjectFixture(),
           name: "Managed project",
           default_workspace_mode: "persistent",
-        } as any,
+        },
       ],
       activeChatSessionID: "chat_project",
       activeChatSession: {
@@ -8141,6 +8143,7 @@ describe("ChatView external-agent target", () => {
     const { state, actions } = setup(
       {
         activeProjectID: project.id,
+        activeChatSessionID: "",
         projects: [project],
         newChatAgentID: "cursor_agent",
         agentAdapterID: "cursor_agent",
@@ -10383,12 +10386,26 @@ describe("ChatView external-agent target", () => {
     expect(screen.getAllByText("failed").length).toBeGreaterThan(0);
   });
 
-  it("opens the workspace picker action from the folder button", async () => {
+  it("requires a folder choice instead of inheriting another project's root on resume", async () => {
     const chooseAgentWorkspace = vi.fn(async () => true);
+    const project = linkedProjectFixture();
+    project.roots = [
+      {
+        id: "r1",
+        path: "/unrelated",
+        kind: "workspace",
+        active: true,
+        created_at: "",
+        updated_at: "",
+      },
+    ];
     const { state, actions } = setup(
       {
+        activeProjectID: project.id,
+        projects: [project],
         chatTarget: "external_agent",
         agentWorkspace: "",
+        message: "Continue",
         agentAdapters: [
           {
             id: "codex",
@@ -10406,6 +10423,7 @@ describe("ChatView external-agent target", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
     await user.click(screen.getByTitle("Choose workspace folder"));
     expect(chooseAgentWorkspace).toHaveBeenCalled();
   });
@@ -11320,6 +11338,53 @@ describe("ChatView session title", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     expect(screen.getByText("Hello world")).toBeTruthy();
+  });
+
+  it("keeps a resumed teammate in its own project without changing the saved selection", () => {
+    const { state } = projectTeammateFixture();
+    const other = { ...linkedProjectFixture(), id: "other", name: "Unrelated" };
+    const selectProject = vi.fn();
+    const setActiveProjectID = vi.fn();
+    const selectChatSession = vi.fn();
+    const setAgentWorkspace = vi.fn();
+    const submitChat = vi.fn();
+    const fixture = setup(
+      { ...state, activeProjectID: other.id, projects: [...state.projects, other] },
+      { selectProject, setActiveProjectID, selectChatSession, setAgentWorkspace, submitChat },
+    );
+    render(withRuntimeConsole(<ChatView />, fixture));
+    expect(screen.getByRole("button", { name: "Project Hecate" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(state.message);
+    expect(selectProject).not.toHaveBeenCalled();
+    expect(setActiveProjectID).not.toHaveBeenCalled();
+    expect(selectChatSession).not.toHaveBeenCalled();
+    expect(setAgentWorkspace).not.toHaveBeenCalled();
+    expect(submitChat).not.toHaveBeenCalled();
+  });
+
+  it("ignores the previous conversation while the selected conversation loads", () => {
+    const { state } = projectTeammateFixture();
+    const other = { ...linkedProjectFixture(), id: "other", name: "Selected" };
+    const fixture = setup({
+      ...state,
+      activeChatSessionID: "loading",
+      activeProjectID: other.id,
+      projects: [...state.projects, other],
+    });
+    render(withRuntimeConsole(<ChatView />, fixture));
+    expect(screen.getByRole("button", { name: "Project Selected" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  });
+
+  it("keeps a conversation's project visible when its catalog entry is unavailable", () => {
+    const { state } = projectTeammateFixture();
+    const fixture = setup({ ...state, activeProjectID: "", projects: [] });
+    render(withRuntimeConsole(<ChatView />, fixture));
+    expect(screen.getByRole("button", { name: "Project proj_1" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Project No project" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "New project teammate conversation" }),
+    ).toBeDisabled();
   });
 
   it("opens the linked project from the chat header", async () => {

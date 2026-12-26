@@ -97,11 +97,8 @@ export function ProjectScopePanel({
   const projectsToggleButtonRef = useRef<HTMLButtonElement>(null);
   const canChangeProjectScopeRef = useRef(canChangeProjectScope);
   canChangeProjectScopeRef.current = canChangeProjectScope;
-  const activeProject =
-    projects.activeProjectID === ""
-      ? null
-      : (projects.state.projects.find((project) => project.id === projects.activeProjectID) ??
-        null);
+  const { activeProject, activeProjectID } = projects;
+  const fallbackDetail = activeProjectID ? "Project details unavailable" : noProjectDetail;
   const pendingDeleteProject =
     projects.state.projects.find((project) => project.id === deleteProjectID) ?? null;
   const catalogRecoveryPending =
@@ -283,7 +280,7 @@ export function ProjectScopePanel({
         {projectsExpanded ? (
           <>
             <ProjectRow
-              active={projects.activeProjectID === ""}
+              active={activeProjectID === ""}
               detail={noProjectDetail}
               label="No project"
               onSelect={() => {
@@ -293,7 +290,7 @@ export function ProjectScopePanel({
             {projects.state.projects.map((project) => (
               <ProjectRow
                 key={project.id}
-                active={projects.activeProjectID === project.id}
+                active={activeProjectID === project.id}
                 actionsVisible={hoveredProjectID === project.id}
                 detail={projectDetail(project)}
                 editable
@@ -321,8 +318,8 @@ export function ProjectScopePanel({
         ) : (
           <ProjectRow
             active
-            detail={activeProject ? projectDetail(activeProject) : noProjectDetail}
-            label={activeProject?.name ?? "No project"}
+            detail={activeProject ? projectDetail(activeProject) : fallbackDetail}
+            label={activeProject?.name ?? (activeProjectID || "No project")}
             onSelect={() => setProjectsExpanded(true)}
           />
         )}

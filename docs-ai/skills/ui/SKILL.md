@@ -204,6 +204,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   Leave Conversations the default. Profiles shares the launch picker's
   directory and roster logic. Browsing must not start work, change the
   active thread, read transcripts, or eagerly load private lessons.
+  Scope the sidebar, composer and workspace defaults to the confirmed
+  conversation, including **No project**. Ignore a stale session while
+  loading another ID. Never write the conversation's project back over the
+  shared selection on render. Route explicit sidebar switches through the
+  guarded session transition so drafts stay with their owners.
   Review a goal only in the owning conversation. Acceptance is metadata,
   not a turn; never replace a newer transcript or overwrite the draft.
   Request changes prepares an explicit continuation for the original

@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import {
   expect,
   mockGatewayAPIs,
+  MOCK_PROJECTS,
   MOCK_TOOL_MODELS,
   MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
   test,
@@ -80,6 +81,49 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
   expect(gateway.chatMessagePayloads[1]).toMatchObject({ tools_enabled: true });
   expect(gateway.chatMessagePayloads[1]).not.toHaveProperty("workspace");
   expect(gateway.chatMessagePayloads[1]).not.toHaveProperty("system_prompt");
+});
+
+test("returning from Projects keeps the Personal draft and its sidebar together", async ({
+  page,
+}) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const project = MOCK_PROJECTS[0];
+  const gateway = await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    models: MOCK_TOOL_MODELS,
+    projects: [project],
+  });
+  await page.route(`/hecate/v1/projects/${project.id}`, (route) =>
+    route.fulfill({ json: { object: "project", data: project } }),
+  );
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "New teammate conversation" }).click();
+  await page.getByRole("button", { name: "Personal teammate", exact: true }).click();
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Keep this personal");
+  await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Project roster" })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("hecate.project")))
+    .toBe(project.id);
+
+  await page.getByRole("link", { name: "Teammates", exact: true }).click();
+  await expect(message).toHaveValue("Keep this personal");
+  await expect(page.getByRole("button", { name: "Project No project" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Personal teammate/ })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("hecate.project"))).toBe(project.id);
+
+  await page.getByRole("button", { name: "Expand projects" }).click();
+  await page.getByRole("button", { name: "Project E2E workspace", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "New project teammate conversation" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /Personal teammate/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Project No project" }).click();
+  await page.getByRole("link", { name: /Personal teammate/ }).click();
+  await expect(message).toHaveValue("Keep this personal");
+  expect(gateway.chatMessagePayloads).toEqual([]);
+  expect(gateway.chatAttachmentUploads).toEqual([]);
 });
 
 test("review a changed Personal work policy without losing or replaying the draft", async ({
