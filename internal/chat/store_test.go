@@ -106,6 +106,62 @@ func (clock *controlledMessageRequestClock) Set(now time.Time) {
 	clock.now = now
 }
 
+func TestMemoryStoreClaimSnapshotsDuringProgress(t *testing.T) {
+	store := NewMemoryStore()
+	ctx := t.Context()
+	if _, err := store.Create(ctx, Session{ID: "chat"}); err != nil {
+		t.Fatal(err)
+	}
+	fp := messageRequestTestFingerprint("background")
+	first, err := store.ClaimMessageRequest(ctx, "chat", "start", fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.CommitMessageRequest(ctx, first.Lease, Message{ID: "user", Role: "user"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.AppendMessage(ctx, "chat", Message{ID: "step", Role: "assistant", Status: "running"}); err != nil {
+		t.Fatal(err)
+	}
+	// A browser may replay an accepted launch or reserve a new send
+	// while a detached watcher updates the same assistant row.
+	done := make(chan error, 1)
+	go func() {
+		for i := range 100 {
+			_, err := store.UpdateMessage(ctx, "chat", "step", func(m *Message) {
+				m.Content = []string{"checking", "writing"}[i%2]
+				m.RawOutput = m.Content
+			})
+			if err != nil {
+				done <- err
+				return
+			}
+		}
+		done <- nil
+	}()
+	defer func() {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	for range 100 {
+		for _, key := range []string{"start", "new"} {
+			claim, err := store.ClaimMessageRequest(ctx, "chat", key, fp)
+			if err != nil || claim.Replay != (key == "start") || len(claim.Session.Messages) != 2 {
+				t.Fatalf("claim %s: %v", key, err)
+			}
+			if m := claim.Session.Messages[1]; m.Content != m.RawOutput {
+				t.Fatal("torn progress snapshot")
+			}
+			if !claim.Replay {
+				if err := store.ReleaseMessageRequest(ctx, claim.Lease); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+}
+
 func runStoreMessageRequestIdempotency(t *testing.T, store Store) {
 	t.Helper()
 	ctx := context.Background()

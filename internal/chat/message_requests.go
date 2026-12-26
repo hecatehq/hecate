@@ -92,47 +92,32 @@ func (s *MemoryStore) ClaimMessageRequest(ctx context.Context, sessionID, client
 			return MessageRequestClaim{}, fmt.Errorf("agent chat session %q not found", sessionID)
 		}
 		record, found := s.messageRequests[key]
-		if !found {
-			s.messageRequests[key] = &memoryMessageRequest{
-				fingerprint: fingerprint,
-				ownerToken:  ownerToken,
-				updatedAt:   now,
-				done:        make(chan struct{}),
-			}
-			s.mu.Unlock()
-			return MessageRequestClaim{
-				Lease: MessageRequestLease{
-					SessionID:       sessionID,
-					ClientRequestID: clientRequestID,
-					Fingerprint:     fingerprint,
-					OwnerToken:      ownerToken,
-				},
-				Session: cloneSession(session),
-			}, nil
-		}
-		if record.fingerprint != fingerprint {
+		if found && record.fingerprint != fingerprint {
 			s.mu.Unlock()
 			return MessageRequestClaim{}, ErrMessageRequestPayloadConflict
 		}
-		if record.committed {
-			s.mu.Unlock()
-			return MessageRequestClaim{
+		// Copy the entire claim before unlocking. Session.Messages shares
+		// its backing array with the live session until cloneSession returns.
+		if found && record.committed {
+			claim := MessageRequestClaim{
 				Session:            cloneSession(session),
 				Replay:             true,
 				CommittedMessageID: record.messageID,
-			}, nil
+			}
+			s.mu.Unlock()
+			return claim, nil
 		}
-		if !record.updatedAt.After(now.Add(-s.MessageRequestLeaseTTL())) {
-			previousDone := record.done
+		if !found || !record.updatedAt.After(now.Add(-s.MessageRequestLeaseTTL())) {
 			s.messageRequests[key] = &memoryMessageRequest{
 				fingerprint: fingerprint,
 				ownerToken:  ownerToken,
 				updatedAt:   now,
 				done:        make(chan struct{}),
 			}
-			close(previousDone)
-			s.mu.Unlock()
-			return MessageRequestClaim{
+			if found {
+				close(record.done)
+			}
+			claim := MessageRequestClaim{
 				Lease: MessageRequestLease{
 					SessionID:       sessionID,
 					ClientRequestID: clientRequestID,
@@ -140,7 +125,9 @@ func (s *MemoryStore) ClaimMessageRequest(ctx context.Context, sessionID, client
 					OwnerToken:      ownerToken,
 				},
 				Session: cloneSession(session),
-			}, nil
+			}
+			s.mu.Unlock()
+			return claim, nil
 		}
 		done := record.done
 		s.mu.Unlock()
