@@ -70,7 +70,8 @@ func launchACPAdapterPeer(ctx context.Context, adapter Adapter, workspace, resol
 	if adapterUsesEmbeddedServer(adapter) {
 		peer, err = launchEmbeddedACPAdapterPeer(adapter, resolvedPath, processEnv.values, trustManager)
 	} else {
-		peer, err = launchProcessACPAdapterPeer(runtimeAdapter(adapter), workspace, resolvedPath, processEnv.values)
+		env := withGeminiNodePath(ctx, adapter.ID, resolvedPath, processEnv.values)
+		peer, err = launchProcessACPAdapterPeer(runtimeAdapter(adapter), workspace, resolvedPath, env)
 	}
 	if err != nil {
 		return nil, err

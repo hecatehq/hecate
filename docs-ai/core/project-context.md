@@ -534,7 +534,7 @@ internal/retention/        retention worker (subsystems: traces, usage_events, a
                              chat_approvals)
 internal/mcp/              stdio MCP server (read tools + write tools)
 internal/agentadapters/    ACP/process adapters for Codex, Claude Code, Grok Build,
-                             and legacy Cursor Agent
+                             Gemini CLI, and legacy Cursor Agent
 internal/acpserver/        local ACP agent bridge: ACP sessions to native tasks/runs
 internal/chat/        chat transcript persistence and runtime linkage
 internal/chatattachments/ session-scoped attachment bodies outside transcript JSON

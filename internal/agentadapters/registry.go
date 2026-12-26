@@ -571,6 +571,51 @@ func BuiltIns() []Adapter {
 			},
 		},
 		{
+			ID:      "gemini_cli",
+			Name:    "Gemini CLI",
+			Command: "gemini",
+			Args:    []string{"--acp", "--approval-mode", "default"},
+			CandidatePaths: []string{
+				"${HOME}/.local/bin/gemini",
+				"${VOLTA_HOME}/bin/gemini",
+				"${HOME}/.volta/bin/gemini",
+				"${NPM_CONFIG_PREFIX}/bin/gemini",
+				"${HOME}/.npm-global/bin/gemini",
+				"${PNPM_HOME}/gemini",
+				"${HOME}/Library/pnpm/gemini",
+				"${HOME}/.local/share/pnpm/gemini",
+				"${HOME}/.bun/bin/gemini",
+				"${LOCALAPPDATA}/Volta/bin/gemini.exe",
+				"/opt/homebrew/bin/gemini",
+				"/home/linuxbrew/.linuxbrew/bin/gemini",
+				"/usr/local/bin/gemini",
+			},
+			Kind:               DriverKindACP,
+			Description:        "Run the installed Gemini CLI in its native ACP mode with separate CLI credentials.",
+			CostMode:           "external",
+			DocsURL:            "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/acp-mode.md",
+			SupportedRange:     ">=0.74.1",
+			NativeSessionScope: NativeSessionScopeDurable,
+			Capabilities: acpCapabilityMatrix(
+				CapabilityStatusAdapterDependent,
+				CapabilityStatusAdapterDependent,
+			),
+			CredentialModes: []CredentialMode{
+				{
+					ID:          CredentialModeLocalLogin,
+					Name:        "Local CLI login",
+					Description: "Uses the operator's eligible Gemini Code Assist login.",
+				},
+				{
+					ID:            CredentialModeAPIKey,
+					Name:          "API key",
+					Description:   "Uses GEMINI_API_KEY from the runtime environment.",
+					RemoteAllowed: true,
+					EnvKeys:       []string{"GEMINI_API_KEY"},
+				},
+			},
+		},
+		{
 			ID:      "cursor_agent",
 			Name:    "Cursor Agent (legacy)",
 			Command: "cursor-agent",
@@ -1427,6 +1472,35 @@ func prependResolvedAgentRuntimePath(adapter Adapter, env []string, lookup Looku
 	return prependPathEntry(env, dir)
 }
 
+// A desktop process may find the npm launcher outside PATH. Let its env
+// shebang find a sibling Node without overriding any existing search order.
+// Only the launcher is measured. Never add personal paths to hosted jobs.
+func withGeminiNodePath(ctx context.Context, adapterID, path string, env []string) []string {
+	if adapterID != "gemini_cli" || runtime.GOOS == "windows" || !filepath.IsAbs(path) {
+		return env
+	}
+	if _, remote := remoteruntime.FromContext(ctx); remote {
+		return env
+	}
+	dir := filepath.Dir(path)
+	if strings.ContainsRune(dir, os.PathListSeparator) {
+		return env
+	}
+	current := envValue(env, "PATH")
+	for _, entry := range filepath.SplitList(current) {
+		if samePathEntry(entry, dir) {
+			return env
+		}
+	}
+	if _, err := exec.LookPath(filepath.Join(dir, "node")); err != nil {
+		return env
+	}
+	if current != "" {
+		dir = current + string(os.PathListSeparator) + dir
+	}
+	return replaceEnvValue(env, "PATH", dir)
+}
+
 func prependPathEntry(env []string, dir string) []string {
 	out := env
 	found := false
@@ -1659,6 +1733,10 @@ func sanitizedEnvForAdapter(adapterID string, env []string) []string {
 		allowedPrefixes = append(allowedPrefixes, "CODEX_", "OPENAI_")
 	case "claude_code":
 		allowedPrefixes = append(allowedPrefixes, "ANTHROPIC_", "CLAUDE_")
+	case "gemini_cli":
+		// The gateway's provider keys, Google application credentials and
+		// arbitrary CLI configuration overrides stay outside the child.
+		allowedPrefixes = append(allowedPrefixes, "GEMINI_API_KEY=")
 	case "cursor_agent":
 		allowedPrefixes = append(allowedPrefixes, "CURSOR_")
 	}
