@@ -5,6 +5,7 @@ import { test as base, type Page, type Request } from "@playwright/test";
 import type {
   ChatAttachmentRecord,
   ChatAgentPresetSnapshotRecord,
+  ChatSessionRecord,
   ChatTeammateRecord,
 } from "../src/types/chat";
 import type { ModelRecord } from "../src/types/model";
@@ -141,6 +142,30 @@ export const MOCK_MODELS: ModelRecord[] = [
     metadata: { provider: "openai", provider_kind: "cloud", default: false },
   },
 ];
+
+export const MOCK_TOOL_MODELS: ModelRecord[] = MOCK_MODELS.map((model) => ({
+  ...model,
+  metadata: {
+    ...model.metadata,
+    capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
+  },
+}));
+
+// Old sessions remain selectable, but New must never be used to manufacture
+// an ownerless conversation just to exercise legacy controls.
+export function legacyChat(overrides: Partial<ChatSessionRecord> = {}): ChatSessionRecord {
+  return {
+    id: "legacy-chat",
+    title: "Existing Hecate chat",
+    agent_id: "hecate",
+    provider: "anthropic",
+    model: "claude-sonnet-4-6",
+    workspace: "/tmp/hecate-e2e",
+    status: "idle",
+    messages: [],
+    ...overrides,
+  };
+}
 
 export const MOCK_AGENT_ADAPTERS = [
   {
@@ -500,6 +525,7 @@ export type GatewayMockOptions = {
   settingsConfig?: SettingsConfig;
   projects?: ProjectRecord[];
   models?: ModelRecord[];
+  existingChat?: ChatSessionRecord;
   teammates?: ChatTeammateRecord[];
   teammatePresets?: ChatAgentPresetSnapshotRecord[];
 };
@@ -583,7 +609,7 @@ export async function mockGatewayAPIs(
   );
   const projects: ProjectRecord[] = JSON.parse(JSON.stringify(opts.projects ?? MOCK_PROJECTS));
   const models = opts.models ?? MOCK_MODELS;
-  const chatSessions: any[] = [];
+  const chatSessions: any[] = opts.existingChat ? [structuredClone(opts.existingChat)] : [];
   const stagedChatAttachments = new Map<
     string,
     { record: ChatAttachmentRecord; content: Buffer }
@@ -711,7 +737,7 @@ export async function mockGatewayAPIs(
         segments: _segments,
         ...summary
       } = session;
-      return summary;
+      return { message_count: session.messages?.length ?? 0, ...summary };
     };
 
     if (!id) {

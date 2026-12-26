@@ -21,12 +21,13 @@ import {
   type TaskNavigationDestination,
   type TaskNavigationState,
 } from "./navigation";
-import type { ChatUsageRecord } from "../types/chat";
+import type { ChatUsageRecord, NewTeammateChat } from "../types/chat";
+import { TeammateChoices } from "../features/chats/ChatTeammatePicker";
+import { projectDefaultWorkspace } from "../lib/project-workspace";
 import { DesktopUpdateCenter } from "../features/shared/DesktopUpdateControl";
 import { Modal } from "../features/shared/Overlays";
 import { usePersistedState } from "../lib/persistedState";
 import { isMobileTauriRuntime, isTauriOnMacOS, MOBILE_INSTANCES_URL } from "../lib/tauri";
-import type { ProviderFilter } from "../types/provider";
 
 // Each workspace view is its own dynamic chunk so the initial
 // page load only ships the shell + active workspace, not all six.
@@ -375,6 +376,15 @@ function AuthenticatedShell({
   const [traceFocusRequest, setTraceFocusRequest] = useState<TraceFocusRequest | null>(null);
   const [chatWorkspaceDiscardPending, setChatWorkspaceDiscardPending] = useState(false);
   const displayedWorkspace = chatWorkspaceDiscardPending ? "chats" : activeWorkspace;
+  const [handoff, setHandoff] = useState<ProjectChatRequest | null>(null);
+  useEffect(() => {
+    if (
+      handoff &&
+      (displayedWorkspace !== "projects" || handoff.projectID !== projects.activeProjectID)
+    ) {
+      setHandoff(null);
+    }
+  }, [displayedWorkspace, handoff, projects.activeProjectID]);
   const routedChatSelectionRef = useRef<string | null>(null);
   const taskChatNavigationGenerationRef = useRef(0);
   const taskChatSelectionAbortRef = useRef<AbortController | null>(null);
@@ -598,7 +608,7 @@ function AuthenticatedShell({
     return "";
   }
 
-  async function openChatFromProject(request: ProjectChatRequest) {
+  async function openChatFromProject(request: ProjectChatRequest, recipient?: NewTeammateChat) {
     invalidateTaskChatNavigation();
     const ownershipBlockReason = projectChatOwnershipBlockReason();
     if (ownershipBlockReason) {
@@ -637,16 +647,25 @@ function AuthenticatedShell({
       onSelectWorkspace("chats");
       return;
     }
-    if (request.projectID) {
-      void projects.actions.selectProject(request.projectID);
+    if (
+      !request.projectID ||
+      request.projectID !== projects.activeProjectID ||
+      !projects.activeProject
+    ) {
+      settingsActions.setNoticeMessage(
+        "error",
+        "Select the original project before opening a teammate conversation.",
+      );
+      return;
     }
-    if (request.provider) {
-      chatActions.selectProviderRoute(request.provider as ProviderFilter);
+    if (!recipient) {
+      setHandoff(request);
+      return;
     }
-    if (request.model) {
-      chat.actions.setModel(request.model);
-    }
+    // Apply the route only from the confirmed session. A rejected handoff
+    // must not change the provider or model of the current draft.
     void chatActions.createChatSession({
+      ...recipient,
       agentID: "hecate",
       projectID: request.projectID,
       provider: request.provider,
@@ -888,6 +907,36 @@ function AuthenticatedShell({
         </main>
       </div>
 
+      {handoff &&
+        displayedWorkspace === "projects" &&
+        handoff.projectID === projects.activeProjectID &&
+        projects.activeProject && (
+          <Modal
+            title="Choose a project teammate"
+            footer={
+              <button className="btn btn-ghost" type="button" onClick={() => setHandoff(null)}>
+                Cancel
+              </button>
+            }
+            onClose={() => setHandoff(null)}
+            width={460}
+          >
+            <p>
+              Open {handoff.title || "a conversation"} in {projects.activeProject.name}. Nothing is
+              sent until you review the draft and send it.
+            </p>
+            <TeammateChoices
+              key={handoff.projectID}
+              projectID={handoff.projectID}
+              workspace={projectDefaultWorkspace(projects.activeProject)}
+              disabled={chat.state.chatCreating}
+              onPick={(selection) => {
+                setHandoff(null);
+                void openChatFromProject(handoff, selection);
+              }}
+            />
+          </Modal>
+        )}
       {isMobileRuntime && mobileMoreOpen && (
         <Modal
           id="mobile-more-navigation-dialog"

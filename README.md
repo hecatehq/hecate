@@ -303,9 +303,11 @@ walk-through, and credential rotation live in
 
 ### Message a teammate
 
-Open **Chats → No project → Teammates → New** and pick **Personal teammate**
-or someone in the [teammate directory](docs/operator/projects.md#teammates-and-project-rosters).
-Choose a tool-capable model and send a message. Hecate starts an empty
+Open **Chats → No project** and choose a tool-capable model. With no
+conversation selected, send a message to start with your **Personal teammate**.
+You can also start a new personal thread or pick someone from the
+[teammate directory](docs/operator/projects.md#teammates-and-project-rosters).
+Hecate starts an empty
 workspace for this conversation. Reopen the same thread to keep working
 with its files, approvals and run history. [How teammate conversations work](docs/runtime/chat-sessions.md#personal-teammate-conversations).
 
@@ -364,11 +366,12 @@ Open **Inbox** in the status bar (shown as **Waiting for you** when there's
 work to review). Approvals come first. The [teammate inbox](docs/operator/projects.md#teammate-inbox)
 links back to goals that need attention and failed recurring work.
 
-### Chat with or without tools
+### Tools and approvals in Chat
 
-Hecate Chat keeps direct model turns and tools-on task-backed turns in one
-transcript. Tools off sends through the gateway. Tools on uses the task runtime
-with approvals, artifacts, sandbox policy, and traces.
+New native conversations always use teammates. Tools stay on, but a
+teammate can answer without calling a tool. Each turn uses the task runtime
+with approvals, artifacts, sandbox policy, and traces. Existing non-teammate
+chats retain their direct-model and task-backed modes.
 
 When a Chat uses a Work policy, its tools-on backing Tasks also keep the
 policy's frozen approval posture. `require` asks before every otherwise allowed
@@ -386,7 +389,8 @@ and see the linked tool outcome, including partial interactions. Reloading a
 report does not rerun the browser.
 See [browser tools in Chat](docs/runtime/chat-sessions.md#browser-tools-in-hecate-chat).
 
-Before task-backed work starts, chat settings choose **Managed workspace** or
+Teammates use a managed workspace. In existing non-teammate chats, before
+task-backed work starts, chat settings choose **Managed workspace** or
 **Current folder**. Managed execution works in a separate Hecate-owned
 workspace and leaves the selected source folder untouched; Current folder lets
 tools edit the selected working tree directly. Hecate snapshots that posture
@@ -395,8 +399,8 @@ chat cannot silently switch execution boundaries.
 
 ![Hecate Chat transcript with direct turns, task-backed turns, run links, trace links, and activity details](docs/screenshots/chat.png)
 
-If the selected model cannot call tools, Hecate keeps the chat usable as direct
-model chat and makes the tools-unavailable state visible.
+If tool support isn't confirmed, choose a tool-capable model for your
+teammate. Only non-teammate chats support direct-model fallback.
 
 Native Hecate Chat accepts UTF-8 text and code files (including Markdown, JSON,
 CSV, and source code) with Tools on or off, without requiring image support.

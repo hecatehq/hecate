@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   modelSelectionImageInputCapability,
   modelSelectionHasNoToolCalling,
+  modelSelectionSupportsTaskMode,
   resolveChatSetupRepairState,
   toolCallingSupportsTaskMode,
 } from "./chat-setup-readiness";
@@ -379,6 +380,73 @@ describe("modelSelectionHasNoToolCalling", () => {
         ],
       }),
     ).toBe(true);
+  });
+});
+
+describe("modelSelectionSupportsTaskMode", () => {
+  const model = "shared";
+  const candidate = (provider: string, tools: string, ready = true) => ({
+    id: model,
+    owned_by: provider,
+    metadata: {
+      provider,
+      capabilities: { tool_calling: tools },
+      readiness: { ready, routing_ready: ready },
+    },
+  });
+  const auto = { providerFilter: "auto", configuredProviders: [], model };
+
+  it("requires a matching routable model with confirmed tool calling", () => {
+    const selection = {
+      ...auto,
+      models: [candidate("not-ready", "basic", false)],
+    };
+    expect(modelSelectionSupportsTaskMode({ ...selection, models: [] })).toBe(false);
+    expect(modelSelectionSupportsTaskMode(selection)).toBe(false);
+    selection.models.push(candidate("ready", "parallel"));
+    expect(modelSelectionSupportsTaskMode(selection)).toBe(true);
+    expect(modelSelectionSupportsTaskMode({ ...selection, model: "different" })).toBe(false);
+    expect(modelSelectionSupportsTaskMode({ ...selection, providerFilter: "not-ready" })).toBe(
+      false,
+    );
+  });
+
+  it.each(["unknown", "none", "parallel", "basic"])(
+    "requires Auto routes to agree on basic vs %s",
+    (mode) => {
+      const selection = {
+        ...auto,
+        models: [candidate("first", "basic"), candidate("second", mode)],
+      };
+      expect(modelSelectionSupportsTaskMode(selection)).toBe(mode === "basic");
+      expect(modelSelectionSupportsTaskMode({ ...selection, providerFilter: "first" })).toBe(true);
+      expect(modelSelectionSupportsTaskMode({ ...selection, providerFilter: "second" })).toBe(
+        ["basic", "parallel"].includes(mode),
+      );
+    },
+  );
+
+  it("includes case variants when comparing Auto candidates", () => {
+    const models = [candidate("first", "basic"), { ...candidate("second", "none"), id: "SHARED" }];
+    expect(modelSelectionSupportsTaskMode({ ...auto, models })).toBe(false);
+  });
+
+  it("limits manual proof to its exact provider, even if Auto has only one choice", () => {
+    const route = candidate("first", "basic");
+    const capabilities = {
+      tool_calling: "basic",
+      source: "mixed",
+      tool_verification: { status: "supported" },
+    };
+    const selection = {
+      ...auto,
+      models: [{ ...route, metadata: { ...route.metadata, capabilities } }],
+    };
+    expect(modelSelectionSupportsTaskMode(selection)).toBe(false);
+    expect(modelSelectionSupportsTaskMode({ ...selection, providerFilter: "first" })).toBe(true);
+    // A prior check may still be shown after native discovery became authoritative.
+    capabilities.source = "provider";
+    expect(modelSelectionSupportsTaskMode(selection)).toBe(true);
   });
 });
 

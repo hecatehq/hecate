@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type Ref } from "react";
+import { useId, useRef, useState, type Ref } from "react";
 
 import { chatNavigationURL } from "../../app/navigation";
 import { composerDraftScope, composerDraftScopesMatch, useChat } from "../../app/state/chat";
@@ -33,8 +33,7 @@ import { formatProjectDeleteSummary } from "../projects/projectDisplay";
 import { NewChatAgentButton, chatAgentOption, chatAgentOptionStatus } from "./ChatAgentControls";
 import type { ChatAgentOptionID } from "./ChatAgentControls";
 import { ChatBrowserPolicySummary } from "./ChatBrowserPolicySummary";
-import { ChatTeammatePicker } from "./ChatTeammatePicker";
-import { WorkspaceSkillPicker } from "../shared/WorkspaceSkillPicker";
+import { ChatTeammatePicker, type PickerTrigger } from "./ChatTeammatePicker";
 import type { WorkspaceSkillSelection } from "../../types/workspace-skill";
 
 export type SidebarSession = {
@@ -114,11 +113,8 @@ export function ChatSidebar({
   const [hecatePresetsLoaded, setHecatePresetsLoaded] = useState(false);
   const [hecatePresetsLoading, setHecatePresetsLoading] = useState(false);
   const [hecatePresetsError, setHecatePresetsError] = useState("");
-  const [newHecatePresetID, setNewHecatePresetID] = useState("");
-  const [skillSelection, setSkillSelection] = useState<{
-    workspace: string;
-    skills: WorkspaceSkillSelection[];
-  }>({ workspace: "", skills: [] });
+  const selectedHecatePreset = chat.state.personalChatPolicy;
+  const newHecatePresetID = selectedHecatePreset?.id ?? "";
   const hecatePresetsLoadRef = useRef<Promise<void> | null>(null);
   const deleteChatPendingRef = useRef(false);
   const chatSearchInputRef = useRef<HTMLInputElement>(null);
@@ -187,9 +183,8 @@ export function ChatSidebar({
         null);
   const pendingDeleteChat = sessions.find((session) => session.id === deleteChatID) ?? null;
 
-  const compatibleHecatePresets = hecatePresets.filter(isHecateChatPreset);
-  const selectedHecatePreset = compatibleHecatePresets.find(
-    (preset) => preset.id === newHecatePresetID,
+  const compatibleHecatePresets = hecatePresets.filter(
+    (preset) => isHecateChatPreset(preset) && preset.tools_enabled === true,
   );
 
   function loadHecatePresets() {
@@ -203,7 +198,7 @@ export function ChatSidebar({
       })
       .catch(() => {
         setHecatePresetsError(
-          "Could not load work policies. You can still start a default Hecate Chat.",
+          "Could not load work policies. You can still use the default policy.",
         );
       })
       .finally(() => {
@@ -213,28 +208,12 @@ export function ChatSidebar({
     hecatePresetsLoadRef.current = load;
   }
 
-  useEffect(() => {
-    if (
-      !newHecatePresetID ||
-      compatibleHecatePresets.some((preset) => preset.id === newHecatePresetID)
-    ) {
-      return;
-    }
-    setNewHecatePresetID("");
-  }, [compatibleHecatePresets, newHecatePresetID]);
   const selectedProjectWorkspace = projectDefaultWorkspace(activeProject);
   const workspaceForNewChat = projects.activeProjectID
     ? selectedProjectWorkspace
     : chat.state.agentWorkspace.trim();
-  const selectedSkills =
-    skillSelection.workspace === workspaceForNewChat ? skillSelection.skills : [];
-  useEffect(() => {
-    setSkillSelection((current) =>
-      current.workspace === workspaceForNewChat
-        ? current
-        : { workspace: workspaceForNewChat, skills: [] },
-    );
-  }, [workspaceForNewChat]);
+  const useRosterButton = newChatAgentID === "hecate" && Boolean(projects.activeProjectID);
+  const personalLaunch = newChatAgentID === "hecate" && !projects.activeProjectID;
   const selectedNewChatUsesWorkspace = newChatAgentID !== "hecate";
   const workspaceRequiredForNewChat =
     isAgentChat && selectedNewChatUsesWorkspace && !workspaceForNewChat;
@@ -256,7 +235,9 @@ export function ChatSidebar({
         agentID: newChatAgentID,
         provider: chat.state.providerFilter,
         model: chat.state.model,
-        workspace: workspaceForNewChat,
+        workspace: personalLaunch ? "" : workspaceForNewChat,
+        teammateID: personalLaunch ? "personal" : undefined,
+        agentPresetID: personalLaunch ? selectedHecatePreset?.id : undefined,
       }),
     )
       ? recoverableComposerDraft
@@ -284,6 +265,96 @@ export function ChatSidebar({
       agentID === "hecate" ? undefined : agentAdapters.find((item) => item.id === agentID);
     const health = agentID === "hecate" ? undefined : agentAdapterHealthByID.get(agentID);
     return chatAgentOptionStatus(agentID, adapter, health);
+  }
+
+  function hasAttachmentDrafts() {
+    if (!chat.state.pendingChatAttachments.length) return false;
+    settingsActions.setNoticeMessage("error", "Remove attached files before starting a new chat.");
+    return true;
+  }
+
+  function startTeammate(teammate: NewTeammateChat) {
+    if (
+      reportWorkspaceMutationBlock() ||
+      createDisabled ||
+      chat.actions.isChatCreationActive() ||
+      hasAttachmentDrafts()
+    )
+      return;
+    if (projects.activeProjectID && !activeProject) return;
+    setSidebarQuery("");
+    // Let the coordinator capture the current draft before it changes the
+    // selected session. The personal policy never overrides a named profile.
+    onCreateChat(
+      "hecate",
+      projects.activeProjectID,
+      teammate.teammateID === "personal" ? selectedHecatePreset?.id : undefined,
+      undefined,
+      teammate,
+    );
+  }
+
+  function newChatButton(roster?: PickerTrigger) {
+    return (
+      <NewChatAgentButton
+        value={newChatAgentID}
+        createButtonRef={roster?.ref}
+        createExpanded={roster?.expanded}
+        adapters={agentAdapters}
+        healthByID={agentAdapterHealthByID}
+        disableUnavailable
+        selectionDisabled={chatCreating || chatSessionCreateInFlight || workspaceMutationPending}
+        createLabel={
+          roster
+            ? "New project teammate conversation"
+            : workspaceRequiredForNewChat
+              ? `Choose folder for ${chatAgentOption(newChatAgentID, agentAdapters).label}`
+              : undefined
+        }
+        createDisabled={createDisabled || (Boolean(roster) && !activeProject)}
+        createTitle={
+          workspaceMutationPending
+            ? "Wait for the workspace discard to finish"
+            : workspaceRequiredForNewChat
+              ? `${chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder on the selected runtime`
+              : chatCreating || chatSessionCreateInFlight
+                ? "A new chat is already being created"
+                : attachmentTurnInFlight
+                  ? "Wait for the attachment response before starting a new chat"
+                  : ownershipMutationInFlight
+                    ? "Wait for the current chat ownership change to finish"
+                    : roster
+                      ? "Choose a teammate from this project’s roster"
+                      : undefined
+        }
+        onChange={(agentID) => chatActions.setNewChatAgent(agentID)}
+        onSetupAgent={(adapterID) => {
+          if (reportWorkspaceMutationBlock()) return;
+          onOpenAgentSetup(adapterID);
+        }}
+        onCreate={(agentID) => {
+          if (reportWorkspaceMutationBlock()) return;
+          if (chatCreating || chat.actions.isChatCreationActive()) return;
+          if (workspaceRequiredForNewChat) {
+            onChooseWorkspace();
+            return;
+          }
+          if (chatSessionCreateInFlight || attachmentTurnInFlight || ownershipMutationInFlight) {
+            return;
+          }
+          if (!statusForAgent(agentID).ready) return;
+          if (agentID === "hecate") {
+            if (!projects.activeProjectID) startTeammate({ teammateID: "personal" });
+            else if (activeProject) roster?.toggle();
+            return;
+          }
+          if (hasAttachmentDrafts()) return;
+          if (agentID !== newChatAgentID) chatActions.setNewChatAgent(agentID);
+          void onSelectSession("");
+          onCreateChat(agentID, projects.activeProjectID);
+        }}
+      />
+    );
   }
 
   async function selectProjectScope(projectID: string): Promise<boolean> {
@@ -375,79 +446,19 @@ export function ChatSidebar({
             )}
           </div>
           <div style={{ padding: "4px 8px 8px" }}>
-            <NewChatAgentButton
-              value={newChatAgentID}
-              adapters={agentAdapters}
-              healthByID={agentAdapterHealthByID}
-              disableUnavailable
-              selectionDisabled={
-                chatCreating || chatSessionCreateInFlight || workspaceMutationPending
-              }
-              createLabel={
-                workspaceRequiredForNewChat
-                  ? `Choose folder for ${chatAgentOption(newChatAgentID, agentAdapters).label}`
-                  : undefined
-              }
-              createDisabled={createDisabled}
-              createTitle={
-                workspaceMutationPending
-                  ? "Wait for the workspace discard to finish"
-                  : workspaceRequiredForNewChat
-                    ? `${chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder on the selected runtime`
-                    : chatCreating || chatSessionCreateInFlight
-                      ? "A new chat is already being created"
-                      : attachmentTurnInFlight
-                        ? "Wait for the attachment response before starting a new chat"
-                        : ownershipMutationInFlight
-                          ? "Wait for the current chat ownership change to finish"
-                          : undefined
-              }
-              onChange={(agentID) => chatActions.setNewChatAgent(agentID)}
-              onSetupAgent={(adapterID) => {
-                if (reportWorkspaceMutationBlock()) return;
-                onOpenAgentSetup(adapterID);
-              }}
-              onCreate={(agentID) => {
-                if (reportWorkspaceMutationBlock()) return;
-                if (chatCreating || chat.actions.isChatCreationActive()) return;
-                if (workspaceRequiredForNewChat) {
-                  onChooseWorkspace();
-                  return;
-                }
-                if (
-                  chatSessionCreateInFlight ||
-                  attachmentTurnInFlight ||
-                  ownershipMutationInFlight
-                ) {
-                  return;
-                }
-                if (!statusForAgent(agentID).ready) return;
-                if (chat.state.pendingChatAttachments.length > 0) {
-                  settingsActions.setNoticeMessage(
-                    "error",
-                    "Remove attached files before starting a new chat.",
-                  );
-                  return;
-                }
-                if (agentID !== newChatAgentID) chatActions.setNewChatAgent(agentID);
-                void onSelectSession("");
-                if (agentID === "hecate" && selectedSkills.length) {
-                  onCreateChat(
-                    agentID,
-                    projects.activeProjectID,
-                    newHecatePresetID,
-                    selectedSkills,
-                  );
-                  return;
-                }
-                if (agentID === "hecate" && newHecatePresetID) {
-                  onCreateChat(agentID, projects.activeProjectID, newHecatePresetID);
-                  return;
-                }
-                onCreateChat(agentID, projects.activeProjectID);
-              }}
-            />
-            {newChatAgentID === "hecate" && (
+            {useRosterButton ? (
+              <ChatTeammatePicker
+                key={projects.activeProjectID}
+                projectID={projects.activeProjectID}
+                workspace={selectedProjectWorkspace}
+                disabled={createDisabled || !activeProject}
+                onCreate={startTeammate}
+                renderTrigger={newChatButton}
+              />
+            ) : (
+              newChatButton()
+            )}
+            {personalLaunch && (
               <div
                 style={{
                   display: "grid",
@@ -457,16 +468,7 @@ export function ChatSidebar({
                   color: "var(--t3)",
                 }}
               >
-                <WorkspaceSkillPicker
-                  key={workspaceForNewChat}
-                  workspace={workspaceForNewChat}
-                  value={selectedSkills}
-                  onChange={(skills) =>
-                    setSkillSelection({ workspace: workspaceForNewChat, skills })
-                  }
-                  disabled={chatCreating || chatSessionCreateInFlight || workspaceMutationPending}
-                />
-                <label htmlFor={newChatPolicySelectID}>Work policy</label>
+                <label htmlFor={newChatPolicySelectID}>Personal teammate · Work policy</label>
                 <select
                   id={newChatPolicySelectID}
                   className="input"
@@ -476,9 +478,19 @@ export function ChatSidebar({
                   disabled={chatCreating || chatSessionCreateInFlight || workspaceMutationPending}
                   onFocus={loadHecatePresets}
                   onPointerDown={loadHecatePresets}
-                  onChange={(event) => setNewHecatePresetID(event.target.value)}
+                  onChange={(event) =>
+                    chat.actions.setPersonalChatPolicy(
+                      compatibleHecatePresets.find((preset) => preset.id === event.target.value),
+                    )
+                  }
                 >
-                  <option value="">Default Hecate Chat</option>
+                  <option value="">Default policy</option>
+                  {selectedHecatePreset &&
+                    !compatibleHecatePresets.some((preset) => preset.id === newHecatePresetID) && (
+                      <option value={newHecatePresetID}>
+                        {selectedHecatePreset.name || newHecatePresetID}
+                      </option>
+                    )}
                   {compatibleHecatePresets.map((preset) => (
                     <option key={preset.id} value={preset.id}>
                       {preset.name || preset.id}
@@ -486,14 +498,14 @@ export function ChatSidebar({
                   ))}
                 </select>
                 {hecatePresetsLoading ? (
-                  <span role="status">Loading Hecate Chat presets…</span>
+                  <span role="status">Loading work policies…</span>
                 ) : compatibleHecatePresets.length > 0 ? (
                   <span>
-                    The selected preset is frozen with the new chat. Its model hints apply when no
-                    provider or model is chosen.
+                    Only the Personal teammate uses this selection. The policy is fixed when the
+                    conversation starts.
                   </span>
                 ) : hecatePresetsLoaded ? (
-                  <span>No Hecate Chat presets are available yet.</span>
+                  <span>No tools-enabled Chat policies are available yet.</span>
                 ) : null}
                 {hecatePresetsError && (
                   <span role="status" style={{ color: "var(--amber)" }}>
@@ -520,8 +532,7 @@ export function ChatSidebar({
                 }}
               >
                 Projects are optional. {chatAgentOption(newChatAgentID, agentAdapters).label} needs
-                a folder because it can read and edit files. Choose Hecate from the agent menu for
-                chat without file access.
+                a folder because it can read and edit files. Choose Hecate for a managed workspace.
               </div>
             )}
             {!chatCreating && savedRecoveryNotice && (
@@ -554,32 +565,14 @@ export function ChatSidebar({
         <EntityIndexList style={{ padding: "2px 0 6px" }}>
           {groupedSessions.map((group) => (
             <div key={group.label}>
-              {group.label === "Teammates" ? (
+              {group.label === "Teammates" && !useRosterButton ? (
                 <ChatTeammatePicker
                   key={projects.activeProjectID}
                   projectID={projects.activeProjectID}
                   workspace={selectedProjectWorkspace}
+                  personalPolicy={selectedHecatePreset}
                   disabled={createDisabled || Boolean(projects.activeProjectID && !activeProject)}
-                  onCreate={(teammate) => {
-                    if (reportWorkspaceMutationBlock() || chat.actions.isChatCreationActive())
-                      return;
-                    if (chat.state.pendingChatAttachments.length > 0) {
-                      settingsActions.setNoticeMessage(
-                        "error",
-                        "Remove attached files before starting a new chat.",
-                      );
-                      return;
-                    }
-                    setSidebarQuery("");
-                    void onSelectSession("");
-                    onCreateChat(
-                      "hecate",
-                      projects.activeProjectID,
-                      undefined,
-                      undefined,
-                      teammate,
-                    );
-                  }}
+                  onCreate={startTeammate}
                 />
               ) : (
                 <EntityIndexGroupLabel>{group.label}</EntityIndexGroupLabel>

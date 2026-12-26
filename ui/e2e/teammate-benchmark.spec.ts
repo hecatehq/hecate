@@ -73,7 +73,7 @@ test("compare reviewed lessons without sending a chat or keeping test cases", as
   await page.goto("/");
   await page.getByRole("button", { name: "New teammate conversation" }).click();
   await page.getByRole("button", { name: "Athena", exact: true }).click();
-  await expect(page.getByText("Personal teammate · Athena · Tools on")).toBeVisible();
+  await expect(page.getByText("Personal teammate · Athena · Tools required")).toBeVisible();
   await page.getByRole("button", { name: "Chat settings" }).click();
   await page.getByRole("button", { name: "Work history for Athena" }).press("Enter");
   await page.setViewportSize({ width: 390, height: 844 });

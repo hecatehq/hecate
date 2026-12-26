@@ -213,6 +213,21 @@ The first recipient can supply routing defaults at creation. Each turn
 resolves its own recipient's policy, never changing the shared model or
 storing recipient grants as the session's Work policy.
 
+### Starting a conversation in the operator UI
+
+```mermaid
+flowchart LR
+    New["New or first send"] --> Native{"Native?"}
+    Native -->|"External Agent"| ACP["Existing ACP setup"]
+    Native -->|"No project"| Personal["Personal teammate or directory pick"]
+    Native -->|"Project"| Roster["Choose current member and revision"]
+    Personal --> Create["Create persistent teammate session"]
+    Roster --> Create
+    Create --> Check{"Owner and policy confirmed?"}
+    Check -->|"No"| Hold["Keep draft unsent"]
+    Check -->|"Yes"| Chat["Tools-enabled Chat"]
+```
+
 ### Delegated project turns
 
 ```mermaid

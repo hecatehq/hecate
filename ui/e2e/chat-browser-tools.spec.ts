@@ -4,21 +4,22 @@ import {
   expect,
   mockGatewayAPIs,
   MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+  MOCK_TOOL_MODELS,
   test as baseTest,
 } from "./fixtures";
 
 const test = baseTest.extend<{ page: Page }>({
   page: async ({ page }, use) => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    await mockGatewayAPIs(page, { settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS });
+    await mockGatewayAPIs(page, {
+      settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+      models: MOCK_TOOL_MODELS,
+    });
     await use(page);
   },
 });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("hecate.project", "proj_e2e");
-  });
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
 });
@@ -48,7 +49,10 @@ test("previews and freezes Hecate Chat browser grants before browser approval", 
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ object: "agent_presets", data: [policy] }),
+      body: JSON.stringify({
+        object: "agent_presets",
+        data: [policy, { ...policy, id: "plain", name: "No tools", tools_enabled: false }],
+      }),
     }),
   );
   await page.route(/\/hecate\/v1\/chat\/sessions(?:\/.*)?(?:\?.*)?$/, async (route) => {
@@ -61,14 +65,13 @@ test("previews and freezes Hecate Chat browser grants before browser approval", 
         id: "chat-browser-policy-e2e",
         title: "Browser review",
         agent_id: "hecate",
+        teammate: { id: "personal", name: "Hecate" },
         provider: String(createBody.provider ?? ""),
         model: String(createBody.model ?? ""),
         project_id: String(createBody.project_id ?? ""),
-        task_id: "task-browser-policy-e2e",
-        latest_run_id: "run-browser-policy-e2e",
-        workspace: "/tmp/hecate-e2e",
+        workspace: "",
         workspace_mode: "persistent",
-        status: "awaiting_approval",
+        status: "idle",
         capabilities: {
           tool_calling: "basic",
           streaming: true,
@@ -86,8 +89,26 @@ test("previews and freezes Hecate Chat browser grants before browser approval", 
           browser_allowed_origins: policy.browser_allowed_origins,
           approval_policy: policy.approval_policy,
         },
-        message_count: 1,
+        message_count: 0,
+        messages: [],
+      };
+      await route.fulfill({ json: { object: "chat_session", data: session } });
+      return;
+    }
+    if (request.method() === "POST" && path === `${sessionPath}/messages` && session) {
+      expect(request.postDataJSON()).toMatchObject({
+        tools_enabled: true,
+        content: "Review the account page",
+      });
+      session = {
+        ...session,
+        task_id: "task-browser-policy-e2e",
+        latest_run_id: "run-browser-policy-e2e",
+        workspace: "/tmp/managed/chat-browser-policy-e2e",
+        status: "awaiting_approval",
+        message_count: 2,
         messages: [
+          { id: "question", role: "user", content: "Review the account page" },
           {
             id: "browser-approval-message-e2e",
             role: "assistant",
@@ -147,6 +168,7 @@ test("previews and freezes Hecate Chat browser grants before browser approval", 
   });
   await policySelect.focus();
   await expect(page.getByRole("option", { name: "Browser review" })).toHaveCount(1);
+  await expect(page.getByRole("option", { name: "No tools" })).toHaveCount(0);
   await policySelect.selectOption(policy.id);
 
   const preview = page.getByRole("group", { name: "Browser permissions" });
@@ -163,11 +185,21 @@ test("previews and freezes Hecate Chat browser grants before browser approval", 
 
   await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
   await expect.poll(() => createBody.agent_preset_id).toBe(policy.id);
-  expect(createBody).toMatchObject({ agent_id: "hecate" });
+  expect(createBody).toMatchObject({
+    agent_id: "hecate",
+    teammate_id: "personal",
+    workspace_mode: "persistent",
+  });
+  expect(createBody).not.toHaveProperty("workspace");
   expect(createBody).not.toHaveProperty("browser_allowed");
   expect(createBody).not.toHaveProperty("browser_interactions_allowed");
   expect(createBody).not.toHaveProperty("browser_text_entry_allowed");
   expect(createBody).not.toHaveProperty("browser_allowed_origins");
+
+  await page.getByRole("button", { name: /Model picker:/ }).click();
+  await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
+  await page.getByRole("textbox", { name: "Message" }).fill("Review the account page");
+  await page.getByRole("button", { name: "Send message" }).click();
 
   const approval = page.getByTestId("hecate-task-approval-banner");
   await expect(approval.getByText("Browser interaction", { exact: true })).toBeVisible();

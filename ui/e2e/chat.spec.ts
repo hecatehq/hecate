@@ -1,9 +1,11 @@
 import {
   expect,
   test as baseTest,
+  legacyChat,
   mockGatewayAPIs,
   mockExecutableTrust,
   MOCK_MODELS,
+  MOCK_TOOL_MODELS,
   MOCK_PROVIDERS,
   MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
 } from "./fixtures";
@@ -16,15 +18,15 @@ import type { Page } from "@playwright/test";
 const test = baseTest.extend<{ page: Page }>({
   page: async ({ page }, use) => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    await mockGatewayAPIs(page, { settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS });
+    await mockGatewayAPIs(page, {
+      settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+      models: MOCK_TOOL_MODELS,
+    });
     await use(page);
   },
 });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("hecate.project", "proj_e2e");
-  });
   await page.goto("/");
   // Chat is the default workspace
   await page.waitForSelector(".hecate-activitybar");
@@ -32,13 +34,7 @@ test.beforeEach(async ({ page }) => {
 
 async function startHecateChat(page: Page) {
   await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
-  await expect(
-    page
-      .getByText(
-        /Ready when you are|Choose a workspace|No routable model|No models discovered|Connect a model or agent/,
-      )
-      .first(),
-  ).toBeVisible();
+  await expect(page.getByText(/^Personal teammate · Hecate · Tools (on|required)$/)).toBeVisible();
 }
 
 async function chooseComposerModel(page: Page, model = "claude-sonnet-4-6") {
@@ -389,7 +385,12 @@ test("named local connections submit their own provider and model", async ({ pag
     models: [primary, dev].map(({ id }) => ({
       id: id + "-model",
       owned_by: id,
-      metadata: { provider: id, provider_kind: "local", default: true },
+      metadata: {
+        provider: id,
+        provider_kind: "local",
+        default: true,
+        capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
+      },
     })),
   });
   await page.route("/hecate/v1/providers/status*", (route) =>
@@ -455,30 +456,7 @@ test("New chat keeps an unsent draft on the active empty chat", async ({ page })
     createStarted = true;
     createCount += 1;
     await createRelease;
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        object: "chat_session",
-        data: {
-          id: "chat-draft-pending-e2e",
-          title: "Hecate chat",
-          agent_id: "hecate",
-          provider: "anthropic",
-          model: "claude-sonnet-4-6",
-          project_id: "proj_e2e",
-          capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
-          workspace: "/tmp/hecate-e2e",
-          workspace_branch: "",
-          status: "idle",
-          message_count: 0,
-          messages: [],
-          segments: [],
-          created_at: "2026-05-14T12:00:00Z",
-          updated_at: "2026-05-14T12:00:00Z",
-        },
-      }),
-    });
+    await route.fallback();
   });
 
   await page.locator("textarea").fill("some prior message");
@@ -488,16 +466,20 @@ test("New chat keeps an unsent draft on the active empty chat", async ({ page })
   });
   await expect.poll(() => createStarted).toBe(true);
   await expect.poll(() => createCount).toBe(1);
-  await expect(page.locator("textarea")).toHaveValue("some prior message");
-  await expect(page.locator("button[type='submit']")).toBeDisabled();
+  await expect(page.getByText("Starting teammate conversation…")).toBeVisible();
+  await expect(page.locator("textarea")).toHaveCount(0);
+  await expect(page.locator("button[type='submit']")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New Hecate chat", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Stop active task" })).toHaveCount(0);
   await expect(page.getByText(/Hecate Chat is working/)).toHaveCount(0);
 
-  await page.locator("textarea").fill("newer note typed while creating");
   releaseCreate?.();
-  await expect(page.getByRole("link", { name: /Chat Hecate chat, Hecate/ }).first()).toBeVisible();
-  await expect(page.locator("textarea")).toHaveValue("newer note typed while creating");
+  await expect(page.getByRole("link", { name: /Chat Hecate chat, Personal teammate/ })).toHaveCount(
+    2,
+  );
+  await expect(page.locator("textarea")).toHaveValue("");
+  await page.locator('a[href*="chat=chat-e2e-1"]').click();
+  await expect(page.locator("textarea")).toHaveValue("some prior message");
   await expect(page.locator("button[type='submit']")).toBeEnabled();
   await expect(page.getByRole("button", { name: "New Hecate chat", exact: true })).toBeEnabled();
 });
@@ -632,7 +614,7 @@ test("New chat creates an external-agent session with controls before the first 
   );
 });
 
-test("New Hecate chat uses only explicitly selected workspace skill fingerprints", async ({
+test("personal conversations do not inspect or inherit frozen workspace skills", async ({
   page,
 }) => {
   const skill = {
@@ -641,136 +623,215 @@ test("New Hecate chat uses only explicitly selected workspace skill fingerprints
     sha256: "a".repeat(64),
     bytes: 42,
   };
+  await openExistingChat(page, legacyChat({ workspace_skills: [skill] }));
+  await page.getByRole("button", { name: "Chat settings" }).click();
+  await expect(page.getByText("review · aaaaaaaa")).toBeVisible();
+  await expect(page.getByText(skill.path, { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose skills" })).toHaveCount(0);
   const inspections: unknown[] = [];
-  const creations: Record<string, unknown>[] = [];
   await page.route("/hecate/v1/workspace-skills", async (route) => {
     inspections.push(route.request().postDataJSON());
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ object: "workspace_skills", data: [skill] }),
-    });
+    await route.fulfill({ json: { object: "workspace_skills", data: [skill] } });
   });
-  await page.route("/hecate/v1/chat/sessions", async (route) => {
-    if (route.request().method() === "POST") {
-      creations.push(route.request().postDataJSON());
-    }
-    await route.fallback();
-  });
-
+  const createRequest = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
+  );
   await startHecateChat(page);
-  await expect.poll(() => creations.length).toBe(1);
+  const create = (await createRequest).postDataJSON();
+  expect(create).toMatchObject({ teammate_id: "personal", workspace_mode: "persistent" });
+  expect(create).not.toHaveProperty("workspace_skills");
+  expect(create).not.toHaveProperty("workspace");
   expect(inspections).toEqual([]);
-  expect(creations[0]).not.toHaveProperty("workspace_skills");
-
-  await page.getByRole("button", { name: "Choose skills" }).click();
-  const checkbox = page.getByRole("checkbox", { name: /review/ });
-  await expect(checkbox).not.toBeChecked();
-  expect(inspections).toEqual([{ workspace: "/tmp/hecate-e2e" }]);
-  await checkbox.focus();
-  await page.keyboard.press("Space");
-  await expect(checkbox).toBeChecked();
-  await expect(page.getByText(/1 skills selected/)).toBeVisible();
-
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
-  await expect.poll(() => creations.length).toBe(2);
-  expect(creations[1]).toMatchObject({
-    agent_id: "hecate",
-    workspace: "/tmp/hecate-e2e",
-    workspace_skills: [{ path: skill.path, sha256: skill.sha256 }],
-  });
-  expect(creations[1].workspace_skills).toEqual([{ path: skill.path, sha256: skill.sha256 }]);
-  expect(inspections).toHaveLength(1);
 });
 
-test("New Hecate chat can start without workspace and shows tools workspace guidance", async ({
+test("New Hecate chat uses a managed personal teammate even with tools off and no folder", async ({
   page,
 }) => {
-  let createBody: any = null;
-  let messageBody: any = null;
-  await page.route("/hecate/v1/chat/sessions", async (route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ object: "chat_sessions", data: [] }),
-      });
-      return;
-    }
-    if (route.request().method() === "POST") {
-      createBody = JSON.parse(route.request().postData() ?? "{}");
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          object: "chat_session",
-          data: {
-            id: "chat-no-workspace-tools-e2e",
-            title: "Hecate chat",
-            agent_id: "hecate",
-            provider: createBody.provider || "anthropic",
-            model: createBody.model || "claude-sonnet-4-6",
-            capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
-            rtk_enabled: Boolean(createBody.rtk_enabled),
-            tools_enabled: true,
-            status: "idle",
-            messages: [],
-          },
-        }),
-      });
-      return;
-    }
-    await route.fallback();
-  });
-  await page.route(
-    "/hecate/v1/chat/sessions/chat-no-workspace-tools-e2e/messages",
-    async (route) => {
-      messageBody = await route.request().postDataJSON();
-      await route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ error: { type: "unexpected", message: "unexpected message" } }),
-      });
-    },
-  );
-  await page.route("/v1/models*", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        object: "list",
-        data: MOCK_MODELS.map((entry) => ({
-          ...entry,
-          metadata: {
-            ...entry.metadata,
-            capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
-          },
-        })),
-      }),
-    }),
-  );
   await page.addInitScript(() => {
-    window.localStorage.setItem("hecate.chatTarget", "agent");
-    window.localStorage.removeItem("hecate.project");
+    window.localStorage.setItem("hecate.chatToolsEnabled", "false");
+    window.localStorage.setItem("hecate.agentWorkspaceMode", "in_place");
+    window.localStorage.setItem("hecate.systemPrompt", "Old private instructions");
   });
   await page.goto("/");
-  await page.waitForSelector(".hecate-activitybar");
-
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
-
-  await expect.poll(() => createBody?.agent_id).toBe("hecate");
-  expect(createBody).not.toHaveProperty("workspace");
-  await expect(page.getByText("Tools on", { exact: true })).toBeVisible();
-  await expect(page.getByText("Choose a workspace", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText("Hecate uses the workspace as the working directory for this chat."),
-  ).toBeVisible();
-  await expect(page.locator("textarea")).toHaveCount(1);
+  const createRequest = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
+  );
+  await startHecateChat(page);
+  const create = (await createRequest).postDataJSON();
+  expect(create).toMatchObject({
+    agent_id: "hecate",
+    teammate_id: "personal",
+    workspace_mode: "persistent",
+  });
+  expect(create).not.toHaveProperty("workspace");
+  expect(create).not.toHaveProperty("project_id");
+  await chooseComposerModel(page);
+  await expect(page.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
+  await page.getByRole("button", { name: "Chat settings" }).click();
+  const settings = page.getByLabel("Chat settings panel");
+  await expect(settings.getByText(/Tools are always on/)).toBeVisible();
+  await expect(settings.getByRole("button", { name: /^Tools (on|off)$/ })).toHaveCount(0);
+  await expect(settings.getByRole("combobox", { name: "Workspace mode" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Chat settings" }).click();
+  const send = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/messages"),
+  );
   await page.getByRole("textbox", { name: "Message" }).fill("inspect the workspace");
-  await expect(page.getByRole("button", { name: "Send message" })).toBeDisabled();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Model required")).toHaveCount(0);
-  await expect.poll(() => messageBody).toBeNull();
+  const payload = (await send).postDataJSON();
+  expect(payload).toMatchObject({ content: "inspect the workspace", tools_enabled: true });
+  expect(payload).not.toHaveProperty("workspace");
+  expect(payload).not.toHaveProperty("system_prompt");
+  await expect(page.getByText("Agent response to: inspect the workspace")).toBeVisible();
+});
+
+test("a first-time model choice can start a personal draft without a folder", async ({ page }) => {
+  const posts = observeSessionPosts(page);
+  await page.goto("/chats");
+  await expect(page.getByRole("button", { name: /model picker/i })).toBeVisible();
+  await chooseComposerModel(page, "claude-opus-4-7");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Check this first");
+  await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
+  expect(posts).toEqual([]);
+});
+
+async function openPersonalDraft(page: Page) {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const provider = {
+    ...MOCK_SETTINGS_CONFIG_WITH_PROVIDERS.providers[0],
+    default_model: "claude-sonnet-4-6",
+  };
+  await mockGatewayAPIs(page, {
+    settingsConfig: {
+      ...MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+      providers: [provider],
+    },
+    models: MOCK_TOOL_MODELS,
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem("hecate.chatToolsEnabled", "false");
+    localStorage.setItem("hecate.model", "claude-sonnet-4-6");
+    localStorage.setItem("hecate.systemPrompt", "Private instructions");
+  });
+  await page.goto("/chats");
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+}
+
+function observeSessionPosts(page: Page) {
+  const posts: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST" && path.startsWith("/hecate/v1/chat/sessions"))
+      posts.push(path);
+  });
+  return posts;
+}
+
+test("the first message confirms Personal teammate before uploading files or sending", async ({
+  page,
+}) => {
+  const posts = observeSessionPosts(page);
+  await openPersonalDraft(page);
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Use the notes");
+  await page
+    .getByLabel("Choose files")
+    .setInputFiles({ name: "notes.md", mimeType: "text/plain", buffer: Buffer.from("one") });
+  expect(posts).toEqual([]);
+  const creation = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
+  );
+  const submit = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/messages"),
+  );
+  await page.getByRole("button", { name: "Send message" }).click();
+  const body = (await creation).postDataJSON();
+  expect(body).toMatchObject({
+    agent_id: "hecate",
+    teammate_id: "personal",
+    workspace_mode: "persistent",
+  });
+  expect(body).not.toHaveProperty("workspace");
+  expect(body).not.toHaveProperty("project_id");
+  const turn = (await submit).postDataJSON();
+  expect(turn).toMatchObject({
+    content: "Use the notes",
+    tools_enabled: true,
+    attachment_ids: [expect.any(String)],
+  });
+  expect(turn).not.toHaveProperty("system_prompt");
+  expect(turn).not.toHaveProperty("workspace");
+  await expect(page.getByText("Agent response to: Use the notes")).toBeVisible();
+  expect(posts).toEqual([
+    "/hecate/v1/chat/sessions",
+    "/hecate/v1/chat/sessions/chat-e2e-1/attachments",
+    "/hecate/v1/chat/sessions/chat-e2e-1/messages",
+  ]);
+});
+
+test("an unconfirmed personal recipient keeps the draft and files local", async ({ page }) => {
+  const posts = observeSessionPosts(page);
+  await openPersonalDraft(page);
+  await page.route("/hecate/v1/chat/sessions", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fulfill({
+      json: {
+        object: "chat_session",
+        data: legacyChat({ workspace: "", workspace_mode: "persistent" }),
+      },
+    });
+  });
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Keep the notes private");
+  await page.getByLabel("Choose files").setInputFiles({
+    name: "notes.md",
+    mimeType: "text/plain",
+    buffer: Buffer.from("private notes"),
+  });
+  await expect(page.getByRole("button", { name: "Remove notes.md" })).toBeVisible();
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText(/did not confirm your personal teammate/)).toBeVisible();
+  await expect(message).toHaveValue("Keep the notes private");
+  await expect(page.getByRole("button", { name: "Remove notes.md" })).toBeVisible();
+  expect(posts).toEqual(["/hecate/v1/chat/sessions"]);
+});
+
+test("a teammate never falls back to direct chat for a model without tool support", async ({
+  page,
+}) => {
+  await page.route("/v1/models*", (route) =>
+    route.fulfill({
+      json: {
+        object: "list",
+        data: MOCK_TOOL_MODELS.map((m) =>
+          m.id === "claude-sonnet-4-6"
+            ? {
+                ...m,
+                metadata: {
+                  ...m.metadata,
+                  capabilities: { tool_calling: "none", streaming: true, source: "provider" },
+                },
+              }
+            : m,
+        ),
+      },
+    }),
+  );
+  const sends: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/messages")) sends.push(req.url());
+  });
+  await page.goto("/chats");
+  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Chat settings" })).toBeVisible();
+  await chooseComposerModel(page);
+  await expect(page.getByText("Choose a tool-capable model").first()).toBeVisible();
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Don't downgrade");
+  await expect(page.getByRole("button", { name: "Send message" })).toBeDisabled();
+  await message.press("Enter");
+  await expect(message).toHaveValue("Don't downgrade");
+  expect(sends).toEqual([]);
 });
 
 test("New external-agent chat asks for workspace without flashing an inline error", async ({
@@ -1099,6 +1160,8 @@ test("New chat falls back to Hecate when the remembered external agent needs set
           id: "hecate-fallback-e2e",
           title: "Hecate chat",
           agent_id: "hecate",
+          teammate: { id: "personal", name: "Hecate" },
+          workspace_mode: "persistent",
           provider: "anthropic",
           model: "claude-sonnet-4-6",
           status: "created",
@@ -1110,7 +1173,7 @@ test("New chat falls back to Hecate when the remembered external agent needs set
   await page.addInitScript(() => {
     window.localStorage.setItem("hecate.chatTarget", "external_agent");
     window.localStorage.setItem("hecate.agentAdapterID", "cursor_agent");
-    window.localStorage.setItem("hecate.project", "proj_e2e");
+    window.localStorage.removeItem("hecate.project");
   });
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
@@ -1132,6 +1195,7 @@ test("New chat falls back to Hecate when the remembered external agent needs set
     .poll(() => createBody)
     .toMatchObject({
       agent_id: "hecate",
+      teammate_id: "personal",
     });
 });
 
@@ -1194,6 +1258,7 @@ test("sidebar rename works for agent-chat sessions", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("hecate.chatTarget", "external_agent");
     window.localStorage.setItem("hecate.chatSessionID", "rename-chat-e2e");
+    window.localStorage.setItem("hecate.project", "proj_e2e");
   });
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
@@ -1209,8 +1274,20 @@ test("sidebar rename works for agent-chat sessions", async ({ page }) => {
   await expect(page.getByText("Release notes review").first()).toBeVisible();
 });
 
-test("system prompt editor opens and closes", async ({ page }) => {
-  await switchToModel(page);
+async function openExistingChat(page: Page, existingChat = legacyChat()) {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    models: MOCK_TOOL_MODELS,
+    existingChat,
+  });
+  await page.goto("/");
+  await page.getByRole("link", { name: /Chat Existing Hecate chat/ }).click();
+  await expect(page.getByRole("button", { name: "Chat settings" })).toBeVisible();
+}
+
+test("existing chat system prompt editor opens and closes", async ({ page }) => {
+  await openExistingChat(page);
   const settingsBtn = page.getByRole("button", { name: "Chat settings" });
   await settingsBtn.click();
   await expect(page.getByText("SYSTEM PROMPT / AGENT INSTRUCTIONS", { exact: true })).toBeVisible();
@@ -1222,75 +1299,53 @@ test("system prompt editor opens and closes", async ({ page }) => {
   ).not.toBeVisible();
 });
 
-test("returns to the chat list without losing a pending phone draft", async ({ page }) => {
-  await switchToModel(page);
-  const composer = page.getByRole("textbox", { name: "Message" });
-  await composer.fill("Keep this pending phone draft");
+async function startPendingPhoneDraft(page: Page) {
+  await openPersonalDraft(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Open chats sidebar" }).click();
+  await page.getByRole("button", { name: "Close chats sidebar" }).click();
+  const composer = page.getByRole("textbox", { name: "Message" });
+  await composer.fill("Start a personal conversation");
+  const backToChats = page.getByRole("button", { name: "Back to chats" });
+  await backToChats.click();
+  const closeChats = page.getByRole("button", { name: "Close chats sidebar" });
+  await expect(closeChats).toBeFocused();
+  await closeChats.click();
+  await expect(backToChats).toBeFocused();
+  await expect(composer).toHaveValue("Start a personal conversation");
 
   let releaseCreate = () => {};
   const createReleased = new Promise<void>((resolve) => {
     releaseCreate = resolve;
   });
-  await page.route(/\/hecate\/v1\/chat\/sessions(?:\?.*)?$/, async (route) => {
-    const request = route.request();
-    if (
-      request.method() === "POST" &&
-      new URL(request.url()).pathname === "/hecate/v1/chat/sessions"
-    ) {
-      await createReleased;
-    }
+  await page.route("/hecate/v1/chat/sessions", async (route) => {
+    if (route.request().method() === "POST") await createReleased;
     await route.fallback();
   });
-
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
-  await page.getByRole("button", { name: "Close chats sidebar" }).click();
-
-  const backToChats = page.getByRole("button", { name: "Back to chats" });
-  await expect(backToChats).toBeFocused();
-  await expect(composer).toHaveValue("Keep this pending phone draft");
-
+  const create = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
+  );
+  await page.getByRole("button", { name: "Send message" }).click();
+  await create;
+  await expect(composer).not.toBeEditable();
   await backToChats.click();
   await expect(page.getByRole("complementary", { name: "Chats" })).toBeVisible();
-  const closeChats = page.getByRole("button", { name: "Close chats sidebar" });
   await expect(closeChats).toBeFocused();
-
   await closeChats.click();
-  await expect(composer).toHaveValue("Keep this pending phone draft");
   await expect(backToChats).toBeFocused();
+  return { releaseCreate, backToChats };
+}
+
+test("returns to the chat list without losing a pending phone draft", async ({ page }) => {
+  const { releaseCreate } = await startPendingPhoneDraft(page);
 
   releaseCreate();
   await expect(page.getByRole("button", { name: "Chat settings" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open chats sidebar" })).toBeFocused();
-  await expect(composer).toHaveValue("Keep this pending phone draft");
+  await expect(page.getByText("Agent response to: Start a personal conversation")).toBeVisible();
 });
 
 test("does not steal focus after leaving pending phone draft navigation", async ({ page }) => {
-  await switchToModel(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Open chats sidebar" }).click();
-
-  let releaseCreate = () => {};
-  const createReleased = new Promise<void>((resolve) => {
-    releaseCreate = resolve;
-  });
-  await page.route(/\/hecate\/v1\/chat\/sessions(?:\?.*)?$/, async (route) => {
-    const request = route.request();
-    if (
-      request.method() === "POST" &&
-      new URL(request.url()).pathname === "/hecate/v1/chat/sessions"
-    ) {
-      await createReleased;
-    }
-    await route.fallback();
-  });
-
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
-  await page.getByRole("button", { name: "Close chats sidebar" }).click();
-  const backToChats = page.getByRole("button", { name: "Back to chats" });
-  await expect(backToChats).toBeFocused();
-
+  const { backToChats, releaseCreate } = await startPendingPhoneDraft(page);
   await page.locator(".chat-main-body").click({ position: { x: 10, y: 10 } });
   await expect(backToChats).not.toBeFocused();
 
@@ -1301,7 +1356,7 @@ test("does not steal focus after leaving pending phone draft navigation", async 
 
 test("uses a full-width replacement panel and phone-sized chat controls", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await switchToModel(page);
+  await openExistingChat(page);
 
   const composer = page.getByRole("textbox", { name: "Message" });
   const settingsButton = page.getByRole("button", { name: "Chat settings" });
@@ -2180,7 +2235,9 @@ test("local provider quick-add makes model chat runnable without detected-provid
   await expect(page.getByRole("button", { name: /Add selected/i })).toHaveCount(0);
 });
 
-test("Hecate Chat sends direct model turns when selected model lacks tools", async ({ page }) => {
+test("Existing Hecate Chat sends direct model turns when selected model lacks tools", async ({
+  page,
+}) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.addInitScript(() => {
     window.localStorage.setItem("hecate.chatTarget", "agent");
@@ -2188,6 +2245,7 @@ test("Hecate Chat sends direct model turns when selected model lacks tools", asy
     window.localStorage.setItem("hecate.model", "smollm2:135m");
   });
   await mockGatewayAPIs(page, {
+    existingChat: legacyChat({ model: "smollm2:135m", provider: "ollama", workspace: "" }),
     settingsConfig: {
       providers: [
         {
@@ -2301,8 +2359,8 @@ test("Hecate Chat sends direct model turns when selected model lacks tools", asy
   });
 
   await page.goto("/");
+  await page.getByRole("link", { name: /Chat Existing Hecate chat/ }).click();
   await page.waitForSelector(".hecate-activitybar");
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
   await expect(page.getByRole("button", { name: /provider picker/i })).toContainText("Ollama");
   await chooseComposerModel(page, "smollm2:135m");
   await expect(page.getByRole("button", { name: /model picker/i })).toContainText("smollm2:135m");
@@ -2353,41 +2411,20 @@ test("Hecate Chat preserves exact Task Run and source Turn navigation", async ({
     }),
   );
 
-  const sessions: any[] = [];
-  await page.route("/hecate/v1/chat/sessions", async (route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ object: "chat_sessions", data: sessions }),
-      });
-      return;
-    }
-    if (route.request().method() === "POST") {
-      const body = await route.request().postDataJSON();
-      const session = {
-        id: "chat-hecate-e2e",
-        title: body.title || "show diff",
-        agent_id: "hecate",
-        project_id: "proj_e2e_workspace",
-        provider: body.provider || "",
-        model: body.model || "qwen2.5",
-        capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
-        workspace: body.workspace,
-        status: "created",
-        message_count: 0,
-        messages: [],
-      };
-      sessions.splice(0, sessions.length, session);
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ object: "chat_session", data: session }),
-      });
-      return;
-    }
-    await route.fulfill({ status: 405, body: "" });
-  });
+  const sessions: any[] = [
+    legacyChat({
+      id: "chat-hecate-e2e",
+      title: "show diff",
+      project_id: "proj_e2e_workspace",
+      provider: "",
+      model: "qwen2.5",
+      capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
+      workspace: "/tmp/hecate-e2e-workspace",
+    }),
+  ];
+  await page.route("/hecate/v1/chat/sessions", (route) =>
+    route.fulfill({ json: { object: "chat_sessions", data: sessions } }),
+  );
   await page.route("/hecate/v1/chat/sessions/chat-hecate-e2e", async (route) => {
     if (route.request().method() !== "GET") {
       await route.fulfill({ status: 405, body: "" });
@@ -2577,9 +2614,9 @@ test("Hecate Chat preserves exact Task Run and source Turn navigation", async ({
   });
 
   await page.goto("/");
+  await page.getByRole("link", { name: /Chat show diff/ }).click();
   await page.waitForSelector(".hecate-activitybar");
 
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
   await page.getByRole("button", { name: "Add selected" }).click();
   await expect(page.getByRole("button", { name: /Add selected/i })).toHaveCount(0);
   await expect(page.getByText("2 configured")).toBeVisible();
@@ -2623,7 +2660,7 @@ test("Hecate Chat preserves exact Task Run and source Turn navigation", async ({
   await expect(page).toHaveURL(/\/tasks\?task=task-hecate-e2e&run=run-hecate-e2e$/);
 });
 
-test("Hecate Chat can move tools on, tools off, then tools on again in one transcript", async ({
+test("Existing Hecate Chat can move tools on, tools off, then tools on again in one transcript", async ({
   page,
 }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -2675,7 +2712,18 @@ test("Hecate Chat can move tools on, tools off, then tools on again in one trans
   let createSessionCount = 0;
   const submittedTurns: Array<Record<string, unknown>> = [];
   const messages: Array<Record<string, unknown>> = [];
-  let session: Record<string, unknown> | null = null;
+  let session: Record<string, unknown> = {
+    ...legacyChat({
+      id: "chat-tools-switch-e2e",
+      title: "tools switch",
+      project_id: "proj_e2e_workspace",
+      provider: "lmstudio",
+      model: "qwen2.5",
+      workspace: "/tmp/hecate-e2e-workspace",
+      capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
+    }),
+    messages,
+  };
   let taskApprovalResolved = false;
 
   function completeFirstTaskApproval() {
@@ -2726,32 +2774,11 @@ test("Hecate Chat can move tools on, tools off, then tools on again in one trans
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ object: "chat_sessions", data: session ? [session] : [] }),
+        body: JSON.stringify({ object: "chat_sessions", data: [session] }),
       });
       return;
     }
-    if (route.request().method() === "POST") {
-      createSessionCount += 1;
-      const body = await route.request().postDataJSON();
-      session = {
-        id: "chat-tools-switch-e2e",
-        title: body.title || "tools switch",
-        agent_id: body.agent_id || "hecate",
-        provider: body.provider || "",
-        model: body.model || "qwen2.5",
-        capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
-        workspace: body.workspace,
-        status: "created",
-        message_count: 0,
-        messages,
-      };
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ object: "chat_session", data: session }),
-      });
-      return;
-    }
+    if (route.request().method() === "POST") createSessionCount += 1;
     await route.fulfill({ status: 405, body: "" });
   });
 
@@ -2910,8 +2937,8 @@ test("Hecate Chat can move tools on, tools off, then tools on again in one trans
   });
 
   await page.goto("/");
+  await page.getByRole("link", { name: /Chat tools switch/ }).click();
   await page.waitForSelector(".hecate-activitybar");
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
 
   await page.getByRole("button", { name: /model picker/i }).click();
   await page.locator(".dropdown-menu").locator("text=qwen2.5").first().click();
@@ -2939,7 +2966,7 @@ test("Hecate Chat can move tools on, tools off, then tools on again in one trans
   await expect(page.getByLabel("Tools on segment using qwen2.5")).toHaveCount(2);
   await expect(page.getByLabel("Tools off segment using qwen2.5")).toHaveCount(1);
 
-  expect(createSessionCount).toBe(1);
+  expect(createSessionCount).toBe(0);
   // UI sends tools_enabled (boolean) for Hecate-side turns and omits
   // the legacy execution_mode literal. The three-turn sequence is
   // tools-on / tools-off / tools-on.
@@ -2955,7 +2982,7 @@ test("Hecate Chat can move tools on, tools off, then tools on again in one trans
   ]);
 });
 
-test("Hecate Chat stages and renders an image through the browser attachment flow", async ({
+test("Existing direct chat stages and renders an image through the browser attachment flow", async ({
   page,
 }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -2968,6 +2995,7 @@ test("Hecate Chat stages and renders an image through the browser attachment flo
   });
   const gateway = await mockGatewayAPIs(page, {
     settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    existingChat: legacyChat({ project_id: "proj_e2e", model: "gpt-4o", provider: "openai" }),
     models: MOCK_MODELS.map((model) =>
       model.id === "gpt-4o"
         ? {
@@ -2987,8 +3015,8 @@ test("Hecate Chat stages and renders an image through the browser attachment flo
   });
 
   await page.goto("/");
+  await page.getByRole("link", { name: /Chat Existing Hecate chat/ }).click();
   await page.waitForSelector(".hecate-activitybar");
-  await startHecateChat(page);
   const providerPicker = page.getByRole("button", { name: /provider picker/i });
   if (!(await providerPicker.textContent())?.includes("OpenAI")) {
     await providerPicker.click();
@@ -3028,7 +3056,7 @@ test("Hecate Chat stages and renders an image through the browser attachment flo
   await expect.poll(() => gateway.chatAttachmentUploads.length).toBe(1);
   const uploaded = gateway.chatAttachmentUploads[0];
   expect(uploaded).toMatchObject({
-    session_id: "chat-e2e-1",
+    session_id: "legacy-chat",
     filename: "browser-vision.png",
     media_type: "image/png",
     size_bytes: image.buffer.byteLength,
@@ -3048,7 +3076,7 @@ test("Hecate Chat stages and renders an image through the browser attachment flo
     .poll(() =>
       gateway.chatAttachmentContentRequests.some(
         (request) =>
-          request.session_id === "chat-e2e-1" && request.attachment_id === uploaded?.attachment_id,
+          request.session_id === "legacy-chat" && request.attachment_id === uploaded?.attachment_id,
       ),
     )
     .toBe(true);
@@ -3128,7 +3156,7 @@ test("External Agent stages arbitrary files and downloads them only on request",
     });
 });
 
-test("Hecate Chat falls back to direct chat when the selected model has no tools", async ({
+test("Existing Hecate Chat falls back to direct chat when the selected model has no tools", async ({
   page,
 }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -3208,39 +3236,17 @@ test("Hecate Chat falls back to direct chat when the selected model has no tools
   );
 
   const submittedTurns: Array<Record<string, unknown>> = [];
-  let session: Record<string, unknown> | null = null;
-
-  await page.route("/hecate/v1/chat/sessions", async (route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ object: "chat_sessions", data: session ? [session] : [] }),
-      });
-      return;
-    }
-    if (route.request().method() === "POST") {
-      const body = await route.request().postDataJSON();
-      session = {
-        id: "chat-no-tools-model-e2e",
-        title: body.title || "plain model",
-        agent_id: "hecate",
-        provider: body.provider || "",
-        model: body.model,
-        capabilities: { tool_calling: "none", streaming: true, source: "provider" },
-        status: "created",
-        message_count: 0,
-        messages: [],
-      };
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ object: "chat_session", data: session }),
-      });
-      return;
-    }
-    await route.fulfill({ status: 405, body: "" });
+  let session: Record<string, unknown> = legacyChat({
+    id: "chat-no-tools-model-e2e",
+    title: "plain model",
+    provider: "ollama",
+    model: "qwen2.5-coder",
+    workspace: "",
+    capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
   });
+  await page.route("/hecate/v1/chat/sessions", (route) =>
+    route.fulfill({ json: { object: "chat_sessions", data: [session] } }),
+  );
 
   await page.route("/hecate/v1/chat/sessions/chat-no-tools-model-e2e/stream", (route) =>
     route.fulfill({ status: 200, contentType: "text/event-stream", body: "" }),
@@ -3292,8 +3298,8 @@ test("Hecate Chat falls back to direct chat when the selected model has no tools
   });
 
   await page.goto("/");
+  await page.getByRole("link", { name: /Chat plain model/ }).click();
   await page.waitForSelector(".hecate-activitybar");
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
 
   await page.getByRole("button", { name: /model picker/i }).click();
   await page.locator(".dropdown-menu").locator("text=smollm2:135m").first().click();
@@ -3860,7 +3866,11 @@ test("selected-model readiness can switch to the backend-suggested fallback mode
           {
             id: "gpt-4o-mini",
             owned_by: "openai",
-            metadata: { provider: "openai", provider_kind: "cloud" },
+            metadata: {
+              provider: "openai",
+              provider_kind: "cloud",
+              capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
+            },
           },
         ],
       }),
@@ -3900,7 +3910,6 @@ test("selected-model readiness can switch to the backend-suggested fallback mode
     window.localStorage.setItem("hecate.chatToolsEnabled", "false");
     window.localStorage.setItem("hecate.providerFilter", "auto");
     window.localStorage.setItem("hecate.model", "claude-sonnet-4-6");
-    window.localStorage.setItem("hecate.project", "proj_e2e");
   });
 
   await page.goto("/");

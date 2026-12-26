@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, Ref } from "react";
 import type { AgentAdapterHealthRecord, AgentAdapterRecord } from "../../types/agent-adapter";
 import type { ChatConfigOptionRecord } from "../../types/chat";
 import type { ModelRecord } from "../../types/model";
@@ -36,6 +36,8 @@ export function NewChatAgentButton({
   healthByID,
   disableUnavailable = false,
   createLabel,
+  createExpanded,
+  createButtonRef,
   createTitle,
   createDisabled,
   selectionDisabled = false,
@@ -48,6 +50,8 @@ export function NewChatAgentButton({
   healthByID: Map<string, AgentAdapterHealthRecord>;
   disableUnavailable?: boolean;
   createLabel?: string;
+  createExpanded?: boolean;
+  createButtonRef?: Ref<HTMLButtonElement>;
   createTitle?: string;
   createDisabled?: boolean;
   selectionDisabled?: boolean;
@@ -140,6 +144,8 @@ export function NewChatAgentButton({
         }}
       >
         <button
+          ref={createButtonRef}
+          aria-expanded={createExpanded}
           className="btn btn-primary btn-sm"
           disabled={createDisabled}
           type="button"
@@ -165,7 +171,13 @@ export function NewChatAgentButton({
             cursor: createDisabled ? "not-allowed" : undefined,
           }}
         >
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span
+            style={{
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: createExpanded === undefined ? "nowrap" : "normal",
+            }}
+          >
             {createLabel || `New ${effectiveSelected.label} chat`}
           </span>
         </button>
@@ -413,7 +425,7 @@ export function chatAgentOption(
   return {
     id: "hecate",
     label: "Hecate",
-    title: "Chat with Hecate; enable tools to create or continue a linked Task.",
+    title: "Start a teammate conversation with tools on in a managed workspace.",
   };
 }
 

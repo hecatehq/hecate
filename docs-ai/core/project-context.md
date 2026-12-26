@@ -149,6 +149,10 @@ the binding with a separate session preset or use it for assignment dispatch.
 Provider and model hints are creation defaults, not handoff overrides.
 
 Personal teammate conversations are native Chat sessions outside projects.
+For new native console chats, explicitly request the Personal teammate or
+a selected directory contact. Project launches require a roster choice.
+Keep existing sessions, API clients and ACP launches separate; never upgrade
+an old detached draft, stale session ID or retry to tools-enabled work.
 Resolve the reserved `personal` contact or a directory ID in `chatapp`. Freeze
 the identity and any selected policy on the session; recheck existence for new turns
 and backing Task attempts, but let already admitted runs finish.

@@ -16,9 +16,12 @@ not infer a Turn identity from `run_id` when `turn_id` is absent.
 
 ## Personal teammate conversations
 
-In **Chats**, select **No project**, then **New** beside **Teammates**.
-Choose **Personal teammate** to work with Hecate without setting up a
-project, or pick someone from the [teammate directory](../operator/projects.md#teammates-and-project-rosters).
+In **Chats**, select **No project**. With no conversation selected,
+send your first message to start with the **Personal teammate**. The main
+**New** action starts a fresh personal conversation. Both paths use the
+selected tools-enabled Work policy. Use **New** beside **Teammates** to
+pick someone from the [teammate directory](../operator/projects.md#teammates-and-project-rosters)
+instead. A named teammate uses their own profile, not the personal selection.
 Check any **Chat profile** shown beside a name and choose a model that
 supports tools. For example, ask a teammate with write access to draft a
 checklist in `release.md`, then reopen that thread to revise it.
@@ -28,7 +31,14 @@ checklist in `release.md`, then reopen that thread to revise it.
   workspace. A new conversation, even with the same person, starts fresh.
 - Tools stay on. The model can answer without calling a tool, but every
   turn runs under the usual sandbox and approvals. If the model doesn't
-  support tools, choose another model. There is no direct-model fallback.
+  support tools, choose another model. If providers disagree about tool
+  support in **Auto**, select a specific provider. There is no direct-model
+  fallback.
+- On the first send, the console checks that Hecate created the requested
+  Personal conversation with the selected policy before uploading any
+  files or sending your message. If the policy changed, refresh and review
+  it before retrying. The initial title uses the date and time, not your
+  unsent text or filenames.
 - The name is saved when you start the thread. Renaming a teammate does
   not rewrite history. Deleting their directory entry blocks new messages
   and task retries without deleting the transcript or interrupting an
@@ -43,6 +53,11 @@ checklist in `release.md`, then reopen that thread to revise it.
   There is no automatic sharing or memory between conversations.
 
 ## Project teammate conversations
+
+The console won't send a message to an unassigned project or choose a
+recipient for you. When a project action prepares a new chat draft, pick
+a current teammate first. Review the draft, route and recipient before
+sending. Existing conversation links still open the original conversation.
 
 1. Select a project in **Chats**. Under **Project teammates**, choose **New**
    and pick a [roster member](../operator/projects.md#teammates-and-project-rosters).
@@ -377,13 +392,13 @@ Queued messages cannot opt into a task's private selection.
 
 ## Other Chat sessions
 
-The Chats workspace has one shell and an agent picker. **Hecate** is always
-first and covers both direct model chat and Hecate-owned agent execution: the
-tools toggle decides whether a prompt stays as a direct provider/model turn or
-enters the native agent task runtime. Codex, Claude Code, Cursor Agent, and Grok Build entries in
-the same picker create **External Agent** sessions.
+The Chats workspace has one shell and an agent picker. **Hecate** starts
+teammate conversations. Existing ordinary sessions and those created by API
+clients without a teammate keep the tools toggle and direct-model behavior.
+Codex, Claude Code, Cursor Agent, and Grok Build entries in the same picker
+create **External Agent** sessions.
 
-When creating a Hecate Chat, the operator may also choose a named Agent Preset
+For the Personal teammate the operator may choose a tools-enabled Agent Preset
 whose `surface` is `hecate_chat` or `any`. Hecate stores a narrow immutable
 snapshot on that Hecate-owned session; choosing no preset keeps the existing
 chat behavior. The selected preset is not a live reference: later edits or
@@ -472,8 +487,8 @@ blocked provider, or refresh provider/model discovery after the operator starts
 a local runtime or fixes an upstream account.
 
 Tool support is a separate model capability. When a ready configured model is
-still `tool_calling="unknown"`, Chats keeps direct model chat available rather
-than sending a tools-on turn that will fail. The operator can use
+still `tool_calling="unknown"`, choose another model for teammate work.
+Only non-teammate sessions can fall back to direct model chat. You can use
 **Connections → Verify tool support** to make one explicit, bounded test of
 that exact provider/model; Chats never starts that potentially billable request
 while loading, refreshing, or sending a prompt. The test does not receive chat
@@ -553,11 +568,11 @@ inventing a policy during readback.
 
 ### Explicit workspace skills
 
-For a new Hecate Chat, choose a workspace, then **Workspace skills → Choose
-skills**. Select up to four instruction files before creating the chat. This
-shares the selected `SKILL.md` contents with the chat's model provider, including
-a cloud provider when selected. The picker shows names, workspace-relative paths,
-sizes, and content fingerprints; it never downloads source bodies to the UI.
+New teammate conversations don't inherit workspace skills. Existing ordinary
+sessions retain their frozen selection. When creating a non-teammate session
+via the API, a client can select up to four instruction files. This shares
+the selected `SKILL.md` contents with the chat's model provider, including a
+cloud provider when selected.
 
 Hecate inspects only direct skill directories beneath `.agents/skills`,
 `.hecate/skills`, `.cairnline/skills`, `.claude/skills`, `.gemini/skills`, and
@@ -1246,8 +1261,8 @@ added behind the managed-workspace contract without changing the operator
 choice. External Agent chats do not expose this control: their ACP sessions
 always own the selected workspace in place.
 
-The operator UI explicitly defaults project-free Hecate chats to Managed
-workspace. A project-linked new chat inherits the Cairnline Project's workspace
+New teammate conversations always use a persistent managed workspace.
+For ordinary sessions without a teammate, a project-linked chat can inherit the project's workspace
 default as coordination intent, while Hecate snapshots and enforces the value
 on the chat and backing task. An empty or direct-model-only Hecate Chat may
 change posture, including when it started from a linked Project default. While
@@ -1273,7 +1288,7 @@ path if the first cancellation attempt could not be confirmed.
 Until that origin Task Run is terminal, Hecate also rejects another turn instead of
 starting a second backing task against an incompletely linked transcript.
 
-Tools decides whether future turns stay as direct model calls or enter the
+In ordinary chats without a teammate, Tools decides whether future turns stay as direct model calls or enter the
 Hecate task runtime. If tools are on but the selected model is known not to
 support tool-calling, Hecate keeps the chat usable by sending the turn as direct
 model chat and showing that state in the chat header. Compact command output is

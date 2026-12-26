@@ -5833,7 +5833,11 @@ send a native session request like:
 Use the reserved ID `personal` for Hecate (no directory row), or an ID
 from `GET /hecate/v1/teammates` (`404` if missing). List and detail responses
 include a frozen `teammate` object, e.g. `{"id":"personal","name":"Hecate"}`.
-Omitting `teammate_id` keeps the standard Chat contract.
+Omitting `teammate_id` keeps the standard Chat contract for API clients.
+The operator UI explicitly requests `personal` for new native conversations
+outside projects unless you choose another teammate. In projects the UI
+requires a roster selection and membership revision. Both paths check the
+returned teammate and workspace mode before sending the first message.
 
 For **both personal and project** session creation, check the selected
 [directory entry](#teammates-and-project-rosters). If it has a Chat profile,

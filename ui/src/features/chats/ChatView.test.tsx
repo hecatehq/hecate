@@ -712,7 +712,7 @@ describe("ChatView input", () => {
     expect(createChatSession).toHaveBeenCalledWith({ agentID: "grok_build", projectID: "proj_1" });
   });
 
-  it("allows direct Hecate model chats before a workspace is selected", async () => {
+  it("starts a personal conversation without a workspace even after a Tools-off chat", async () => {
     const createChatSession = vi.fn(async () => undefined);
     const { state, actions } = setup(
       {
@@ -735,7 +735,7 @@ describe("ChatView input", () => {
 
     await user.click(newChatButton);
 
-    expect(createChatSession).toHaveBeenCalledWith({ agentID: "hecate", projectID: "" });
+    expect(createChatSession).toHaveBeenCalledWith({ teammateID: "personal" });
   });
 
   it("allows Hecate chat creation without a workspace even when tools are enabled", async () => {
@@ -761,7 +761,7 @@ describe("ChatView input", () => {
 
     await user.click(newChatButton);
 
-    expect(createChatSession).toHaveBeenCalledWith({ agentID: "hecate", projectID: "" });
+    expect(createChatSession).toHaveBeenCalledWith({ teammateID: "personal" });
   });
 
   it("shows Grok Build session-owned model and thinking controls", async () => {
@@ -915,7 +915,8 @@ describe("ChatView input", () => {
     await userEvent.click(group.getByRole("button", { name: "New project teammate conversation" }));
     expect(await group.findByText("/project/source")).toBeVisible();
     expect(group.queryByText("/unrelated")).toBeNull();
-    expect(group.getAllByRole("button")).toHaveLength(2);
+    expect(group.queryByRole("button", { name: "Personal teammate" })).toBeNull();
+    expect(group.queryByRole("button", { name: "Jess" })).toBeNull();
     await userEvent.click(group.getByRole("button", { name: "Sam" }));
     expect(createChatSession).toHaveBeenCalledWith({
       projectID: project.id,
@@ -2690,6 +2691,45 @@ describe("ChatView input", () => {
     expect(screen.getByRole("button", { name: "Private memory for Sam · 22222222" })).toBeEnabled();
   });
 
+  it("asks for a specific provider when Auto routes disagree on teammate tools", () => {
+    const { state, actions } = setup({
+      message: "Research",
+      providerFilter: "auto",
+      settingsConfig: {
+        backend: "memory",
+        providers: ["provider-0", "provider-1"].map((id) => ({
+          id,
+          name: id,
+          kind: "cloud",
+          protocol: "openai",
+          credential_configured: true,
+        })),
+        policy_rules: [],
+        events: [],
+      },
+      providerScopedModels: ["basic", "parallel"].map((tool_calling, index) => ({
+        id: "gpt-4o-mini",
+        owned_by: "provider-" + index,
+        metadata: { provider: "provider-" + index, capabilities: { tool_calling } },
+      })),
+      activeChatSession: {
+        id: "named",
+        title: "Research",
+        agent_id: "hecate",
+        teammate: { id: "tm_1", name: "Sam" },
+        status: "idle",
+        workspace: "",
+        workspace_mode: "persistent",
+      },
+    });
+    render(withRuntimeConsole(<ChatView />, { state, actions }));
+    expect(
+      screen.getByText(/Choose a specific provider with confirmed tool support/),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Provider picker:/ })).toBeEnabled();
+  });
+
   it("requires a tool-capable model for a named teammate and keeps the model picker editable", () => {
     const submitChat = vi.fn(async () => undefined);
     const { state, actions } = setup(
@@ -3622,7 +3662,7 @@ describe("ChatView input", () => {
     expect(setPendingChatAttachments).not.toHaveBeenCalled();
   });
 
-  it("discards file classification after an A-to-B-to-A project scope transition", async () => {
+  it("discards file classification after a personal-to-project-to-personal scope transition", async () => {
     const project = (id: string, path: string): ProjectRecord => ({
       id,
       name: id,
@@ -3647,7 +3687,7 @@ describe("ChatView input", () => {
       {
         activeChatSessionID: "",
         activeChatSession: null,
-        activeProjectID: "project-a",
+        activeProjectID: "",
         agentWorkspace: "",
         projects,
       },
@@ -3658,7 +3698,7 @@ describe("ChatView input", () => {
     fireEvent.change(screen.getByLabelText("Choose files"), {
       target: { files: [slowFile.file] },
     });
-    const otherState = { ...state, activeProjectID: "project-b" };
+    const otherState = { ...state, activeProjectID: "project-a" };
     view.rerender(withRuntimeConsole(<ChatView />, { state: otherState, actions }));
     view.rerender(withRuntimeConsole(<ChatView />, { state, actions }));
 
@@ -6801,6 +6841,35 @@ describe("ChatView input", () => {
 
     expect(screen.getByLabelText("Workspace changes panel")).toBeTruthy();
     expect(setMessage).toHaveBeenCalledWith("");
+    expect(submitChat).not.toHaveBeenCalled();
+  });
+
+  it("keeps /settings in an unbound draft until a chat has settings", () => {
+    const setMessage = vi.fn();
+    const submitChat = vi.fn(async () => undefined);
+    const { state, actions } = setup(
+      {
+        activeChatSessionID: "",
+        activeChatSession: null,
+        message: "/settings",
+        providerScopedModels: [
+          {
+            id: "gpt-4o-mini",
+            owned_by: "openai",
+            metadata: { provider: "openai", capabilities: { tool_calling: "basic" } },
+          },
+        ],
+      },
+      { setMessage, submitChat },
+    );
+    render(withRuntimeConsole(<ChatView />, { state, actions }));
+    const composer = screen.getByRole("textbox", { name: "Message" });
+    composer.focus();
+    expect(screen.queryByRole("option", { name: "Insert /settings command" })).toBeNull();
+    fireEvent.submit(composer.closest("form")!);
+    expect(screen.queryByLabelText("Chat settings panel")).toBeNull();
+    expect(setMessage).not.toHaveBeenCalledWith("");
+    expect(composer).toHaveValue("/settings");
     expect(submitChat).not.toHaveBeenCalled();
   });
 
@@ -10425,7 +10494,7 @@ describe("ChatView error display", () => {
 });
 
 describe("ChatView session title", () => {
-  it("shows the chat empty state without composer when no chat is selected", () => {
+  it("offers a Personal teammate composer when no chat is selected", () => {
     const { state, actions } = setup({
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
@@ -10435,14 +10504,11 @@ describe("ChatView session title", () => {
       message: "",
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    // New users land directly on the chat canvas with its empty
-    // state, but the composer waits for a real session selection.
-    // (Sidebar still shows "No chats yet" — that's a different surface.)
     expect(screen.queryByText(/Start your first .* chat from the sidebar/)).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
   });
 
-  it("shows a passive new-chat canvas when chat history exists but none is active", () => {
+  it("offers a fresh Personal teammate composer when chat history exists but none is active", () => {
     const { state, actions } = setup({
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
@@ -10464,7 +10530,7 @@ describe("ChatView session title", () => {
     expect(screen.queryByText("No chat selected")).toBeNull();
     expect(screen.queryByText("New chat")).toBeNull();
     expect(screen.queryByRole("button", { name: "Chat settings" })).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
   });
 
   it("does not show the session header for an unselected draft chat", async () => {
@@ -10773,7 +10839,7 @@ describe("ChatView session title", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus());
   });
 
-  it("keeps a detached launch draft editable after creation fails", () => {
+  it("keeps a detached launch draft editable without sending through a model missing verified tool support", () => {
     const { state, actions } = setup({
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
@@ -10786,7 +10852,7 @@ describe("ChatView session title", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Edited scoped launch");
-    expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
   });
 
   it("withholds the composer while the selected chat record is still loading", () => {
@@ -11278,7 +11344,7 @@ describe("ChatView New chat button", () => {
     // The button starts a fresh chat; the operator's next move
     // is almost always to type. Auto-focusing the textarea saves a
     // click and matches the muscle-memory pattern from chat clients.
-    const createChatSession = vi.fn();
+    const createChatSession = vi.fn(async () => undefined);
     const { state, actions } = setup(
       { activeChatSessionID: "", activeChatSession: null },
       { createChatSession },

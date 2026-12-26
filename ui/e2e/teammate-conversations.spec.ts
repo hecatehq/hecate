@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import {
   expect,
   mockGatewayAPIs,
-  MOCK_MODELS,
+  MOCK_TOOL_MODELS,
   MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
   test,
 } from "./fixtures";
@@ -17,13 +17,7 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
     settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
     projects: [],
     teammates,
-    models: MOCK_MODELS.map((model) => ({
-      ...model,
-      metadata: {
-        ...model.metadata,
-        capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
-      },
-    })),
+    models: MOCK_TOOL_MODELS,
   });
   await page.route("/hecate/v1/teammates", (route) =>
     route.fulfill({ json: { object: "teammates", data: teammates } }),
@@ -49,9 +43,10 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
   });
   expect(create).not.toHaveProperty("project_id");
   expect(create).not.toHaveProperty("workspace");
-  await expect(page.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
+  await expect(page.getByText("Personal teammate · Hecate · Tools required")).toBeVisible();
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
+  await expect(page.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
   await message.fill("Keep these notes");
   await page.getByRole("button", { name: "Send message" }).click();
   const answer = page.getByText("Agent response to: Keep these notes", { exact: true });
@@ -149,7 +144,7 @@ test("inspect private teammate work history without sending a message", async ({
   await page.goto("/");
   await page.getByRole("button", { name: "New teammate conversation" }).click();
   await page.getByRole("button", { name: "Athena", exact: true }).click();
-  await expect(page.getByText("Personal teammate · Athena · Tools on")).toBeVisible();
+  await expect(page.getByText("Personal teammate · Athena · Tools required")).toBeVisible();
   await page.getByRole("button", { name: "Chat settings" }).click();
   const toggle = page.getByRole("button", { name: "Work history for Athena" });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -176,13 +171,7 @@ async function openPersonalLessonChat(page: Page, text: string) {
     settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
     projects: [],
     teammates: [member],
-    models: MOCK_MODELS.map((model) => ({
-      ...model,
-      metadata: {
-        ...model.metadata,
-        capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
-      },
-    })),
+    models: MOCK_TOOL_MODELS,
   });
   await page.route("/hecate/v1/teammates", (route) =>
     route.fulfill({ json: { object: "teammates", data: [member] } }),
@@ -229,7 +218,7 @@ async function openPersonalLessonChat(page: Page, text: string) {
   await page.goto("/");
   await page.getByRole("button", { name: "New teammate conversation" }).click();
   await page.getByRole("button", { name: "Athena", exact: true }).click();
-  await expect(page.getByText("Personal teammate · Athena · Tools on")).toBeVisible();
+  await expect(page.getByText("Personal teammate · Athena · Tools required")).toBeVisible();
   return { gateway, requests };
 }
 
@@ -333,13 +322,7 @@ test("start a personal teammate chat using the reviewed profile and route", asyn
     projects: [],
     teammates: [member],
     teammatePresets: [reviewer],
-    models: MOCK_MODELS.map((model) => ({
-      ...model,
-      metadata: {
-        ...model.metadata,
-        capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
-      },
-    })),
+    models: MOCK_TOOL_MODELS,
   });
   await page.route("/hecate/v1/teammates", (route) =>
     route.fulfill({ json: { object: "teammates", data: [{ ...member, agent_preset: reviewer }] } }),
@@ -426,6 +409,35 @@ test("start a personal teammate chat using the reviewed profile and route", asyn
   expect(gateway.chatMessagePayloads[1]).not.toHaveProperty("teammate_recall_token");
 });
 
+test("New in an empty project never falls back to personal or unowned chat", async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    models: MOCK_TOOL_MODELS,
+  });
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.fulfill({
+      json: { object: "teammates", data: [{ id: "unassigned", name: "Not on roster" }] },
+    }),
+  );
+  await page.route("/hecate/v1/projects/proj_e2e/roster", (route) =>
+    route.fulfill({ json: { object: "project_roster", data: [] } }),
+  );
+  const creates: unknown[] = [];
+  await page.route("/hecate/v1/chat/sessions", async (route) => {
+    if (route.request().method() === "POST") creates.push(route.request().postDataJSON());
+    await route.fallback();
+  });
+  await page.addInitScript(() => localStorage.setItem("hecate.project", "proj_e2e"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project teammate conversation" }).click();
+  await expect(page.getByText("Add a teammate to this project’s roster first.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New Hecate chat", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Personal teammate", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Not on roster" })).toHaveCount(0);
+  expect(creates).toEqual([]);
+});
+
 async function openProjectConversation(page: Page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const projectID = "proj_e2e";
@@ -445,13 +457,7 @@ async function openProjectConversation(page: Page) {
   const gateway = await mockGatewayAPIs(page, {
     settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
     teammates: members,
-    models: MOCK_MODELS.map((model) => ({
-      ...model,
-      metadata: {
-        ...model.metadata,
-        capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
-      },
-    })),
+    models: MOCK_TOOL_MODELS,
   });
   await page.route("/hecate/v1/teammates", (route) =>
     route.fulfill({

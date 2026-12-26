@@ -182,8 +182,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   explicitly read-only. Keep Task details on the shared evidence body; no new
   browser authority, storage, screenshots, or External Agent behavior.
 - In Chats, use the shared agent-picker shell. **Hecate** is the built-in
-  choice and owns provider/model selection; its tools toggle switches between
-  direct model chat and Hecate-owned task execution. Codex, Claude Code,
+  choice and owns provider/model selection. New and implicit first send start
+  with the Personal teammate outside projects; require a roster pick in a
+  project. Confirm the owner and persistent mode before sending text or files.
+  Bind recovery to the same contact, revisions, route, policy and workspace.
+  Keep the tools toggle only in existing ordinary chats. Codex, Claude Code,
   Cursor, and Grok Build choices create External Agent sessions where
   adapter/workspace/native session diagnostics belong.
 - Hecate-owned chats store provider/model state on the session and durable
@@ -239,9 +242,10 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   destructive chat-ownership reservation is active.
 - Hecate Chat exposes workspace posture as **Managed workspace**
   (`persistent`/`ephemeral`) versus **Current folder** (`in_place`). New
-  project-free chats explicitly default to managed execution; project-linked
-  creation reflects the Cairnline Project default. Keep the selector editable
-  only before a backing task exists, explain that Current folder writes to the
+  teammate sessions always require persistent managed execution, including
+  project rosters. Don't show them a posture or workspace skills picker.
+  For ordinary sessions keep the selector editable only before a backing
+  task exists, explain that Current folder writes to the
   live checkout, and render review/files against the generated managed
   workspace returned by the session. External Agent chats do not expose this
   selector because ACP sessions use their selected workspace in place.
@@ -504,8 +508,8 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
 - External Agent sessions store their workspace and native ACP session id. New
   UI affordances should preserve that continuity instead of treating every
   prompt as a one-off subprocess.
-- Model capability badges are guidance and guardrails for tools, not a reason
-  to hide plain chat. Hecate Chat should remain available when a model is
+- New native conversations require a tool-capable model. Never downgrade a
+  teammate message to plain chat. Existing ordinary Chat remains available when a model is
   routable; task-backed tools-on turns require `tool_calling="basic"` or
   `parallel`. Unknown local/custom models should show a clear capability
   indicator, fall back to direct model chat rather than failing the whole
