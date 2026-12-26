@@ -162,6 +162,97 @@ function setup(propOverrides: Partial<React.ComponentProps<typeof TaskDetail>> =
   return { props, user, render: () => render(<TaskDetail {...props} />) };
 }
 
+describe("TaskDetail teammate report", () => {
+  const task = makeProjectTeammateChatTask({
+    origin_kind: undefined,
+    origin_id: undefined,
+    latest_run_id: "newer",
+  });
+  const run = makeRun({
+    project_id: task.project_id,
+    schedule_id: "cron",
+    schedule_occurrence_id: "occurrence",
+    scheduled_for: "2026-04-27T17:00:00Z",
+  });
+  const answer: TaskArtifactRecord = {
+    id: "answer",
+    task_id: task.id,
+    run_id: run.id,
+    kind: "summary",
+    name: "agent-final-answer.txt",
+    mime_type: "text/plain",
+    storage_kind: "inline",
+    status: "ready",
+    content_text: "<img src=x> [log](https://example.test)\u202E",
+  };
+
+  it("focuses the scheduled report and shows only inert text from that run once loaded", () => {
+    const { props, render } = setup({ task, run, artifacts: null, focusRequestNonce: 5 });
+    const view = render();
+    const report = screen.getByRole("region", { name: "Teammate report" });
+    expect(within(report).getByRole("heading")).toHaveFocus();
+    expect(report).toHaveTextContent("Loading report");
+    const other = { ...answer, id: "other", run_id: "newer", content_text: "unrelated" };
+    view.rerender(<TaskDetail {...props} artifacts={[other, answer]} />);
+    expect(report).toHaveTextContent("Athena · Unverified");
+    expect(report).toHaveTextContent("<img src=x> [log](https://example.test)�");
+    expect(report).not.toHaveTextContent("unrelated");
+    expect(within(report).queryByRole("img")).toBeNull();
+    expect(within(report).queryByRole("link")).toBeNull();
+    expect(screen.getByRole("region", { name: "Run summary" })).not.toHaveTextContent(
+      "example.test",
+    );
+  });
+
+  it("bounds and discloses long answers", async () => {
+    const content_text = "a".repeat(900) + "middle" + "b".repeat(16_000) + "tail";
+    const { user, render } = setup({ task, run, artifacts: [{ ...answer, content_text }] });
+    render();
+    const report = screen.getByRole("region", { name: "Teammate report" });
+    expect(report).not.toHaveTextContent("middle");
+    await user.click(within(report).getByRole("button", { name: "Read more" }));
+    expect(report).toHaveTextContent("middle");
+    expect(report).not.toHaveTextContent("tail");
+    expect(report).toHaveTextContent("Report shortened");
+    await user.click(within(report).getByRole("button", { name: "Show less" }));
+    expect(report).not.toHaveTextContent("middle");
+  });
+
+  it("does not substitute output, stale summaries or ambiguous answers", () => {
+    const { props, render } = setup({
+      task,
+      run,
+      artifacts: [
+        { ...answer, id: "wrong-name", name: "not-an-answer" },
+        { ...answer, id: "wrong-kind", kind: "log" },
+        { ...answer, id: "wrong-task", task_id: "other" },
+        { ...answer, id: "wrong-run", run_id: "other" },
+        { ...answer, status: "pending" },
+      ],
+    });
+    const view = render();
+    const report = screen.getByRole("region", { name: "Teammate report" });
+    expect(report).toHaveTextContent("No final answer is available");
+    view.rerender(<TaskDetail {...props} artifacts={[answer, { ...answer, id: "ambiguous" }]} />);
+    expect(report).toHaveTextContent("No final answer is available");
+    expect(report).not.toHaveTextContent("example.test");
+  });
+
+  it.each([
+    { selectedRunID: "different" },
+    { taskDetailLoadError: "unknown error" },
+    { task: makeProjectTeammateChatTask() },
+    { task: { ...task, assignment_id: "assignment" } },
+    { run: { ...run, project_id: "other" } },
+    { run: { ...run, workflow_version: "v1" } },
+    { run: { ...run, status: "running" } },
+    { run: { ...run, schedule_occurrence_id: "" } },
+  ])("omits a report outside completed scheduled teammate work: %j", (overrides) => {
+    setup({ task, run, artifacts: [answer], ...overrides }).render();
+    expect(screen.queryByRole("region", { name: "Teammate report" })).toBeNull();
+  });
+});
+
 describe("TaskDetail run summary", () => {
   it("keeps proposals separate and links test command evidence to the exact failed step", async () => {
     const { user, render } = setup({

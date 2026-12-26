@@ -5,87 +5,98 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/hecatehq/hecate/internal/storage"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
-// ResponsibilityAttentionReader projects unresolved failures from the newest
-// occurrence of each enabled recurring responsibility, not its entire history.
-type ResponsibilityAttentionReader interface {
-	ListResponsibilityAttention(ctx context.Context, limit int) ([]ResponsibilityAttention, error)
+// ResponsibilityUpdatesReader projects only the newest occurrence of each
+// enabled recurring responsibility. Reports never displace failures.
+type ResponsibilityUpdatesReader interface {
+	ListResponsibilityUpdates(ctx context.Context, attentionLimit, reportLimit int) (ResponsibilityUpdates, error)
 }
 
-// ResponsibilityAttention contains frozen attribution and navigation metadata.
-// A trigger failure has no run. Never include scheduler errors or run output.
-type ResponsibilityAttention struct {
+type ResponsibilityUpdates struct {
+	Attention, Reports []ResponsibilityUpdate
+}
+
+// ResponsibilityUpdate contains frozen attribution and navigation metadata.
+// Only completed runs contribute counts. Never include errors or run output.
+type ResponsibilityUpdate struct {
 	ProjectID, TeammateID, TeammateName        string
 	TaskID, Title, OccurrenceID, RunID, Status string
 	UpdatedAt                                  time.Time
+	StepCount, ArtifactCount                   int
 }
 
-func (s *MemoryStore) ListResponsibilityAttention(ctx context.Context, limit int) ([]ResponsibilityAttention, error) {
-	if limit <= 0 {
-		return nil, nil
+func (s *MemoryStore) ListResponsibilityUpdates(ctx context.Context, attentionLimit, reportLimit int) (ResponsibilityUpdates, error) {
+	var updates ResponsibilityUpdates
+	if attentionLimit <= 0 && reportLimit <= 0 {
+		return updates, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	latest := make(map[string]TaskScheduleOccurrence)
 	for _, o := range s.occurrences {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return ResponsibilityUpdates{}, err
 		}
 		schedule := s.schedules[o.ScheduleID]
 		if schedule.Enabled && schedule.Kind == TaskScheduleKindCron && o.ScheduledFor.After(latest[o.ScheduleID].ScheduledFor) {
 			latest[o.ScheduleID] = o
 		}
 	}
-	var items []ResponsibilityAttention
 	for _, o := range latest {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return ResponsibilityUpdates{}, err
 		}
 		task := s.tasks[o.TaskID]
 		if s.schedules[o.ScheduleID].TaskID != o.TaskID || task.ID != o.TaskID || !isNativeResponsibility(&task) {
 			continue
 		}
-		item := ResponsibilityAttention{TaskID: task.ID, Title: task.Title, ProjectID: task.ProjectID, OccurrenceID: o.ID, RunID: o.RunID}
+		item := ResponsibilityUpdate{TaskID: task.ID, Title: task.Title, ProjectID: task.ProjectID, OccurrenceID: o.ID, RunID: o.RunID}
 		switch {
 		case o.Status == TaskScheduleOccurrenceFailed && o.RunID == "":
 			item.UpdatedAt = o.CompletedAt
 		case o.Status == TaskScheduleOccurrenceStarted && o.RunID != "" && o.RunID == task.LatestRunID:
 			run := s.runs[o.RunID]
-			if run.ID != o.RunID || run.ProjectID != task.ProjectID || run.Status != "failed" ||
+			if run.ID != o.RunID || run.ProjectID != task.ProjectID ||
 				validateRunMatchesScheduleOccurrence(run, o) != nil ||
 				run.AssignmentID != "" || run.WorkItemID != "" || run.WorkflowMode != "" || run.WorkflowVersion != "" {
 				continue
 			}
-			item.UpdatedAt = run.FinishedAt
+			item.Status, item.UpdatedAt = run.Status, run.FinishedAt
+			if run.Status == "completed" {
+				item.StepCount, item.ArtifactCount = run.StepCount, run.ArtifactCount
+			}
 		default:
 			continue
 		}
-		items = addResponsibilityAttention(items, limit, item, task.Teammate, o.ScheduledFor)
+		updates.add(item, task.Teammate, o.ScheduledFor, attentionLimit, reportLimit)
 	}
-	return items, ctx.Err()
+	return updates, ctx.Err()
 }
 
-func (s *SQLiteStore) ListResponsibilityAttention(ctx context.Context, limit int) ([]ResponsibilityAttention, error) {
-	if limit <= 0 {
-		return nil, nil
+func (s *SQLiteStore) ListResponsibilityUpdates(ctx context.Context, attentionLimit, reportLimit int) (ResponsibilityUpdates, error) {
+	var updates ResponsibilityUpdates
+	if attentionLimit <= 0 && reportLimit <= 0 {
+		return updates, nil
 	}
 	cast := ""
 	if s.client.Dialect() == storage.DialectPostgres {
 		cast = "::json"
 	}
 	// Probe the unique (schedule_id, scheduled_for) index before applying
-	// status filters. A newer claim or skip also supersedes an old failure.
+	// status filters. A newer claim or skip supersedes both kinds of updates.
 	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
 		SELECT t.id, COALESCE(t.payload%[1]s ->> 'Title', ''), t.payload%[1]s ->> 'ProjectID',
 		       t.payload%[1]s -> 'Teammate' ->> 'TeammateID', COALESCE(t.payload%[1]s -> 'Teammate' ->> 'Name', ''),
 		       t.payload%[1]s -> 'Teammate' ->> 'RoleID', t.payload%[1]s -> 'Teammate' ->> 'MembershipRevision',
 		       o.id, o.run_id, o.scheduled_for, o.completed_at,
-		       COALESCE(r.payload%[1]s ->> 'ScheduledFor', ''), COALESCE(r.payload%[1]s ->> 'FinishedAt', '')
+		       COALESCE(r.payload%[1]s ->> 'ScheduledFor', ''), COALESCE(r.payload%[1]s ->> 'FinishedAt', ''),
+		       COALESCE(r.status, ''), COALESCE(r.payload%[1]s ->> 'StepCount', ''), COALESCE(r.payload%[1]s ->> 'ArtifactCount', '')
 		FROM %[2]s s
 		JOIN (SELECT id, payload FROM %[3]s WHERE %[6]s) t ON t.id = s.task_id
 		JOIN %[4]s o ON o.id = (
@@ -99,7 +110,7 @@ func (s *SQLiteStore) ListResponsibilityAttention(ctx context.Context, limit int
 		  AND t.payload%[1]s -> 'Teammate' ->> 'MembershipRevision' IS NOT NULL
 		  AND ((o.status = 'failed' AND o.run_id = '') OR (
 		    o.status = 'started' AND o.run_id <> '' AND o.run_id = t.payload%[1]s ->> 'LatestRunID'
-		    AND r.status = 'failed' AND r.payload%[1]s ->> 'Status' = r.status
+		    AND r.status IN ('failed', 'completed') AND r.payload%[1]s ->> 'Status' = r.status
 		    AND r.payload%[1]s ->> 'ID' = r.id AND r.payload%[1]s ->> 'TaskID' = t.id
 		    AND r.payload%[1]s ->> 'ProjectID' = t.payload%[1]s ->> 'ProjectID'
 		    AND r.payload%[1]s ->> 'ScheduleID' = s.id AND r.payload%[1]s ->> 'ScheduleOccurrenceID' = o.id
@@ -108,53 +119,74 @@ func (s *SQLiteStore) ListResponsibilityAttention(ctx context.Context, limit int
 		  ))
 	`, cast, s.schedulesTable, s.tasksTable, s.occurrencesTable, s.runsTable, nativeResponsibilityWhere(cast)))
 	if err != nil {
-		return nil, err
+		return ResponsibilityUpdates{}, err
 	}
 	defer rows.Close()
-	var items []ResponsibilityAttention
 	for rows.Next() {
-		var item ResponsibilityAttention
+		var item ResponsibilityUpdate
 		var member types.TaskTeammate
 		var scheduled, completed any
-		var runScheduled, finished string
+		var runScheduled, finished, steps, artifacts string
 		if err := rows.Scan(&item.TaskID, &item.Title, &item.ProjectID, &member.TeammateID, &member.Name, &member.RoleID, &member.MembershipRevision,
-			&item.OccurrenceID, &item.RunID, &scheduled, &completed, &runScheduled, &finished); err != nil {
-			return nil, err
+			&item.OccurrenceID, &item.RunID, &scheduled, &completed, &runScheduled, &finished, &item.Status, &steps, &artifacts); err != nil {
+			return ResponsibilityUpdates{}, err
 		}
 		when, err := parseTaskScheduleTime(scheduled)
 		if err != nil {
-			return nil, err
+			return ResponsibilityUpdates{}, err
 		}
 		if item.RunID == "" {
 			item.UpdatedAt, err = parseTaskScheduleTime(completed)
 			if err != nil {
-				return nil, err
+				return ResponsibilityUpdates{}, err
 			}
 		} else {
 			if !parseSQLiteTime(runScheduled).Equal(when) {
 				continue
 			}
 			item.UpdatedAt = parseSQLiteTime(finished)
+			if item.Status == "completed" {
+				// Malformed report counts must not take down unrelated alerts.
+				stepCount, stepErr := strconv.Atoi(steps)
+				artifactCount, artifactErr := strconv.Atoi(artifacts)
+				if stepErr != nil || artifactErr != nil {
+					continue
+				}
+				item.StepCount, item.ArtifactCount = stepCount, artifactCount
+			}
 		}
-		items = addResponsibilityAttention(items, limit, item, member, when)
+		updates.add(item, member, when, attentionLimit, reportLimit)
 	}
-	return items, rows.Err()
+	return updates, rows.Err()
 }
 
-// Rank after validating provenance, keeping at most limit items. Run times
-// use JSON RFC3339Nano, which does not sort lexically alongside schedule times.
-func addResponsibilityAttention(items []ResponsibilityAttention, limit int, item ResponsibilityAttention, member types.TaskTeammate, scheduledFor time.Time) []ResponsibilityAttention {
+func (updates *ResponsibilityUpdates) add(item ResponsibilityUpdate, member types.TaskTeammate, scheduledFor time.Time, attentionLimit, reportLimit int) {
 	if member.TeammateID == types.PersonalTeammateID || !hasTeammateScope(item.ProjectID, member) {
-		return items
+		return
 	}
 	item.TeammateID, item.TeammateName = member.TeammateID, member.Name
-	item.Status = "trigger_failed"
-	if item.RunID != "" {
+	switch {
+	case item.RunID == "":
+		item.Status = "trigger_failed"
+	case item.Status == "completed":
+		if !item.UpdatedAt.IsZero() && item.StepCount >= 0 && item.ArtifactCount >= 0 {
+			updates.Reports = insertResponsibilityUpdate(updates.Reports, reportLimit, item)
+		}
+		return
+	case item.Status == "failed":
 		item.Status = "run_failed"
+	default:
+		return
 	}
 	if item.UpdatedAt.IsZero() {
 		item.UpdatedAt = scheduledFor
 	}
+	updates.Attention = insertResponsibilityUpdate(updates.Attention, attentionLimit, item)
+}
+
+// Rank after validating provenance, keeping at most limit items. Run times
+// use JSON RFC3339Nano, which does not sort lexically alongside schedule times.
+func insertResponsibilityUpdate(items []ResponsibilityUpdate, limit int, item ResponsibilityUpdate) []ResponsibilityUpdate {
 	i := sort.Search(len(items), func(i int) bool {
 		other := items[i]
 		return other.UpdatedAt.Before(item.UpdatedAt) || (other.UpdatedAt.Equal(item.UpdatedAt) && other.TaskID > item.TaskID)

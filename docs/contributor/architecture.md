@@ -740,12 +740,15 @@ flowchart TD
     ACPWaiters["Live External Agent permission requests"] --> Inbox
     Inbox -->|"Approvals first"| Waiting["Waiting for you"]
     GoalMetadata["Current Chat goal + live turn"] --> Signals["Read-only teammate inbox"]
-    State -->|"Active Run check + latest recurring failures"| Signals
+    State -->|"Active Run check + latest recurring outcomes"| Signals
     State -->|"Active teammate Runs"| Activity["teammateactivity · scoped snapshot"]
     GoalMetadata -->|"Project goal owner + latest launch"| Activity
     Owners["Personal directory or current roster"] --> Activity
     Activity -->|"Status + goal links only"| Profiles["Teammates · Profiles"]
-    Signals -->|"Independent snapshot"| Waiting
+    Signals -->|"Goal alerts + recurring failures"| Waiting
+    Signals -->|"Completed occurrences · metadata only"| Reports["Reports · separate limit"]
+    Reports -->|"Open exact Task and Run"| Answer["Task detail · unverified final answer"]
+    State -->|"Selected Run's summary artifact"| Answer
     Waiting -->|"Open original Task or Chat"| Review["Owner rechecks decision"]
     RunEvents --> Snapshot
     Snapshot --> Stream["GET /runs/{id}/stream<br/>(SSE, resumable via<br/>after_sequence / Last-Event-ID)"]

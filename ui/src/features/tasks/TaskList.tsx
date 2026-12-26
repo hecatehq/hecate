@@ -38,6 +38,7 @@ type Props = {
   scheduleLoadState?: ScheduleLoadState;
   scheduleLoadError?: string;
   emptyMessage?: string;
+  reportError?: string;
 };
 
 export type TaskListFilter = "all" | "attention" | "scheduled" | "chat";
@@ -79,6 +80,7 @@ export function TaskList({
   scheduleLoadState = "loaded",
   scheduleLoadError = "",
   emptyMessage = "No Tasks yet. Create one above to start its first Run.",
+  reportError,
 }: Props) {
   const scheduleFilterUnavailable = scheduleLoadState !== "loaded";
   const effectiveFilter = scheduleLoadState === "error" && filter === "scheduled" ? "all" : filter;
@@ -91,6 +93,11 @@ export function TaskList({
 
   return (
     <EntityIndexPanel aria-label="Tasks">
+      {reportError && (
+        <div role="alert" className="page-banner page-banner--error">
+          {reportError}
+        </div>
+      )}
       {projectScope}
       <EntityIndexHeader>
         <EntityIndexHeading ref={indexHeadingRef} tabIndex={-1}>

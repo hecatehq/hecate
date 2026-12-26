@@ -366,9 +366,10 @@ project roster. [Create a Task and review its permissions](docs/operator/project
 before scheduling it. For example, ask Athena to check the release checklist
 every weekday at 09:00 and report anything missing.
 
-Open **Inbox** in the status bar (shown as **Waiting for you** when there's
-work to review). Approvals come first. The [teammate inbox](docs/operator/projects.md#teammate-inbox)
-links back to goals that need attention and failed recurring work.
+Open **Inbox** in the status bar. **Waiting for you** counts approvals, goals
+that need attention and failed recurring work. **Reports** shows completed
+recurring work separately. Open a [teammate report](docs/operator/projects.md#teammate-inbox)
+to read the final answer in the original Task run.
 
 ### Tools and approvals in Chat
 

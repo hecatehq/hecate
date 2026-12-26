@@ -60,12 +60,47 @@ func TestTeammateResponsibilityThroughScheduledAdmission(t *testing.T) {
 	if stored.Teammate == nil || *stored.Teammate != member || stored.LatestRunID != history[0].RunID {
 		t.Fatalf("original owner lost: %+v", stored)
 	}
+	inbox := func() teammateInboxResponse {
+		t.Helper()
+		rec := c.mustRequestStatus(200, "GET", "/hecate/v1/teammate-inbox", "")
+		got := decodeRecorder[teammateInboxResponse](t, rec)
+		if got.Object != "teammate_inbox" || got.Data == nil || len(got.Data) != 0 || got.HasMore || got.Reports == nil ||
+			got.ReportsHaveMore || rec.Header().Get("Cache-Control") != "private, no-store" ||
+			strings.Contains(rec.Body.String(), "Report risks") || strings.Contains(rec.Body.String(), canonical) ||
+			strings.Contains(rec.Body.String(), "private") || strings.Contains(rec.Body.String(), "membership_revision") {
+			t.Fatalf("unexpected report envelope: %s", rec.Body)
+		}
+		return got
+	}
+	if len(inbox().Reports) != 0 {
+		t.Fatal("unfinished run produced a report")
+	}
+	run, ok, err := h.taskStore.GetRun(t.Context(), task.ID, stored.LatestRunID)
+	if err != nil || !ok {
+		t.Fatalf("scheduled run: %t %v", ok, err)
+	}
+	run.Status, run.FinishedAt, run.StepCount, run.ArtifactCount = "completed", due.Add(time.Minute), 5, 2
+	run.WorkspacePath, run.OtelStatusMessage = "private-workspace", "private-message"
+	if _, err := h.taskStore.UpdateRun(t.Context(), run); err != nil {
+		t.Fatal(err)
+	}
+	reports := inbox().Reports
+	if len(reports) != 1 || reports[0].Status != "completed" || reports[0].Source != "responsibility" ||
+		reports[0].TaskID != task.ID || reports[0].Title != "Daily review" || reports[0].ProjectID != project.ID ||
+		reports[0].OccurrenceID != history[0].ID || reports[0].RunID != run.ID || !reports[0].UpdatedAt.Equal(run.FinishedAt) ||
+		reports[0].TeammateID != member.TeammateID || reports[0].TeammateName != "Athena" ||
+		reports[0].StepCount != 5 || reports[0].ArtifactCount != 2 {
+		t.Fatalf("completed scheduled report: %+v", reports)
+	}
 	if err := os.Rename(root, root+"-moved"); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Rename(root+"-moved", root) })
 	c.mustRequestStatus(409, "PUT", schedule, enableCron)
 	c.mustRequestStatus(200, "PUT", schedule, pauseCron)
+	if len(inbox().Reports) != 0 {
+		t.Fatal("paused schedule still reported a result")
+	}
 	c.mustRequestStatus(204, "DELETE", schedule, "")
 }
 

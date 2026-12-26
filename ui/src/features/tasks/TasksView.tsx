@@ -62,7 +62,30 @@ import { EntityDetailPane, MasterDetailWorkspace } from "../shared/EntityWorkspa
 import { ConfirmModal } from "../shared/ui";
 
 type StreamState = "idle" | "connecting" | "reconnecting" | "live" | "closed" | "error";
-type TaskFocusRequest = { taskID: string; runID?: string; nonce: number };
+export type TaskFocusRequest = {
+  taskID: string;
+  runID?: string;
+  nonce: number;
+  report?: { occurrenceID: string; projectID: string; teammateID: string };
+};
+const missingReport =
+  "This teammate report is no longer available. Refresh the inbox to see current work.";
+
+function isReportRun(
+  run: TaskRunRecord,
+  taskID: string,
+  runID: string,
+  report: NonNullable<TaskFocusRequest["report"]>,
+) {
+  return (
+    run.id === runID &&
+    run.task_id === taskID &&
+    run.status === "completed" &&
+    run.schedule_occurrence_id === report.occurrenceID &&
+    run.project_id === report.projectID
+  );
+}
+
 type TaskSelection = { taskID: string; runID: string };
 
 const taskRunStreamRetryBaseMS = 250;
@@ -243,11 +266,14 @@ export function TasksView({
   const [selectedTaskID, setSelectedTaskID] = useState("");
   const [staleRecallTaskID, setStaleRecallTaskID] = useState("");
   const [taskIndexOpen, setTaskIndexOpen] = useState(true);
+  const [readyReportNonce, setReadyReportNonce] = useState<number>();
+  const [reportRefresh, setReportRefresh] = useState(0);
   const [runs, setRuns] = useState<TaskRunRecord[]>([]);
   const [selectedRunID, setSelectedRunID] = useState("");
   const [approvals, setApprovals] = useState<TaskApprovalRecord[]>([]);
   const [steps, setSteps] = useState<TaskStepRecord[]>([]);
-  const [artifacts, setArtifacts] = useState<TaskArtifactRecord[]>([]);
+  // An empty response can mean a report is missing. Never infer that while loading.
+  const [artifacts, setArtifacts] = useState<TaskArtifactRecord[] | null>(null);
   const [activity, setActivity] = useState<TaskActivityRecord[]>([]);
   const [runEvents, setRunEvents] = useState<TaskRunEventRecord[]>([]);
   // Streamed per-model-call costs, keyed by model-call number. Populated as
@@ -278,6 +304,7 @@ export function TasksView({
   const projects = useProjects();
   const settings = useSettings();
   const selectProject = projects.actions.selectProject;
+  const ownershipBlockReason = chat.actions.chatOwnershipMutationBlockReason;
   const activeProjectID = projects.activeProjectID;
   const defaultTaskWorkspace = projectDefaultWorkspace(projects.activeProject);
 
@@ -332,7 +359,7 @@ export function TasksView({
   }, [scheduleLoadState]);
   const resetRunDetail = useCallback(() => {
     setSteps([]);
-    setArtifacts([]);
+    setArtifacts(null);
     setActivity([]);
     setRunEvents([]);
     setStreamModelCallCosts(new Map());
@@ -380,7 +407,12 @@ export function TasksView({
   );
 
   const loadTaskDetail = useCallback(
-    async (taskID: string, preferredRunID = "", generation?: number): Promise<string | null> => {
+    async (
+      taskID: string,
+      preferredRunID = "",
+      generation?: number,
+      report?: TaskFocusRequest["report"],
+    ): Promise<string | null> => {
       const loadGeneration = generation ?? ++taskLoadGenerationRef.current;
       if (!taskID) return "";
       const [runsRes, approvalsRes] = await Promise.all([
@@ -389,6 +421,9 @@ export function TasksView({
       ]);
       if (taskLoadGenerationRef.current !== loadGeneration) return null;
       const nextRuns = runsRes.data ?? [];
+      // Unlike an ordinary bookmark, a report must not fall back to another run.
+      if (report && !nextRuns.some((r) => isReportRun(r, taskID, preferredRunID, report)))
+        throw new Error(missingReport);
       const nextRunID =
         (preferredRunID && nextRuns.some((r) => r.id === preferredRunID) ? preferredRunID : "") ||
         nextRuns[0]?.id ||
@@ -413,6 +448,7 @@ export function TasksView({
       preferredRunID = "",
       projectID: string | null = activeProjectID,
       addressedTask?: TaskRecord,
+      report?: TaskFocusRequest["report"],
     ): Promise<TaskSelection | null> => {
       const loadGeneration = ++taskLoadGenerationRef.current;
       // single-user: always authenticated
@@ -456,7 +492,7 @@ export function TasksView({
             : Promise.resolve({ object: "task_schedules", data: [] as TaskScheduleRecord[] });
         if (visibleTaskIDs.length === 0) setScheduleLoadState("loaded");
         const detailRequest = nextTaskID
-          ? loadTaskDetail(nextTaskID, preferredRunID, loadGeneration)
+          ? loadTaskDetail(nextTaskID, preferredRunID, loadGeneration, report)
           : Promise.resolve("");
         if (!nextTaskID) {
           setRuns([]);
@@ -481,6 +517,7 @@ export function TasksView({
           );
         }
         if (detailResult.status === "rejected") {
+          if (report) throw detailResult.reason;
           setTaskDetailLoadError(
             detailResult.reason instanceof Error ? detailResult.reason.message : "unknown error",
           );
@@ -492,6 +529,10 @@ export function TasksView({
       } catch (error) {
         if (taskLoadGenerationRef.current !== loadGeneration) return null;
         const message = error instanceof Error ? error.message : "unknown error";
+        if (report) {
+          selectTaskRun("", "");
+          setNotice({ tone: "error", message });
+        }
         if (!taskListLoaded) {
           setTaskListLoadError(message);
           setScheduleLoadState("error");
@@ -529,8 +570,19 @@ export function TasksView({
       try {
         const addressedTask = (await getTask(focusRequest.taskID)).data;
         if (cancelled) return;
+        const { report } = focusRequest;
+        if (
+          report &&
+          (addressedTask.id !== focusRequest.taskID ||
+            addressedTask.project_id !== report.projectID ||
+            addressedTask.teammate?.teammate_id !== report.teammateID)
+        )
+          throw new Error(missingReport);
         const addressedProjectID = addressedTask.project_id ?? "";
         if (addressedProjectID !== projects.activeProjectID) {
+          // A file can be attached while the addressed Task is loading.
+          const reason = report && ownershipBlockReason();
+          if (reason) throw new Error(reason);
           await selectProject(addressedProjectID);
         }
         if (cancelled) return;
@@ -539,23 +591,35 @@ export function TasksView({
           focusRequest.runID,
           addressedProjectID,
           addressedTask,
+          report,
         );
         if (cancelled || !selection) return;
         if (
           selection.taskID === focusRequest.taskID &&
           selection.runID === (focusRequest.runID ?? "")
         ) {
+          // Reopening the same report from the phone index won't change
+          // selectedTaskID. Show and focus it only after this read succeeds.
+          if (report) {
+            setTaskIndexOpen(false);
+            setReadyReportNonce(focusRequest.nonce);
+          }
           return;
         }
         onSelectionChange?.(selection.taskID || null, selection.runID || null, "replace");
       } catch (error) {
         if (cancelled) return;
-        if (!(error instanceof ApiError) || error.status !== 404) {
+        if (focusRequest.report || !(error instanceof ApiError) || error.status !== 404) {
           selectTaskRun("", "");
           setLoading(false);
           setNotice({
             tone: "error",
-            message: error instanceof Error ? error.message : "Failed to load the requested task.",
+            message:
+              focusRequest.report && error instanceof ApiError && error.status === 404
+                ? missingReport
+                : error instanceof Error
+                  ? error.message
+                  : "Failed to load the requested task.",
           });
           return;
         }
@@ -569,6 +633,8 @@ export function TasksView({
     };
   }, [
     focusRequest,
+    reportRefresh,
+    ownershipBlockReason,
     loadTasks,
     onSelectionChange,
     projects.activeProjectID,
@@ -634,8 +700,10 @@ export function TasksView({
       });
   }, [selectedSchedule, selectedTaskID]);
 
+  const reportTarget = focusRequest?.report ? focusRequest : undefined;
+  const awaitingReport = reportTarget && reportTarget.nonce !== readyReportNonce;
   useEffect(() => {
-    if (!selectedTaskID || !selectedRunID) {
+    if (!selectedTaskID || !selectedRunID || awaitingReport) {
       setStreamState(selectedRunID ? "closed" : "idle");
       return;
     }
@@ -654,6 +722,9 @@ export function TasksView({
     };
 
     const catchUpAuthoritativeDetail = async () => {
+      // Completed reports already loaded the exact run. An unrestricted
+      // catch-up could silently replace a removed report with another run.
+      if (reportTarget) return;
       try {
         const loadedRunID = await loadTaskDetail(selectedTaskID, selectedRunID);
         if (selectionIsCurrent() && loadedRunID !== null) {
@@ -701,6 +772,16 @@ export function TasksView({
             selectedRunID,
             ({ payload }) => {
               if (!selectionIsCurrent()) return;
+              if (reportTarget?.report) {
+                // Only the activity timeline needs a stream snapshot. Keep
+                // the final answer pinned to the validated artifact read.
+                if (
+                  isReportRun(payload.data.run, selectedTaskID, selectedRunID, reportTarget.report)
+                ) {
+                  setActivity(payload.data.activity ?? []);
+                }
+                return;
+              }
               lastObservedRunStatus = payload.data.run.status;
               terminalRunObserved =
                 payload.data.terminal === true || taskRunStatusIsTerminal(lastObservedRunStatus);
@@ -827,7 +908,7 @@ export function TasksView({
       disposed = true;
       controller.abort();
     };
-  }, [loadTaskDetail, selectedRunID, selectedTaskID]);
+  }, [loadTaskDetail, selectedRunID, selectedTaskID, reportTarget, awaitingReport]);
 
   async function handleSelectTask(taskID: string) {
     recoveryGenerationRef.current += 1;
@@ -1329,11 +1410,15 @@ export function TasksView({
     }
   }
 
+  // On a phone the detail pane is hidden when no Task is selected.
+  const reportError =
+    !selectedTask && focusRequest?.report && notice?.tone === "error" ? notice.message : undefined;
   return (
     <MasterDetailWorkspace
       className={`tasks-workspace tasks-workspace--${taskIndexOpen ? "index" : "detail"}-open`}
     >
       <TaskList
+        reportError={reportError}
         tasks={filteredTasks}
         selectedTaskID={selectedTaskID}
         loading={loading}
@@ -1414,6 +1499,7 @@ export function TasksView({
           task={selectedTask}
           focusRequestNonce={
             focusIntent?.taskID === selectedTaskID &&
+            (!focusIntent.report || focusIntent.nonce === readyReportNonce) &&
             (!focusIntent.runID || focusIntent.runID === selectedRunID)
               ? focusIntent.nonce
               : undefined
@@ -1443,7 +1529,10 @@ export function TasksView({
           onStartRun={() => void handleStartRun()}
           onRetryRun={() => void handleRunRecovery("retry")}
           onResumeRun={() => void handleRunRecovery("resume")}
-          onRefresh={() => void loadTasks(selectedTaskID, selectedRunID)}
+          onRefresh={() => {
+            if (focusRequest?.report) setReportRefresh((n) => n + 1);
+            else void loadTasks(selectedTaskID, selectedRunID);
+          }}
           onRetryFromModelCall={(modelCall, reason) =>
             void handleRetryFromModelCall(modelCall, reason)
           }
@@ -1473,13 +1562,16 @@ export function TasksView({
         <TaskStartState
           loading={loading}
           loadError={taskListLoadError}
-          notice={notice}
+          notice={reportError ? null : notice}
           onNewTask={() => {
             if (taskListLoadError) return;
             setNotice(null);
             setNewTaskOpen(true);
           }}
-          onRetry={() => void loadTasks("", "", activeProjectID)}
+          onRetry={() => {
+            if (focusRequest?.report) setReportRefresh((n) => n + 1);
+            else void loadTasks("", "", activeProjectID);
+          }}
         />
       )}
 

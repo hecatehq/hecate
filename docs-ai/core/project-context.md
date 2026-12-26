@@ -209,8 +209,10 @@ Do not silently replace a goal, replay a draft or schedule it.
 The teammate inbox is a bounded, read-only Hecate projection. Reduce sparse
 goal metadata through `chatapp.CurrentGoal` with the live overlay; exclude
 active linked Runs and pending approvals. Only the newest occurrence of an
-enabled recurring responsibility can signal a failure. Never copy transcript,
-report, instructions or failure payloads into the inbox, reconstruct membership
+enabled recurring responsibility can signal a failure or completion. Require
+an exact latest Run match for Run outcomes. Rank completion metadata separately
+so reports never displace alerts. Never copy transcript, answer, instructions
+or failure payloads into the inbox, reconstruct membership
 from today's roster, or turn a notification into launch authority.
 
 Recurring teammate work is a standalone Hecate Task, not a goal, Chat,

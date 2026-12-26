@@ -8,6 +8,7 @@ import { useSettings } from "./state/settings";
 import { useChatTarget } from "./state/derived";
 import { ApprovalInbox } from "./ApprovalInbox";
 import type { ChatFocusRequest } from "../features/chats/ChatView";
+import type { TaskFocusRequest } from "../features/tasks/TasksView";
 import { useChatActions } from "./state/coordinators/chat";
 import { useWiredSettingsActions } from "./state/coordinators/wired";
 import { deriveSessionState } from "./runtimeConsoleDashboard";
@@ -83,7 +84,6 @@ type WorkspaceDefinition = {
   icon: React.ReactNode;
 };
 
-type TaskFocusRequest = { taskID: string; runID?: string; nonce: number };
 type TraceFocusRequest = { requestID: string; nonce: number };
 type ProjectChatRequest = {
   projectID: string;
@@ -114,6 +114,12 @@ export function resolveTaskFocusRequest(
 ): TaskFocusRequest | null {
   if (taskNavigation === undefined) return fallback;
   if (!taskNavigation?.taskID) return null;
+  if (
+    fallback?.report &&
+    fallback.taskID === taskNavigation.taskID &&
+    fallback.runID === taskNavigation.runID
+  )
+    return fallback;
   return {
     taskID: taskNavigation.taskID,
     runID: taskNavigation.runID ?? undefined,
@@ -572,9 +578,9 @@ function AuthenticatedShell({
     onChatNavigate,
   ]);
 
-  function openTaskFromChat(taskID: string, runID?: string) {
+  function openTaskFromChat(taskID: string, runID?: string, report?: TaskFocusRequest["report"]) {
     invalidateTaskChatNavigation();
-    setTaskFocusRequest({ taskID, runID, nonce: Date.now() });
+    setTaskFocusRequest({ taskID, runID, nonce: Date.now(), report });
     if (onTaskNavigate) {
       onTaskNavigate({ taskID, runID });
     } else {
@@ -705,7 +711,11 @@ function AuthenticatedShell({
   }, []);
 
   const handleTaskFocusRequestHandled = useCallback((nonce: number) => {
-    setTaskFocusRequest((current) => (current?.nonce === nonce ? null : current));
+    // Keep the exact report target until navigation changes. Turning this
+    // into an ordinary bookmark on focus would trigger a second, looser read.
+    setTaskFocusRequest((current) =>
+      current?.nonce === nonce && !current.report ? null : current,
+    );
   }, []);
 
   function openTraceFromChat(requestID: string) {
@@ -1016,6 +1026,21 @@ function AuthenticatedShell({
             providersAndModels.state.agentAdapters.find((agent) => agent.id === id)?.name || id
           }
           onReview={(entry) => {
+            if (entry.source === "responsibility" && entry.status === "completed") {
+              if (entry.project_id !== projects.activeProjectID) {
+                const reason = chat.actions.chatOwnershipMutationBlockReason();
+                if (reason) {
+                  settingsActions.setNoticeMessage("error", reason);
+                  return;
+                }
+              }
+              openTaskFromChat(entry.task_id, entry.run_id, {
+                occurrenceID: entry.occurrence_id,
+                projectID: entry.project_id,
+                teammateID: entry.teammate_id,
+              });
+              return;
+            }
             if (entry.source === "task" || entry.source === "responsibility") {
               openTaskFromChat(entry.task_id, entry.run_id);
               return;

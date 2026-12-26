@@ -826,7 +826,18 @@ Common fields: `project_id`, `teammate_id`, `teammate_name`, `updated_at`
   newest occurrence of an enabled recurring teammate Task qualifies. A
   failed run must still be the Task's latest run and match the occurrence.
 
-No transcript, goal report, instructions, workspace path or failure detail
+The same response has a separate `reports` array (up to 20, newest
+completion first) and boolean `reports_have_more`. Neither affects `data`
+or `has_more`. Each report uses the common fields with
+`source: responsibility`, `status: completed`, `updated_at` set to the
+Run's finish time, `task_id`, optional `title`, `occurrence_id`, `run_id`,
+`step_count` and `artifact_count`. The latest occurrence must have started
+that exact completed Run and it must still be the Task's latest. A manual
+Run, a new claim or skip, or a paused Schedule suppresses the old report.
+Completion doesn't guarantee a final answer or verify its claims. Read
+the selected Run's artifacts for the retained agent-loop final answer.
+
+No transcript, answer, goal report, instructions, workspace path or failure detail
 is returned. A source error fails this snapshot independently of pending
 approvals. Re-read the owner before acting; this endpoint neither acknowledges
 notifications nor grants permission to start work.

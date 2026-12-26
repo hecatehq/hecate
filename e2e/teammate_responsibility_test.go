@@ -69,5 +69,9 @@ func TestTeammateResponsibilitySQLiteRestart(t *testing.T) {
 		if run.Status != "completed" || run.ModelCallCount == 0 {
 			t.Fatalf("run after restart = %+v", run)
 		}
+		inbox := getJSON[struct{ Reports []struct{ ID string } }](t, api+"/teammate-inbox")
+		if inbox.Reports == nil || len(inbox.Reports) != 0 {
+			t.Fatalf("manual run must not appear as scheduled work: %+v", inbox)
+		}
 	})
 }

@@ -1639,6 +1639,39 @@ describe("TasksView selected task", () => {
     );
   });
 
+  it("keeps a report from switching projects with an unsent attachment", async () => {
+    const report = { projectID: "another", teammateID: "tm", occurrenceID: "occ" };
+    vi.mocked(getTask).mockResolvedValueOnce({
+      object: "task",
+      data: {
+        ...task,
+        project_id: report.projectID,
+        teammate: {
+          teammate_id: report.teammateID,
+          name: "Athena",
+          role_id: "qa",
+          membership_revision: "rev",
+        },
+      },
+    });
+    const selectProject = vi.fn(async () => undefined);
+    const state = createRuntimeConsoleFixture({
+      session: localSession,
+      pendingChatAttachments: [
+        { id: "draft", file: new File(["draft"], "notes.txt", { type: "text/plain" }) },
+      ],
+    });
+    render(
+      withRuntimeConsole(
+        <TasksView focusRequest={{ taskID: task.id, runID: run.id, nonce: 1, report }} />,
+        { state, actions: { ...createRuntimeConsoleActions(), selectProject } },
+      ),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Remove attached files");
+    expect(selectProject).not.toHaveBeenCalled();
+    expect(getTaskRuns).not.toHaveBeenCalled();
+  });
+
   it("replaces a stale routed Run with the Task's latest available Run", async () => {
     vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [task] });
     vi.mocked(getTaskRuns).mockResolvedValue({ object: "list", data: [run] });

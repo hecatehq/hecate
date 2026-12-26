@@ -3,12 +3,14 @@ import { Modal } from "../features/shared/Overlays";
 import { agentApprovalToolKindLabel } from "../lib/agent-approval-labels";
 import { formatAbsoluteTime } from "../lib/format";
 import { formatRelativeTime } from "../lib/runtime-utils";
-import type { PendingApproval, TeammateInboxItem } from "../types/approval-inbox";
+import type { PendingApproval, TeammateInboxItem, TeammateReport } from "../types/approval-inbox";
 import { useApprovalInbox } from "./useApprovalInbox";
+
+type Update = TeammateInboxItem | TeammateReport;
 
 type Props = {
   disabled: boolean;
-  onReview: (entry: PendingApproval | TeammateInboxItem) => void;
+  onReview: (entry: PendingApproval | Update) => void;
   agentName: (id: string) => string;
   projectName: (id: string) => string;
 };
@@ -25,7 +27,7 @@ const reasons: Record<TeammateInboxItem["status"], string> = {
 
 // Keep only event identities in memory, never names, titles or timestamps:
 // ordinary edits shouldn't resurface a hidden request, but new work should.
-function eventKey(entry: TeammateInboxItem) {
+function eventKey(entry: Update) {
   const identity =
     entry.source === "goal"
       ? [entry.session_id, entry.goal_id, entry.turn_id]
@@ -39,28 +41,37 @@ function eventKey(entry: TeammateInboxItem) {
   ]);
 }
 
+function updateRows(entries: Update[], hidden: Set<string>) {
+  const rows = entries.map((entry) => {
+    const key = eventKey(entry);
+    return { entry, key, hidden: hidden.has(key) };
+  });
+  const hiddenCount = rows.filter((row) => row.hidden).length;
+  return { rows, hiddenCount, visible: rows.length - hiddenCount };
+}
+
 export function ApprovalInbox({ disabled, onReview, agentName, projectName }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(() => new Set<string>());
-  const { approvals, teammates, refresh } = useApprovalInbox(open);
-  const rows =
-    typeof teammates === "string"
-      ? []
-      : teammates.data.map((entry) => {
-          const key = eventKey(entry);
-          return { entry, key, hidden: hidden.has(key) };
-        });
-  const hiddenCount = rows.filter((row) => row.hidden).length;
-  const count =
-    (typeof approvals === "string" ? 0 : approvals.data.length) + rows.length - hiddenCount;
+  const { approvals, teammates, reports, refresh } = useApprovalInbox(open);
+  const attention = updateRows(typeof teammates === "string" ? [] : teammates.data, hidden);
+  const completed = updateRows(reports ?? [], hidden);
+  const count = (typeof approvals === "string" ? 0 : approvals.data.length) + attention.visible;
   // Only approvals guarantee another actionable row. The teammate feed
   // may have reached its scan bound without finding any additional work.
   const truncated = typeof approvals !== "string" && approvals.has_more;
-  const unavailable = approvals === "unavailable" || teammates === "unavailable";
-  const label = count ? `Waiting for you · ${count}${truncated ? "+" : ""}` : "Inbox";
+  const unavailable =
+    approvals === "unavailable" || teammates === "unavailable" || reports === null;
+  const moreReports = typeof teammates !== "string" && teammates.reports_have_more === true;
+  const reportLabel = `Reports · ${completed.visible}${moreReports ? "+" : ""}`;
+  const label = count
+    ? `Waiting for you · ${count}${truncated ? "+" : ""}`
+    : completed.visible
+      ? reportLabel
+      : "Inbox";
 
-  function review(entry: PendingApproval | TeammateInboxItem) {
+  function review(entry: PendingApproval | Update) {
     setOpen(false);
     onReview(entry);
   }
@@ -83,7 +94,11 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName }: Pr
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title="Review approvals and teammate updates"
+        title={
+          completed.visible
+            ? `Review approvals and teammate updates · ${reportLabel}`
+            : "Review approvals and teammate updates"
+        }
         onClick={() => {
           refresh();
           setOpen(true);
@@ -97,7 +112,7 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName }: Pr
       </button>
       {open && (
         <Modal
-          title="Waiting for you"
+          title="Inbox"
           returnFocusRef={trigger}
           focusToken={[approvals, teammates, hidden]}
           onClose={() => setOpen(false)}
@@ -162,8 +177,8 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName }: Pr
               </>
             ) : (
               <TeammateUpdates
-                rows={rows}
-                hiddenCount={hiddenCount}
+                title="Teammates"
+                {...attention}
                 hasMore={teammates.has_more}
                 onToggle={toggleHidden}
                 onReview={review}
@@ -172,6 +187,26 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName }: Pr
               />
             )}
           </section>
+          {reports === null ? (
+            <section aria-label="Reports" className="approval-inbox-section">
+              <h3>Reports</h3>
+              <p role="alert">Couldn’t load reports. Refresh to try again.</p>
+            </section>
+          ) : (
+            completed.rows.length > 0 && (
+              <section aria-label="Reports" className="approval-inbox-section">
+                <TeammateUpdates
+                  title="Reports"
+                  {...completed}
+                  hasMore={moreReports}
+                  onToggle={toggleHidden}
+                  onReview={review}
+                  projectName={projectName}
+                  disabled={disabled}
+                />
+              </section>
+            )
+          )}
         </Modal>
       )}
     </>
@@ -179,6 +214,7 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName }: Pr
 }
 
 function TeammateUpdates({
+  title,
   rows,
   hiddenCount,
   hasMore,
@@ -187,7 +223,8 @@ function TeammateUpdates({
   projectName,
   disabled,
 }: Pick<Props, "onReview" | "projectName" | "disabled"> & {
-  rows: { entry: TeammateInboxItem; key: string; hidden: boolean }[];
+  title: "Teammates" | "Reports";
+  rows: { entry: Update; key: string; hidden: boolean }[];
   hiddenCount: number;
   hasMore: boolean;
   onToggle: (key: string) => void;
@@ -202,7 +239,7 @@ function TeammateUpdates({
   return (
     <>
       <div className="approval-inbox-heading">
-        <h3>Teammates</h3>
+        <h3>{title}</h3>
         {hiddenCount > 0 && (
           <button
             ref={toggle}
@@ -216,17 +253,29 @@ function TeammateUpdates({
         )}
       </div>
       {hiddenCount > 0 && <p>Hidden updates stay out of the count until you reload.</p>}
-      {hasMore && <p>Older updates may be omitted.</p>}
-      {!rows.length && !hasMore && <p role="status">No teammate updates.</p>}
+      {title === "Reports" ? (
+        <p>
+          Open a completed run to read the teammate’s answer.
+          {hasMore && " Showing the latest 20 reports."}
+        </p>
+      ) : (
+        hasMore && <p>Older updates may be omitted.</p>
+      )}
+      {!rows.length && !hasMore && <p role="status">No teammate requests.</p>}
       {rows.length > 0 && (
         <ul className="approval-inbox-list">
           {rows.map(({ entry, key, hidden }) => {
             if (hidden && !showHidden) return null;
-            const name = `${entry.teammate_name} · ${reasons[entry.status]}`;
+            const name =
+              entry.status === "completed"
+                ? `${entry.teammate_name} · ${entry.title || entry.task_id}`
+                : `${entry.teammate_name} · ${reasons[entry.status]}`;
             const destination =
-              entry.source === "goal"
-                ? `Chat · ${entry.session_id}`
-                : `Task · ${entry.title || entry.task_id}`;
+              entry.status === "completed"
+                ? `${entry.step_count} step${entry.step_count === 1 ? "" : "s"} · ${entry.artifact_count} artifact${entry.artifact_count === 1 ? "" : "s"}`
+                : entry.source === "goal"
+                  ? `Chat · ${entry.session_id}`
+                  : `Task · ${entry.title || entry.task_id}`;
             const detail = `${projectName(entry.project_id)} · ${destination}`;
             const action = hidden ? "Restore" : "Hide for this session";
             return (

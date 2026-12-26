@@ -13,31 +13,44 @@ export type PendingApprovalsResponse = {
   has_more: boolean;
 };
 
-export type TeammateInboxItem = {
+type TeammateUpdate = {
   project_id: string;
   teammate_id: string;
   teammate_name: string;
   updated_at: string;
-} & (
-  | {
+};
+
+type ResponsibilityUpdate = TeammateUpdate & {
+  source: "responsibility";
+  task_id: string;
+  title?: string;
+  occurrence_id: string;
+};
+
+export type TeammateInboxItem =
+  | ({
       source: "goal";
       session_id: string;
       goal_id: string;
       turn_id: string;
       status: "blocked" | "paused" | "interrupted" | "failed" | "review";
-    }
-  | {
-      source: "responsibility";
-      task_id: string;
-      title: string;
-      occurrence_id: string;
+    } & TeammateUpdate)
+  | (ResponsibilityUpdate & {
       status: "trigger_failed" | "run_failed";
       run_id?: string;
-    }
-);
+    });
+
+export type TeammateReport = ResponsibilityUpdate & {
+  status: "completed";
+  run_id: string;
+  step_count: number;
+  artifact_count: number;
+};
 
 export type TeammateInboxResponse = {
   object: "teammate_inbox";
   data: TeammateInboxItem[];
   has_more: boolean;
+  reports?: TeammateReport[];
+  reports_have_more?: boolean;
 };

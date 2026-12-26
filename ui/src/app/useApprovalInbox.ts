@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { getPendingApprovals, getTeammateInbox } from "../lib/api";
-import type { PendingApprovalsResponse, TeammateInboxResponse } from "../types/approval-inbox";
+import type {
+  PendingApprovalsResponse,
+  TeammateInboxResponse,
+  TeammateReport,
+} from "../types/approval-inbox";
 
 type Snapshot<T> = T | "loading" | "unavailable";
 
@@ -12,6 +16,7 @@ export function useApprovalInbox(open: boolean) {
   return {
     approvals: approvals.snapshot,
     teammates: teammates.snapshot,
+    reports: typeof teammates.snapshot === "string" ? [] : reportRows(teammates.snapshot),
     refresh: () => {
       approvals.refresh();
       teammates.refresh();
@@ -111,13 +116,38 @@ function validApproval(item: PendingApprovalsResponse["data"][number]): boolean 
   );
 }
 
-function validUpdate(item: TeammateInboxResponse["data"][number]): boolean {
+function validAttribution(item: TeammateInboxResponse["data"][number] | TeammateReport): boolean {
+  return (
+    !!item &&
+    [item.project_id, item.teammate_id, item.teammate_name].every(present) &&
+    validTime(item.updated_at)
+  );
+}
+
+// Keep malformed reports isolated from actionable alerts. Older hosts
+// omit both fields; don't treat a missing half of the pair as empty.
+function reportRows({ reports, reports_have_more }: TeammateInboxResponse) {
+  if (reports === undefined && reports_have_more === undefined) return [];
   if (
-    !item ||
-    ![item.project_id, item.teammate_id, item.teammate_name].every(present) ||
-    !validTime(item.updated_at)
+    !Array.isArray(reports) ||
+    reports.length > 20 ||
+    typeof reports_have_more !== "boolean" ||
+    !reports.every(
+      (row) =>
+        validAttribution(row) &&
+        row.source === "responsibility" &&
+        row.status === "completed" &&
+        [row.task_id, row.run_id, row.occurrence_id].every(present) &&
+        (row.title === undefined || typeof row.title === "string") &&
+        [row.step_count, row.artifact_count].every((n) => Number.isSafeInteger(n) && n >= 0),
+    )
   )
-    return false;
+    return null;
+  return reports;
+}
+
+function validUpdate(item: TeammateInboxResponse["data"][number]): boolean {
+  if (!validAttribution(item)) return false;
   if (item.source === "goal")
     return (
       [item.goal_id, item.turn_id, item.session_id].every(present) &&

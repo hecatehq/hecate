@@ -323,8 +323,9 @@ Schedule from **Tasks**, then set up new work for the current member.
 
 ### Teammate inbox
 
-Open **Inbox** in the status bar. When there's work to review the button
-reads **Waiting for you**. Approvals appear first and can only be resolved
+Open **Inbox** in the status bar. The button reads **Waiting for you**
+when something needs attention, or **Reports** when only completed work
+is available. Approvals appear first and can only be resolved
 in the original Task or Chat. The **Teammates** section shows:
 
 - **Background goals** that need your input or review, paused, failed or
@@ -335,13 +336,29 @@ in the original Task or Chat. The **Teammates** section shows:
   scheduled run failed. Open the Task to check its schedule or failed run.
   Pausing the schedule or a newer successful occurrence clears the alert.
 
-Use **Hide** to set a teammate item aside until this tab reloads.
+**Reports** appears automatically below requests when a teammate finishes
+recurring work. For example, after Athena's daily build check, open
+**Athena · Check builds** to read the final answer in that run. The inbox
+shows the project, completion time, steps and artifact count, not the
+answer itself. If the run disappears before you open it, refresh the
+inbox. Hecate won't substitute a different run. A completed run can still
+report problems. Check the
+evidence in the Task before relying on the answer. If no final answer was
+retained, the Task says so. Long answers have a **Read more** preview.
+
+Only the latest occurrence of each enabled recurring Task can produce a
+report. A newer occurrence, a different latest run or pausing the schedule
+removes it from the inbox. Manual starts don't generate reports. Open
+**Tasks** to inspect past runs. Reports don't add to the **Waiting for you**
+count, send messages, or make extra model calls.
+
+Use **Hide** to set a teammate request or report aside until this tab reloads.
 **Show hidden** lets you restore it. A new launch, occurrence or changed
 status can bring the work back. You can't hide approvals.
 
 This is a view of current work, not a notification history. It shows up
-to 50 teammate items, newest first, considering the 200 most recently
-active goals. Check individual conversations and Tasks for older work. An unavailable
+to 50 teammate requests and 20 reports, newest first in each section,
+considering the 200 most recently active goals. An unavailable
 section doesn't mean it's empty; refresh it to try again.
 
 ## Work Flow
