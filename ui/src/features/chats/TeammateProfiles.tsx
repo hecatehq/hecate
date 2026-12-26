@@ -249,6 +249,7 @@ export function TeammateProfiles(props: Props) {
             {...props}
             choice={selected}
             activity={activityFor(live, selected)}
+            membership={live.membership}
             choices={choices}
             returnFocusRef={trigger}
             onClose={close}
@@ -264,6 +265,7 @@ function Profile({
   returnFocusRef,
   choice,
   activity,
+  membership,
   choices,
   projectID,
   projectName,
@@ -280,6 +282,7 @@ function Profile({
 }: Props & {
   choice: TeammateChoice;
   activity: ReturnType<typeof activityFor>;
+  membership: ReturnType<typeof useTeammateActivity>["membership"];
   returnFocusRef: RefObject<HTMLButtonElement | null>;
   choices: TeammateChoice[];
   onClose: () => void;
@@ -505,6 +508,7 @@ function Profile({
             <TeammateMailbox
               projectID={projectID}
               recipient={choice}
+              membership={membership}
               choices={choices}
               disabled={blocked}
               onDismissing={setConfirming}

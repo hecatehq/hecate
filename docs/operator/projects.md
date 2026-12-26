@@ -303,7 +303,9 @@ permissions or private notebooks transfer with the message.
 Messages stay until you **Dismiss** them, even after opening a draft.
 Dismissal removes the reference, not the original Run or an existing draft.
 There are 20 slots per project member, one per Run. Close and reopen
-**Messages** to refresh. SQLite and Postgres preserve messages across
+**Messages** to refresh. If the roster changed, close the profile and
+choose **Refresh profiles** before reviewing new senders.
+SQLite and Postgres preserve messages across
 restarts; the memory backend does not. Removing either teammate or changing
 their role invalidates the message. If the original Task is deleted or its
 answer changes, the message can no longer be opened. Dismiss the reference
