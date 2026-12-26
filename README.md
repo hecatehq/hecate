@@ -307,6 +307,8 @@ Open **Teammates → No project** and choose a tool-capable model. With no
 conversation selected, send a message to start with your **Personal teammate**.
 You can also start a new personal thread or pick someone from the
 [teammate directory](docs/operator/projects.md#teammates-and-project-rosters).
+If your selected Personal policy changes, use **Refresh work policies**,
+review the permissions and choose a policy again before sending.
 Hecate starts an empty
 workspace for this conversation. Reopen the same thread to keep working
 with its files, approvals and run history. [How teammate conversations work](docs/runtime/chat-sessions.md#personal-teammate-conversations).

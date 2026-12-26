@@ -58,6 +58,14 @@ Check any **Chat profile** shown beside a name and choose a model that
 supports tools. For example, ask a teammate with write access to draft a
 checklist in `release.md`, then reopen that thread to revise it.
 
+- If a selected Personal policy changes or becomes unavailable, use
+  **Refresh work policies** beside the selector. Check the updated permissions
+  and review the full policy in **Settings → Work policies**. Select it again
+  or choose a different policy, then send when you're ready. Refreshing alone
+  never changes your choice or sends the draft. If a draft is waiting under
+  the old policy, confirm **Use policy for draft** to keep its text and
+  attachments with another policy. Existing conversations keep their frozen
+  permissions.
 - The first message starts a native Hecate Task in an empty managed
   workspace. You don't need to choose a folder. Later turns reuse that
   workspace. A new conversation, even with the same person, starts fresh.

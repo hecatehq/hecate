@@ -12,7 +12,8 @@ import { useWiredSettingsActions } from "../../app/state/coordinators/wired";
 import { formatAbsoluteTime } from "../../lib/format";
 import { projectDefaultWorkspace } from "../../lib/project-workspace";
 import { chatTeammateLabeler } from "../../lib/teammate-labels";
-import { isHecateChatPreset } from "../../lib/teammate-profile";
+import { isHecateChatPreset, teammatePermissions } from "../../lib/teammate-profile";
+import { matchesPersonalPolicy } from "../../lib/teammate-conversation";
 import { getAgentPresets } from "../../lib/api";
 import type { AgentAdapterRecord } from "../../types/agent-adapter";
 import type { AgentPresetRecord } from "../../types/agent-preset";
@@ -107,6 +108,11 @@ export function ChatSidebar({
   const chatCreating = chat.state.chatCreating;
   const recoverableComposerDraft = chat.state.recoverableComposerDraft;
   const activeRecoverableComposerDraftID = chat.state.activeRecoverableComposerDraftID;
+  const policySelectRef = useRef<HTMLSelectElement>(null);
+  const [policyChange, setPolicyChange] = useState<{
+    draft: NonNullable<typeof recoverableComposerDraft>;
+    policy?: AgentPresetRecord;
+  } | null>(null);
   const activeChatSessionID = chat.state.activeChatSessionID;
   const cancellingSessionID = chat.state.chatCancelling ? chat.state.chatCancellingSessionID : "";
   const agentAdapters = providersAndModels.state.agentAdapters;
@@ -128,6 +134,10 @@ export function ChatSidebar({
   const chatSearchInputRef = useRef<HTMLInputElement>(null);
   const newChatPolicySelectID = useId();
   const newChatPolicySummaryID = useId();
+  const policyStatusID = useId();
+  // Policy IDs are trimmed. Use a distinct option so picking the updated
+  // version of the same ID fires change without selecting it on refresh.
+  const previousPolicyValue = " ";
 
   const labelTeammate = chatTeammateLabeler(chatSessions, chat.state.activeChatSession?.teammate);
   const serverSessions: SidebarSession[] = chatSessions.map((s) => ({
@@ -195,8 +205,14 @@ export function ChatSidebar({
     (preset) => isHecateChatPreset(preset) && preset.tools_enabled === true,
   );
 
-  function loadHecatePresets() {
-    if (hecatePresetsLoaded || hecatePresetsLoadRef.current) return;
+  const currentPreset = compatibleHecatePresets.find((preset) => preset.id === newHecatePresetID);
+  const policyStale =
+    hecatePresetsLoaded &&
+    selectedHecatePreset &&
+    (!currentPreset || !matchesPersonalPolicy(currentPreset, selectedHecatePreset));
+
+  function loadHecatePresets(refresh = false) {
+    if ((!refresh && hecatePresetsLoaded) || hecatePresetsLoadRef.current) return;
     setHecatePresetsError("");
     setHecatePresetsLoading(true);
     const load = getAgentPresets()
@@ -206,7 +222,7 @@ export function ChatSidebar({
       })
       .catch(() => {
         setHecatePresetsError(
-          "Could not load work policies. You can still use the default policy.",
+          "Could not load work policies. Refresh to try again. Your selection has not changed.",
         );
       })
       .finally(() => {
@@ -254,6 +270,33 @@ export function ChatSidebar({
     recoverableDraftForCurrentScope?.id === activeRecoverableComposerDraftID
       ? null
       : recoverableDraftForCurrentScope;
+  const personalDraft =
+    personalLaunch &&
+    !activeSessionID &&
+    recoverableDraftForCurrentScope?.id === activeRecoverableComposerDraftID
+      ? recoverableDraftForCurrentScope
+      : null;
+  const mismatchedDraftRoute =
+    personalLaunch &&
+    !activeSessionID &&
+    recoverableComposerDraft &&
+    recoverableComposerDraft.id === activeRecoverableComposerDraftID &&
+    recoverableComposerDraft.scope.teammateID === "personal" &&
+    recoverableComposerDraft.scope.agentPresetID === newHecatePresetID &&
+    !personalDraft
+      ? recoverableComposerDraft.scope
+      : null;
+
+  function choosePersonalPolicy(id: string) {
+    if (mismatchedDraftRoute) return;
+    const policy = compatibleHecatePresets.find((preset) => preset.id === id);
+    if (id && !policy) return;
+    if (personalDraft && id !== newHecatePresetID) {
+      setPolicyChange({ draft: personalDraft, policy });
+      return;
+    }
+    chat.actions.setPersonalChatPolicy(policy);
+  }
 
   function currentMutationBlockReason(): string {
     if (workspaceMutationPending) {
@@ -441,7 +484,7 @@ export function ChatSidebar({
             );
           }}
         />
-        <EntityIndexHeader>
+        <EntityIndexHeader style={{ maxHeight: "60%", overflowY: "auto" }}>
           <div className="chat-sidebar-heading-row">
             <EntityIndexHeading style={{ flex: 1, minWidth: 0 }}>
               Teammates
@@ -490,62 +533,96 @@ export function ChatSidebar({
                   <div
                     style={{
                       display: "grid",
+                      gridTemplateColumns: "minmax(0, 1fr)",
                       gap: 5,
                       marginTop: 8,
                       fontSize: 11,
                       color: "var(--t3)",
                     }}
                   >
-                    <label htmlFor={newChatPolicySelectID}>Personal teammate · Work policy</label>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <label htmlFor={newChatPolicySelectID}>Personal teammate · Work policy</label>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        aria-label="Refresh work policies"
+                        title="Refresh work policies"
+                        aria-disabled={hecatePresetsLoading}
+                        onClick={() => loadHecatePresets(true)}
+                      >
+                        <Icon d={Icons.refresh} size={13} />
+                      </button>
+                    </div>
                     <select
+                      ref={policySelectRef}
+                      style={{ minWidth: 0 }}
                       id={newChatPolicySelectID}
                       className="input"
                       aria-label="Work policy for new Hecate chat"
-                      aria-describedby={newChatPolicySummaryID}
-                      value={newHecatePresetID}
+                      aria-describedby={`${policyStatusID} ${newChatPolicySummaryID}`}
+                      aria-invalid={policyStale || undefined}
+                      value={policyStale ? previousPolicyValue : newHecatePresetID}
                       disabled={
-                        chatCreating || chatSessionCreateInFlight || workspaceMutationPending
+                        chatCreating ||
+                        chatSessionCreateInFlight ||
+                        workspaceMutationPending ||
+                        Boolean(mismatchedDraftRoute)
                       }
-                      onFocus={loadHecatePresets}
-                      onPointerDown={loadHecatePresets}
-                      onChange={(event) =>
-                        chat.actions.setPersonalChatPolicy(
-                          compatibleHecatePresets.find(
-                            (preset) => preset.id === event.target.value,
-                          ),
-                        )
-                      }
+                      onFocus={() => loadHecatePresets()}
+                      onPointerDown={() => loadHecatePresets()}
+                      onChange={(event) => choosePersonalPolicy(event.target.value)}
                     >
                       <option value="">Default policy</option>
-                      {selectedHecatePreset &&
-                        !compatibleHecatePresets.some(
-                          (preset) => preset.id === newHecatePresetID,
-                        ) && (
+                      {policyStale ? (
+                        <option value={previousPolicyValue} disabled>
+                          {selectedHecatePreset?.name || newHecatePresetID} · review required
+                        </option>
+                      ) : (
+                        selectedHecatePreset &&
+                        !currentPreset && (
                           <option value={newHecatePresetID}>
                             {selectedHecatePreset.name || newHecatePresetID}
                           </option>
-                        )}
+                        )
+                      )}
                       {compatibleHecatePresets.map((preset) => (
                         <option key={preset.id} value={preset.id}>
                           {preset.name || preset.id}
                         </option>
                       ))}
                     </select>
-                    {hecatePresetsLoading ? (
-                      <span role="status">Loading work policies…</span>
-                    ) : compatibleHecatePresets.length > 0 ? (
-                      <span>
-                        Only the Personal teammate uses this selection. The policy is fixed when the
-                        conversation starts.
-                      </span>
-                    ) : hecatePresetsLoaded ? (
-                      <span>No tools-enabled Chat policies are available yet.</span>
-                    ) : null}
-                    {hecatePresetsError && (
-                      <span role="status" style={{ color: "var(--amber)" }}>
-                        {hecatePresetsError}
-                      </span>
-                    )}
+                    <div id={policyStatusID} role="status" style={{ overflowWrap: "anywhere" }}>
+                      {mismatchedDraftRoute ? (
+                        <span style={{ color: "var(--amber)" }}>
+                          Restore {mismatchedDraftRoute.provider} / {mismatchedDraftRoute.model}{" "}
+                          before changing the work policy for this draft.
+                        </span>
+                      ) : hecatePresetsLoading ? (
+                        "Loading work policies…"
+                      ) : hecatePresetsError ? (
+                        <span style={{ color: "var(--amber)" }}>{hecatePresetsError}</span>
+                      ) : policyStale ? (
+                        <span style={{ color: "var(--amber)" }}>
+                          {currentPreset
+                            ? `Work policy changed. Review it in Settings → Work policies and select it again, or choose another. Updated: ${currentPreset.name} · ${teammatePermissions(currentPreset)}`
+                            : "This work policy is no longer available for Personal. Choose another policy."}
+                        </span>
+                      ) : compatibleHecatePresets.length > 0 ? (
+                        <span>
+                          Only the Personal teammate uses this selection. The policy is fixed when
+                          the conversation starts.
+                        </span>
+                      ) : hecatePresetsLoaded ? (
+                        <span>No tools-enabled Chat policies are available yet.</span>
+                      ) : null}
+                    </div>
+                    {policyStale && <span>Previous selection:</span>}
                     <ChatBrowserPolicySummary
                       id={newChatPolicySummaryID}
                       preset={selectedHecatePreset}
@@ -859,6 +936,34 @@ export function ChatSidebar({
           </EntityIndexList>
         )}
       </EntityIndexPanel>
+      {policyChange && (
+        <ConfirmModal
+          title="Change the policy for this draft?"
+          confirmLabel="Use policy for draft"
+          returnFocusRef={policySelectRef}
+          confirmDisabled={createDisabled || personalDraft !== policyChange.draft}
+          message={
+            <div style={{ overflowWrap: "anywhere" }}>
+              Keep your unsent text and files with the Personal teammate under{" "}
+              <strong>{policyChange.policy?.name || "Default policy"}</strong>? This may change what
+              the teammate can access. Nothing will be sent until you send the message.
+              {policyChange.policy && <p>{teammatePermissions(policyChange.policy)}</p>}
+            </div>
+          }
+          onClose={() => setPolicyChange(null)}
+          onConfirm={() => {
+            if (createDisabled || !personalDraft || personalDraft !== policyChange.draft) return;
+            const { policy } = policyChange;
+            chat.actions.setRecoverableComposerDraft((current) =>
+              current === personalDraft
+                ? { ...current, scope: { ...current.scope, agentPresetID: policy?.id ?? "" } }
+                : current,
+            );
+            chat.actions.setPersonalChatPolicy(policy);
+            setPolicyChange(null);
+          }}
+        />
+      )}
       {pendingDeleteChat && (
         <ConfirmModal
           danger

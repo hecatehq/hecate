@@ -325,6 +325,96 @@ describe("ChatSidebar new-chat creation", () => {
     expect(onCreateChat).toHaveBeenCalledWith("hecate", "");
   });
 
+  it("requires the original route before changing a recovered Personal draft's policy", () => {
+    render(
+      withRuntimeConsole(
+        <ChatSidebar
+          isAgentChat
+          onSelectSession={async () => true}
+          onCreateChat={vi.fn()}
+          onChooseWorkspace={() => undefined}
+          onOpenAgentSetup={() => undefined}
+        />,
+        {
+          state: createRuntimeConsoleFixture({
+            model: "other-model",
+            activeRecoverableComposerDraftID: 10,
+            recoverableComposerDraft: {
+              id: 10,
+              content: "private",
+              scope: {
+                projectID: "",
+                agentID: "hecate",
+                teammateID: "personal",
+                agentPresetID: "",
+                provider: "auto",
+                model: "first-model",
+                workspace: "",
+              },
+            },
+          }),
+          actions: createRuntimeConsoleActions(),
+        },
+      ),
+    );
+    const picker = screen.getByRole("combobox", { name: "Work policy for new Hecate chat" });
+    expect(picker).toBeDisabled();
+    expect(picker).toHaveAccessibleDescription(/Restore auto \/ first-model/);
+  });
+
+  it("keeps the previous policy through a refresh failure, removal and explicit recovery", async () => {
+    const policy = {
+      id: "review",
+      name: "Review",
+      surface: "hecate_chat",
+      tools_enabled: true,
+      writes_allowed: false,
+      network_allowed: false,
+      browser_interactions_allowed: false,
+      approval_policy: "require",
+      project_memory_policy: "inherit",
+      context_source_policy: "inherit",
+    };
+    mockedGetAgentPresets
+      .mockResolvedValueOnce({ object: "agent_presets", data: [policy] })
+      .mockRejectedValueOnce(new Error("private diagnostic"))
+      .mockResolvedValueOnce({
+        object: "agent_presets",
+        data: [{ ...policy, surface: "hecate_task" }],
+      });
+    const onCreateChat = vi.fn();
+    render(
+      withRuntimeConsole(
+        <ChatSidebar
+          isAgentChat
+          onSelectSession={async () => true}
+          onCreateChat={onCreateChat}
+          onChooseWorkspace={() => undefined}
+          onOpenAgentSetup={() => undefined}
+        />,
+        { state: createRuntimeConsoleFixture(), actions: createRuntimeConsoleActions() },
+      ),
+    );
+    const refresh = screen.getByRole("button", { name: "Refresh work policies" });
+    const select = screen.getByRole("combobox", { name: "Work policy for new Hecate chat" });
+    fireEvent.focus(select);
+    await screen.findByRole("option", { name: "Review" });
+    fireEvent.change(select, { target: { value: policy.id } });
+    fireEvent.click(refresh);
+    await screen.findByText(/Could not load work policies/);
+    expect(screen.queryByText(/private diagnostic/)).toBeNull();
+    expect(select).toHaveValue(policy.id);
+    fireEvent.click(refresh);
+    await screen.findByText(/no longer available for Personal/);
+    expect(select).toHaveAccessibleDescription(/no longer available for Personal/);
+    expect(screen.getByRole("option", { name: /Review · review required/ })).toBeDisabled();
+    expect(select).toHaveAttribute("aria-invalid", "true");
+    expect(onCreateChat).not.toHaveBeenCalled();
+    fireEvent.change(select, { target: { value: "" } });
+    expect(select).not.toHaveAttribute("aria-invalid");
+    expect(select).toHaveDisplayValue("Default policy");
+  });
+
   it("loads Hecate-compatible presets on demand and includes the chosen preset in creation", async () => {
     mockedGetAgentPresets.mockResolvedValue({
       object: "agent_presets",

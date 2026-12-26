@@ -1204,8 +1204,8 @@ export async function discoverProjectContextSources(projectID: string): Promise<
   );
 }
 
-export async function getAgentPresets(): Promise<AgentPresetsResponse> {
-  return fetchJSON<AgentPresetsResponse>(`${HECATE_API}/agent-presets`);
+export async function getAgentPresets(signal?: AbortSignal): Promise<AgentPresetsResponse> {
+  return fetchJSON<AgentPresetsResponse>(`${HECATE_API}/agent-presets`, { signal });
 }
 
 export async function createAgentPreset(

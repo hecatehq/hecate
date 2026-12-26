@@ -27,6 +27,7 @@ import {
   createChatSession as createChatSessionRequest,
   deleteChatAttachment as deleteChatAttachmentRequest,
   deleteChatSession as deleteChatSessionRequest,
+  getAgentPresets,
   getChatMessageFileDiff as getChatMessageFileDiffRequest,
   getChatWorkspaceDiff as getChatWorkspaceDiffRequest,
   getChatWorkspaceFileDiff as getChatWorkspaceFileDiffRequest,
@@ -80,7 +81,12 @@ import { taskUsesLessons } from "../../../lib/teammate-recall";
 import { isHecateChatPreset } from "../../../lib/teammate-profile";
 import { teammateMemoryRequest } from "../../../lib/teammate-memory-request";
 import type { ChatTeammateSelection } from "../../../types/teammate";
-import { confirmsTeammate, type TeammateDestination } from "../../../lib/teammate-conversation";
+import {
+  confirmsTeammate,
+  matchesPersonalPolicy,
+  type TeammateDestination,
+} from "../../../lib/teammate-conversation";
+import type { AgentPresetRecord } from "../../../types/agent-preset";
 import {
   toChatMessageViewModel,
   toChatSegmentViewModel,
@@ -142,6 +148,22 @@ import type {
   NewTeammateChat,
   ProjectChatRecipient,
 } from "../../../types/chat";
+
+// Avoid allocating empty conversations on stale selections. The runtime
+// snapshot still needs checking after create: the policy can change mid-flight.
+async function checkPersonalPolicy(selected: AgentPresetRecord, signal?: AbortSignal) {
+  const { data } = await getAgentPresets(signal).catch(() => {
+    throw new Error(
+      "Could not verify the Personal work policy. Refresh work policies and try again. Nothing was sent.",
+    );
+  });
+  const current = data.find((policy) => policy.id === selected.id);
+  if (!current || !isHecateChatPreset(current) || !matchesPersonalPolicy(current, selected)) {
+    throw new Error(
+      "The Personal work policy changed or is unavailable. Refresh work policies and select a policy again. Nothing was sent.",
+    );
+  }
+}
 
 function savedDraftText(draft: SavedComposerDraft): string {
   return typeof draft === "string" ? draft : draft.content;
@@ -2195,6 +2217,19 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       detachedRecovery &&
       !composerDraftScopesMatch(detachedRecovery.scope, detachedSubmitScope)
     ) {
+      if (
+        firstPersonalTurn &&
+        detachedRecovery.scope.teammateID === "personal" &&
+        detachedRecovery.scope.agentPresetID === detachedSubmitScope.agentPresetID
+      ) {
+        const { provider, model } = detachedRecovery.scope;
+        setChatErrorState(
+          new Error(
+            `Restore ${provider} / ${model} to send this Personal draft or change its work policy. Nothing was sent.`,
+          ),
+        );
+        return;
+      }
       if (attachmentDrafts.length) {
         params.setNoticeMessage(
           "error",
@@ -2745,6 +2780,11 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         const configOptions = isExternalAgent ? configOptionsForExternalAgent(turnAgentID) : [];
         const mcpServers = isExternalAgent ? mcpServersForExternalAgent() : [];
         try {
+          if (personalPolicy) {
+            await checkPersonalPolicy(personalPolicy, preAdmissionAbort.signal);
+            if (preAdmissionCancelled) throw preAdmissionCancellation;
+            if (!submitRequestIsFresh()) return;
+          }
           const created = await createChatSessionRequest(
             {
               // Keep native drafts and filenames local until the runtime
@@ -4165,6 +4205,14 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       }
       clearChatErrorState();
       try {
+        if (destination.personalPolicy) {
+          await checkPersonalPolicy(destination.personalPolicy);
+          if (
+            !isCurrentActiveChatTransition(transitionGeneration) ||
+            currentChatResetGeneration() !== createResetGeneration
+          )
+            return;
+        }
         const created = await createChatSessionRequest({
           ...(requestedTitle ? { title: requestedTitle } : {}),
           ...(createProjectID ? { project_id: createProjectID } : {}),

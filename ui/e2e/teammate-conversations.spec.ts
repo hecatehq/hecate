@@ -82,6 +82,141 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
   expect(gateway.chatMessagePayloads[1]).not.toHaveProperty("system_prompt");
 });
 
+test("review a changed Personal work policy without losing or replaying the draft", async ({
+  page,
+}) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const policy = {
+    id: "review",
+    name: "Review",
+    surface: "hecate_chat",
+    tools_enabled: true,
+    writes_allowed: false,
+    network_allowed: false,
+    approval_policy: "require",
+  };
+  const gateway = await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    projects: [],
+    models: MOCK_TOOL_MODELS,
+    teammatePresets: [policy],
+  });
+  await page.route("/hecate/v1/agent-presets", (route) =>
+    route.fulfill({ json: { object: "agent_presets", data: [policy] } }),
+  );
+  const creates: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions")) {
+      creates.push(req.postDataJSON().agent_preset_id);
+    }
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Model picker:/ }).click();
+  await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
+  const picker = page.getByRole("combobox", { name: "Work policy for new Hecate chat" });
+  await picker.focus();
+  await picker.selectOption("review");
+  policy.writes_allowed = true;
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Keep the draft");
+  await message.press("Enter");
+  await expect(
+    page.getByText(/Refresh work policies and select a policy again/).first(),
+  ).toBeVisible();
+  await expect(message).toHaveValue("Keep the draft");
+  const refresh = page.getByRole("button", { name: "Refresh work policies" });
+  await refresh.press("Enter");
+  await expect(picker).toHaveAccessibleDescription(/Work policy changed.*Writes allowed/);
+  await expect(picker).toHaveAttribute("aria-invalid", "true");
+  await expect(refresh).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(picker).toBeFocused();
+  await picker.press("r");
+  await expect(picker).toHaveValue("review");
+  await expect(message).toHaveValue("Keep the draft");
+  expect(creates).toEqual([]);
+  expect(gateway.chatMessagePayloads).toHaveLength(0);
+  await Promise.all([
+    page.waitForResponse(
+      (response) => response.request().method() === "POST" && response.url().endsWith("/messages"),
+    ),
+    message.press("Enter"),
+  ]);
+  await expect(page.getByText("Agent response to: Keep the draft", { exact: true })).toBeVisible();
+  expect(creates).toEqual(["review"]);
+  expect(gateway.chatMessagePayloads).toHaveLength(1);
+});
+
+test("recover a removed Personal policy on a phone only after confirming the change", async ({
+  page,
+}) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const gateway = await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    projects: [],
+    models: MOCK_TOOL_MODELS,
+  });
+  const policies = [
+    {
+      id: "review",
+      name: "Review permissions for managed workspaces before publishing documentation",
+      surface: "hecate_chat",
+      tools_enabled: true,
+      writes_allowed: false,
+      network_allowed: false,
+      browser_allowed: true,
+      browser_allowed_origins: Array.from(
+        { length: 8 },
+        (_, index) => `https://host-${index}.example.org`,
+      ),
+      approval_policy: "require",
+    },
+  ];
+  await page.route("/hecate/v1/agent-presets", (route) =>
+    route.fulfill({ json: { object: "agent_presets", data: policies } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: /Model picker:/ }).click();
+  await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
+  const picker = page.getByRole("combobox", { name: "Work policy for new Hecate chat" });
+  await picker.focus();
+  await picker.selectOption("review");
+  policies.length = 0;
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Keep me");
+  await message.press("Enter");
+  await expect(
+    page.getByText(/Refresh work policies and select a policy again/).first(),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.getByRole("button", { name: "Close teammates sidebar" })).toBeVisible();
+  await page.getByRole("button", { name: "Refresh work policies" }).click();
+  await expect(picker).toHaveAccessibleDescription(/no longer available for Personal/);
+  await expect(page.getByRole("button", { name: "New teammate conversation" })).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(picker).toBeFocused();
+  await picker.press("d");
+  const confirm = page.getByRole("button", { name: "Use policy for draft" });
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveAttribute("aria-invalid", "true");
+  await picker.selectOption("");
+  await confirm.click();
+  await expect(picker).toHaveValue("");
+  await page.getByRole("button", { name: "Close teammates sidebar" }).click();
+  await expect(message).toHaveValue("Keep me");
+  expect(gateway.chatMessagePayloads).toHaveLength(0);
+  await Promise.all([
+    page.waitForResponse(
+      (response) => response.request().method() === "POST" && response.url().endsWith("/messages"),
+    ),
+    page.getByRole("button", { name: "Send message" }).click(),
+  ]);
+  await expect(page.getByText("Agent response to: Keep me", { exact: true })).toBeVisible();
+  expect(gateway.chatMessagePayloads).toHaveLength(1);
+});
+
 test("inspect private teammate work history without sending a message", async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const member = { id: "tm_history", name: "Athena" };

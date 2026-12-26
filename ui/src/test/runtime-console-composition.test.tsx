@@ -1798,6 +1798,7 @@ describe("useRuntimeConsole", () => {
     project_memory_policy: "exclude",
     context_source_policy: "exclude",
   };
+  const personalPolicies = () => jsonResponse({ object: "agent_presets", data: [personalPolicy] });
 
   it.each(["personal", "sam", "roster-member"])(
     "keeps a detached personal draft scoped when opening %s",
@@ -1911,6 +1912,103 @@ describe("useRuntimeConsole", () => {
   });
 
   it.each([
+    ["changed", [{ ...personalPolicy, writes_allowed: true }]],
+    ["deleted", []],
+    ["no longer available for Chat", [{ ...personalPolicy, surface: "hecate_task" }]],
+    ["unverifiable", null],
+  ] as const)(
+    "keeps Personal drafts local when the selected work policy is %s",
+    async (_, data) => {
+      window.localStorage.setItem("hecate.model", "gpt-4o-mini");
+      const lookup = vi.fn(() =>
+        data
+          ? jsonResponse({ object: "agent_presets", data })
+          : new Response("private failure detail", { status: 503 }),
+      );
+      fetchMock.mockImplementation(
+        defaultBackendMock({
+          "/v1/models": personalModels,
+          "/hecate/v1/agent-presets": lookup,
+        }),
+      );
+      const { result } = renderRuntimeConsoleWithChatHook({
+        chatInitialState: { personalChatPolicy: personalPolicy },
+      });
+      await waitFor(() => expect(result.current.state.loading).toBe(false));
+      act(() => result.current.actions.setMessage("Private draft"));
+      await act(async () =>
+        result.current.actions.createChatSession({
+          teammateID: "personal",
+          agentPresetID: personalPolicy.id,
+        }),
+      );
+      expect(lookup).toHaveBeenCalledTimes(1);
+      expect(result.current.state.chatError).toMatch(/work policy/i);
+      expect(result.current.state.chatError).toMatch(/refresh/i);
+      expect(result.current.state.message).toBe("Private draft");
+      expect(result.current.state.chatCreating).toBe(false);
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+
+      const file = new File(["private"], "private.txt", { type: "text/plain" });
+      act(() => result.current.actions.setPendingChatAttachments([{ id: "file", file }]));
+      await act(async () => result.current.actions.submitChat({ preventDefault: vi.fn() } as any));
+      expect(lookup).toHaveBeenCalledTimes(2);
+      expect(result.current.state.chatError).toMatch(/work policy/i);
+      expect(result.current.state.chatError).toMatch(/refresh/i);
+      expect(result.current.state.chatError).not.toContain("private failure detail");
+      expect(result.current.state.message).toBe("Private draft");
+      expect(result.current.state.pendingChatAttachments[0]?.file).toBe(file);
+      expect(result.current.chat.state.personalChatPolicy).toEqual(personalPolicy);
+      expect(result.current.state.activeChatSessionID).toBe("");
+      expect(result.current.state.chatSessions).toEqual([]);
+      expect(result.current.state.chatTurnActive).toBe(false);
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    },
+  );
+
+  it("stops a first send even if its Personal policy lookup returns after Stop", async () => {
+    window.localStorage.setItem("hecate.model", "gpt-4o-mini");
+    let resolveLookup!: (response: Response) => void;
+    let lookupSignal: AbortSignal | null | undefined;
+    fetchMock.mockImplementation(
+      defaultBackendMock({
+        "/v1/models": personalModels,
+        "/hecate/v1/agent-presets": (init) =>
+          new Promise<Response>((resolve) => {
+            lookupSignal = init?.signal;
+            resolveLookup = resolve;
+          }),
+      }),
+    );
+    const { result } = renderRuntimeConsoleHook({
+      chatInitialState: { personalChatPolicy: personalPolicy },
+    });
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    const file = new File(["private"], "private.txt", { type: "text/plain" });
+    act(() => {
+      result.current.actions.setMessage("Private draft");
+      result.current.actions.setPendingChatAttachments([{ id: "file", file }]);
+    });
+    let submission!: Promise<void>;
+    act(() => {
+      submission = result.current.actions.submitChat({ preventDefault: vi.fn() } as any);
+    });
+    await waitFor(() => expect(resolveLookup).toBeDefined());
+    await act(async () => result.current.actions.cancelAgentChat());
+    expect(lookupSignal?.aborted).toBe(true);
+    await act(async () => {
+      resolveLookup(personalPolicies());
+      await submission;
+    });
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    expect(result.current.state.message).toBe("Private draft");
+    expect(result.current.state.pendingChatAttachments[0]?.file).toBe(file);
+    expect(result.current.state.chatError).toBe("");
+    expect(result.current.state.chatTurnActive).toBe(false);
+    expect(result.current.state.chatCreating).toBe(false);
+  });
+
+  it.each([
     ["unbound", { teammate: undefined }, undefined],
     ["lost tool capability", { capabilities: { tool_calling: "unknown" } }, undefined],
     ["different owner", { teammate: { id: "another", name: "Another" } }, undefined],
@@ -1957,6 +2055,7 @@ describe("useRuntimeConsole", () => {
       fetchMock.mockImplementation(
         defaultBackendMock({
           "/v1/models": personalModels,
+          "/hecate/v1/agent-presets": personalPolicies,
           "/hecate/v1/chat/sessions": (init) =>
             init?.method === "POST"
               ? jsonResponse({ object: "chat_session", data: response })
@@ -1999,6 +2098,34 @@ describe("useRuntimeConsole", () => {
       expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
     },
   );
+
+  it("keeps a recovered Personal draft visible while restoring its route", async () => {
+    window.localStorage.setItem("hecate.model", "gpt-4o-mini");
+    fetchMock.mockImplementation(defaultBackendMock({ "/v1/models": personalModels }));
+    const draft = {
+      id: 21,
+      content: "Keep locally",
+      scope: composerDraftScope({
+        teammateID: "personal",
+        agentPresetID: personalPolicy.id,
+        model: "original-model",
+      }),
+    };
+    const { result } = renderRuntimeConsoleWithChatHook({
+      chatInitialState: {
+        personalChatPolicy: personalPolicy,
+        recoverableComposerDraft: draft,
+        activeRecoverableComposerDraftID: draft.id,
+      },
+    });
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    act(() => result.current.actions.setMessage(draft.content));
+    await act(async () => result.current.actions.submitChat({ preventDefault: vi.fn() } as any));
+    expect(result.current.state.message).toBe(draft.content);
+    expect(result.current.state.activeRecoverableComposerDraftID).toBe(draft.id);
+    expect(result.current.state.chatError).toContain("original-model");
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  });
 
   it("does not retarget a recovered Personal draft after changing work policy", async () => {
     window.localStorage.setItem("hecate.model", "gpt-4o-mini");
@@ -2135,6 +2262,7 @@ describe("useRuntimeConsole", () => {
     fetchMock.mockImplementation(
       defaultBackendMock({
         "/v1/models": personalModels,
+        "/hecate/v1/agent-presets": personalPolicies,
         "/hecate/v1/chat/sessions": (init) => {
           if (init?.method === "POST") {
             createCount += 1;
@@ -3058,6 +3186,7 @@ describe("useRuntimeConsole", () => {
     fetchMock.mockImplementation(
       defaultBackendMock({
         "/v1/models": personalModels,
+        "/hecate/v1/agent-presets": personalPolicies,
         "/hecate/v1/chat/sessions": (init) =>
           init?.method === "POST"
             ? new Promise<Response>((resolve) => {
@@ -3081,6 +3210,7 @@ describe("useRuntimeConsole", () => {
       submitPromise = result.current.actions.submitChat({ preventDefault: vi.fn() } as any);
     });
     await waitFor(() => expect(result.current.state.chatCreating).toBe(true));
+    await waitFor(() => expect(resolveCreate).toBeDefined());
     expect(result.current.state.chatTurnActive).toBe(true);
     act(() => {
       // The production composer is disabled during this interval. This direct
