@@ -1,9 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { cloudProviderCatalog, isAlibabaWorkspaceURL } from "./provider-catalog";
+import {
+  cloudProviderCatalog,
+  isAlibabaWorkspaceURL,
+  localProviderCatalog,
+} from "./provider-catalog";
 
 function provider(id: string) {
   return { id, name: id, kind: "cloud", protocol: "openai", base_url: "" };
 }
+
+describe("local provider catalog", () => {
+  it("keeps all advertised local choices without synthesizing unavailable ones", () => {
+    const local = ["new-local", "lmstudio", "llamacpp", "ollama"].map((id) => ({
+      ...provider(id),
+      kind: "local",
+    }));
+    expect(localProviderCatalog([...local, provider("anthropic")]).map((p) => p.id)).toEqual([
+      "ollama",
+      "lmstudio",
+      "new-local",
+      "llamacpp",
+    ]);
+    expect(localProviderCatalog([provider("anthropic")])).toEqual([]);
+  });
+});
 
 describe("cloud provider catalog", () => {
   it("only shows entries from the runtime, keeping unknown providers available exactly once", () => {
@@ -12,15 +32,20 @@ describe("cloud provider catalog", () => {
       "vercel_ai_gateway",
       "gemini",
       "groq",
+      "xai",
+      "mistral",
+      "openrouter",
       "openai",
       "fireworks",
     ].map(provider);
     const { featured, groups } = cloudProviderCatalog(presets, "");
-    expect(featured.map((item) => item.id)).toEqual(["openai", "gemini", "groq"]);
+    expect(featured.map((item) => item.id)).toEqual(["openai", "gemini", "xai", "mistral"]);
     expect(groups.flatMap((group) => group.presets.map((item) => item.id))).toEqual([
       "custom-vendor",
+      "groq",
       "fireworks",
       "vercel_ai_gateway",
+      "openrouter",
     ]);
   });
 
@@ -28,6 +53,8 @@ describe("cloud provider catalog", () => {
     ["Claude", "anthropic"],
     ["GPT", "openai"],
     ["Grok", "xai"],
+    ["Groq", "groq"],
+    ["Open Router", "openrouter"],
     ["KiMi", "moonshot"],
     ["Qwen", "alibaba"],
     ["GLM", "zai"],
