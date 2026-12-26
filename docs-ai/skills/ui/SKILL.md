@@ -221,6 +221,12 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   with the Personal teammate outside projects; require a roster pick in a
   project. Confirm the owner and persistent mode before sending text or files.
   Bind recovery to the same contact, revisions, route, policy and workspace.
+  Refresh Personal policy options without replacing the selected snapshot.
+  Require explicit reselection on drift. Check Chat-effective fields before
+  creation and still confirm the frozen result before transferring drafts
+  or files. Require confirmation to move a recovered draft to a different
+  policy; no other scope field may change. Never apply this selection to
+  a named or project teammate.
   Keep the tools toggle only in existing ordinary chats. Codex, Claude Code,
   and Grok Build choices create External Agent sessions where
   adapter/workspace/native session diagnostics belong. Use the catalog's

@@ -13,7 +13,10 @@ export type TeammateDestination = {
 
 // Personal policies have no execution revision. Compare the Chat projection
 // the runtime froze, not project-only settings or a mutable policy ID alone.
-function matchesPolicy(snapshot: ChatAgentPresetSnapshotRecord, selected: AgentPresetRecord) {
+export function matchesPersonalPolicy(
+  snapshot: ChatAgentPresetSnapshotRecord,
+  selected: AgentPresetRecord,
+) {
   const origins = selected.browser_allowed_origins ?? [];
   return (
     snapshot.id === selected.id &&
@@ -59,7 +62,8 @@ export function confirmsTeammate(
       ? session.agent_preset?.id === policy && session.agent_preset.tools_enabled === true
       : !session.agent_preset) &&
     (!request.personalPolicy ||
-      (session.agent_preset && matchesPolicy(session.agent_preset, request.personalPolicy))) &&
+      (session.agent_preset &&
+        matchesPersonalPolicy(session.agent_preset, request.personalPolicy))) &&
     !session.workspace_skills?.length &&
     !session.task_id &&
     !session.latest_run_id &&

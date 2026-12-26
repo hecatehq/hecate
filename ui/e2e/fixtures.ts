@@ -755,7 +755,9 @@ export async function mockGatewayAPIs(
           body.teammate_id === "personal"
             ? { id: "personal", name: "Hecate" }
             : opts.teammates?.find((item) => item.id === body.teammate_id);
-        const preset = opts.teammatePresets?.find((item) => item.id === teammate?.agent_preset_id);
+        const presetID =
+          teammate?.id === "personal" ? body.agent_preset_id : teammate?.agent_preset_id;
+        const preset = opts.teammatePresets?.find((item) => item.id === presetID);
         const provider = body.provider || preset?.provider_hint || "auto";
         const model = body.model || preset?.model_hint || "";
         const session = {
