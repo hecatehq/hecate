@@ -1278,14 +1278,14 @@ func agentPresetBlocksBrowser(task types.Task, name string) bool {
 }
 
 // hasAuthoritativeBrowserAgentPresetSnapshot recognizes native Tasks,
-// project-work assignments, and Chat backing Tasks with a durable origin.
+// project-work assignments, parallel work, and Chat backing Tasks with a durable origin.
 // Legacy snapshots without an explicit tools posture remain fail-closed.
 func hasAuthoritativeBrowserAgentPresetSnapshot(task types.Task) bool {
 	if strings.TrimSpace(task.AgentPresetID) == "" || task.AgentPresetToolsEnabled == nil || !*task.AgentPresetToolsEnabled {
 		return false
 	}
 	return task.OriginKind == "" || task.OriginKind == "project_work_item" ||
-		(task.OriginKind == "chat" && strings.TrimSpace(task.OriginID) != "")
+		((task.OriginKind == "chat" || task.OriginKind == types.ParallelTaskOrigin) && strings.TrimSpace(task.OriginID) != "")
 }
 
 func agentReadOnlyBlocksTool(task types.Task, name string) bool {

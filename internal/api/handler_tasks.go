@@ -697,6 +697,7 @@ func renderTaskItem(task types.Task) TaskItem {
 		ConversationTurnRequired:              task.OriginKind == "chat" && (task.PersonalTeammateID != "" || task.Teammate.TeammateID != ""),
 		Repo:                                  task.Repo,
 		BaseBranch:                            task.BaseBranch,
+		ParallelBaseCommit:                    task.ParallelBaseCommit,
 		WorkspaceMode:                         task.WorkspaceMode,
 		ExecutionKind:                         task.ExecutionKind,
 		WorkflowMode:                          string(task.WorkflowMode),

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/hecatehq/hecate/internal/chatapp"
+	"github.com/hecatehq/hecate/internal/gitrunner"
 	"github.com/hecatehq/hecate/internal/projectworkapp"
 	"github.com/hecatehq/hecate/internal/taskapp"
 	"github.com/hecatehq/hecate/pkg/types"
@@ -39,6 +40,14 @@ var taskAppErrorMappings = []appErrorMapping{
 }
 
 func writeTaskAppError(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, gitrunner.ErrParallelBase) {
+		WriteError(w, http.StatusConflict, errCodeConflict, gitrunner.ErrParallelBase.Error())
+		return true
+	}
+	if errors.Is(err, taskapp.ErrParallelReview) {
+		WriteError(w, http.StatusConflict, errCodeConflict, taskapp.ErrParallelReview.Error())
+		return true
+	}
 	if errors.Is(err, taskapp.ErrResponsibilitySource) && !taskapp.IsValidationError(err) {
 		WriteError(w, http.StatusConflict, errCodeConflict, taskapp.ErrResponsibilitySource.Error())
 		return true

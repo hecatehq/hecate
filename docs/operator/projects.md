@@ -334,6 +334,43 @@ the review there; a second request for the same Run and membership is
 blocked while the review Task exists. A review can't be scheduled, used
 as a failure trigger or forwarded as another teammate message.
 
+### Parallel work
+
+Use **Projects → Project roster → Parallel work** on a local runtime with
+two current teammates. For example, ask Athena to fix a parser bug and
+Hermes to add a regression test. The two Tasks are independent: neither
+sees the other's edits. They don't create Cairnline assignments.
+
+1. Choose an active project folder at the root of a local Git checkout.
+   Both teammates can read **every committed file at HEAD**. Commit any
+   inputs first. Local edits and untracked files aren't copied.
+2. Select two different members. Give each a title, distinct instructions,
+   a tools-enabled Task Work policy and a positive cost ceiling. Choose
+   routing for both or keep the policy defaults. Chat profiles, private
+   lessons and conversation history don't carry over.
+3. Choose **Review both Tasks**. Check the commit, prompts, access and
+   budgets before **Start both Tasks**. With the default single worker,
+   Runs queue in sequence. For overlap, start Hecate with
+   `HECATE_TASK_QUEUE_WORKERS=2`. Capacity and approvals still apply.
+4. Open either Task for progress, approvals and cancellation. If a start
+   isn't confirmed, inspect **Tasks** before retrying: one teammate may
+   already be working. Approving a tool keeps that Run's checkout. A new
+   Run always gets a fresh checkout of the original commit. If HEAD moved,
+   review a new pair instead. Copies may remain on disk.
+5. In a completed Run, choose **Review Git patch**. Apply or Revert on a
+   proposed edit affects only that private checkout. The download contains
+   the reviewed net changes to tracked files, including staged additions,
+   not unapplied proposals or untracked files. Keep HEAD unchanged. Inspect
+   the Run workspace directly for unsupported changes such as binary files,
+   symlinks, conflicts or patches over 1 MiB.
+
+Nothing merges automatically. Inspect each patch before downloading. In
+a clean destination checkout, verify `git rev-parse HEAD` matches the
+displayed base. Run `git apply --check <patch>` before `git apply <patch>`
+for each selected patch. Stop on conflicts. Inspect the combined diff,
+test and commit yourself. Separate Git metadata prevents accidental shared
+edits; it isn't a security boundary for unrestricted tools.
+
 ### Recurring work
 
 Use a **Background goal** to advance one objective in a conversation.

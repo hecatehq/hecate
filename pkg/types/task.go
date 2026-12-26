@@ -22,6 +22,9 @@ const (
 // PersonalTeammateID is a runtime-owned contact with no directory or roster row.
 const PersonalTeammateID = "personal"
 
+// Parallel Tasks share only an origin id and a reviewed immutable Git base.
+const ParallelTaskOrigin = "teammate_parallel"
+
 // TaskTeammate is attribution at launch. It carries no instructions or grants.
 // The task owns its project scope and remains the same across run attempts.
 type TaskTeammate struct {
@@ -42,9 +45,10 @@ type Task struct {
 	// WorkItemID and AssignmentID link a task to the project work records
 	// that created it. Empty means the task was project-scoped without a
 	// project assignment.
-	WorkItemID   string
-	AssignmentID string
-	Teammate     TaskTeammate `json:",omitzero"`
+	WorkItemID         string
+	AssignmentID       string
+	Teammate           TaskTeammate `json:",omitzero"`
+	ParallelBaseCommit string       `json:",omitempty"`
 	// PersonalTeammateID is private outcome attribution for a native personal
 	// Chat. It must not activate project membership checks or grants.
 	PersonalTeammateID string          `json:",omitempty"`

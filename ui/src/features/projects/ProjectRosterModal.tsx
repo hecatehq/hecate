@@ -6,6 +6,7 @@ import type { RosterRemovalMode, RosterRemovalReview, TeammateRecord } from "../
 import { TeammateExperience } from "../shared/TeammateWorkHistory";
 import { InlineError, Modal, type ProviderOption } from "../shared/ui";
 import { ProjectRecurringWork } from "./ProjectRecurringWork";
+import { ParallelWorkModal } from "./ParallelWorkModal";
 import { TeammateProfileField, TeammateProfileLabel } from "./TeammateProfileField";
 import { workStatusLabel } from "./projectDisplay";
 import {
@@ -16,6 +17,7 @@ import {
 import type { RosterChange, useProjectRoster } from "./useProjectRoster";
 
 type Props = {
+  allowParallelWork?: boolean;
   projectName: string;
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
   roots: ProjectRootRecord[];
@@ -32,6 +34,7 @@ type Mode = "list" | "add" | "edit" | "responsibility" | "remove" | "delete";
 type Review = RosterRemovalReview & { revision: string; changed: boolean };
 
 export function ProjectRosterModal({
+  allowParallelWork,
   projectName,
   returnFocusRef,
   roots,
@@ -44,6 +47,9 @@ export function ProjectRosterModal({
   onClose,
 }: Props) {
   const [mode, setMode] = useState<Mode>("list");
+  const [parallel, setParallel] = useState(false);
+  const [returnToParallel, setReturnToParallel] = useState(false);
+  const parallelRef = useRef<HTMLButtonElement>(null);
   const [id, setID] = useState("");
   const [recurring, setRecurring] = useState<{ id: string; revision: string }>();
   const recurringRef = useRef<HTMLButtonElement>(null);
@@ -91,7 +97,7 @@ export function ProjectRosterModal({
   const missingRole = roleID && !roles.some((item) => item.id === roleID);
   const valid = (!identity || name.trim().length > 0) && !missingRole;
   const initialFocus = {
-    list: id && memberships.has(id) ? recurringRef : addRef,
+    list: id && memberships.has(id) ? recurringRef : returnToParallel ? parallelRef : addRef,
     add: available.length ? teammateRef : nameRef,
     edit: nameRef,
     responsibility: roleRef,
@@ -107,10 +113,12 @@ export function ProjectRosterModal({
 
   const { watchDepartures } = roster;
   useLayoutEffect(() => {
-    if (mode === "list" && !pending && !confirmingMemory && !recurring) return watchDepartures();
-  }, [mode, pending, confirmingMemory, recurring, watchDepartures]);
+    if (mode === "list" && !pending && !confirmingMemory && !recurring && !parallel)
+      return watchDepartures();
+  }, [mode, pending, confirmingMemory, recurring, parallel, watchDepartures]);
 
   function show(next: Mode, teammate?: TeammateRecord) {
+    setReturnToParallel(false);
     setReview(undefined);
     setRemovalRevision(
       next === "remove" && teammate
@@ -180,6 +188,25 @@ export function ProjectRosterModal({
     }
   }
 
+  if (parallel && allowParallelWork && onOpenTask) {
+    return (
+      <ParallelWorkModal
+        projectName={projectName}
+        projectID={roster.members[0]?.project_id ?? ""}
+        roots={roots}
+        members={sharingPeers}
+        providerOptions={providerOptions}
+        agentPresets={agentPresets}
+        agentPresetsError={agentPresetsError}
+        onOpenTask={onOpenTask}
+        onBack={() => {
+          setID("");
+          setReturnToParallel(true);
+          setParallel(false);
+        }}
+      />
+    );
+  }
   if (recurring) {
     const member = memberships.get(recurring.id);
     if (!member || member.removal_mode || member.membership_revision !== recurring.revision) {
@@ -223,15 +250,28 @@ export function ProjectRosterModal({
       onClose={onClose}
       footer={
         mode === "list" ? (
-          <button
-            ref={addRef}
-            className="btn btn-primary"
-            type="button"
-            disabled={roster.loading || !!roster.error || confirmingMemory}
-            onClick={() => show("add", available[0])}
-          >
-            Add teammate
-          </button>
+          <>
+            {allowParallelWork && onOpenTask && sharingPeers.length >= 2 && (
+              <button
+                type="button"
+                ref={parallelRef}
+                className="btn btn-ghost"
+                disabled={roster.loading || !!roster.error || confirmingMemory}
+                onClick={() => setParallel(true)}
+              >
+                Parallel work
+              </button>
+            )}
+            <button
+              ref={addRef}
+              className="btn btn-primary"
+              type="button"
+              disabled={roster.loading || !!roster.error || confirmingMemory}
+              onClick={() => show("add", available[0])}
+            >
+              Add teammate
+            </button>
+          </>
         ) : (
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
             <button

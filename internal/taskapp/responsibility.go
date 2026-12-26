@@ -13,7 +13,7 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
-var ErrResponsibilitySource = errors.New("recurring work requires an available active project folder matching the original source")
+var ErrResponsibilitySource = errors.New("teammate work requires an available active project folder matching the original source")
 
 // ResponsibilityCommand is intentionally narrower than a manual Task.
 // The caller resolves owner from the locked current roster, never the request.
@@ -24,29 +24,44 @@ type ResponsibilityCommand struct {
 }
 
 func (app *Application) CreateResponsibility(ctx context.Context, owner types.TaskTeammate, cmd ResponsibilityCommand) (types.Task, error) {
+	create, err := rosterTaskCommand(owner, cmd)
+	if err != nil {
+		return types.Task{}, err
+	}
+	return app.createTask(ctx, create, owner)
+}
+
+func rosterTaskCommand(owner types.TaskTeammate, cmd ResponsibilityCommand) (CreateCommand, error) {
 	title := strings.TrimSpace(cmd.Title)
 	switch {
 	case strings.TrimSpace(cmd.ProjectID) == "" || owner.TeammateID == "" || owner.TeammateID == types.PersonalTeammateID || owner.MembershipRevision == "":
-		return types.Task{}, Validation(errors.New("select a current project teammate"))
+		return CreateCommand{}, Validation(errors.New("select a current project teammate"))
 	case title == "" || utf8.RuneCountInString(title) > 120 || strings.ContainsAny(title, "\x00\r\n"):
-		return types.Task{}, Validation(errors.New("provide a single-line title of up to 120 characters"))
+		return CreateCommand{}, Validation(errors.New("provide a single-line title of up to 120 characters"))
 	case strings.TrimSpace(cmd.Prompt) == "" || len(cmd.Prompt) > 8192 || strings.ContainsRune(cmd.Prompt, 0):
-		return types.Task{}, Validation(errors.New("provide instructions of up to 8192 bytes"))
+		return CreateCommand{}, Validation(errors.New("provide instructions of up to 8192 bytes"))
 	case cmd.BudgetMicrosUSD < 0:
-		return types.Task{}, Validation(errors.New("budget_micros_usd must not be negative"))
+		return CreateCommand{}, Validation(errors.New("budget_micros_usd must not be negative"))
 	}
-	return app.createTask(ctx, CreateCommand{
+	return CreateCommand{
 		WorkingDirectory: cmd.SourceRoot,
 		ProjectID:        cmd.ProjectID, Title: title, Prompt: cmd.Prompt, AgentPresetID: cmd.AgentPresetID,
 		ExecutionKind: "agent_loop", WorkspaceMode: "ephemeral",
 		RequestedProvider: cmd.RequestedProvider, RequestedModel: cmd.RequestedModel, BudgetMicrosUSD: cmd.BudgetMicrosUSD,
-	}, owner)
+	}, nil
 }
 
 // CheckResponsibilitySource revalidates the frozen canonical path against
 // current project authority, both on enrollment and before each new attempt.
 func CheckResponsibilitySource(ctx context.Context, store ProjectStore, task types.Task) error {
-	if !task.IsTeammateResponsibility() || task.WorkspaceMode != "ephemeral" || task.WorkspaceReuse || task.Repo != "" || task.SandboxAllowedRoot != "" || task.WorkspaceSystemPromptPolicy != types.WorkspaceSystemPromptExclude {
+	if task.OriginKind == types.ParallelTaskOrigin {
+		if task.WorkingDirectory == "" || task.ParallelBaseCommit == "" {
+			return ErrResponsibilitySource
+		}
+	} else if !task.IsTeammateResponsibility() {
+		return ErrResponsibilitySource
+	}
+	if task.WorkspaceMode != "ephemeral" || task.WorkspaceReuse || task.Repo != "" || task.SandboxAllowedRoot != "" || task.WorkspaceSystemPromptPolicy != types.WorkspaceSystemPromptExclude {
 		return ErrResponsibilitySource
 	}
 	if store == nil {

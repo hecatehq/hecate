@@ -224,6 +224,7 @@ type TaskItem struct {
 	ConversationTurnRequired              bool     `json:"conversation_turn_required,omitempty"`
 	Repo                                  string   `json:"repo,omitempty"`
 	BaseBranch                            string   `json:"base_branch,omitempty"`
+	ParallelBaseCommit                    string   `json:"parallel_base_commit,omitempty"`
 	WorkspaceMode                         string   `json:"workspace_mode,omitempty"`
 	ExecutionKind                         string   `json:"execution_kind,omitempty"`
 	WorkflowMode                          string   `json:"workflow_mode,omitempty"`

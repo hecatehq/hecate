@@ -119,6 +119,10 @@ func runStoreListTeammateActivity(t *testing.T, store Store) {
 		t.Fatal(err)
 	}
 	check("p", 100, turn, recurring, work)
+	pair := chat
+	pair.OriginKind, pair.OriginID = types.ParallelTaskOrigin, "group"
+	add("pair", "awaiting_approval", pair, nil)
+	check("p", 1, TeammateActivityRun{ProjectID: "p", TeammateID: "one", MembershipRevision: "r1", TaskID: "task-pair", RunID: "pair", Status: "awaiting_approval"})
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := reader.ListTeammateActivity(cancelled, "p", 10); !errors.Is(err, context.Canceled) {

@@ -143,6 +143,9 @@ import type {
   ChatTeammateSelection,
   CreateTeammateResponsibilityPayload,
   ProjectRosterMemberResponse,
+  ParallelWorkPayload,
+  ParallelWorkPreview,
+  ParallelWorkResult,
   ProjectRosterResponse,
   RosterRemovalPayload,
   TeammateActivityResponse,
@@ -970,6 +973,30 @@ export function getProjectRoster(
   signal?: AbortSignal,
 ): Promise<ProjectRosterResponse> {
   return fetchJSON(projectRosterURL(projectID), { signal });
+}
+
+export function reviewParallelWork(projectID: string, body: ParallelWorkPayload) {
+  return fetchJSON<{ object: "parallel_work_preview"; data: ParallelWorkPreview }>(
+    `${HECATE_API}/projects/${encodeURIComponent(projectID)}/parallel-work/preflight`,
+    { method: "POST", body },
+  );
+}
+
+export function startParallelWork(
+  projectID: string,
+  body: ParallelWorkPayload & { review_digest: string },
+) {
+  return fetchJSON<{ object: "parallel_work"; data: ParallelWorkResult }>(
+    `${HECATE_API}/projects/${encodeURIComponent(projectID)}/parallel-work`,
+    { method: "POST", body },
+  );
+}
+
+export function getParallelPatch(taskID: string, runID: string, signal: AbortSignal) {
+  return fetchJSON<{ object: "parallel_patch"; data: { base_commit: string; diff: string } }>(
+    `${HECATE_API}/tasks/${encodeURIComponent(taskID)}/runs/${encodeURIComponent(runID)}/parallel-patch`,
+    { signal },
+  );
 }
 
 export function putProjectRosterMember(

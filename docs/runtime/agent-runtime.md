@@ -819,6 +819,15 @@ Every run has a workspace — a directory the sandbox locks tools to. Two modes:
 
 The new-task UI exposes `in_place` as a "Run directly in this workspace" checkbox under WORKSPACE.
 
+[Parallel work](../operator/projects.md#parallel-work) uses private, detached,
+single-commit Git checkouts, not linked worktrees. Provisioning repacks the
+reviewed commit without remotes, persistent alternates, host checkout filters
+or source configuration. Only the exact active checkout root is eligible.
+An approval resumes the same Run. New attempts, including Resume and Continue,
+start from the original commit without carrying forward edits and fail if
+the selected source no longer has that HEAD. The operator can inspect and
+download the patch from a completed Run; Hecate doesn't integrate it.
+
 Each [scheduled teammate run](../operator/projects.md#recurring-work)
 starts in a fresh managed workspace. A manual Resume or Continue can reuse
 the previous run's workspace. Hecate copies an explicitly selected active

@@ -270,6 +270,7 @@ type while preserving the status and remediation fields.
 - [Core resources](#core-resources)
   - [Task fields](#task-fields)
   - [Run fields](#run-fields)
+  - [Parallel teammate work](#parallel-teammate-work)
   - [Recurring teammate work](#recurring-teammate-work)
   - [Schedule fields and endpoints](#schedule-fields-and-endpoints)
   - [Report-only QA workflow](#report-only-qa-workflow)
@@ -462,6 +463,61 @@ committed ceiling.
   provenance for a Run created by a Schedule. Manual start, retry, resume, and
   continuation Runs omit these fields. `scheduled_for` is the trigger's
   nominal UTC instant and may precede `started_at` after runtime downtime.
+
+### Parallel teammate work
+
+These are local-only routes. Use the exact active project root of a local
+Git checkout and two distinct [roster members](#teammates-and-project-rosters).
+Send one strict JSON object (64 KiB maximum) with no query parameters:
+
+```json
+{
+  "source_root": "/path/to/project",
+  "members": [
+    {
+      "teammate_id": "athena",
+      "expected_membership_revision": "<current revision for Athena>",
+      "title": "Parser fix",
+      "prompt": "Fix the parser bug. Keep HEAD unchanged.",
+      "agent_preset_id": "implementation",
+      "budget_micros_usd": 2000000
+    },
+    {
+      "teammate_id": "hermes",
+      "expected_membership_revision": "<current revision for Hermes>",
+      "title": "Parser tests",
+      "prompt": "Write regression tests for the parser. Stage new files only.",
+      "agent_preset_id": "implementation",
+      "budget_micros_usd": 1000000
+    }
+  ]
+}
+```
+
+Use the member and tools-enabled Task Work policy IDs from your runtime.
+Each Task needs a positive ceiling, single-line title (up to 120 characters)
+and distinct instructions (up to 8192 bytes). Optional top-level
+`requested_provider` and `requested_model` apply to both.
+
+1. `POST /hecate/v1/projects/{id}/parallel-work/preflight` returns
+   `data.tasks` in request order, `data.queue_workers` and `data.review_digest`.
+   Inspect the effective permissions, route, budgets and `parallel_base_commit`.
+   No Task is created.
+2. `POST /hecate/v1/projects/{id}/parallel-work` with the same body plus
+   `review_digest` rechecks both memberships and the effective plan.
+   Review again on a stale plan (`409`). A `201` response includes
+   `data.group_id` and `data.tasks` with `task_id`, optional `run_id` and
+   status `admitted` or `start_unconfirmed`. Each Task has
+   `origin_kind="teammate_parallel"` and the group ID as `origin_id`.
+   Creation and starts are not atomic. A digest does not deduplicate
+   requests. After an ambiguous response inspect Tasks before trying again.
+   These Tasks cannot be scheduled or used as failure triggers.
+3. `GET /hecate/v1/tasks/{id}/runs/{run_id}/parallel-patch` returns
+   `data.base_commit` and `data.diff` (possibly empty) for one completed
+   Run. This is a live snapshot of tracked changes including staged new
+   files. Unsupported or incomplete patches, an oversized diff (over
+   1 MiB) or changed checkout HEAD return `422`. See
+   [manual integration](../operator/projects.md#parallel-work).
 
 ### Recurring teammate work
 
