@@ -12,6 +12,39 @@ import (
 	"time"
 )
 
+func TestRegistry_WaitIdleObservesOverlapsWithoutReserving(t *testing.T) {
+	t.Parallel()
+	registry := NewRegistry()
+	root := t.TempDir()
+	nested := filepath.Join(root, "nested")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := registry.AcquireWriter(t.Context(), nested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if err := registry.WaitIdle(ctx, root); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("check with nested writer: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- registry.WaitIdle(t.Context(), root) }()
+	writer.Release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	closure, err := registry.TryClose(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closure.Release()
+	if err := registry.WaitIdle(t.Context(), nested); !errors.Is(err, ErrClosed) {
+		t.Fatalf("check under closure: %v", err)
+	}
+}
+
 func TestRegistry_CanonicalAliasesShareOneCoordinationDomain(t *testing.T) {
 	t.Parallel()
 

@@ -51,7 +51,7 @@ func (h *Handler) projectConversationRoot(ctx context.Context, projectID, worksp
 // A durable cancellation precedes executor shutdown. Drain before taking
 // the roster lease or committing any messages into the shared workspace.
 // An interrupted run may have no conversation artifact to continue.
-func (h *Handler) projectChatRestart(ctx context.Context, session chat.Session) (bool, error) {
+func (h *Handler) teammateChatRestart(ctx context.Context, session chat.Session) (bool, error) {
 	if session.TaskID == "" {
 		return false, nil
 	}
@@ -60,28 +60,33 @@ func (h *Handler) projectChatRestart(ctx context.Context, session chat.Session) 
 	}
 	run, found, err := h.taskStore.GetRun(ctx, session.TaskID, session.LatestRunID)
 	if err != nil {
-		return false, errors.New("could not check the previous project conversation run")
+		return false, errors.New("could not check the previous teammate run")
 	}
 	if !found || !types.IsTerminalTaskRunStatus(run.Status) {
-		return false, chatapp.Conflict(errors.New("the previous project conversation run is not ready for handoff"))
-	}
-	if run.Status == "completed" {
-		// A delegation grant and its coordination prompt end with the
-		// operator turn, even when the lead chose to work alone.
-		return run.DelegationProviderInstance.Valid() || run.GoalProviderInstance.Valid(), nil
+		return false, chatapp.Conflict(errors.New("the previous teammate run is not ready; check the task before sending again"))
 	}
 	drainCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer cancel()
-	if err := h.taskRunner.WaitRunExit(drainCtx, run.ID); err != nil {
-		return false, chatapp.Conflict(errors.New("the previous teammate is still stopping; retry after it exits"))
+	interrupted := run.Status != "completed"
+	if interrupted {
+		if err := h.taskRunner.WaitRunExit(drainCtx, run.ID); err != nil {
+			return false, chatapp.Conflict(errors.New("the previous teammate is still stopping; retry after it exits"))
+		}
 	}
-	return true, nil
+	// Even a completed link may precede an unlinked, cancelled handoff.
+	// The conversation owns admission, but a terminal can outlive its executor.
+	if err := h.workspaceCoordinator.WaitIdle(drainCtx, session.Workspace); err != nil {
+		return false, chatapp.Conflict(errors.New("the teammate workspace is not ready; check the files and wait for active terminals to stop before retrying"))
+	}
+	// A delegation grant and its coordination prompt end with the
+	// operator turn, even when the lead chose to work alone.
+	return interrupted || run.DelegationProviderInstance.Valid() || run.GoalProviderInstance.Valid(), nil
 }
 
 // Hold the same roster read lease as assignment launches until the runner
 // takes over membership admission. Do not retain it while the task executes.
 func (h *Handler) prepareProjectChatTurn(ctx context.Context, session chat.Session, selection chatapp.ProjectRecipient) (chatapp.ProjectTurn, func(), error) {
-	restart, err := h.projectChatRestart(ctx, session)
+	restart, err := h.teammateChatRestart(ctx, session)
 	if err != nil {
 		return chatapp.ProjectTurn{}, nil, err
 	}

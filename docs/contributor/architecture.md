@@ -147,6 +147,8 @@ flowchart LR
     Policy -->|verify revision| App
     App -->|freeze contact and optional policy| Session["chat.Session"]
     Session -->|tools required| Task["Chat-origin Task"]
+    Session -->|failed or cancelled| Drain["Wait for executor exit and terminal cleanup"]
+    Drain -->|next turn · fresh Task, same files| Task
     Task -->|new attempt| Gate["taskruncoord origin check"]
     Gate -->|require owning turn and check contact| App
     Gate -->|direct Task attempt| Blocked["409 · return to conversation"]

@@ -361,11 +361,15 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		runCtx = context.WithValue(runCtx, teammateChatTurnKey{}, session.ID)
 	}
 	fresh := goal != nil || req.TeammateRecallToken != nil || (req.StartFresh != nil && *req.StartFresh)
-	if fresh && session.ProjectID == "" {
-		if _, err := h.projectChatRestart(r.Context(), session); err != nil {
+	if session.Teammate != nil && session.ProjectID == "" {
+		restart, err := h.teammateChatRestart(r.Context(), session)
+		if err != nil {
 			h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
 			return
 		}
+		// Interruptions can leave no resumable history. Reuse the files,
+		// never the stopped prompt, pending tools or a private lesson grant.
+		fresh = fresh || restart
 	}
 	// A continuing grant compares the resolved connection and generation,
 	// not raw provider aliases from the most recent transcript row.
