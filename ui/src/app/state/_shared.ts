@@ -1,32 +1,9 @@
-// Cross-slice types, storage keys, and storage-format normalize /
-// parse / serialize helpers. Shared by the per-domain hooks under
-// `app/state/` and by `useRuntimeConsole.ts` (which composes the
-// slices into the legacy view model).
-//
-// What's here: anything that's coupled to the on-disk localStorage
-// format. Types that live in `types/runtime.ts` (network response
-// shapes) stay there; the leak between "what the server sends" and
-// "what we persist" is intentional and minor.
-//
-// What's NOT here yet: session-derive helpers
-// (`deriveHecateChatTargetFromSession`,
-// `deriveHecateChatSelectionFromSession`,
-// `chatSession{IsExternal,IsBusy}`). Those are
-// chats-domain specific and move with the chats slice.
+// Shared types, storage keys and codecs for browser preferences and queued messages.
 
 import type { ProviderFilter } from "../../types/provider";
 
-// ChatTarget discriminates where a new chat dispatches to. Two values:
-// the local Hecate agent ("agent") or one of the external coding agents
-// (Codex, Claude Code, Cursor Agent, Grok Build — all "external_agent").
-// Tools on/off within an agent chat is a separate axis carried on
-// `chatToolsEnabledBySessionID` / `defaultChatToolsEnabled`.
+// The default owner for new conversations is independent of tool preferences.
 export type ChatTarget = "agent" | "external_agent";
-// HecateChatTarget kept as a single-value alias so call sites that
-// specifically require the non-external branch read self-documenting.
-// Collapses to "agent" — could be inlined, but the named type signals
-// intent at use sites that operate only on the Hecate-targeted slice.
-export type HecateChatTarget = "agent";
 // ChatExecutionMode is the runtime owner category. Hecate-owned turns
 // always use hecate_task; tools on/off is carried separately.
 export type ChatExecutionMode = "hecate_task" | "external_agent";
@@ -164,11 +141,6 @@ export function executionModeToChatTarget(mode: string): ChatTarget | "" {
 export function parseStoredChatTarget(raw: string): ChatTarget | null {
   if (raw === "agent" || raw === "external_agent") return raw;
   return null;
-}
-
-// Single-value collapse: HecateChatTarget only has "agent" today.
-export function normalizeStoredHecateChatTarget(value: string): HecateChatTarget | "" {
-  return value === "agent" ? "agent" : "";
 }
 
 export function isCanonicalQueuedChatStorageEpoch(value: unknown): value is string {
@@ -322,27 +294,6 @@ export function parseQueuedChatMessageList(
   });
 }
 
-// Structural guard for the per-session HecateChatTarget map. Stored as
-// a JSON object {sessionID: target}; rebuilt into a Map so the consuming
-// code can use Map semantics (.get / .set / iteration order).
-export function parseChatTargetsBySessionID(parsed: unknown): Map<string, HecateChatTarget> | null {
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-  const entries = Object.entries(parsed as Record<string, unknown>)
-    .map(
-      ([sessionID, target]) =>
-        [
-          sessionID,
-          typeof target === "string" ? normalizeStoredHecateChatTarget(target) : "",
-        ] as const,
-    )
-    .filter((entry): entry is readonly [string, HecateChatTarget] => Boolean(entry[0] && entry[1]));
-  return new Map(entries);
-}
-
-export function serializeChatTargetsBySessionID(targets: Map<string, HecateChatTarget>): string {
-  return JSON.stringify(Object.fromEntries(targets));
-}
-
 // Storage key for the user-default tools-enabled preference. Persisted
 // separately from the per-session override below so a user's "tools on
 // by default for new chats" intent survives across browser restarts
@@ -352,8 +303,7 @@ export const chatToolsEnabledStorageKey = "hecate.chatToolsEnabled";
 // Storage key for the per-session tools-enabled map. Each entry pins a
 // session to an explicit tools-on/off override; a missing key falls back
 // to the default. Stored as JSON `{sessionID: boolean}`; rebuilt into a
-// Map so consumers use Map semantics (.get / .set / iteration order),
-// matching the existing `chatTargetBySessionID` pattern.
+// Map so consumers use Map semantics (.get / .set / iteration order).
 export const chatToolsEnabledBySessionIDStorageKey = "hecate.chatToolsEnabledBySessionID";
 
 // Strict guard for the user-default tools-enabled localStorage key.

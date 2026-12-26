@@ -38,11 +38,8 @@ function sessionHasActiveHecateTaskSegment(session: ChatSessionRecord | null): b
   });
 }
 
-// chatTarget gates several views' route/copy decisions. The active
-// agent-chat session forces a target via its agent_id
-// shape; the per-session map override (used by Hecate Chat to flip
-// tools on/off) and the default target take effect
-// only when nothing in the session pins the target.
+// The loaded session's agent_id pins its runtime owner. Use the saved
+// default only while no session is loaded. Tools are resolved separately.
 export function useChatTarget(): ChatTarget {
   const { state } = useChat();
   // Test escape: per-view fixtures stub `chatTarget` to a precomputed
@@ -64,10 +61,7 @@ export function useChatTarget(): ChatTarget {
 //      session has an active Hecate task segment in flight
 //      (queued / running / awaiting_approval), force tools-on. The
 //      task IS a tools execution — surfacing "Tools off" while a
-//      running task is visible would be a lie. The same active-task
-//      override gates `useChatTarget` to return "agent" no matter what
-//      the saved preference says, so the two derived signals stay
-//      consistent.
+//      running task is visible would be a lie.
 //   2. Per-session override (`chatToolsEnabledBySessionID`) — what the
 //      in-panel toggle writes; survives across page reloads via
 //      localStorage.

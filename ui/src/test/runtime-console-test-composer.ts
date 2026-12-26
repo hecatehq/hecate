@@ -100,7 +100,6 @@ export function useRuntimeConsole() {
 
   const {
     defaultChatTarget,
-    chatTargetBySessionID,
     defaultChatToolsEnabled,
     chatToolsEnabledBySessionID,
     agentAdapterID,
@@ -633,7 +632,6 @@ export function useRuntimeConsole() {
       streamingContent,
       chatResult,
       chatTarget,
-      chatTargetBySessionID,
       defaultChatToolsEnabled,
       chatToolsEnabledBySessionID,
       pendingToolCalls,

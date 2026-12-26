@@ -1,8 +1,5 @@
 // usePersistedState: browser-storage-backed state hook with a narrow
-// shape guard. Replaces the ten inline `useEffect(() =>
-// localStorage.setItem(k, v), [v])` patterns in
-// app/useRuntimeConsole.ts and the bespoke read/write helpers for
-// queued chat messages and chatTargetBySessionID.
+// shape guard.
 //
 // On read, `parse(raw)` decides what to do with the stored string:
 //

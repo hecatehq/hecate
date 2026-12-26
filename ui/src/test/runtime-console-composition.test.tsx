@@ -3995,7 +3995,7 @@ describe("useRuntimeConsole", () => {
     expect(result.current.state.activeChatSessionID).toBe("");
     expect(result.current.state.message).toBe("");
     expect(result.current.state.chatSessions.map((s) => s.id)).toEqual(["source"]);
-    expect(result.current.state.chatTargetBySessionID.has("unconfirmed")).toBe(false);
+    expect(result.current.state.chatToolsEnabledBySessionID.has("unconfirmed")).toBe(false);
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/messages"))).toBe(false);
     await act(async () => {
       await result.current.actions.selectChatSession("source");
@@ -5486,6 +5486,40 @@ describe("useRuntimeConsole", () => {
         ...routes,
       });
     }
+
+    it("resumes the session owner and tools without rewriting retired target preferences", async () => {
+      const session = { id: "resumed", title: "Existing", agent_id: "hecate", status: "completed" };
+      const retired = JSON.stringify({ resumed: "model", earlier: "agent" });
+      window.localStorage.setItem("hecate.chatTargetBySessionID", retired);
+      window.localStorage.setItem("hecate.chatTarget", "external_agent");
+      window.localStorage.setItem(
+        "hecate.chatToolsEnabledBySessionID",
+        JSON.stringify({ resumed: false }),
+      );
+      fetchMock.mockImplementation(
+        withSessions([session], {
+          "/hecate/v1/chat/sessions/resumed": () =>
+            jsonResponse({ object: "chat_session", data: { ...session, messages: [] } }),
+        }),
+      );
+      const { result } = renderRuntimeConsoleWithChatHook();
+      await waitFor(() => expect(result.current.state.loading).toBe(false));
+      await act(async () => {
+        await result.current.actions.selectChatSession(session.id);
+      });
+      expect(result.current.state.chatTarget).toBe("agent");
+      expect(result.current.state.chatToolsEnabledBySessionID.get(session.id)).toBe(false);
+      act(() => result.current.actions.setChatTarget("agent"));
+      expect(result.current.state.activeChatSessionID).toBe(session.id);
+      act(() => {
+        result.current.chat.actions.fenceChatSessionsMissingFromAuthoritativeSnapshot([]);
+      });
+      expect(result.current.state.activeChatSessionID).toBe("");
+      expect(result.current.state.chatTarget).toBe("external_agent");
+      expect(result.current.state.chatToolsEnabledBySessionID.has(session.id)).toBe(false);
+      expect(result.current.chat.actions.isChatSessionDeleted(session.id)).toBe(true);
+      expect(window.localStorage.getItem("hecate.chatTargetBySessionID")).toBe(retired);
+    });
 
     it("selectChatSession populates activeChatSession on success", async () => {
       fetchMock.mockImplementation(
@@ -9373,7 +9407,6 @@ describe("useRuntimeConsole", () => {
       expect(result.current.chat.state.activeChatSessionID).toBe("");
       expect(result.current.chat.state.activeChatSession).toBeNull();
       expect(result.current.chat.state.chatSessions).toEqual([]);
-      expect(result.current.chat.state.chatTargetBySessionID.has(created.id)).toBe(false);
       expect(result.current.chat.state.chatToolsEnabledBySessionID.has(created.id)).toBe(false);
       expect(result.current.chat.actions.isChatSessionDeleted(created.id)).toBe(true);
 
@@ -9435,7 +9468,6 @@ describe("useRuntimeConsole", () => {
       expect(result.current.chat.state.activeChatSessionID).toBe("");
       expect(result.current.chat.state.activeChatSession).toBeNull();
       expect(result.current.chat.state.chatSessions).toEqual([]);
-      expect(result.current.chat.state.chatTargetBySessionID.has(created.id)).toBe(false);
       expect(result.current.chat.state.chatToolsEnabledBySessionID.has(created.id)).toBe(false);
       expect(result.current.chat.actions.isChatSessionDeleted(created.id)).toBe(true);
 
@@ -9492,7 +9524,6 @@ describe("useRuntimeConsole", () => {
       expect(result.current.chat.state.activeChatSessionID).toBe("");
       expect(result.current.chat.state.activeChatSession).toBeNull();
       expect(result.current.chat.state.chatSessions).toEqual([]);
-      expect(result.current.chat.state.chatTargetBySessionID.has(created.id)).toBe(false);
       expect(result.current.chat.state.chatToolsEnabledBySessionID.has(created.id)).toBe(false);
       expect(result.current.chat.actions.isChatSessionDeleted(created.id)).toBe(true);
 
@@ -9584,7 +9615,6 @@ describe("useRuntimeConsole", () => {
       expect(result.current.chat.state.activeChatSessionID).toBe("");
       expect(result.current.chat.state.activeChatSession).toBeNull();
       expect(result.current.chat.state.chatSessions).toEqual([]);
-      expect(result.current.chat.state.chatTargetBySessionID.has(created.id)).toBe(false);
       expect(result.current.chat.state.chatToolsEnabledBySessionID.has(created.id)).toBe(false);
       expect(result.current.chat.actions.isChatSessionDeleted(created.id)).toBe(true);
 
