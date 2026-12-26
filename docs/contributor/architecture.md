@@ -380,7 +380,8 @@ Task, learning write, transcript or outcome attribution.
 
 ```mermaid
 flowchart LR
-    Runs["Task state · first runs"] -->|scoped sample| History["Work history · trends"]
+    Runs["Task state · first runs"] -->|scoped sample| History["Work history"]
+    History -->|comparable runs only| Trends["Trends"]
     History -->|operator enters cases| Preview["Review benchmark"]
     Book["projectapp · scoped recall"] --> Preview
     Preview -->|single-use confirmation| Compare["projectapp · paired checks"]

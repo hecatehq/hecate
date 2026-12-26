@@ -285,6 +285,8 @@ or failed runs of the same kind, recorded provider and model, execution
 profile and recorded tool setup. Earlier calls on a run can use other routes.
 Mutable preferences such as RTK aren't matched. Cancellations, unknown routes, unclassified tools,
 MCP, workspace skills and rich inputs stay in history but outside trends.
+The same applies to background goal steps and delegated turns: completing
+a handoff or reporting progress isn't the same as finishing a request.
 Task difficulty, instructions and runtime conditions can still differ.
 Check the runs before deciding to change a lesson.
 

@@ -3833,8 +3833,10 @@ cost is `null`. The response is private and not cacheable.
 
 `tool_group` is a response-local ordinal for matching the stored preset,
 tool and approval policies, browser grants and origins, read-only and network
-settings. It's `null` for MCP, skill or rich-input runs. Never join
-ordinals across responses. `lesson_delivery` is `none` (no selection),
+settings. It's `null` for MCP, skill or rich-input runs and for every Task
+in a background goal launch or delegated turn. Keep those outcomes in
+history but exclude them from trends. Never join ordinals across responses.
+`lesson_delivery` is `none` (no selection),
 `sent`, `withheld` or `uncertain` (at least one outstanding attempt).
 Delivery doesn't establish use or correctness.
 

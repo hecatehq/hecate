@@ -195,6 +195,7 @@ func runStoreListTeammateOutcomes(t *testing.T, store Store) {
 	setup.AgentPresetBrowserAllowedOrigins = []string{"https://b.test", "https://a.test"}
 	grant := &types.TeammateRecall{Digest: "private"}
 	delivery := types.TeammateDelivery{Attempts: 2, Sent: 1, Withheld: 3}
+	pin := types.ProviderInstanceIdentity{ID: "connection", Kind: types.ProviderInstanceIdentityRuntime}
 	cases := []struct {
 		id     string
 		change func(*types.Task, *types.TaskRun)
@@ -220,6 +221,11 @@ func runStoreListTeammateOutcomes(t *testing.T, store Store) {
 			t.WorkspaceSkills = []types.WorkspaceSkillSnapshot{{Body: "private"}}
 		}, 0},
 		{"rich", func(_ *types.Task, r *types.TaskRun) { r.InputRef = "private" }, 0},
+		{"goal", func(_ *types.Task, r *types.TaskRun) { r.GoalProviderInstance = pin }, 0},
+		{"delegating", func(_ *types.Task, r *types.TaskRun) {
+			r.DelegationProviderInstance, r.DelegationTargets[0] = pin, "colleague"
+		}, 0},
+		{"delegated", func(_ *types.Task, r *types.TaskRun) { r.DelegationProviderInstance = pin }, 0},
 	}
 	var expected []TeammateOutcome
 	for i, c := range cases {
