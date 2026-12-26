@@ -738,6 +738,9 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   worktree, `AGENTS.md`, and skills affordances are code/file-backed options,
   not prerequisites for every project.
 - **Stable provider ordering.** Do not sort provider lists by health, blocked state, or availability unless explicitly asked. Fixed alphabetical/preset order within each section.
+- Keep Add provider shortcuts aligned with the tool capability rules and
+  local runtime metadata. Preserve all advertised presets in search or their
+  group. Picker order never grants tool support or changes model routing.
 - **Connection identity.** Order and search the advertised catalog only. Keep
   Custom available and new families discoverable. After creating a preset
   connection select the returned ID, not its family; match readiness and

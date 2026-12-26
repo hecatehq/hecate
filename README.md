@@ -274,13 +274,20 @@ and lost-token recovery live in [Deployment](docs/operator/deployment.md).
 
 ### From source
 
+For a fresh checkout, build the embedded UI and run with local persistence.
+
 ```bash
-just dev
+just ui-install
+just build
+HECATE_BACKEND=sqlite ./hecate serve
 ```
 
-Local development requires Go, Bun, and the repo toolchain described in
-[Development](docs/contributor/development.md). First-run environment knobs live
-in [`.env.example`](.env.example).
+Open [the console](http://127.0.0.1:8765). SQLite keeps conversations and
+connections across restarts. The source runtime defaults to memory if you
+omit `HECATE_BACKEND`. See [Development](docs/contributor/development.md)
+for prerequisites and live UI iteration. To use [optional overrides](.env.example),
+export them before starting the binary or use `just serve` to load a local
+`.env` file. Set `HECATE_BACKEND=sqlite` there to keep local history.
 
 ## Use The Console
 
@@ -288,7 +295,9 @@ in [`.env.example`](.env.example).
 
 On first boot, the Teammates workspace opens immediately. If Hecate detects a local runtime
 such as Ollama or LM Studio, the first-run card can add it in one click. For
-manual setup, open **Connections -> Add provider**.
+manual setup, open **Connections → Add provider**. Choose a model with tool
+support for a Personal or project teammate. To use an installed coding CLI
+with its own account, go straight to [External Agents](#supervise-external-agents).
 
 ![Teammates first-run state with detected local providers and one-click setup](docs/screenshots/chat-empty.png)
 

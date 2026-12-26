@@ -13,7 +13,12 @@ import type { LocalProviderDiscoveryRecord, ProviderPresetRecord } from "../../t
 import { BrandAvatar, Icon, Icons, InlineError, Modal } from "../shared/ui";
 import { isTauriRuntime } from "../../lib/tauri";
 import { openDesktopExternalURL } from "../../lib/external-url";
-import { alibabaDocsURL, cloudProviderCatalog, isAlibabaWorkspaceURL } from "./provider-catalog";
+import {
+  alibabaDocsURL,
+  cloudProviderCatalog,
+  isAlibabaWorkspaceURL,
+  localProviderCatalog,
+} from "./provider-catalog";
 import "./provider-mobile.css";
 
 type Props = {
@@ -95,7 +100,7 @@ export function AddProviderModal({ open, onClose }: Props) {
 
   if (!open) return null;
 
-  const localPresets = providerPresets.filter((p) => p.kind === "local");
+  const localPresets = localProviderCatalog(providerPresets);
   const cloudPresets = providerPresets.filter((p) => p.kind === "cloud");
   const configuredProviders = settingsConfig?.providers ?? [];
 
