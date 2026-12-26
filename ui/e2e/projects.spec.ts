@@ -128,9 +128,13 @@ test("Project roster reviews a recurring Task before scheduling and pausing it",
 }) => {
   const state = await mockProjectJourneyAPIs(page);
   const { project } = seedNavigationProject(state);
-  state.teammates = [{ id: "tm", name: "Athena", created_at: NOW, updated_at: NOW }];
+  state.teammates = [
+    { id: "tm", name: "Athena", created_at: NOW, updated_at: NOW },
+    { id: "source", name: "Hermes", created_at: NOW, updated_at: NOW },
+  ];
   state.members = [
     { project_id: project.id, teammate_id: "tm", membership_revision: "m7", updated_at: NOW },
+    { project_id: project.id, teammate_id: "source", membership_revision: "m8", updated_at: NOW },
   ];
   const task = {
     id: "task_r",
@@ -145,6 +149,8 @@ test("Project roster reviews a recurring Task before scheduling and pausing it",
     agent_preset_tools_enabled: true,
     sandbox_read_only: true,
     agent_preset_approval_policy: "require",
+    budget_micros_usd: 250000,
+    report_trigger_reviewer: true,
   };
   const creates: unknown[] = [];
   const updates: { enabled: boolean }[] = [];
@@ -200,6 +206,18 @@ test("Project roster reviews a recurring Task before scheduling and pausing it",
             status: "completed",
             prompt: "Build",
           },
+          {
+            ...task,
+            id: "reports",
+            title: "Check builds",
+            teammate: {
+              teammate_id: "source",
+              name: "Hermes",
+              membership_revision: "m8",
+              role_id: "",
+            },
+            report_trigger_candidate: true,
+          },
           task,
         ],
       },
@@ -207,6 +225,25 @@ test("Project roster reviews a recurring Task before scheduling and pausing it",
   );
   await page.route(/\/hecate\/v1\/task-schedules\?task_id=task_r$/, (route) =>
     route.fulfill({ json: { object: "task_schedules", data: schedule ? [schedule] : [] } }),
+  );
+  await page.route(/\/hecate\/v1\/task-schedules\?task_id=reports$/, (route) =>
+    route.fulfill({
+      json: {
+        object: "task_schedules",
+        data: [
+          {
+            id: "watch",
+            task_id: "reports",
+            kind: "task_failed",
+            source_task_id: "build",
+            enabled: true,
+            timezone: "UTC",
+            created_at: NOW,
+            updated_at: NOW,
+          },
+        ],
+      },
+    }),
   );
   await page.route("/hecate/v1/tasks/task_r/schedule/occurrences**", (route) =>
     route.fulfill({ json: { object: "task_schedule_occurrences", data: [] } }),
@@ -235,6 +272,7 @@ test("Project roster reviews a recurring Task before scheduling and pausing it",
   await expect(page.getByLabel("Task title")).toBeFocused();
   await page.getByLabel("Task title").fill(task.title);
   await page.getByLabel("Instructions for each run").fill(task.prompt);
+  await page.getByLabel(/Cost ceiling per run/).fill("0.25");
   await page.getByRole("combobox", { name: "Work policy", exact: true }).selectOption("review");
   expect(
     await page.locator(".dialog-body").evaluate((body) => body.scrollWidth <= body.clientWidth),
@@ -247,6 +285,7 @@ test("Project roster reviews a recurring Task before scheduling and pausing it",
       prompt: task.prompt,
       agent_preset_id: "review",
       expected_membership_revision: "m7",
+      budget_micros_usd: 250000,
     },
   ]);
   expect(updates).toEqual([]);
@@ -281,6 +320,22 @@ test("Project roster reviews a recurring Task before scheduling and pausing it",
     timezone: "UTC",
     enabled: true,
     source_task_id: "build",
+  });
+  await button("Edit schedule").press("Enter");
+  await page.getByLabel("When a teammate reports").check();
+  await page.getByLabel("Review reports from").selectOption("reports");
+  await expect(button("Save schedule")).toBeDisabled();
+  await page.getByLabel(/Share future excerpts/).check();
+  expect(
+    await page.locator(".dialog-body").evaluate((body) => body.scrollWidth <= body.clientWidth),
+  ).toBe(true);
+  await button("Save schedule").press("Enter");
+  await expect(page.getByText("Automatic report review")).toBeVisible();
+  expect(updates.at(-1)).toEqual({
+    kind: "teammate_report",
+    timezone: "UTC",
+    enabled: true,
+    source_task_id: "reports",
   });
   await page.keyboard.press("Escape");
   await expect(button("Review Morning review")).toBeVisible();

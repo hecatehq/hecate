@@ -346,6 +346,17 @@ atomic with pause, replacement and source deletion. Reuse normal scheduled
 Task admission, including roster and source-root checks. Test the same
 behavior on memory, SQLite and Postgres.
 
+Keep `teammate_report` one hop: only a completed cron or failure-triggered
+responsibility with an exact scheduled receipt can publish. Check the
+frozen Run kind as well as today's Schedule. Retire claims on any kind
+change. Pin both original memberships at enrollment and admission;
+role changes and removal must wait for admitted starts. Only a separate read-only, network- and
+browser-disabled reviewer with a positive per-run budget can opt in.
+Never derive launch authority from Inbox, Cairnline or model text. Quote
+only the exact final answer using the shared bounded mailbox excerpt;
+keep it on the Run and out of schedule history, logs and telemetry.
+Same-input retries and resumes inherit the excerpt, never the receipt.
+
 Task HTTP handlers should stay thin: parse path/query/body, choose the
 HTTP status/error envelope, and render response DTOs. Task creation,
 task/run loading, active-run conflict checks, approval resolution dispatch,

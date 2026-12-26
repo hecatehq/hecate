@@ -507,6 +507,55 @@ describe("TasksView scheduling", () => {
     expect(await screen.findByRole("button", { name: "Schedule" })).toBeEnabled();
   });
 
+  it.each(["pause", "delete"])("refreshes downstream reviews after a source %s", async (action) => {
+    const source = { ...task, latest_run_id: "" };
+    const target = { ...source, id: "hermes", title: "Check claims" };
+    const cron = {
+      id: "timer",
+      task_id: source.id,
+      kind: "cron" as const,
+      cron_expression: "0 9 * * *",
+      timezone: "UTC",
+      enabled: true,
+      created_at: "2026-07-20T08:00:00Z",
+      updated_at: "2026-07-20T08:00:00Z",
+    };
+    const review = {
+      id: "review",
+      task_id: target.id,
+      kind: "teammate_report" as const,
+      source_task_id: action === "pause" ? source.id : "off-page-failure-responder",
+      timezone: "UTC",
+      enabled: true,
+      created_at: cron.created_at,
+      updated_at: cron.updated_at,
+    };
+    const paused = { ...cron, enabled: false };
+    vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [source, target] });
+    vi.mocked(getTaskRuns).mockResolvedValue({ object: "list", data: [] });
+    vi.mocked(getTaskSchedules)
+      .mockResolvedValueOnce({ object: "task_schedules", data: [cron, review] })
+      .mockResolvedValueOnce({
+        object: "task_schedules",
+        data: [...(action === "pause" ? [paused] : []), { ...review, enabled: false }],
+      });
+    vi.mocked(upsertTaskSchedule).mockResolvedValue({ object: "task_schedule", data: paused });
+    const state = createRuntimeConsoleFixture({ session: localSession });
+    render(withRuntimeConsole(<TasksView />, { state, actions: createRuntimeConsoleActions() }));
+    await screen.findByTitle("Automatic report review");
+    if (action === "pause") {
+      fireEvent.click(screen.getByTitle(/Edit schedule/));
+      fireEvent.click(screen.getByRole("checkbox", { name: /Schedule enabled/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+    } else {
+      fireEvent.focus(screen.getByRole("link", { name: /^Task Review project cockpit/ }));
+      fireEvent.click(screen.getByRole("button", { name: `Delete task ${source.title}` }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
+    }
+    expect(await screen.findByTitle("Report review paused")).toBeTruthy();
+    expect(screen.queryByTitle("Automatic report review")).toBeNull();
+  });
+
   it("reports a successful save even when occurrence history cannot refresh", async () => {
     const listedTask = { ...task, latest_run_id: "" };
     vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [listedTask] });

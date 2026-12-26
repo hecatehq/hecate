@@ -316,7 +316,7 @@ function RecurringTaskReview({
     return (
       <TaskScheduleControl
         dialog={{ defaultKind: "cron", onClose: () => setEditing(false) }}
-        responsibilityProjectID={member.project_id}
+        responsibility={task}
         schedule={schedule}
         occurrences={occurrences}
         historyState={history}

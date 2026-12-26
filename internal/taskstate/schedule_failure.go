@@ -13,8 +13,8 @@ import (
 
 var ErrFailureSourceChanged = errors.New("source Task for the failure trigger is no longer available")
 
-// Only responsibilities can react; none can be watched. This makes an
-// event cycle impossible even across schedule edits, retries and restarts.
+// Only non-responsibilities can generate failure signals. A successful
+// response can request one review, but its failure can never start work.
 func EligibleFailureSource(task types.Task, projectID string) bool {
 	return projectID != "" && task.ID != "" && task.ProjectID == projectID &&
 		task.OriginKind != "chat" && task.TeammateRecall == nil && !task.IsTeammateResponsibility()
@@ -102,54 +102,76 @@ func eventOccurrenceTime(at, last time.Time) time.Time {
 	return at
 }
 
-const eventSubscriptionChanged = "failure trigger paused or changed"
+const scheduleTriggerChanged = "schedule trigger paused or changed"
 
-// A changed subscription invalidates unstarted event claims. Switching
-// into event mode also retires any timed claims left by an interrupted host.
+// A changed subscription or trigger kind invalidates unstarted claims.
+// In particular, a recovered one-off must never become a recurring report.
 // Already admitted Runs are not interrupted.
-func (s *MemoryStore) skipEventClaimsLocked(schedule TaskSchedule) {
+func (s *MemoryStore) skipClaimsLocked(schedule TaskSchedule) {
 	for key, occurrence := range s.occurrences {
-		if occurrence.ScheduleID == schedule.ID && occurrence.Status == TaskScheduleOccurrenceClaimed &&
-			(schedule.Kind == TaskScheduleKindTaskFailed || occurrence.SourceRunID != "") {
-			occurrence.Status, occurrence.Error, occurrence.CompletedAt = TaskScheduleOccurrenceSkipped, eventSubscriptionChanged, schedule.UpdatedAt
+		if occurrence.ScheduleID == schedule.ID && occurrence.Status == TaskScheduleOccurrenceClaimed {
+			occurrence.Status, occurrence.Error, occurrence.CompletedAt = TaskScheduleOccurrenceSkipped, scheduleTriggerChanged, schedule.UpdatedAt
 			s.occurrences[key] = occurrence
 		}
 	}
 }
 
-func (s *SQLiteStore) skipEventClaimsTx(ctx context.Context, tx storage.Tx, scheduleID, kind string, at time.Time) error {
+func (s *SQLiteStore) skipClaimsTx(ctx context.Context, tx storage.Tx, scheduleID string, at time.Time) error {
 	_, err := tx.ExecContext(ctx, fmt.Sprintf(`
 		UPDATE %s SET status = 'skipped', error = ?, completed_at = ?
-		WHERE schedule_id = ? AND status = 'claimed' AND (? OR source_run_id <> '')
-	`, s.occurrencesTable), eventSubscriptionChanged, s.taskScheduleTimeValue(at), scheduleID, kind == TaskScheduleKindTaskFailed)
+		WHERE schedule_id = ? AND status = 'claimed'
+	`, s.occurrencesTable), scheduleTriggerChanged, s.taskScheduleTimeValue(at), scheduleID)
 	return err
 }
 
-func (s *SQLiteStore) pauseFailureTriggersTx(ctx context.Context, tx storage.Tx, sourceTaskID string) error {
+func (s *MemoryStore) pauseEventTriggersLocked(sourceTaskID string, reviewsOnly bool) {
+	for id, schedule := range s.schedules {
+		if schedule.SourceTaskID != sourceTaskID || !schedule.Enabled || (reviewsOnly && schedule.Kind != TaskScheduleKindTeammateReport) {
+			continue
+		}
+		schedule.Enabled, schedule.PendingRunID, schedule.NextRunAt = false, "", time.Time{}
+		schedule.Revision++
+		schedule.UpdatedAt = time.Now().UTC()
+		s.schedules[id] = schedule
+		s.skipClaimsLocked(schedule)
+		// Deleting the watched build also disables reviews of its responder.
+		if !reviewsOnly && schedule.Kind == TaskScheduleKindTaskFailed {
+			s.pauseEventTriggersLocked(schedule.TaskID, true)
+		}
+	}
+}
+
+func (s *SQLiteStore) pauseEventTriggersTx(ctx context.Context, tx storage.Tx, sourceTaskID string, reviewsOnly bool) error {
 	now := time.Now().UTC()
 	rows, err := tx.QueryContext(ctx, fmt.Sprintf(`
 		UPDATE %s SET enabled = FALSE, pending_run_id = '', next_run_at = NULL,
 			updated_at = ?, revision = revision + 1
-		WHERE source_task_id = ? AND source_task_id <> '' AND enabled RETURNING id
-	`, s.schedulesTable), s.taskScheduleTimeValue(now), sourceTaskID)
+		WHERE source_task_id = ? AND source_task_id <> '' AND enabled AND (NOT ? OR kind = 'teammate_report')
+		RETURNING id, task_id, kind
+	`, s.schedulesTable), s.taskScheduleTimeValue(now), sourceTaskID, reviewsOnly)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	var ids []string
+	var paused []TaskSchedule
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var schedule TaskSchedule
+		if err := rows.Scan(&schedule.ID, &schedule.TaskID, &schedule.Kind); err != nil {
 			return err
 		}
-		ids = append(ids, id)
+		paused = append(paused, schedule)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	for _, id := range ids {
-		if err := s.skipEventClaimsTx(ctx, tx, id, TaskScheduleKindTaskFailed, now); err != nil {
+	for _, schedule := range paused {
+		if err := s.skipClaimsTx(ctx, tx, schedule.ID, now); err != nil {
 			return err
+		}
+		if !reviewsOnly && schedule.Kind == TaskScheduleKindTaskFailed {
+			if err := s.pauseEventTriggersTx(ctx, tx, schedule.TaskID, true); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

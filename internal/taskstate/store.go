@@ -45,9 +45,10 @@ type ArtifactFilter struct {
 }
 
 const (
-	TaskScheduleKindOnce       = "once"
-	TaskScheduleKindCron       = "cron"
-	TaskScheduleKindTaskFailed = "task_failed"
+	TaskScheduleKindOnce           = "once"
+	TaskScheduleKindCron           = "cron"
+	TaskScheduleKindTaskFailed     = "task_failed"
+	TaskScheduleKindTeammateReport = "teammate_report"
 
 	TaskScheduleOccurrenceClaimed = "claimed"
 	TaskScheduleOccurrenceStarted = "started"
@@ -63,7 +64,7 @@ type TaskSchedule struct {
 	TaskID         string
 	Kind           string
 	CronExpression string
-	// A failure trigger holds at most one unclaimed Run reference. Claiming
+	// An event trigger holds at most one unclaimed Run reference. Claiming
 	// transfers it to occurrence history without copying any Task output.
 	SourceTaskID string
 	PendingRunID string
@@ -77,6 +78,14 @@ type TaskSchedule struct {
 	// claim. It is an internal CAS token and is intentionally omitted from the
 	// public schedule wire shape.
 	Revision int64
+}
+
+func (s TaskSchedule) IsEvent() bool {
+	return s.Kind == TaskScheduleKindTaskFailed || s.Kind == TaskScheduleKindTeammateReport
+}
+
+func (s TaskSchedule) CanSendReport() bool {
+	return s.Enabled && (s.Kind == TaskScheduleKindCron || s.Kind == TaskScheduleKindTaskFailed)
 }
 
 type TaskScheduleFilter struct {

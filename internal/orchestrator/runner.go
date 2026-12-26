@@ -817,6 +817,7 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 		}
 		task.BudgetMicrosUSD = options.BudgetMicrosUSD
 	}
+	var report scheduledReport
 	if options.Schedule != nil {
 		preflight, err := scheduledStore.PreflightTaskScheduleRunAdmission(ctx, taskstate.TaskScheduleRunPreflight{
 			TaskID:               task.ID,
@@ -845,6 +846,14 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 		}
 		if !preflight.Ready {
 			return nil, taskstate.ErrScheduleOccurrenceClaimLost
+		}
+		if task.IsTeammateResponsibility() {
+			var sourceLease *taskruncoord.Lease
+			report, sourceLease, err = r.scheduledReport(ctx, task, preflight.Occurrence)
+			if err != nil {
+				return nil, err
+			}
+			defer sourceLease.Release()
 		}
 	}
 
@@ -912,6 +921,8 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 		run.ScheduleID = options.Schedule.ScheduleID
 		run.ScheduleOccurrenceID = options.Schedule.ScheduleOccurrenceID
 		run.ScheduledFor = options.Schedule.ScheduledFor
+		run.ScheduleKind = report.kind
+		run.ReviewExcerpt, run.ReviewTruncated = report.excerpt, report.truncated
 	}
 	if options.ResumeFromRun != nil {
 		prior := *options.ResumeFromRun
@@ -941,6 +952,9 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 	}
 	if sameInputSource != nil && task.ExecutionKind == "agent_loop" && strings.TrimSpace(options.AppendPrompt) == "" {
 		prior := *sameInputSource
+		// Replay the original review input, never a newer report or the
+		// schedule receipt. A manual attempt cannot publish another signal.
+		run.ReviewExcerpt, run.ReviewTruncated = prior.ReviewExcerpt, prior.ReviewTruncated
 		// A manually verified unknown tool capability is a run-scoped execution
 		// fence, not a session display hint. Retain it for a same-input retry or
 		// resume so every new dispatch still checks the original provider/model/

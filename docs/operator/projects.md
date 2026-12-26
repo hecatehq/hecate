@@ -314,8 +314,8 @@ to free its slot.
 ### Recurring work
 
 Use a **Background goal** to advance one objective in a conversation.
-Use **Recurring work** to repeat the same instructions on a clock or when
-a Task fails, starting fresh each time. This is a Hecate Task, separate from a portable project
+Use **Recurring work** to repeat instructions on a clock, when a Task
+fails or when another teammate reports, starting fresh each time. This is a Hecate Task, separate from a portable project
 responsibility (role). A teammate doesn't need a role to own one.
 
 1. Open the project roster. Next to a teammate, choose **Recurring work**
@@ -345,7 +345,7 @@ failed Task's prompt, output, or workspace. **Recent occurrences** shows
 the source Task and failed Run IDs so you can inspect that failure in Tasks.
 
 The picker lists eligible Tasks among the latest 200 in the project.
-Conversations, Tasks with private recall and other teammate responsibilities cannot trigger work.
+Conversations, Tasks with private recall and other teammate responsibilities cannot trigger work on failure.
 Only new **failed** Runs count, not cancellations, old failures or missed
 triggers while paused. If several fail before the scheduler picks up work,
 only the latest triggers a review. Pausing, changing the watched Task or
@@ -368,6 +368,35 @@ If a trigger fails, check that the original folder is still active and
 available and the teammate's membership hasn't changed. Removing and
 re-adding someone doesn't reactivate old work. Pause or delete the old
 Schedule from **Tasks**, then set up new work for the current member.
+
+#### Automatic report reviews
+
+To have Hermes check Athena's reports:
+
+1. Enable Athena's recurring schedule or failure trigger. Under Hermes,
+   create separate **Recurring work** with instructions such as “Check
+   the reported risks and list any missing evidence.” Choose **Review QA**
+   or another read-only policy without network or browser access, and set
+   a positive cost ceiling per run.
+2. On Hermes's Task choose **Set schedule → When a teammate reports**.
+   Select Athena's Task, check the permissions, workspace, requested model
+   and cost, then confirm sharing and **Save schedule**.
+3. Check **Inbox → Reports** for the latest review. **Recent occurrences**
+   on Hermes's schedule identifies the source Task and Run.
+
+Each new successful scheduled run can send the first 16 lines or 1,600
+characters of its final answer, whichever comes first, to the reviewer's
+model. That unverified text may contain sensitive details. Hermes gets
+a fresh workspace and his own instructions, not Athena's workspace,
+permissions, logs or private lessons. Manual runs and reviews never
+trigger another review. Pending reports coalesce; a busy reviewer skips
+that occurrence. Each enabled rule can incur its own costs: two reviewer
+Tasks watching the same source can start two separate reviews.
+
+Uncheck **Schedule enabled** and save, or remove Hermes's schedule, to stop
+future sharing. Pausing or removing Athena's schedule, or changing it to a
+one-off or a review, also pauses Hermes's rule. Re-enable it explicitly.
+This discards pending work, not active runs or already delivered excerpts.
 
 ### Teammate inbox
 
@@ -414,7 +443,7 @@ Only the latest occurrence of each enabled recurring Task can produce a
 report. A newer occurrence, a different latest run or pausing the schedule
 removes it from the inbox. Manual starts don't generate reports. Open
 **Tasks** to inspect past runs. Reports don't add to the **Waiting for you**
-count, send messages, or make extra model calls.
+count. Reading Inbox doesn't send messages or make extra model calls.
 
 Use **Hide** to set a teammate request or report aside until this tab reloads.
 **Show hidden** lets you restore it. A new launch, occurrence or changed

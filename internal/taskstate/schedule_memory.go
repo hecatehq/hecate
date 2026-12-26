@@ -28,11 +28,19 @@ func (s *MemoryStore) CompareAndSwapTaskSchedule(_ context.Context, mutation Tas
 	}
 	var existing TaskSchedule
 	found := false
+	var source TaskSchedule
 	for _, item := range s.schedules {
 		if item.TaskID == schedule.TaskID {
 			existing = item
 			found = true
-			break
+		} else if item.TaskID == schedule.SourceTaskID {
+			source = item
+		}
+	}
+	if schedule.Kind == TaskScheduleKindTeammateReport && schedule.Enabled {
+		target := s.tasks[schedule.TaskID]
+		if !EligibleReportReviewer(target) || !EligibleReportSource(s.tasks[schedule.SourceTaskID], target, source) {
+			return TaskSchedule{}, false, ErrReportSourceChanged
 		}
 	}
 	if !found {
@@ -52,8 +60,13 @@ func (s *MemoryStore) CompareAndSwapTaskSchedule(_ context.Context, mutation Tas
 	schedule.ID = existing.ID
 	schedule.CreatedAt = existing.CreatedAt
 	schedule.Revision = existing.Revision + 1
-	s.skipEventClaimsLocked(schedule)
+	if schedule.IsEvent() || existing.Kind != schedule.Kind {
+		s.skipClaimsLocked(schedule)
+	}
 	s.schedules[schedule.ID] = schedule
+	if !schedule.CanSendReport() {
+		s.pauseEventTriggersLocked(schedule.TaskID, true)
+	}
 	return schedule, true, nil
 }
 
@@ -117,6 +130,9 @@ func (s *MemoryStore) DeleteTaskSchedule(_ context.Context, id string) error {
 }
 
 func (s *MemoryStore) deleteTaskScheduleLocked(id string) {
+	if schedule, ok := s.schedules[id]; ok {
+		s.pauseEventTriggersLocked(schedule.TaskID, true)
+	}
 	delete(s.schedules, id)
 	for key, occurrence := range s.occurrences {
 		if occurrence.ScheduleID == id {
@@ -163,7 +179,7 @@ func (s *MemoryStore) ClaimTaskScheduleOccurrence(_ context.Context, claim TaskS
 	if !ok || schedule.Revision != claim.ExpectedScheduleRevision || !schedule.Enabled || !schedule.NextRunAt.Equal(claim.ScheduledFor) {
 		return TaskScheduleOccurrence{}, false, nil
 	}
-	event := schedule.Kind == TaskScheduleKindTaskFailed
+	event := schedule.IsEvent()
 	if event {
 		if schedule.PendingRunID == "" || !claim.NextRunAt.IsZero() {
 			return TaskScheduleOccurrence{}, false, ErrFailureSourceChanged
@@ -588,9 +604,9 @@ func validateTaskSchedule(schedule TaskSchedule) error {
 	if schedule.TaskID == "" {
 		return fmt.Errorf("task schedule task id is required")
 	}
-	if schedule.Kind == TaskScheduleKindTaskFailed {
+	if schedule.IsEvent() {
 		if schedule.SourceTaskID == "" || schedule.SourceTaskID == schedule.TaskID || !schedule.NextRunAt.IsZero() || schedule.PendingRunID != "" || !schedule.RunAt.IsZero() || schedule.CronExpression != "" {
-			return fmt.Errorf("invalid task failure trigger")
+			return fmt.Errorf("invalid task event trigger")
 		}
 	} else if (schedule.Kind != TaskScheduleKindOnce && schedule.Kind != TaskScheduleKindCron) || schedule.SourceTaskID != "" || schedule.PendingRunID != "" {
 		return fmt.Errorf("invalid task schedule kind or source")

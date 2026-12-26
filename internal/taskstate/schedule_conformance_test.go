@@ -26,6 +26,10 @@ func RunScheduleStoreConformanceTests(t *testing.T, name string, factory Schedul
 		t.Parallel()
 		runFailureSubscription(t, factory(t))
 	})
+	t.Run(name+"/TeammateReport", func(t *testing.T) {
+		t.Parallel()
+		runReportSubscription(t, factory(t))
+	})
 	t.Run(name+"/ResponsibilityUpdates", func(t *testing.T) {
 		t.Parallel()
 		runStoreResponsibilityUpdates(t, factory(t))

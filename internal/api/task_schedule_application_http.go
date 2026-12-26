@@ -12,7 +12,7 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
-func (h *Handler) beginTaskScheduleTeammate(ctx context.Context, task types.Task) (context.Context, func(), error) {
+func (h *Handler) beginTaskScheduleTeammate(ctx context.Context, task types.Task, reportSource *types.Task) (context.Context, func(), error) {
 	ctx, release, err := h.beginTeammateExperience(ctx, task.ProjectID)
 	if err != nil {
 		return ctx, nil, err
@@ -20,6 +20,11 @@ func (h *Handler) beginTaskScheduleTeammate(ctx context.Context, task types.Task
 	// Even when a departing member may finish the latest run, enrollment
 	// is a new attempt. Never present that run's ID or consume a launch lease.
 	err = h.projectWorkApplication().CheckTaskTeammate(ctx, task, "")
+	// Both Tasks are in this same project. Keep the one roster read lease
+	// through enrollment instead of recursively acquiring the project lock.
+	if err == nil && reportSource != nil {
+		err = h.projectWorkApplication().CheckTaskTeammate(ctx, *reportSource, "")
+	}
 	if err == nil && task.IsTeammateResponsibility() {
 		err = h.validateResponsibilitySource(ctx, task)
 	}

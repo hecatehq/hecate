@@ -1,15 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { UpsertTaskSchedulePayload } from "../../lib/api";
-import type { TaskScheduleOccurrenceRecord, TaskScheduleRecord } from "../../types/task";
+import type {
+  TaskRecord,
+  TaskScheduleOccurrenceRecord,
+  TaskScheduleRecord,
+} from "../../types/task";
 import { Modal } from "../shared/ui";
-import { useFailureSources } from "./useFailureSources";
+import { useScheduleSources } from "./useScheduleSources";
 
 export type ScheduleOperation = "save" | "delete" | null;
 export type ScheduleLoadState = "loading" | "loaded" | "error";
 export type ScheduleHistoryState = "idle" | "loading" | "loaded" | "error";
 
 type Props = {
-  responsibilityProjectID?: string;
+  responsibility?: TaskRecord;
   // When opened from another dialog, replace it so there is only one focus trap.
   dialog?: { defaultKind: "once" | "cron"; onClose: () => void };
   schedule: TaskScheduleRecord | null;
@@ -79,6 +83,9 @@ export function scheduleIsCompletedOneOff(schedule: TaskScheduleRecord): boolean
 }
 
 export function scheduleSummary(schedule: TaskScheduleRecord): string {
+  if (schedule.kind === "teammate_report") {
+    return schedule.enabled ? "Automatic report review" : "Report review paused";
+  }
   if (schedule.kind === "task_failed") {
     return schedule.enabled ? "When a project Task fails" : "Task failure trigger paused";
   }
@@ -97,6 +104,11 @@ export function scheduleSummary(schedule: TaskScheduleRecord): string {
 }
 
 export function scheduleVisibleStatus(schedule: TaskScheduleRecord): string {
+  if (schedule.kind === "teammate_report") {
+    return schedule.enabled && schedule.next_run_at
+      ? "Report review pending"
+      : scheduleSummary(schedule);
+  }
   if (schedule.kind === "task_failed") {
     return schedule.enabled && schedule.next_run_at
       ? "Task failure pending"
@@ -134,7 +146,7 @@ function occurrenceLabel(occurrence: TaskScheduleOccurrenceRecord): string {
 }
 
 function errorField(message: string, kind: TaskScheduleRecord["kind"]): ScheduleField | null {
-  if (kind === "task_failed") return null;
+  if (kind === "task_failed" || kind === "teammate_report") return null;
   const normalized = message.toLowerCase();
   if (normalized.includes("timezone") || normalized.includes("time zone")) return "timezone";
   if (normalized.includes("cron")) return "cron";
@@ -155,7 +167,7 @@ function describedBy(helpID: string, errorID: string, hasError: boolean): string
 
 export function TaskScheduleControl({
   dialog,
-  responsibilityProjectID,
+  responsibility,
   schedule,
   occurrences,
   availability = "loaded",
@@ -172,8 +184,17 @@ export function TaskScheduleControl({
   const defaultKind = dialog?.defaultKind ?? "once";
   const [kind, setKind] = useState<TaskScheduleRecord["kind"]>(schedule?.kind ?? defaultKind);
   const [sourceID, setSourceID] = useState(schedule?.source_task_id ?? "");
-  const { sources, refresh } = useFailureSources(
-    open && kind === "task_failed" ? responsibilityProjectID : undefined,
+  const [consent, setConsent] = useState(false);
+  const review = kind === "teammate_report";
+  const eventTrigger = review || kind === "task_failed";
+  const eligible = Boolean(
+    responsibility?.report_trigger_reviewer && responsibility.teammate?.teammate_id,
+  );
+  const { sources, refresh } = useScheduleSources(
+    open && (kind === "task_failed" || (review && eligible))
+      ? responsibility?.project_id
+      : undefined,
+    review ? responsibility?.teammate?.teammate_id : undefined,
   );
   const selected = sources?.tasks.find((task) => task.id === sourceID);
   const [enabled, setEnabled] = useState(true);
@@ -190,21 +211,30 @@ export function TaskScheduleControl({
   const runAtRef = useRef<HTMLInputElement>(null);
   const cronRef = useRef<HTMLInputElement>(null);
   const failureRef = useRef<HTMLInputElement>(null);
+  const reportRef = useRef<HTMLInputElement>(null);
   const timezoneRef = useRef<HTMLInputElement>(null);
   const timezoneOptions = useMemo(availableTimezones, []);
   const busy = operation !== null;
   const scheduleUnavailable = availability !== "loaded";
   const formDisabled = disabled || busy || scheduleUnavailable;
+  const pauseExisting = !enabled && sourceID === schedule?.source_task_id && kind === schedule.kind;
   const invalidSource =
-    kind === "task_failed" &&
-    (!sourceID || (!selected && (enabled || sourceID !== schedule?.source_task_id)));
-  const initialFocusRef =
-    kind === "task_failed" ? failureRef : kind === "once" ? runAtRef : cronRef;
+    eventTrigger &&
+    !pauseExisting &&
+    (!selected || (review && (!eligible || (enabled && !consent))));
+  const initialFocusRef = review
+    ? reportRef
+    : kind === "task_failed"
+      ? failureRef
+      : kind === "once"
+        ? runAtRef
+        : cronRef;
 
   useEffect(() => {
     if (!open) return;
     setKind(schedule?.kind ?? defaultKind);
     setSourceID(schedule?.source_task_id ?? "");
+    setConsent(false);
     setEnabled(schedule?.enabled ?? true);
     setTimezone(schedule?.kind === "cron" ? schedule.timezone : browserTimezone());
     setRunAt(toLocalDateTimeInput(schedule?.run_at));
@@ -248,7 +278,7 @@ export function TaskScheduleControl({
 
   async function submit() {
     if (formDisabled || invalidSource) return;
-    const normalizedTimezone = kind === "task_failed" ? "UTC" : timezone.trim();
+    const normalizedTimezone = eventTrigger ? "UTC" : timezone.trim();
     if (!normalizedTimezone) {
       showFieldError("timezone", "Choose an IANA timezone.");
       return;
@@ -258,7 +288,7 @@ export function TaskScheduleControl({
       timezone: normalizedTimezone,
       enabled,
     };
-    if (kind === "task_failed") {
+    if (eventTrigger) {
       payload.source_task_id = sourceID;
     } else if (kind === "once") {
       const parsedRunAt = new Date(runAt);
@@ -447,7 +477,11 @@ export function TaskScheduleControl({
                 {schedule.next_run_at && (
                   <>
                     <dt style={{ color: "var(--t3)" }}>
-                      {schedule.kind === "task_failed" ? "Failure received" : "Next Run"}
+                      {schedule.kind === "teammate_report"
+                        ? "Report received"
+                        : schedule.kind === "task_failed"
+                          ? "Failure received"
+                          : "Next Run"}
                     </dt>
                     <dd style={{ margin: 0, color: "var(--t0)" }}>
                       <time dateTime={schedule.next_run_at}>
@@ -460,7 +494,7 @@ export function TaskScheduleControl({
             )}
             <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
               <legend className="field-label">
-                {responsibilityProjectID ? "Trigger" : "Frequency"}
+                {responsibility?.project_id ? "Trigger" : "Frequency"}
               </legend>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 7 }}>
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -491,37 +525,56 @@ export function TaskScheduleControl({
                   />
                   Recurring
                 </label>
-                {responsibilityProjectID && (
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <input
-                      ref={failureRef}
-                      type="radio"
-                      name="schedule-kind"
-                      value="task_failed"
-                      checked={kind === "task_failed"}
-                      disabled={formDisabled}
-                      onChange={() => {
-                        setKind("task_failed");
-                        setFieldErrors({});
-                      }}
-                    />
-                    When a Task fails
-                  </label>
-                )}
+                {responsibility?.project_id &&
+                  (["task_failed", "teammate_report"] as const).map((trigger) => (
+                    <label
+                      key={trigger}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                    >
+                      <input
+                        ref={trigger === "teammate_report" ? reportRef : failureRef}
+                        type="radio"
+                        name="schedule-kind"
+                        value={trigger}
+                        checked={kind === trigger}
+                        disabled={formDisabled}
+                        onChange={() => {
+                          setKind(trigger);
+                          setSourceID(
+                            schedule?.kind === trigger ? (schedule.source_task_id ?? "") : "",
+                          );
+                          setConsent(false);
+                          setFormError("");
+                          setFieldErrors({});
+                        }}
+                      />
+                      {trigger === "teammate_report"
+                        ? "When a teammate reports"
+                        : "When a Task fails"}
+                    </label>
+                  ))}
               </div>
             </fieldset>
 
-            {kind === "task_failed" ? (
+            {review && !eligible ? (
+              <span role="status" className="field-hint">
+                For automatic reviews, create recurring work with a cost ceiling and a read-only
+                policy without network or browser access, such as Review QA.
+              </span>
+            ) : eventTrigger ? (
               <div className="field">
                 <label className="field-label" htmlFor="task-schedule-source">
-                  Watch project Task
+                  {review ? "Review reports from" : "Watch project Task"}
                 </label>
                 <select
                   id="task-schedule-source"
                   className="input"
                   value={sourceID}
                   disabled={formDisabled || !sources?.tasks.length}
-                  onChange={(event) => setSourceID(event.target.value)}
+                  onChange={(event) => {
+                    setSourceID(event.target.value);
+                    setConsent(false);
+                  }}
                   aria-describedby="task-schedule-source-help"
                 >
                   <option value="">Choose a Task</option>
@@ -556,13 +609,15 @@ export function TaskScheduleControl({
                     <span role="status">
                       {sourceID
                         ? "The saved Task is not in this list. Pause the trigger or choose another Task."
-                        : "Create a regular Task in this project first."}
+                        : review
+                          ? "Enable recurring work for another teammate in this project first."
+                          : "Create a regular Task in this project first."}
                     </span>
                   )}
                 <span className="field-hint" id="task-schedule-source-help">
-                  From the latest 200 project Tasks, excluding conversations and other
-                  responsibilities. Only new failed Runs trigger work. The teammate runs its saved
-                  instructions without the failed Task’s files, prompt or output.
+                  {review
+                    ? "Choose another teammate’s active recurring or failure-triggered work from the latest 200 project Tasks. Reviews cannot trigger reviews."
+                    : "From the latest 200 project Tasks, excluding conversations and other responsibilities. Only new failed Runs trigger work. The teammate runs its saved instructions without the failed Task’s files, prompt or output."}
                 </span>
               </div>
             ) : kind === "once" ? (
@@ -664,7 +719,7 @@ export function TaskScheduleControl({
               </div>
             )}
 
-            {kind !== "task_failed" && (
+            {!eventTrigger && (
               <div className="field">
                 <label className="field-label" htmlFor="task-schedule-timezone">
                   Timezone
@@ -719,7 +774,10 @@ export function TaskScheduleControl({
                 name="schedule-enabled"
                 disabled={formDisabled}
                 checked={enabled}
-                onChange={(event) => setEnabled(event.target.checked)}
+                onChange={(event) => {
+                  setEnabled(event.target.checked);
+                  setConsent(false);
+                }}
                 style={{ marginTop: 2 }}
               />
               <span>
@@ -730,13 +788,61 @@ export function TaskScheduleControl({
               </span>
             </label>
 
+            {review && eligible && responsibility && (
+              <div
+                style={{
+                  display: "grid",
+                  gap: 8,
+                  fontSize: 12,
+                  lineHeight: 1.5,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                <div>
+                  <strong>
+                    {responsibility.teammate?.name} · {responsibility.title}
+                  </strong>
+                  <br />
+                  {responsibility.agent_preset_id} · Read-only tools · Network and browser off ·
+                  Approvals: {responsibility.agent_preset_approval_policy || "runtime default"}
+                  <br />
+                  {responsibility.working_directory
+                    ? `Fresh copy of ${responsibility.working_directory}`
+                    : "Fresh empty workspace"}{" "}
+                  · Ceiling per run: $
+                  {((responsibility.budget_micros_usd ?? 0) / 1_000_000).toFixed(6)}
+                  <br />
+                  Requested route: {responsibility.requested_provider || "Any provider"} ·{" "}
+                  {responsibility.requested_model || "Runtime default"}
+                </div>
+                <span className="field-hint">
+                  Each new successful report can send up to 1,600 characters or 16 lines of the
+                  final answer to this Task’s model. Reports may contain sensitive text. No source
+                  files, private memory, logs or permissions are attached.
+                </span>
+                {enabled && (
+                  <label style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={consent}
+                      disabled={formDisabled || !selected}
+                      onChange={(event) => setConsent(event.target.checked)}
+                    />
+                    Share future excerpts and start paid reviews automatically
+                  </label>
+                )}
+              </div>
+            )}
+
             <div
               id="task-schedule-runtime-note"
               style={{ fontSize: 12, lineHeight: 1.55, color: "var(--t2)" }}
             >
-              {kind === "task_failed"
-                ? "Hecate combines pending failures into one Run and skips it if this responsibility is busy. Normal approvals and costs apply. Pausing discards unstarted triggers, not active Runs."
-                : "This Hecate runtime starts scheduled Runs. After downtime, missed times coalesce into one Run; if another Run is active, that occurrence is skipped. Normal approvals still apply."}
+              {review
+                ? "Reviews return to Inbox. Only the newest pending report is used. Busy reviewers skip a run. Pause or remove this schedule to discard pending reviews; active runs continue."
+                : kind === "task_failed"
+                  ? "Hecate combines pending failures into one Run and skips it if this responsibility is busy. Normal approvals and costs apply. Pausing discards unstarted triggers, not active Runs."
+                  : "This Hecate runtime starts scheduled Runs. After downtime, missed times coalesce into one Run; if another Run is active, that occurrence is skipped. Normal approvals still apply."}
             </div>
 
             {formError && (
@@ -792,7 +898,7 @@ export function TaskScheduleControl({
                         >
                           {occurrence.source_run_id && (
                             <span style={{ display: "block" }}>
-                              Failed Task {occurrence.source_task_id} · Run{" "}
+                              Source Task {occurrence.source_task_id} · Run{" "}
                               {occurrence.source_run_id}
                             </span>
                           )}

@@ -1,5 +1,7 @@
 export type TaskRecord = {
   failure_trigger_source?: boolean;
+  report_trigger_candidate?: boolean;
+  report_trigger_reviewer?: boolean;
   workspace_skills?: import("./workspace-skill").WorkspaceSkillInfo[];
   id: string;
   title: string;
@@ -140,7 +142,7 @@ export type TaskRunSourceRefRecord = {
 export type TaskScheduleRecord = {
   id: string;
   task_id: string;
-  kind: "once" | "cron" | "task_failed";
+  kind: "once" | "cron" | "task_failed" | "teammate_report";
   source_task_id?: string;
   cron_expression?: string;
   timezone: string;

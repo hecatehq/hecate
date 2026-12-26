@@ -279,6 +279,10 @@ export function RecurringTaskForm({
           </div>
           <label className="field">
             <span className="field-label">Cost ceiling per run (USD, optional)</span>
+            <span className="field-hint">
+              Required for automatic report reviews. Choose a read-only policy without network or
+              browser access.
+            </span>
             <input
               className="input"
               type="number"

@@ -729,12 +729,15 @@ flowchart TD
     ScheduleApi -->|"on enable for named work"| Admission["Check membership and applicable source"]
     ScheduleApi --> ScheduleState["Schedule state<br/>+ occurrence ledger"]
     Failure["First failed Run transition"] -->|"same project, explicit source Task"| Pending["Replace pending signal<br/>with latest Run ID"]
+    Success["Completed cron or failure-triggered responsibility"] -->|"opt-in peer review only"| Pending
     Pending -->|"same terminal commit"| ScheduleState
     Clock["In-process scheduler<br/>polls due times"] --> Scheduler["Schedule manager"]
     Scheduler -->|"list due"| ScheduleState
     ScheduleState -->|"atomic claim + advance"| Scheduler
     Scheduler -->|"no active Run"| Runner
     Runner -->|"each new named attempt"| Admission
+    Admission -->|"review: pin both memberships"| Excerpt["Exact final summary · bounded untrusted quote"]
+    Excerpt -->|"reviewer Run only"| Workspace
     Scheduler -->|"another Run active"| Skipped["Occurrence skipped<br/>(no backlog)"]
 
     Runner -->|"agent_loop, incomplete explicit route"| ErrModel["422 model_not_configured<br/>(no run created)"]
@@ -836,6 +839,15 @@ Key invariants:
   outstanding event claims in the same write; the ordinary scheduled Run
   admission fence protects against a stale worker. No prompt or tool
   output passes from the source to the reacting Task.
+- **Report reviews are one hop.** A completed recurring responsibility
+  can arm a different project teammate's review through the same terminal
+  commit and event ledger. The frozen Run kind and matching source receipt
+  prevent manual work or a review from becoming a signal after a schedule
+  edit. Losing eligibility as a source pauses downstream reviews and retires
+  unstarted claims. Admission pins both memberships and selects only the
+  exact final-answer artifact. The bounded untrusted quote is durable input
+  to the reviewer Run; the reviewer keeps its own read-only policy, budget
+  and workspace. Neither Inbox nor Cairnline drives execution.
 - **Catch-up is bounded.** A due one-time Schedule produces one occurrence.
   Missed recurring times coalesce into one occurrence, then advance to the
   first time after the current clock. If any Run is active—including

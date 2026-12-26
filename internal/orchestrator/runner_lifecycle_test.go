@@ -597,6 +597,46 @@ func TestResumeTaskCarriesForwardContextPacket(t *testing.T) {
 	}
 }
 
+func TestReviewRecoveryBeforeConversationCheckpoint(t *testing.T) {
+	t.Parallel()
+	for _, action := range []string{"retry", "resume"} {
+		t.Run(action, func(t *testing.T) {
+			ctx, store := t.Context(), taskstate.NewMemoryStore()
+			runner := NewRunner(slog.New(slog.NewJSONHandler(io.Discard, nil)), store, nil, Config{QueueWorkers: 0})
+			task := types.Task{ID: "review", Prompt: "Check claims", ExecutionKind: "agent_loop", WorkingDirectory: t.TempDir(), Status: "failed"}
+			prior := types.TaskRun{
+				ID: "first", TaskID: task.ID, Number: 1, Status: "failed", StartedAt: time.Now(), FinishedAt: time.Now(),
+				ScheduleKind: taskstate.TaskScheduleKindTeammateReport, ScheduleID: "rule", ScheduleOccurrenceID: "occurrence",
+				ScheduledFor: time.Now(), ReviewExcerpt: "Release blocked.", ReviewTruncated: true,
+			}
+			if _, err := store.CreateTask(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.CreateRun(ctx, prior); err != nil {
+				t.Fatal(err)
+			}
+			var result *StartTaskResult
+			var err error
+			if action == "resume" {
+				result, err = runner.ResumeTask(ctx, task, prior, "interrupted", defaultResourceID)
+			} else {
+				result, err = runner.RetryTask(ctx, task, prior, defaultResourceID)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, found, err := store.GetRun(ctx, task.ID, result.Run.ID)
+			if !found || err != nil || run.ScheduleID != "" || run.ScheduleKind != "" || run.ScheduleOccurrenceID != "" || !run.ScheduledFor.IsZero() {
+				t.Fatalf("manual attempt inherited a schedule: %+v %v", run, err)
+			}
+			msgs, _ := hydrateConversation(ExecutionSpec{Task: task, Run: run})
+			if got := msgs[len(msgs)-1].Content; got != scheduledReviewPrompt(task, prior) || got == task.Prompt {
+				t.Fatalf("lost review input: %q", got)
+			}
+		})
+	}
+}
+
 func TestRetryTaskCarriesForwardPlainToolVerificationFence(t *testing.T) {
 	t.Parallel()
 
