@@ -4,7 +4,7 @@ import { useApprovals } from "../../app/state/approvals";
 import { useChat } from "../../app/state/chat";
 import { pendingChatAttachmentKind } from "../../app/state/_shared";
 import { useProvidersAndModels } from "../../app/state/providersAndModels";
-import { useProjects } from "../../app/state/projects";
+import { ConversationProjectScope, useProjects } from "../../app/state/projects";
 import { useRuntime } from "../../app/state/runtime";
 import { useSettings } from "../../app/state/settings";
 import { useChatActions } from "../../app/state/coordinators/chat";
@@ -182,7 +182,22 @@ function chatImageInputDisabledReason(capability: ImageInputCapability, model: s
   return "";
 }
 
-export function ChatView({
+export function ChatView(props: Props) {
+  const { activeChatSession, activeChatSessionID } = useChat().state;
+  // An empty ID means No project. Only a confirmed conversation owns the
+  // selection. Otherwise follow the current project while navigation settles.
+  const projectID =
+    activeChatSessionID && activeChatSession?.id === activeChatSessionID
+      ? (activeChatSession.project_id?.trim() ?? "")
+      : undefined;
+  return (
+    <ConversationProjectScope projectID={projectID}>
+      <ChatWorkspace {...props} />
+    </ConversationProjectScope>
+  );
+}
+
+function ChatWorkspace({
   focusMessageID,
   focusRequest,
   onNavigate,
