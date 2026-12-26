@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState, type RefObject } from "react";
 import { activeGoal, goalOwnerMatches, projectGoalBlock } from "../../lib/project-chat-recipient";
 import type { ChatGoalRecord, ChatSessionRecord } from "../../types/chat";
 import type { ChatGoalRequest } from "../../types/teammate";
@@ -26,6 +26,7 @@ type Props = {
   unavailable: boolean;
   message: string;
   focusMessage: () => void;
+  detailsRef?: RefObject<HTMLDetailsElement | null>;
 };
 
 export function useTeammateGoal({
@@ -39,6 +40,7 @@ export function useTeammateGoal({
   unavailable,
   message,
   focusMessage,
+  detailsRef,
 }: Props) {
   const goal = session?.goal;
   const owner = recipient?.selected;
@@ -81,7 +83,7 @@ export function useTeammateGoal({
   const controls = session && (goal || selected || (owner && !unavailable)) && (
     <div style={{ maxWidth: "100%", fontSize: 12, color: "var(--t1)", overflowWrap: "anywhere" }}>
       {goal && (
-        <details key={goal.turn_id} open={Boolean(selected)}>
+        <details ref={detailsRef} key={goal.turn_id} open={Boolean(selected)}>
           <summary style={{ cursor: "pointer", paddingBlock: 5 }}>
             <span aria-live="polite">
               Goal · @{goal.teammate.name} · {statusLabels[goal.status]} · {goal.steps}{" "}

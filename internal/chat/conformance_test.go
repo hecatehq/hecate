@@ -56,6 +56,10 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreProjectTeammate(t, factory(t))
 	})
+	t.Run(name+"/GoalInbox", func(t *testing.T) {
+		t.Parallel()
+		runStoreGoalInbox(t, factory(t))
+	})
 	t.Run(name+"/AvailableCommandsRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		runStoreAvailableCommandsRoundTrip(t, factory(t))

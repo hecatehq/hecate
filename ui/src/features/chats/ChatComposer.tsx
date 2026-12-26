@@ -177,6 +177,7 @@ export type ChatComposerProps = {
   // Cross-region ref. ChatView owns creation so onSelectSession can
   // focus the textarea without reaching into composer internals.
   textareaRef: RefObject<HTMLTextAreaElement | null>;
+  goalDetailsRef?: RefObject<HTMLDetailsElement | null>;
   compactLayout?: boolean;
 
   // Composer gating.
@@ -449,6 +450,7 @@ export function ChatComposer(props: ChatComposerProps) {
       activeQueuedChatMessages.length > 0,
     message,
     focusMessage: () => textareaRef.current?.focus(),
+    detailsRef: props.goalDetailsRef,
   });
   const sendDisabled =
     setupSendDisabled ||

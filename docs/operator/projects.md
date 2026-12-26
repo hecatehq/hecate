@@ -298,6 +298,29 @@ available and the teammate's membership hasn't changed. Removing and
 re-adding someone doesn't reactivate old work. Pause or delete the old
 Schedule from **Tasks**, then set up new work for the current member.
 
+### Teammate inbox
+
+Open **Inbox** in the status bar. When there's work to review the button
+reads **Waiting for you**. Approvals appear first and can only be resolved
+in the original Task or Chat. The **Teammates** section shows:
+
+- **Background goals** that need your input or review, paused, failed or
+  were interrupted. Open the conversation to inspect the latest report.
+  If a linked Task is still running or waiting for approval, check the Task
+  first. Opening a goal never continues it.
+- **Recurring work** whose latest trigger failed to start, or whose latest
+  scheduled run failed. Open the Task to check its schedule or failed run.
+  Pausing the schedule or a newer successful occurrence clears the alert.
+
+Use **Hide** to set a teammate item aside until this tab reloads.
+**Show hidden** lets you restore it. A new launch, occurrence or changed
+status can bring the work back. You can't hide approvals.
+
+This is a view of current work, not a notification history. It shows up
+to 50 teammate items, newest first, considering the 200 most recently
+active goals. Check individual Chats and Tasks for older work. An unavailable
+section doesn't mean it's empty; refresh it to try again.
+
 ## Work Flow
 
 For each work item:

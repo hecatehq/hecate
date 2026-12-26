@@ -15,6 +15,11 @@ func (f TaskFilter) validResponsibilityScope() bool {
 		hasTeammateScope(*f.ProjectID, *f.Responsibility)
 }
 
+func isNativeResponsibility(task *types.Task) bool {
+	return task.IsTeammateResponsibility() && task.PersonalTeammateID == "" && task.TeammateRecall == nil &&
+		task.ExecutionKind == "agent_loop" && task.WorkflowMode == "" && task.WorkflowVersion == ""
+}
+
 func (s *MemoryStore) listResponsibilitiesLocked(ctx context.Context, filter TaskFilter) ([]types.Task, error) {
 	if !filter.validResponsibilityScope() {
 		return nil, nil
@@ -29,8 +34,7 @@ func (s *MemoryStore) listResponsibilitiesLocked(ctx context.Context, filter Tas
 		if task.ID != id || (filter.Status != "" && task.Status != filter.Status) ||
 			task.ProjectID != *filter.ProjectID || task.Teammate.TeammateID != member.TeammateID ||
 			task.Teammate.RoleID != member.RoleID || task.Teammate.MembershipRevision != member.MembershipRevision ||
-			task.ExecutionKind != "agent_loop" || task.WorkflowMode != "" || task.WorkflowVersion != "" ||
-			task.PersonalTeammateID != "" || task.TeammateRecall != nil || !task.IsTeammateResponsibility() {
+			!isNativeResponsibility(&task) {
 			continue
 		}
 		i := sort.Search(len(ids), func(i int) bool {
@@ -57,19 +61,24 @@ func (s *SQLiteStore) responsibilityQuery() (where, order string) {
 	if s.client.Dialect() == storage.DialectPostgres {
 		cast, collation = "::json", ` COLLATE "C"`
 	}
-	// The origin and role fields are always serialized, including empty
-	// strings. Missing values are not proof of standalone or roleless work.
 	where = fmt.Sprintf(`
-		payload%[1]s ->> 'ID' = id
+		%[2]s
 		AND payload%[1]s ->> 'ProjectID' = ?
 		AND payload%[1]s -> 'Teammate' ->> 'TeammateID' = ?
 		AND payload%[1]s -> 'Teammate' ->> 'RoleID' = ?
-		AND payload%[1]s -> 'Teammate' ->> 'MembershipRevision' = ?
+		AND payload%[1]s -> 'Teammate' ->> 'MembershipRevision' = ?`, cast, nativeResponsibilityWhere(cast))
+	return where, "updated_at DESC, id" + collation + " DESC"
+}
+
+func nativeResponsibilityWhere(cast string) string {
+	// The origin and role fields are always serialized, including empty
+	// strings. Missing values are not proof of standalone or roleless work.
+	return fmt.Sprintf(`
+		payload%[1]s ->> 'ID' = id
 		AND payload%[1]s ->> 'ExecutionKind' = 'agent_loop'
 		AND payload%[1]s ->> 'WorkflowMode' = '' AND payload%[1]s ->> 'WorkflowVersion' = ''
 		AND COALESCE(payload%[1]s ->> 'PersonalTeammateID', '') = ''
 		AND payload%[1]s -> 'TeammateRecall' IS NULL
 		AND payload%[1]s ->> 'OriginKind' = '' AND payload%[1]s ->> 'OriginID' = ''
 		AND payload%[1]s ->> 'AssignmentID' = '' AND payload%[1]s ->> 'WorkItemID' = ''`, cast)
-	return where, "updated_at DESC, id" + collation + " DESC"
 }

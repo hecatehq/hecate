@@ -192,6 +192,13 @@ of normal project history. A restart loses launch authority; preserve
 pending Task approvals and require an explicit versioned continuation.
 Do not silently replace a goal, replay a draft or schedule it.
 
+The teammate inbox is a bounded, read-only Hecate projection. Reduce sparse
+goal metadata through `chatapp.CurrentGoal` with the live overlay; exclude
+active linked Runs and pending approvals. Only the newest occurrence of an
+enabled recurring responsibility can signal a failure. Never copy transcript,
+report, instructions or failure payloads into the inbox, reconstruct membership
+from today's roster, or turn a notification into launch authority.
+
 Recurring teammate work is a standalone Hecate Task, not a goal, Chat,
 portable role or assignment. Resolve the current roster member under the
 project/roster gate, freeze a tools-enabled Task policy via

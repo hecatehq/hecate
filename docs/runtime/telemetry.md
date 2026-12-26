@@ -306,6 +306,10 @@ Normalized results are:
 
 ### Project learning
 
+`teammates.inbox` marks a read-only snapshot of current goal and recurring
+work signals. It carries no item IDs, titles, reports or failure details.
+Approval reads keep their separate `approvals.pending` span.
+
 `teammates.responsibilities.list` and `teammates.responsibilities.create`
 mark roster requests. They carry the backend and HTTP method, not the owner,
 folder, title or instructions. Scheduled work uses normal Task Run traces.

@@ -807,6 +807,30 @@ runs can still return `404 not_found` when no stored or linked packet exists.
 
 ## Approval endpoints
 
+### Teammate inbox
+
+`GET /hecate/v1/teammate-inbox` is read-only and remote-safe
+(`Cache-Control: private, no-store`). The object is `teammate_inbox`; `data`
+contains up to 50 current items, newest activity first. `has_more` indicates
+that results or the scan of the 200 most recently active project goals
+were truncated. Older goals may not need attention. This isn't an event log.
+
+Common fields: `project_id`, `teammate_id`, `teammate_name`, `updated_at`
+(UTC), `source` and `status`. Attribution comes from the original work.
+
+- `source: goal` — `session_id`, `goal_id`, `turn_id`; status `blocked`,
+  `paused`, `interrupted`, `failed` or `review`. Only the current launch is
+  considered. Active work and pending approvals don't generate a second alert.
+- `source: responsibility` — `task_id`, `title`, `occurrence_id`; status
+  `trigger_failed` (no run) or `run_failed` (includes `run_id`). Only the
+  newest occurrence of an enabled recurring teammate Task qualifies. A
+  failed run must still be the Task's latest run and match the occurrence.
+
+No transcript, goal report, instructions, workspace path or failure detail
+is returned. A source error fails this snapshot independently of pending
+approvals. Re-read the owner before acting; this endpoint neither acknowledges
+notifications nor grants permission to start work.
+
 ### Pending approval inbox
 
 `GET /hecate/v1/approvals/pending` is a read-only, remote-safe snapshot

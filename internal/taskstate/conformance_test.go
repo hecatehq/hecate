@@ -30,6 +30,32 @@ type StoreFactory func(t *testing.T) Store
 // assertion) stay as standalone tests in their backend's _test.go.
 func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 	t.Helper()
+	t.Run(name+"/ActiveGoalSessions", func(t *testing.T) {
+		t.Parallel()
+		store := factory(t)
+		ctx := t.Context()
+		for _, status := range []string{"queued", "running", "awaiting_approval", "failed", "cancelled", "completed"} {
+			if _, err := store.CreateTask(ctx, types.Task{ID: "task-" + status, Status: status, OriginKind: "chat", OriginID: status}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.CreateRun(ctx, types.TaskRun{ID: status, TaskID: "task-" + status, Status: status, GoalProviderInstance: types.ProviderInstanceIdentity{ID: "provider", Kind: "runtime"}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := store.CreateTask(ctx, types.Task{ID: "normal", OriginKind: "chat", OriginID: "normal"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.CreateRun(ctx, types.TaskRun{ID: "normal", TaskID: "normal", Status: "running"}); err != nil {
+			t.Fatal(err)
+		}
+		reader := store.(interface {
+			ActiveGoalSessions(context.Context, []string) (map[string]bool, error)
+		})
+		got, err := reader.ActiveGoalSessions(ctx, []string{"running", "normal", "missing", "failed", "awaiting_approval", "cancelled", "completed", "running"})
+		if err != nil || !reflect.DeepEqual(got, map[string]bool{"running": true, "awaiting_approval": true}) {
+			t.Fatalf("active inbox runs = %v, %v", got, err)
+		}
+	})
 	t.Run(name+"/WorkspaceSkillsRoundTrip", func(t *testing.T) {
 		runStoreWorkspaceSkillsRoundTrip(t, factory(t))
 	})

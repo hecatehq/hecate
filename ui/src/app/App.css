@@ -258,28 +258,50 @@ html[data-tauri-os="macos"] .hecate-shell {
   padding: 0;
   list-style: none;
 }
-.approval-inbox-note {
-  color: var(--t1);
-  margin: 0 0 12px;
+.approval-inbox-section + .approval-inbox-section {
+  margin-top: 20px;
 }
-.approval-inbox-list button {
+.approval-inbox-section h3 {
+  color: var(--t0);
+  font-size: 14px;
+  margin: 0;
+}
+.approval-inbox-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.approval-inbox-section p {
+  color: var(--t1);
+  margin: 6px 0 0;
+}
+.approval-inbox-list li {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--border);
+}
+.approval-inbox-list:not(:empty) {
+  margin-top: 10px;
+}
+.approval-inbox-open {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 12px;
-  width: 100%;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
   padding: 12px 6px;
   background: transparent;
   border: none;
-  border-top: 1px solid var(--border);
   color: var(--t0);
   cursor: pointer;
   text-align: left;
   font: inherit;
   overflow-wrap: anywhere;
 }
-.approval-inbox-list button:hover,
-.approval-inbox-list button:focus-visible {
+.approval-inbox-open:hover,
+.approval-inbox-open:focus-visible {
   background: var(--teal-bg);
 }
 .approval-inbox-list small,
@@ -289,7 +311,7 @@ html[data-tauri-os="macos"] .hecate-shell {
   font: 12px var(--font-mono);
   margin-top: 4px;
 }
-.approval-inbox-list button > span:last-child {
+.approval-inbox-open > span:last-child {
   font-size: 20px;
   color: var(--teal);
 }

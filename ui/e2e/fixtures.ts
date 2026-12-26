@@ -1106,6 +1106,9 @@ export async function mockGatewayAPIs(
   await page.route("/hecate/v1/approvals/pending", async (route) => {
     await route.fulfill(ok({ object: "pending_approvals", data: [], has_more: false }));
   });
+  await page.route("/hecate/v1/teammate-inbox", async (route) => {
+    await route.fulfill(ok({ object: "teammate_inbox", data: [], has_more: false }));
+  });
   await page.route("/hecate/v1/chat/sessions/*/approvals*", async (route) => {
     await route.fulfill(ok({ object: "chat_approvals", data: [] }));
   });
