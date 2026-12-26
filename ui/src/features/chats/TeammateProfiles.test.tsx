@@ -12,6 +12,7 @@ import type { ChatSessionSummaryRecord } from "../../types/chat";
 import { TeammateProfiles } from "./TeammateProfiles";
 
 vi.mock("../../lib/api", () => ({
+  ApiError: class extends Error {},
   getProjectRoster: vi.fn(),
   getTeammateActivity: vi.fn(),
   getTeammates: vi.fn(),
@@ -54,6 +55,7 @@ function setup(projectID = "", sessions: ChatSessionSummaryRecord[] = [thread]) 
     sessions,
     onOpenSession: vi.fn(async () => {}),
     onOpenTask: vi.fn(),
+    onOpenProjectRoster: vi.fn(),
     onCreate: vi.fn(),
   };
   render(<TeammateProfiles {...props} />);
@@ -66,6 +68,28 @@ describe("TeammateProfiles", () => {
     vi.mocked(getTeammateActivity).mockRejectedValue(new Error("offline"));
     vi.mocked(getTeammates).mockResolvedValue({ object: "teammates", data: [sam] });
     vi.mocked(getProjectRoster).mockResolvedValue({ object: "project_roster", data: [member] });
+  });
+  it("offers roster setup only after confirming the selected project is empty", async () => {
+    vi.mocked(getProjectRoster)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ object: "project_roster", data: [] });
+    const props = setup("proj");
+    const open = { name: "Open project roster" };
+    expect(screen.queryByRole("button", open)).toBeNull();
+    await screen.findByText(/Could not load the roster/);
+    expect(screen.queryByRole("button", open)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh profiles" }));
+    fireEvent.click(await screen.findByRole("button", open));
+    expect(props.onOpenProjectRoster).toHaveBeenCalledWith("proj");
+    expect(props.onOpenSession).not.toHaveBeenCalled();
+    expect(props.onCreate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh profiles" }));
+    await screen.findByRole("button", { name: "Profile for Sam" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search profiles" }), {
+      target: { value: "absent" },
+    });
+    expect(screen.getByText("No matching profiles")).toBeVisible();
+    expect(screen.queryByRole("button", open)).toBeNull();
   });
   it("shows goals by owner even when someone else started the conversation", async () => {
     vi.mocked(getTeammateActivity).mockResolvedValue({

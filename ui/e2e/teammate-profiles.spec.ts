@@ -225,6 +225,42 @@ test("browse profiles without creating work or disturbing a draft, then reopen t
   expect(gateway.chatMessagePayloads).toHaveLength(0);
 });
 
+test("phone profiles open the selected empty roster without starting work", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const project = { ...MOCK_PROJECTS[0], id: "other", name: "Other project", roots: [] };
+  await mockGatewayAPIs(page, { ...settings, projects: [MOCK_PROJECTS[0], project] });
+  await page.route("/hecate/v1/projects/other", (route) =>
+    route.fulfill({ json: { object: "project", data: project } }),
+  );
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.fulfill({ json: { object: "teammates", data: [athena] } }),
+  );
+  await page.route("/hecate/v1/projects/other/roster", (route) =>
+    route.fulfill({ json: { object: "project_roster", data: [] } }),
+  );
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() !== "GET" &&
+      /\/(chat\/sessions|roster|teammates|tasks)\b/.test(request.url())
+    ) {
+      writes.push(request.url());
+    }
+  });
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Expand projects" }).click();
+  await page.getByRole("button", { name: "Project Other project", exact: true }).click();
+  await page.getByRole("button", { name: "Open project roster" }).click();
+  await expect(page).toHaveURL(/\/projects\?project=other&roster=1$/);
+  const roster = page.getByRole("dialog", { name: "Project roster" });
+  await expect(roster.getByText(/Other project/)).toBeVisible();
+  await expect(roster.getByRole("button", { name: "Add teammate" })).toBeEnabled();
+  expect(await roster.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(writes).toEqual([]);
+});
+
 test("phone profiles stay on the selected roster without opening a thread", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 });
   await page.unrouteAll({ behavior: "ignoreErrors" });

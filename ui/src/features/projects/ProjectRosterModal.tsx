@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { ProjectRootRecord, ProjectWorkRoleRecord } from "../../types/project";
@@ -17,6 +17,7 @@ import type { RosterChange, useProjectRoster } from "./useProjectRoster";
 
 type Props = {
   projectName: string;
+  returnFocusRef?: RefObject<HTMLButtonElement | null>;
   roots: ProjectRootRecord[];
   providerOptions: ProviderOption[];
   onOpenTask?: (id: string) => void;
@@ -32,6 +33,7 @@ type Review = RosterRemovalReview & { revision: string; changed: boolean };
 
 export function ProjectRosterModal({
   projectName,
+  returnFocusRef,
   roots,
   providerOptions,
   onOpenTask,
@@ -184,7 +186,7 @@ export function ProjectRosterModal({
       return (
         <Modal
           title="Recurring work"
-          returnFocusRef={rosterTrigger}
+          returnFocusRef={returnFocusRef ?? rosterTrigger}
           onClose={onClose}
           footer={null}
         >
@@ -213,7 +215,7 @@ export function ProjectRosterModal({
   return (
     <Modal
       title="Project roster"
-      returnFocusRef={rosterTrigger}
+      returnFocusRef={returnFocusRef ?? rosterTrigger}
       bodyRegionLabel={review ? "Affected work" : undefined}
       dismissible={!pending && !confirmingMemory}
       focusToken={!pending && review ? review : `${mode}:${roster.loading}:${pending}`}

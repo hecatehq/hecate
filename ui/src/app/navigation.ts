@@ -16,6 +16,7 @@ export type ProjectNavigationState = {
   projectID: string | null;
   view: ProjectNavigationView;
   workItemID: string | null;
+  roster?: true;
 };
 
 export type TaskNavigationState = {
@@ -41,6 +42,7 @@ export type ProjectNavigationDestination = {
   projectID?: string | null;
   view?: ProjectNavigationView;
   workItemID?: string | null;
+  roster?: true;
 };
 
 export type TaskNavigationDestination = {
@@ -65,7 +67,7 @@ export type NavigationClickEvent = {
 };
 
 const NAVIGATION_BASE_URL = "http://hecate.local";
-const PROJECT_QUERY_KEYS = ["project", "view", "work"] as const;
+const PROJECT_QUERY_KEYS = ["project", "view", "work", "roster"] as const;
 const TASK_QUERY_KEYS = ["task", "run"] as const;
 const CHAT_QUERY_KEYS = ["chat", "message"] as const;
 const PROJECT_QUERY_VIEWS = new Set<ProjectNavigationView>([
@@ -123,7 +125,10 @@ export function parseNavigationURL(input: NavigationURLInput): ParsedNavigationU
   const workItemID = projectID ? opaqueQueryValue(current.searchParams, "work") : null;
   const rawView = current.searchParams.get("view");
   const view = projectID ? (workItemID ? "work" : projectView(rawView)) : "overview";
-  const project = { projectID, view, workItemID } satisfies ProjectNavigationState;
+  const project: ProjectNavigationState = { projectID, view, workItemID };
+  if (projectID && view === "overview" && current.searchParams.get("roster") === "1") {
+    project.roster = true;
+  }
 
   clearWorkspaceQuery(canonical.searchParams);
   writeProjectQuery(canonical.searchParams, project);
@@ -148,6 +153,7 @@ export function projectNavigationURL(
     projectID,
     view: projectID ? (workItemID ? "work" : (destination.view ?? "overview")) : "overview",
     workItemID,
+    roster: destination.roster,
   };
 
   url.pathname = WORKSPACE_PATHS.projects;
@@ -249,6 +255,9 @@ function writeProjectQuery(params: URLSearchParams, project: ProjectNavigationSt
   }
 
   writeOptionalQueryValue(params, "work", project.workItemID);
+  if (project.projectID && project.view === "overview" && project.roster) {
+    params.set("roster", "1");
+  }
 }
 
 function writeTaskQuery(params: URLSearchParams, task: TaskNavigationState): void {

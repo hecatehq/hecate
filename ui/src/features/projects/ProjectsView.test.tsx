@@ -2229,6 +2229,49 @@ describe("ProjectsView index", () => {
     expect(createProjectWorkItem).not.toHaveBeenCalled();
   });
 
+  it("opens only the requested project roster and clears its route on Escape", async () => {
+    resetProjectWorkMocks();
+    const user = userEvent.setup();
+    const other = { ...project, id: "proj_other", name: "Other project" };
+    vi.mocked(updateProject).mockResolvedValueOnce({ object: "project", data: other });
+    window.localStorage.setItem("hecate.project", project.id);
+    const onNavigate = vi.fn();
+    const navigation = {
+      projectID: other.id,
+      view: "overview",
+      workItemID: null,
+      roster: true,
+    } as const;
+    const { rerender } = render(<ProjectsView navigation={navigation} onNavigate={onNavigate} />, {
+      wrapper: directWrapper({ projects: [project, other], loaded: true }),
+    });
+    const dialog = within(await screen.findByRole("dialog", { name: "Project roster" }));
+    await dialog.findByText(/No teammates yet/);
+    expect(dialog.getByRole("button", { name: "Add teammate" })).toHaveFocus();
+    expect(vi.mocked(getProjectRoster).mock.calls.map(([id]) => id)).toEqual([other.id]);
+    expect(putProjectRosterMember).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(onNavigate).toHaveBeenCalledWith({ projectID: other.id }, "replace");
+    rerender(
+      <ProjectsView navigation={{ ...navigation, roster: undefined }} onNavigate={onNavigate} />,
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Project roster" })).toHaveFocus();
+  });
+
+  it("does not substitute the active project for a missing roster destination", async () => {
+    resetProjectWorkMocks();
+    window.localStorage.setItem("hecate.project", project.id);
+    render(
+      <ProjectsView
+        navigation={{ projectID: "missing", view: "overview", workItemID: null, roster: true }}
+      />,
+      { wrapper: directWrapper({ projects: [project], loaded: true }) },
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(getProjectRoster).not.toHaveBeenCalled();
+  });
+
   it("manages the selected project roster on demand and shows responsibility hints without assigning a teammate", async () => {
     resetProjectWorkMocks();
     window.localStorage.setItem("hecate.project", project.id);

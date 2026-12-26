@@ -521,7 +521,7 @@ function AuthenticatedShell({
   ]);
 
   const handleWorkspaceSelection = useCallback(
-    (workspace: WorkspaceID) => {
+    (workspace: WorkspaceID, project?: ProjectNavigationDestination) => {
       if (chatWorkspaceDiscardPending && workspace !== "chats") {
         settingsActions.setNoticeMessage("error", WORKSPACE_DISCARD_NAVIGATION_MESSAGE);
         return;
@@ -529,9 +529,19 @@ function AuthenticatedShell({
       setMobileMoreOpen(false);
       routedChatSelectionRef.current = null;
       invalidateTaskChatNavigation();
+      if (workspace === "projects" && project && onProjectNavigate) {
+        onProjectNavigate(project);
+        return;
+      }
       onSelectWorkspace(workspace);
     },
-    [chatWorkspaceDiscardPending, invalidateTaskChatNavigation, onSelectWorkspace, settingsActions],
+    [
+      chatWorkspaceDiscardPending,
+      invalidateTaskChatNavigation,
+      onProjectNavigate,
+      onSelectWorkspace,
+      settingsActions,
+    ],
   );
 
   useEffect(() => {

@@ -18,6 +18,7 @@ export function ChatTeammatePicker({
   workspace,
   personalPolicy,
   onCreate,
+  onOpenProjectRoster,
   renderTrigger,
 }: {
   disabled: boolean;
@@ -25,6 +26,7 @@ export function ChatTeammatePicker({
   workspace: string;
   personalPolicy?: AgentPresetRecord;
   onCreate: (selection: NewTeammateChat) => void;
+  onOpenProjectRoster?: (projectID: string) => void;
   renderTrigger?: (trigger: PickerTrigger) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -91,6 +93,7 @@ export function ChatTeammatePicker({
             projectID={projectID}
             workspace={workspace}
             personalPolicy={personalPolicy}
+            onOpenProjectRoster={onOpenProjectRoster}
             onPick={(selection) => {
               close();
               onCreate(selection);
@@ -107,12 +110,14 @@ export function TeammateChoices({
   projectID,
   workspace,
   personalPolicy,
+  onOpenProjectRoster,
   onPick,
 }: {
   disabled: boolean;
   projectID: string;
   workspace: string;
   personalPolicy?: AgentPresetRecord;
+  onOpenProjectRoster?: (projectID: string) => void;
   onPick: (selection: NewTeammateChat) => void;
 }) {
   const {
@@ -185,10 +190,14 @@ export function TeammateChoices({
         <span role="status">Could not load teammates.</span>
       ) : loading ? (
         <span role="status">Loading teammates…</span>
-      ) : (projectID ? !available.length : available.length === 1) ? (
-        <span>
-          {projectID ? "Add a teammate to this project’s roster first." : "No other teammates yet."}
-        </span>
+      ) : projectID && !available.length ? (
+        <EmptyProjectRoster
+          projectID={projectID}
+          disabled={disabled}
+          onOpenProjectRoster={onOpenProjectRoster}
+        />
+      ) : !projectID && available.length === 1 ? (
+        <span>No other teammates yet.</span>
       ) : null}
       {(loadFailed || available.some((item) => item.disabled)) && (
         <button
@@ -198,6 +207,33 @@ export function TeammateChoices({
           onClick={refresh}
         >
           <Icon d={Icons.refresh} size={12} /> Refresh teammates
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function EmptyProjectRoster({
+  projectID,
+  disabled,
+  onOpenProjectRoster,
+}: {
+  projectID: string;
+  disabled: boolean;
+  onOpenProjectRoster?: (projectID: string) => void;
+}) {
+  return (
+    <div style={{ display: "grid", gap: 6, lineHeight: 1.5 }}>
+      <span>Add a teammate to this project’s roster first.</span>
+      {onOpenProjectRoster && (
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          aria-haspopup="dialog"
+          disabled={disabled}
+          onClick={() => onOpenProjectRoster(projectID)}
+        >
+          <Icon d={Icons.users} size={13} /> Open project roster
         </button>
       )}
     </div>
