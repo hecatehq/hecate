@@ -76,6 +76,7 @@ function CurrentWorkDisclosure({ target, onOpenTask, disabled }: Props) {
       </button>
       {open && (
         <section id={id} aria-label="Current work" style={{ padding: "4px 8px", lineHeight: 1.5 }}>
+          <small>Snapshot when opened. Close and reopen to refresh.</small>
           <CurrentWorkList target={target} onOpenTask={onOpenTask} />
         </section>
       )}

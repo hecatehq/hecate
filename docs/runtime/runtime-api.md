@@ -3720,6 +3720,7 @@ remain under `/hecate/v1/chat/sessions`.
 | Method and path                                   | Response object                 | Effect                                                                  |
 | ------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
 | `GET /teammates`                                  | `teammates`                     | List all identities on this runtime, including unused ones.             |
+| `GET /teammate-activity`                          | `teammate_activity`             | Read scoped teammate status and current project goal metadata.          |
 | `GET /teammates/{teammate_id}/outcomes`           | `teammate_outcomes`             | Read a scoped sample of first attempts.                                 |
 | `POST /teammates/{teammate_id}/benchmark/preview` | `teammate_benchmark_preview`    | Review cases and private selection without inference.                   |
 | `POST /teammates/{teammate_id}/benchmark/run`     | `teammate_benchmark`            | Run an explicitly reviewed paired comparison.                           |
@@ -3761,6 +3762,24 @@ including instructions, so an edit can change it without changing the ID.
 An ID without a preview and revision means the profile is unavailable,
 not that the teammate has no profile. This link applies only to native
 teammate conversations, never to assignment launches or External Agents.
+
+For live status, use `GET /hecate/v1/teammate-activity` with exactly
+`?scope=personal` or `?scope=project&project_id=…`. Unknown, duplicate or
+incomplete parameters return `400`. This read-only snapshot uses
+`Cache-Control: private, no-store`. The response echoes `scope` and, for
+projects, `project_id`. Each row in `data` has `teammate_id`, `status`,
+`goals` and, for current project members, `membership_revision`.
+
+- Status precedence: `awaiting_approval`, `running`, `queued`, `blocked`,
+  `review`, `paused`, `failed`, `interrupted`, `idle`. The snapshot considers
+  up to 200 active runs per scope and 200 recent goals per project. If
+  either list is truncated, `has_more` is true and otherwise idle rows
+  report `unknown`.
+- `goals` is empty for personal scope. Each non-cancelled current project
+  goal belongs to its exact owner, not necessarily the conversation starter.
+  Entries contain `session_id`, `goal_id`, `turn_id`, `status`, `launch_steps`
+  (linked Tasks in the latest launch) and `updated_at` (UTC). No transcript,
+  objective or report is returned. Reopen the conversation to act.
 
 For [work history](chat-sessions.md#teammate-work-history), supply exactly
 `?scope=personal` (including for the built-in `personal` contact) or

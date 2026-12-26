@@ -107,6 +107,43 @@ func runStoreGoalInbox(t *testing.T, store Store) {
 		t.Fatalf("unexpected inbox after mutation: %+v", again)
 	}
 
+	projectReader := store.(ProjectGoalReader)
+	for _, invalid := range []string{"", "  "} {
+		if _, err := projectReader.ListProjectGoals(ctx, invalid, 1); !errors.Is(err, errGoalProject) {
+			t.Fatalf("blank project %q: %v", invalid, err)
+		}
+	}
+	if _, err := projectReader.ListProjectGoals(ctx, "project", 0); !errors.Is(err, errGoalInboxLimit) {
+		t.Fatalf("unbounded project goals: %v", err)
+	}
+	if _, err := projectReader.ListProjectGoals(cancelled, "project", 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled project goals: %v", err)
+	}
+	// A newer launch by the same teammate in another project must not
+	// displace the current project's goal, even with a one-row window.
+	foreign := owner
+	foreign.ProjectID = "elsewhere"
+	if _, err := store.Create(ctx, Session{
+		ID: "other-project", ProjectID: foreign.ProjectID, Teammate: &foreign,
+		WorkspaceMode: WorkspaceModePersistent, CreatedAt: start,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	outside := root
+	outside.ID, outside.Teammate, outside.CreatedAt = "outside", &foreign, at(150000)
+	if _, err := store.AppendMessage(ctx, "other-project", outside); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(1); len(got) != 1 || got[0].ID != "other-project" {
+		t.Fatalf("inbox should include other projects: %+v", got)
+	}
+	if got, err := projectReader.ListProjectGoals(ctx, "project", 1); err != nil || !reflect.DeepEqual(got, []Session{want}) {
+		t.Fatalf("unexpected project window or leaked private fields: %+v, %v", got, err)
+	}
+	if got, err := projectReader.ListProjectGoals(ctx, "absent", 1); err != nil || len(got) != 0 {
+		t.Fatalf("unknown project: %+v, %v", got, err)
+	}
+
 	// Never supply an older matching root to repair a dangling continuation.
 	// CurrentGoal needs the actual newest root to reject the mismatched link.
 	replacement := root
@@ -154,7 +191,15 @@ func TestSQLiteGoalInboxMigrationAndPlan(t *testing.T) {
 	if got, err := s.ListGoalInbox(ctx, 1); err != nil || len(got) != 1 || got[0].ID != "legacy" {
 		t.Fatalf("migrated goals: %+v, %v", got, err)
 	}
-	rows, err := db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+s.goalInboxQuery(), MaxGoalSteps, 1)
+	for _, projectID := range []string{"", "project"} {
+		checkGoalPlan(t, s, index, projectID)
+	}
+}
+
+func checkGoalPlan(t *testing.T, s *SQLiteStore, index, projectID string) {
+	t.Helper()
+	query, args := s.goalInboxQuery(projectID, 1)
+	rows, err := s.client.DB().QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, args...)
 	if err != nil {
 		t.Fatal(err)
 	}

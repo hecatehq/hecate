@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/hecatehq/hecate/internal/storage"
 )
@@ -24,9 +25,28 @@ type GoalInboxReader interface {
 	ListGoalInbox(ctx context.Context, limit int) ([]Session, error)
 }
 
+// ProjectGoalReader returns the same sparse metadata as GoalInboxReader,
+// applying project scope before the activity window. The user row names the
+// goal owner; the session's initial teammate may be someone else.
+type ProjectGoalReader interface {
+	ListProjectGoals(ctx context.Context, projectID string, limit int) ([]Session, error)
+}
+
 var errGoalInboxLimit = errors.New("goal inbox limit must be positive")
+var errGoalProject = errors.New("goal project is required")
 
 func (s *MemoryStore) ListGoalInbox(ctx context.Context, limit int) ([]Session, error) {
+	return s.listGoals(ctx, "", limit)
+}
+
+func (s *MemoryStore) ListProjectGoals(ctx context.Context, projectID string, limit int) ([]Session, error) {
+	if strings.TrimSpace(projectID) == "" {
+		return nil, errGoalProject
+	}
+	return s.listGoals(ctx, projectID, limit)
+}
+
+func (s *MemoryStore) listGoals(ctx context.Context, projectID string, limit int) ([]Session, error) {
 	if limit <= 0 {
 		return nil, errGoalInboxLimit
 	}
@@ -40,7 +60,7 @@ func (s *MemoryStore) ListGoalInbox(ctx context.Context, limit int) ([]Session, 
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if session.ProjectID == "" || session.Teammate == nil {
+		if session.ProjectID == "" || session.Teammate == nil || (projectID != "" && session.ProjectID != projectID) {
 			continue
 		}
 		item, ok := goalInboxSession(session)
@@ -122,10 +142,16 @@ func (s *SQLiteStore) goalLaunchPredicate(prefix string) string {
 		AND %[2]s(%[1]scontext_packet, '"goal_id"') > 0`, prefix, position)
 }
 
-func (s *SQLiteStore) goalInboxQuery() string {
+func (s *SQLiteStore) goalInboxQuery(projectID string, limit int) (string, []any) {
 	cast, collation := "", ""
 	if s.client.Dialect() == storage.DialectPostgres {
 		cast, collation = "::json", ` COLLATE "C"`
+	}
+	projectPredicate := "s.project_id <> ''"
+	args := []any{MaxGoalSteps, limit}
+	if projectID != "" {
+		projectPredicate = "s.project_id = ?"
+		args = []any{projectID, MaxGoalSteps, limit}
 	}
 	// Page by the last matching step, not the conversation's updated_at.
 	// Keep root and launch independent: a dangling continuation must not
@@ -135,7 +161,7 @@ func (s *SQLiteStore) goalInboxQuery() string {
             SELECT m.session_id, MAX(m.sequence) AS launch_seq,
                    MAX(CASE WHEN m.turn_id = (m.context_packet%[3]s ->> 'goal_id') THEN m.sequence END) AS root_seq
               FROM %[1]s m JOIN %[2]s s ON s.id = m.session_id
-             WHERE s.project_id <> '' AND s.teammate IS NOT NULL
+             WHERE %[6]s AND s.teammate IS NOT NULL
                AND %[5]s
                AND (m.context_packet%[3]s ->> 'goal_id') <> ''
              GROUP BY m.session_id
@@ -165,14 +191,26 @@ func (s *SQLiteStore) goalInboxQuery() string {
               (m.sequence > r.launch_seq AND m.role = 'assistant' AND m.turn_id = r.turn_id)
           )
          ORDER BY r.activity DESC, r.session_id%[4]s, m.sequence`,
-		s.messagesTable, s.sessionsTable, cast, collation, s.goalLaunchPredicate("m."))
+		s.messagesTable, s.sessionsTable, cast, collation, s.goalLaunchPredicate("m."), projectPredicate), args
 }
 
 func (s *SQLiteStore) ListGoalInbox(ctx context.Context, limit int) ([]Session, error) {
+	return s.listGoals(ctx, "", limit)
+}
+
+func (s *SQLiteStore) ListProjectGoals(ctx context.Context, projectID string, limit int) ([]Session, error) {
+	if strings.TrimSpace(projectID) == "" {
+		return nil, errGoalProject
+	}
+	return s.listGoals(ctx, projectID, limit)
+}
+
+func (s *SQLiteStore) listGoals(ctx context.Context, projectID string, limit int) ([]Session, error) {
 	if limit <= 0 {
 		return nil, errGoalInboxLimit
 	}
-	rows, err := s.client.DB().QueryContext(ctx, s.goalInboxQuery(), MaxGoalSteps, limit)
+	query, args := s.goalInboxQuery(projectID, limit)
+	rows, err := s.client.DB().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list chat goal inbox: %w", err)
 	}

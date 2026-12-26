@@ -277,3 +277,112 @@ test("phone profiles stay on the selected roster without opening a thread", asyn
     expected_membership_revision: roster.membership_revision,
   });
 });
+
+test("a teammate can own a live goal in someone else's conversation", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const project = MOCK_PROJECTS[0];
+  const hermes = {
+    id: "tm_b",
+    name: "Hermes",
+    project_id: project.id,
+    membership_revision: "starter",
+  };
+  const owner = { ...athena, project_id: project.id, membership_revision: "owner" };
+  const gateway = await mockGatewayAPIs(page, {
+    ...settings,
+    teammates: [hermes, owner],
+    existingChat: legacyChat({
+      id: "review",
+      title: "Release checks",
+      project_id: project.id,
+      teammate: hermes,
+      workspace_mode: "persistent",
+    }),
+  });
+  const work: string[] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (
+      url.pathname.startsWith("/hecate/v1/chat/sessions/") ||
+      (url.pathname === "/hecate/v1/chat/sessions" && r.method() !== "GET")
+    )
+      work.push(url.pathname);
+  });
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.fulfill({
+      json: { object: "teammates", data: [athena, { id: hermes.id, name: hermes.name }] },
+    }),
+  );
+  await page.route("/hecate/v1/projects/" + project.id + "/roster", (route) =>
+    route.fulfill({
+      json: {
+        object: "project_roster",
+        data: [hermes, owner].map((m) => ({
+          teammate_id: m.id,
+          project_id: project.id,
+          membership_revision: m.membership_revision,
+        })),
+      },
+    }),
+  );
+  let status = "running";
+  await page.route("**/hecate/v1/teammate-activity?*", (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    if (q.get("scope") === "personal")
+      return route.fulfill({
+        json: { object: "teammate_activity", scope: "personal", data: [], has_more: false },
+      });
+    expect(q.get("project_id")).toBe(project.id);
+    return route.fulfill({
+      json: {
+        object: "teammate_activity",
+        scope: "project",
+        project_id: project.id,
+        has_more: false,
+        data: [
+          { teammate_id: hermes.id, membership_revision: "starter", status: "idle", goals: [] },
+          {
+            teammate_id: athena.id,
+            membership_revision: "owner",
+            status,
+            goals: [
+              {
+                session_id: "review",
+                goal_id: "initial",
+                turn_id: "launch",
+                launch_steps: 2,
+                updated_at: "2026-07-14T08:30:00Z",
+                status,
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Expand projects" }).click();
+  await page.getByRole("button", { name: "Project " + project.name, exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Profile for Hermes" }),
+  ).toHaveAccessibleDescription(/Idle/);
+  const person = page.getByRole("button", { name: "Profile for Athena" });
+  await expect(person).toHaveAccessibleDescription(/Working/);
+  await person.click();
+  const profile = page.getByRole("dialog", { name: "Profile for Athena" });
+  const goal = profile
+    .getByRole("region", { name: "Background goals" })
+    .getByRole("button", { name: /Release checks/ });
+  await expect(goal).toContainText("Working");
+  status = "awaiting_approval";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(goal).toContainText("Waiting for approval · 2 tasks this launch");
+  expect(await profile.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(work).toEqual([]);
+  await goal.click();
+  await expect(page).toHaveURL(/\/teammates\?chat=review$/);
+  await expect(page.getByRole("heading", { name: "Release checks", exact: true })).toBeVisible();
+  expect(gateway.chatMessagePayloads).toEqual([]);
+});

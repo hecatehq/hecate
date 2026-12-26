@@ -189,6 +189,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   Match project conversations by starter ID, project and membership
   revision. Invalidate affected recall previews on memory changes without
   clearing unrelated drafts. Keep project membership edits in Projects.
+- Refresh the scoped `teammate_activity` snapshot only while Profiles is
+  visible. Match by ID and membership revision, ignore stale responses,
+  and never infer idle from missing or incomplete data. Project goals
+  follow their owner, not the thread starter. Show the latest launch's
+  Task count and link to the original conversation without taking action.
 - In Teammates, use the shared agent-picker shell. **Hecate** is the built-in
   choice and owns provider/model selection. New and implicit first send start
   with the Personal teammate outside projects; require a roster pick in a

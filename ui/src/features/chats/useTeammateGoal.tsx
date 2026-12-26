@@ -1,19 +1,13 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
-import { activeGoal, goalOwnerMatches, projectGoalBlock } from "../../lib/project-chat-recipient";
+import {
+  activeGoal,
+  goalOwnerMatches,
+  goalStatusLabels,
+  projectGoalBlock,
+} from "../../lib/project-chat-recipient";
 import type { ChatGoalRecord, ChatSessionRecord } from "../../types/chat";
 import type { ChatGoalRequest } from "../../types/teammate";
 import type { useProjectRecipient } from "./ProjectRecipientPicker";
-
-const statusLabels: Record<ChatGoalRecord["status"], string> = {
-  running: "Working",
-  awaiting_approval: "Waiting for approval",
-  blocked: "Needs input",
-  review: "Ready for review",
-  paused: "Paused",
-  failed: "Failed",
-  cancelled: "Stopped",
-  interrupted: "Interrupted",
-};
 
 type Props = {
   session?: ChatSessionRecord;
@@ -86,7 +80,7 @@ export function useTeammateGoal({
         <details ref={detailsRef} key={goal.turn_id} open={Boolean(selected)}>
           <summary style={{ cursor: "pointer", paddingBlock: 5 }}>
             <span aria-live="polite">
-              Goal · @{goal.teammate.name} · {statusLabels[goal.status]} · {goal.steps}{" "}
+              Goal · @{goal.teammate.name} · {goalStatusLabels[goal.status]} · {goal.steps}{" "}
               {goal.steps === 1 ? "task" : "tasks"}
             </span>
           </summary>

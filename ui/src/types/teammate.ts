@@ -1,4 +1,28 @@
-import type { ChatAgentPresetSnapshotRecord } from "./chat";
+import type { ChatAgentPresetSnapshotRecord, ChatGoalRecord } from "./chat";
+
+export type TeammateActivityGoal = {
+  session_id: string;
+  goal_id: string;
+  turn_id: string;
+  status: Exclude<ChatGoalRecord["status"], "cancelled"> | "queued";
+  launch_steps: number;
+  updated_at: string;
+};
+
+export type TeammateActivity = {
+  teammate_id: string;
+  membership_revision?: string;
+  status: TeammateActivityGoal["status"] | "idle" | "unknown";
+  goals: TeammateActivityGoal[];
+};
+
+export type TeammateActivityResponse = {
+  object: "teammate_activity";
+  scope: "personal" | "project";
+  project_id?: string;
+  data: TeammateActivity[];
+  has_more: boolean;
+};
 
 export type TeammatePayload = {
   name: string;

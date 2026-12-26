@@ -152,7 +152,11 @@ Teammates is the console workspace for conversations and profiles.
 Profiles reuse runtime directory identities, project roster revisions,
 Work policies and existing scoped experience APIs. They do not introduce
 an alternate chat, task or project store. Project conversations are listed
-by their starter, not everyone who later participated.
+by their starter, not everyone who later participated. In contrast,
+`teammateactivity` attributes current goals to their actual owner. Match
+active Runs and sparse goal metadata to the personal contact or exact
+project membership and role. Keep live status distinct from inbox alerts;
+neither grants permission to start, continue or approve work.
 
 Personal teammate conversations are native Chat sessions outside projects.
 For new native console chats, explicitly request the Personal teammate or

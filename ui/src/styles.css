@@ -561,6 +561,39 @@ textarea {
   font-size: 11px;
 }
 
+.teammate-activity {
+  color: var(--t1);
+}
+.teammate-activity[data-status="running"] {
+  color: var(--teal);
+}
+.teammate-activity:is(
+  [data-status="blocked"],
+  [data-status="awaiting_approval"],
+  [data-status="review"]
+) {
+  color: var(--amber);
+}
+.teammate-activity:is(
+    [data-status="running"],
+    [data-status="blocked"],
+    [data-status="awaiting_approval"],
+    [data-status="review"]
+  )::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+
+.teammate-profile [aria-label="Background goals"] small {
+  white-space: normal;
+}
+
 .teammate-mark {
   display: grid;
   place-items: center;

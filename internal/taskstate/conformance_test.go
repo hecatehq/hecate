@@ -78,6 +78,10 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreListActiveTeammateRuns(t, factory(t))
 	})
+	t.Run(name+"/ListTeammateActivity", func(t *testing.T) {
+		t.Parallel()
+		runStoreListTeammateActivity(t, factory(t))
+	})
 	t.Run(name+"/ListTeammateOutcomes", func(t *testing.T) {
 		t.Parallel()
 		runStoreListTeammateOutcomes(t, factory(t))
