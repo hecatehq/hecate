@@ -14,6 +14,7 @@ import {
   useProjects,
 } from "../../app/state/projects";
 import { RootEffects } from "../../app/state/rootEffects";
+import { RuntimeProvider } from "../../app/state/runtime";
 import { SettingsProvider, useSettings } from "../../app/state/settings";
 import {
   ApiError,
@@ -1575,7 +1576,9 @@ function directWrapper(initialState: Parameters<typeof ProjectsProvider>[0]["ini
       <SettingsProvider>
         <ProvidersAndModelsProvider>
           <ProjectsProvider initialState={initialState}>
-            <ChatProvider>{children}</ChatProvider>
+            <RuntimeProvider>
+              <ChatProvider>{children}</ChatProvider>
+            </RuntimeProvider>
           </ProjectsProvider>
         </ProvidersAndModelsProvider>
       </SettingsProvider>
@@ -2318,6 +2321,39 @@ describe("ProjectsView index", () => {
     expect(createProjectAssignment).not.toHaveBeenCalled();
   });
 
+  it("offers parallel work to the selected pair and restores roster focus", async () => {
+    resetProjectWorkMocks();
+    window.localStorage.setItem("hecate.project", project.id);
+    const now = "2026-06-01T10:00:00Z";
+    const members = ["Athena", "Hermes"].map((name) => ({
+      id: name.toLowerCase(),
+      name,
+      created_at: now,
+      updated_at: now,
+    }));
+    vi.mocked(getTeammates).mockResolvedValue({ object: "teammates", data: members });
+    vi.mocked(getProjectRoster).mockResolvedValue({
+      object: "project_roster",
+      data: members.map((m) => ({
+        project_id: project.id,
+        teammate_id: m.id,
+        membership_revision: "revision-" + m.id,
+        updated_at: now,
+      })),
+    });
+    render(<WorkProjects onOpenTask={vi.fn()} />, {
+      wrapper: directWrapper({ projects: [project] }),
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Project roster" }));
+    await user.click(await screen.findByRole("button", { name: "Parallel work" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Parallel work" }));
+    expect(dialog.getAllByLabelText("Teammate")).toHaveLength(2);
+    expect(dialog.getByRole("button", { name: "Review both Tasks" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(await screen.findByRole("button", { name: "Parallel work" })).toHaveFocus();
+  });
+
   it("opens recurring work only for the chosen membership and restores roster focus", async () => {
     resetProjectWorkMocks();
     window.localStorage.setItem("hecate.project", project.id);
@@ -2335,12 +2371,15 @@ describe("ProjectsView index", () => {
         },
       ],
     });
-    render(<WorkProjects />, { wrapper: directWrapper({ projects: [project] }) });
+    render(<WorkProjects onOpenTask={vi.fn()} />, {
+      wrapper: directWrapper({ projects: [project] }),
+    });
     const trigger = await screen.findByRole("button", { name: "Project roster" });
     const user = userEvent.setup();
     await user.click(trigger);
     const roster = within(await screen.findByRole("dialog", { name: "Project roster" }));
     await roster.findByText("Athena");
+    expect(roster.queryByRole("button", { name: "Parallel work" })).toBeNull();
     expect(getTeammateResponsibilities).not.toHaveBeenCalled();
     await user.click(roster.getByRole("button", { name: "Recurring work for Athena" }));
     await screen.findByText(/No recurring work yet/);

@@ -72,8 +72,8 @@ export function taskBadgeProps(
 }
 
 export type TaskSource = {
-  kind: "standalone" | "chat" | "project_assignment" | "teammate_review";
-  label: "Standalone" | "From chat" | "Project assignment" | "Teammate review";
+  kind: "standalone" | "chat" | "project_assignment" | "teammate_review" | "teammate_parallel";
+  label: "Standalone" | "From chat" | "Project assignment" | "Teammate review" | "Parallel work";
   title: string;
 };
 
@@ -86,6 +86,13 @@ export function taskSource(task: TaskRecord): TaskSource {
       kind: "teammate_review",
       label: "Teammate review",
       title: "One-time review of another teammate’s answer",
+    };
+  }
+  if (originKind === "teammate_parallel") {
+    return {
+      kind: "teammate_parallel",
+      label: "Parallel work",
+      title: "Started in a private Git checkout from the project roster",
     };
   }
   if (originKind === "chat") {
