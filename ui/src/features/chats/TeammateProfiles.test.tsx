@@ -135,7 +135,9 @@ describe("TeammateProfiles", () => {
     open.focus();
     fireEvent.focus(window);
     await within(profile).findByText("Status unavailable");
-    expect(profile.contains(document.activeElement)).toBe(true);
+    // The failed snapshot removes the goal button before the dialog's
+    // focus-repair effect runs. Verify the effect, not just the render.
+    await waitFor(() => expect(profile.contains(document.activeElement)).toBe(true));
     expect(props.onOpenSession).not.toHaveBeenCalled();
   });
 

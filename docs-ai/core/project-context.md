@@ -206,6 +206,14 @@ of normal project history. A restart loses launch authority; preserve
 pending Task approvals and require an explicit versioned continuation.
 Do not silently replace a goal, replay a draft or schedule it.
 
+Goal acceptance requires exclusive conversation admission, a fresh read,
+no live or unsettled backing work and the exact goal and latest turn IDs.
+Mark only that completed assistant report. Never grant permissions, create
+a turn or change Cairnline work. Exclude accepted goals before limiting
+sparse projections. A continuation from review records its source turn on
+the next user message. Derive decision history from those typed markers,
+not prose, cancelled drafts or ordinary continuations.
+
 The teammate inbox is a bounded, read-only Hecate projection. Reduce sparse
 goal metadata through `chatapp.CurrentGoal` with the live overlay; exclude
 active linked Runs and pending approvals. Only the newest occurrence of an

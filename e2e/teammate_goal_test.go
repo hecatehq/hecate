@@ -3,9 +3,11 @@
 package e2e
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,11 +16,40 @@ import (
 type goalChatResponse struct {
 	Data struct {
 		Workspace string
-		Goal      struct {
+		Reviews   []struct {
+			Action    string
+			TurnID    string    `json:"turn_id"`
+			CreatedAt time.Time `json:"created_at"`
+		} `json:"goal_reviews"`
+		Goal struct {
 			ID, Status, Report string
 			TurnID             string `json:"turn_id"`
 			Steps              int
 		}
+	}
+}
+
+// A settled report can be visible just before the worker releases its
+// session fence. Retry only an explicit busy refusal, with the same IDs.
+func postGoalDecision(t *testing.T, path, body string, status int) goalChatResponse {
+	t.Helper()
+	until := time.Now().Add(3 * time.Second)
+	for {
+		resp := postJSON(t, path, body, nil)
+		var result struct {
+			goalChatResponse
+			Error struct{ Type string }
+		}
+		if err := json.Unmarshal([]byte(readBody(t, resp)), &result); err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode == status {
+			return result.goalChatResponse
+		}
+		if resp.StatusCode != http.StatusConflict || result.Error.Type != "chat.agent_session_busy" || time.Now().After(until) {
+			t.Fatalf("goal decision: HTTP %d (%s), want %d", resp.StatusCode, result.Error.Type, status)
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 }
 
@@ -39,6 +70,8 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 			return e2eBrowserCall{"read_file", `{"path":"plan.txt"}`}
 		case 4:
 			return e2eBrowserCall{"report_goal_progress", `{"status":"completed","report":"Plan verified."}`}
+		case 5:
+			return e2eBrowserCall{"report_goal_progress", `{"status":"completed","report":"Upgrade notes verified."}`}
 		}
 		return e2eBrowserCall{}
 	})
@@ -102,12 +135,13 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 	}) || session == "" {
 		return
 	}
-	t.Run("continue", func(t *testing.T) {
+	var accepted goalChatResponse
+	if !t.Run("continue and review", func(t *testing.T) {
 		api := start(t)
 		checkInbox(t, api, blocked)
 		path := api + "/chat/sessions/" + session
 		replay := postJSONDecode[goalChatResponse](t, path+"/messages", body)
-		if replay.Data != blocked.Data || replay.Data.Goal.Report != "Approve the plan?" || calls.Load() != 3 {
+		if !reflect.DeepEqual(replay.Data, blocked.Data) || replay.Data.Goal.Report != "Approve the plan?" || calls.Load() != 3 {
 			t.Fatalf("checkpoint changed on restart or replay: %+v", replay.Data.Goal)
 		}
 		req := fmt.Sprintf(`{"content":"Verify the approved plan.","client_request_id":"resume","goal":{"action":"continue","goal_id":%q,"expected_turn_id":%q},%s}`, blocked.Data.Goal.ID, blocked.Data.Goal.TurnID, member)
@@ -116,6 +150,26 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 		checkInbox(t, api, done)
 		if done.Data.Goal.ID != blocked.Data.Goal.ID || done.Data.Goal.Steps != 3 || done.Data.Workspace != blocked.Data.Workspace || !requestHasToolResult(captured.lastBody(), "call-read_file", "goal-proof-327") {
 			t.Fatalf("goal did not verify original file after restart: %+v", done.Data.Goal)
+		}
+		feedback := fmt.Sprintf(`{"content":"Check upgrade notes too.","client_request_id":"revise","goal":{"action":"continue","goal_id":%q,"expected_turn_id":%q},%s}`, done.Data.Goal.ID, done.Data.Goal.TurnID, member)
+		postGoalDecision(t, path+"/messages", feedback, http.StatusAccepted)
+		latest := wait(t, path, "review")
+		decision := fmt.Sprintf(`{"goal_id":%q,"expected_turn_id":%q}`, latest.Data.Goal.ID, latest.Data.Goal.TurnID)
+		accepted = postGoalDecision(t, path+"/goal/accept", decision, http.StatusOK)
+		history := accepted.Data.Reviews
+		if accepted.Data.Goal.Status != "accepted" || len(history) != 2 || history[0].Action != "changes_requested" ||
+			history[0].TurnID != done.Data.Goal.TurnID || history[1].Action != "accepted" || history[1].TurnID != latest.Data.Goal.TurnID {
+			t.Fatalf("unexpected review history: %+v", history)
+		}
+	}) {
+		return
+	}
+	t.Run("accepted after restart", func(t *testing.T) {
+		api := start(t)
+		saved := getJSON[goalChatResponse](t, api+"/chat/sessions/"+session)
+		inbox := getJSON[struct{ Data []any }](t, api+"/teammate-inbox")
+		if !reflect.DeepEqual(saved.Data, accepted.Data) || len(inbox.Data) != 0 || calls.Load() != 6 {
+			t.Fatal("restart changed the review, restored an alert or launched more work")
 		}
 	})
 }

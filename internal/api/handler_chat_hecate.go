@@ -399,9 +399,13 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			defer h.agentChatLive.setDelegating(session.ID, false)
 		}
 	}
+	packet := chat.ContextPacket{GoalID: goalID}
+	if goal != nil {
+		packet.GoalReviewTurnID = goal.ReviewTurnID
+	}
 	appendAttempted = true
 	updated, err := requestGuard.appendUserMessage(r.Context(), session.ID, chat.Message{
-		Context:         chat.ContextPacket{GoalID: goalID},
+		Context:         packet,
 		HistoryBoundary: fresh || recall != nil,
 		Teammate:        projectTurn.Recipient,
 		ID:              userID,

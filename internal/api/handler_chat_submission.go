@@ -72,24 +72,29 @@ func validChatSelections(body json.RawMessage, allowDelegation bool) bool {
 }
 
 func validGoalCommand(raw json.RawMessage) bool {
+	cmd, ok := parseGoalFields(raw)
+	return ok && (cmd.Action == "start" || (cmd.Action == "continue" && cmd.GoalID != ""))
+}
+
+func parseGoalFields(raw json.RawMessage) (ChatGoalRequest, bool) {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	if token, err := d.Token(); err != nil || token != json.Delim('{') {
-		return false
+		return ChatGoalRequest{}, false
 	}
-	seen := map[string]bool{}
-	var action string
+	values := map[string]string{}
 	for d.More() {
 		key, err := d.Token()
 		field, ok := key.(string)
 		var value string
 		if err != nil || !ok || (field != "action" && field != "goal_id" && field != "expected_turn_id") ||
-			seen[field] || d.Decode(&value) != nil || strings.TrimSpace(value) == "" || value != strings.TrimSpace(value) {
-			return false
+			values[field] != "" || d.Decode(&value) != nil || strings.TrimSpace(value) == "" || value != strings.TrimSpace(value) {
+			return ChatGoalRequest{}, false
 		}
-		seen[field] = true
-		if field == "action" {
-			action = value
-		}
+		values[field] = value
 	}
-	return (action == "start" || (action == "continue" && seen["goal_id"])) && seen["goal_id"] == seen["expected_turn_id"]
+	if end, err := d.Token(); err != nil || end != json.Delim('}') || d.Decode(new(json.RawMessage)) != io.EOF {
+		return ChatGoalRequest{}, false
+	}
+	cmd := ChatGoalRequest{Action: values["action"], GoalID: values["goal_id"], ExpectedTurnID: values["expected_turn_id"]}
+	return cmd, (cmd.GoalID == "") == (cmd.ExpectedTurnID == "")
 }

@@ -360,6 +360,8 @@ Want one teammate to keep working while you leave the thread? Choose
 Hecate saves the objective, owner and progress in the conversation. Each
 launch can run up to three Tasks while the runtime is open. Return to
 review the result, answer a blocker or continue from the last report.
+When the goal is **Ready for review**, choose **Accept & close** to record
+your decision, or **Request changes** to send the teammate feedback.
 
 For a repeating check, open **Recurring work** beside a teammate on the
 project roster. [Create a Task and review its permissions](docs/operator/projects.md#recurring-work)

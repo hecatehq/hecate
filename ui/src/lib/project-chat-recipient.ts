@@ -7,6 +7,7 @@ export const goalStatusLabels: Record<ChatGoalRecord["status"], string> = {
   awaiting_approval: "Waiting for approval",
   blocked: "Needs input",
   review: "Ready for review",
+  accepted: "Accepted",
   paused: "Paused",
   failed: "Failed",
   cancelled: "Stopped",

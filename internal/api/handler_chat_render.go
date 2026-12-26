@@ -121,8 +121,10 @@ func renderChatSession(session chat.Session, limits agentChatSnapshotConfig) Cha
 			AgentFailureKind: message.AgentFailureKind,
 		})
 	}
+	goal, reviews := renderChatGoal(session)
 	return ChatSessionItem{
-		Goal:                 renderChatGoal(session),
+		Goal:                 goal,
+		GoalReviews:          reviews,
 		Teammate:             renderChatTeammate(session.Teammate),
 		ID:                   session.ID,
 		Title:                session.Title,

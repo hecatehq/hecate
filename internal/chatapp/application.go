@@ -128,6 +128,7 @@ type SessionStore interface {
 }
 
 type MessageStore interface {
+	UpdateMessage(ctx context.Context, sessionID, messageID string, update func(*chat.Message)) (chat.Session, error)
 	AppendMessage(ctx context.Context, sessionID string, message chat.Message) (chat.Session, error)
 	MessageRequestLeaseTTL() time.Duration
 	ClaimMessageRequest(ctx context.Context, sessionID, clientRequestID string, fingerprint chat.MessageRequestFingerprint) (chat.MessageRequestClaim, error)

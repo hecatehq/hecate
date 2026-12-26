@@ -16,6 +16,7 @@ import (
 const MaxGoalSteps = 3
 
 // GoalInboxReader returns recent project goal metadata, never a transcript.
+// Accepted reports are excluded before the limit, not hidden after paging.
 // Results are ordered by UpdatedAt descending, then session ID ascending.
 // Each sparse session contains the newest root, latest launch and its assistant
 // steps in sequence order. UpdatedAt is the last step's completion or creation
@@ -102,6 +103,7 @@ func goalInboxSession(session Session) (Session, bool) {
 	}
 	user := &session.Messages[launch]
 	item.appendGoalMetadata(user)
+	var last *Message
 	steps := 0
 	for i := launch + 1; i < len(session.Messages); i++ {
 		m := &session.Messages[i]
@@ -111,8 +113,12 @@ func goalInboxSession(session Session) (Session, bool) {
 				// Don't present a truncated launch with a stale status.
 				return Session{}, false
 			}
+			last = m
 			item.appendGoalMetadata(m)
 		}
+	}
+	if last != nil && last.Status == "completed" && last.Context.GoalOutcome == "completed" && last.Context.GoalAcceptedAt != "" {
+		return Session{}, false
 	}
 	return item, true
 }
@@ -178,6 +184,9 @@ func (s *SQLiteStore) goalInboxQuery(projectID string, limit int) (string, []any
         ), recent AS (
             SELECT t.*, COALESCE(m.completed_at, m.created_at) AS activity
               FROM turns t JOIN %[1]s m ON m.session_id = t.session_id AND m.sequence = t.last_seq
+             WHERE NOT (m.role = 'assistant' AND m.status = 'completed'
+                    AND COALESCE(m.context_packet%[3]s ->> 'goal_outcome', '') = 'completed'
+                    AND COALESCE(m.context_packet%[3]s ->> 'goal_accepted_at', '') <> '')
              ORDER BY activity DESC, t.session_id%[4]s
              LIMIT ?
         )

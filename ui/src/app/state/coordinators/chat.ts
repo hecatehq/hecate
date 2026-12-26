@@ -18,6 +18,7 @@ import { applyOverride, CoordinatorOverridesContext } from "./overrides";
 import {
   ApiError,
   type ChatMessage,
+  acceptChatGoal as acceptChatGoalRequest,
   cancelChatSession as cancelChatSessionRequest,
   chatCompletionsStream,
   chooseWorkspaceDirectory as chooseWorkspaceDirectoryRequest,
@@ -661,6 +662,7 @@ type ChatActionsReturn = {
   ) => Promise<void>;
   steerActiveRun: (taskID: string, runID: string) => Promise<boolean>;
   cancelAgentChat: () => Promise<void>;
+  acceptChatGoal: () => Promise<boolean>;
   compactChatSession: (sessionID?: string) => Promise<boolean>;
   updateToolResult: (index: number, result: string) => void;
   submitToolResults: () => Promise<void>;
@@ -2103,7 +2105,8 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         chat.state.queuedChatMessages.some((item) => item.session_id === activeChatSessionID) ||
         goal.goal_id !== current?.id ||
         goal.expected_turn_id !== current?.turn_id ||
-        (goal.action === "continue" && (!current || !goalOwnerMatches(current, owner)))
+        (goal.action === "continue" &&
+          (!current || current.status === "accepted" || !goalOwnerMatches(current, owner)))
       ) {
         setChatErrorState(
           new Error(
@@ -3553,6 +3556,50 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     }
   }
 
+  async function acceptChatGoal(): Promise<boolean> {
+    const session = activeChatSession;
+    const goal = session?.goal;
+    const foreground = getActiveChatTurnSessionID();
+    if (
+      !session?.project_id ||
+      session.id !== currentActiveChatSessionID() ||
+      goal?.status !== "review" ||
+      (isChatTurnActive() && (!foreground || foreground === session.id)) ||
+      chatSessionIsBusy(session) ||
+      isChatOwnershipMutationInFlight() ||
+      isChatSessionDeleted(session.id, session.project_id)
+    )
+      return false;
+    const intent = currentChatSessionIntent();
+    const generation = currentChatResetGeneration();
+    const { data } = await acceptChatGoalRequest(session.id, goal.id, goal.turn_id);
+    if (
+      !isCurrentChatSessionIntent(intent) ||
+      generation !== currentChatResetGeneration() ||
+      currentActiveChatSessionID() !== session.id ||
+      isChatSessionDeleted(session.id, session.project_id) ||
+      data.id !== session.id ||
+      data.project_id !== session.project_id ||
+      data.goal?.id !== goal.id ||
+      data.goal.turn_id !== goal.turn_id ||
+      data.goal.status !== "accepted"
+    )
+      return false;
+    // Fence any dashboard hydration started before this decision.
+    claimChatSessionIntent();
+    // Review is metadata only. Never restore an old transcript, route or
+    // draft if a normal turn or a replacement goal arrived during the POST.
+    setActiveChatSession((current) =>
+      current?.id === session.id &&
+      current.goal?.id === goal.id &&
+      current.goal.turn_id === goal.turn_id &&
+      current.goal.status === "review"
+        ? { ...current, goal: data.goal, goal_reviews: data.goal_reviews }
+        : current,
+    );
+    return true;
+  }
+
   async function compactChatSession(sessionID = activeChatSessionID): Promise<boolean> {
     if (blockWhileChatOwnershipMutationRuns("compacting this chat")) return false;
     if (hasChatAttachmentTurn()) {
@@ -4979,6 +5026,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     submitChat,
     steerActiveRun,
     cancelAgentChat,
+    acceptChatGoal,
     compactChatSession,
     updateToolResult,
     submitToolResults,

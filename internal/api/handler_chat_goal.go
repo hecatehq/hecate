@@ -3,6 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"strings"
 
 	"github.com/hecatehq/hecate/internal/chat"
 	"github.com/hecatehq/hecate/internal/chatapp"
@@ -25,12 +28,65 @@ type ChatGoalItem struct {
 	Report    string            `json:"report,omitempty"`
 }
 
-func renderChatGoal(session chat.Session) *ChatGoalItem {
+type ChatGoalReviewItem struct {
+	GoalID    string `json:"goal_id"`
+	TurnID    string `json:"turn_id"`
+	MessageID string `json:"message_id"`
+	Action    string `json:"action"`
+	CreatedAt string `json:"created_at"`
+}
+
+func renderChatGoal(session chat.Session) (*ChatGoalItem, []ChatGoalReviewItem) {
 	g := chatapp.CurrentGoal(session)
 	if g == nil {
-		return nil
+		return nil, nil
 	}
-	return &ChatGoalItem{ID: g.ID, TurnID: g.TurnID, Objective: g.Objective, Teammate: renderChatTeammate(&g.Teammate), Status: g.Status, Steps: g.Steps, Report: g.Report}
+	var reviews []ChatGoalReviewItem
+	for _, entry := range g.Reviews {
+		reviews = append(reviews, ChatGoalReviewItem{GoalID: entry.GoalID, TurnID: entry.TurnID, MessageID: entry.MessageID, Action: entry.Action, CreatedAt: formatOptionalTime(entry.CreatedAt)})
+	}
+	return &ChatGoalItem{ID: g.ID, TurnID: g.TurnID, Objective: g.Objective, Teammate: renderChatTeammate(&g.Teammate), Status: g.Status, Steps: g.Steps, Report: g.Report}, reviews
+}
+
+func (h *Handler) HandleAcceptChatGoal(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	req, valid := parseGoalFields(raw)
+	if err != nil || !valid || req.Action != "" || req.GoalID == "" {
+		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "expected goal_id and expected_turn_id only")
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	lifecycle := h.agentChatLive.snapshotLifecycle(id)
+	defer lifecycle.release()
+	release, admission := h.agentChatLive.beginExclusiveMutation(lifecycle)
+	switch admission {
+	case agentChatTurnAdmissionClosed:
+		writeChatSessionStopping(w)
+		return
+	case agentChatTurnBusy:
+		WriteError(w, http.StatusConflict, errCodeAgentSessionBusy, "wait for the active turn to finish before accepting a goal")
+		return
+	}
+	defer release()
+
+	app := h.chatApplication()
+	result, err := app.GetSession(r.Context(), id)
+	if err == nil {
+		if busy, status := h.hecateAgentSessionBusy(r.Context(), result.Session); busy {
+			writeHecateAgentBusy(w, result.Session, status)
+			return
+		}
+		result, err = app.AcceptGoal(r.Context(), chatapp.AcceptGoalCommand{Session: result.Session, GoalID: req.GoalID, ExpectedTurnID: req.ExpectedTurnID})
+	}
+	if err != nil {
+		if !writeChatAppError(w, err) {
+			h.logger.ErrorContext(r.Context(), "chat.goal.accept_failed", "session_id", id, "error", err)
+			WriteError(w, http.StatusInternalServerError, errCodeGatewayError, "could not record goal acceptance")
+		}
+		return
+	}
+	h.agentChatLive.publishSession(result.Session)
+	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(result.Session, h.agentChatSnapshotConfig())})
 }
 
 func (h *Handler) prepareGoal(ctx context.Context, session *chat.Session, turn chatapp.ProjectTurn, request ChatGoalRequest, turnID, content string) (*chatapp.GoalLaunch, types.ProviderInstanceIdentity, error) {

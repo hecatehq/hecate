@@ -140,7 +140,7 @@ func project(projectID string, members []projectruntime.RosterMember, runs []tas
 		if current := live[goalKey{s.ID, g.TurnID, key}]; current != "" && (status == "interrupted" || status == "running" || status == "awaiting_approval") {
 			status = current
 		}
-		if status == "cancelled" {
+		if status == "cancelled" || status == "accepted" {
 			continue
 		}
 		p.observe(status)

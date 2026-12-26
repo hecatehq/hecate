@@ -7,7 +7,7 @@ import {
 } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-async function setupGoal(page: Page) {
+async function setupGoal(page: Page, review = false) {
   const member = { id: "tm", name: "Athena", membership_revision: "rev", project_id: "proj_e2e" };
   const session = {
     id: "goal-chat",
@@ -24,11 +24,11 @@ async function setupGoal(page: Page) {
     goal: {
       id: "goal",
       turn_id: "turn",
-      status: "blocked",
+      status: review ? "review" : "blocked",
       steps: 1,
       teammate: member,
       objective: "Prepare the release",
-      report: "Which version?",
+      report: review ? "Release notes prepared." : "Which version?",
     },
   };
   let turn = session.goal.turn_id;
@@ -48,19 +48,22 @@ async function setupGoal(page: Page) {
       json: {
         object: "teammate_inbox",
         has_more: false,
-        data: [
-          {
-            source: "goal",
-            project_id: session.project_id,
-            teammate_id: member.id,
-            teammate_name: member.name,
-            session_id: session.id,
-            goal_id: session.goal.id,
-            turn_id: turn,
-            status: session.goal.status,
-            updated_at: new Date().toISOString(),
-          },
-        ],
+        data:
+          session.goal.status === "accepted"
+            ? []
+            : [
+                {
+                  source: "goal",
+                  project_id: session.project_id,
+                  teammate_id: member.id,
+                  teammate_name: member.name,
+                  session_id: session.id,
+                  goal_id: session.goal.id,
+                  turn_id: turn,
+                  status: session.goal.status,
+                  updated_at: new Date().toISOString(),
+                },
+              ],
       },
     }),
   );
@@ -68,7 +71,7 @@ async function setupGoal(page: Page) {
   const trigger = page.getByRole("button", { name: "Waiting for you · 1" });
   const dialog = page.getByRole("dialog", { name: "Inbox" });
   const openGoal = dialog.getByRole("button", {
-    name: /^Athena · Goal needs input · E2E workspace · Chat/,
+    name: /^Athena · Goal (needs input|ready for review) · E2E workspace · Chat/,
   });
   const summary = page.locator("summary").filter({ hasText: "Goal · @Athena" });
   return {
@@ -103,6 +106,49 @@ test("open a teammate request in its exact goal, keep the same chat and avoid se
   await expect(page.getByText(/This goal has changed/)).toBeVisible();
   await expect(page.getByText(session.goal.report)).not.toBeVisible();
   expect(writes).toEqual([]);
+});
+
+test("accept a teammate result from the inbox on a phone without launching more work", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  const { session, trigger, openGoal, summary, writes } = await setupGoal(page, true);
+  const path = "/hecate/v1/chat/sessions/goal-chat/goal/accept";
+  let decision: unknown;
+  await page.route(path, (route) => {
+    decision = route.request().postDataJSON();
+    session.goal.status = "accepted";
+    Object.assign(session, {
+      goal_reviews: [
+        {
+          goal_id: session.goal.id,
+          turn_id: session.goal.turn_id,
+          message_id: "result",
+          action: "accepted",
+          created_at: new Date().toISOString(),
+        },
+      ],
+    });
+    return route.fulfill({ json: { object: "chat_session", data: session } });
+  });
+  await trigger.click();
+  await openGoal.click();
+  await expect(summary).toBeFocused();
+  await expect(page.getByText(session.goal.report)).toBeVisible();
+  const accept = page.getByRole("button", { name: "Accept & close" });
+  await accept.focus();
+  await page.keyboard.press("Enter");
+  await expect(summary).toContainText("Accepted");
+  await expect(summary).toBeFocused();
+  await expect(trigger).toBeHidden();
+  await expect(accept).toBeHidden();
+  expect(decision).toEqual({ goal_id: "goal", expected_turn_id: "turn" });
+  await page.reload();
+  await expect(summary).toContainText("Accepted");
+  const history = page.locator("summary").filter({ hasText: "Review history" });
+  await history.click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Accepted" })).toBeVisible();
+  expect(writes.map((url) => new URL(url).pathname)).toEqual([path]);
 });
 
 test("review the current goal from the phone chat sidebar and settings", async ({ page }) => {
