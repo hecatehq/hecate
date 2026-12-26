@@ -1774,6 +1774,7 @@ export function ChatView({
                     newNative={newNative}
                     needsRoster={needsRoster}
                     isTeammate={isTeammate}
+                    sharedWorkspace={Boolean(activeTeammate?.workspace_origin_id)}
                     isProjectTeammate={isProjectTeammate}
                     isAgentChat={isAgentChat}
                     isHecateChat={isHecateChat}
@@ -2059,6 +2060,7 @@ export function ChatView({
                     activeTeammate && {
                       id: activeTeammate.id,
                       label: labelTeammate(activeTeammate),
+                      sharedWorkspace: Boolean(activeTeammate.workspace_origin_id),
                       notebookGeneration,
                       sessionID: activeSessionID,
                     }
@@ -2267,7 +2269,8 @@ function buildActiveChatHeaderSubline({
     const scope = activeSession.project_id
       ? `Project teammates · ${linkedProjectName}`
       : `${personalTeammateLabel} · ${teammateLabel}`;
-    return `${scope} · ${hecateTaskToolsAvailable ? "Tools on" : "Tools required"}`;
+    const shared = activeSession.teammate.workspace_origin_id ? " · Shared files" : "";
+    return `${scope} · ${hecateTaskToolsAvailable ? "Tools on" : "Tools required"}${shared}`;
   }
   const mode = isHecateAgentChat
     ? hecateTaskToolsAvailable

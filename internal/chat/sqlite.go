@@ -79,6 +79,62 @@ func (s *SQLiteStore) setMessageRequestNow(now func() time.Time) {
 }
 
 func (s *SQLiteStore) Create(ctx context.Context, session Session) (Session, error) {
+	if session.SharedWorkspace() {
+		return Session{}, ErrWorkspaceSourceChanged
+	}
+	return s.create(ctx, s.client.DB(), session)
+}
+
+func (s *SQLiteStore) CreateWithWorkspace(ctx context.Context, session Session, sourceID string) (Session, error) {
+	s.messageUpdateMu.Lock()
+	defer s.messageUpdateMu.Unlock()
+	tx, err := s.client.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return Session{}, err
+	}
+	defer tx.Rollback()
+	if s.client.Dialect() == storage.DialectPostgres {
+		var lockedID string
+		if err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT id FROM %s WHERE id = ? FOR UPDATE", s.sessionsTable), sourceID).Scan(&lockedID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return Session{}, ErrWorkspaceSourceChanged
+			}
+			return Session{}, err
+		}
+	}
+	source, err := s.loadSessionFrom(ctx, tx, sourceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Session{}, ErrWorkspaceSourceChanged
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	if err := source.shareWorkspaceWith(session); err != nil {
+		return Session{}, err
+	}
+	binding, err := marshalTeammateSnapshot(source.Teammate)
+	if err != nil {
+		return Session{}, err
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("UPDATE %s SET teammate = ? WHERE id = ?", s.sessionsTable), binding, sourceID); err != nil {
+		return Session{}, err
+	}
+	created, err := s.create(ctx, tx, session)
+	if err != nil {
+		return Session{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Session{}, err
+	}
+	return created, nil
+}
+
+type createRunner interface {
+	queryRunner
+	execRunner
+}
+
+func (s *SQLiteStore) create(ctx context.Context, runner createRunner, session Session) (Session, error) {
 	if session.ID == "" {
 		return Session{}, fmt.Errorf("session id is required")
 	}
@@ -103,7 +159,7 @@ func (s *SQLiteStore) Create(ctx context.Context, session Session) (Session, err
 
 	// Preserve legacy upserts only between ordinary sessions. The predicate
 	// must be atomic with the insert, even across different SQL store handles.
-	result, err := s.client.DB().ExecContext(
+	result, err := runner.ExecContext(
 		ctx,
 		fmt.Sprintf(
 			`INSERT INTO %s AS existing (
@@ -176,7 +232,7 @@ func (s *SQLiteStore) Create(ctx context.Context, session Session) (Session, err
 	} else if n == 0 {
 		return Session{}, fmt.Errorf("cannot overwrite a chat with a teammate binding")
 	}
-	return s.loadSession(ctx, session.ID)
+	return s.loadSessionFrom(ctx, runner, session.ID)
 }
 
 func (s *SQLiteStore) Get(ctx context.Context, id string) (Session, bool, error) {

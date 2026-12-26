@@ -84,6 +84,8 @@ import type { ChatTeammateSelection } from "../../../types/teammate";
 import {
   confirmsTeammate,
   matchesPersonalPolicy,
+  matchesWorkspaceSource,
+  teammateWorkspaceSource,
   type TeammateDestination,
 } from "../../../lib/teammate-conversation";
 import type { AgentPresetRecord } from "../../../types/agent-preset";
@@ -2217,6 +2219,14 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       detachedRecovery &&
       !composerDraftScopesMatch(detachedRecovery.scope, detachedSubmitScope)
     ) {
+      if (detachedRecovery.scope.workspaceOriginID) {
+        setChatErrorState(
+          new Error(
+            "Choose the same shared workspace in Profiles to restore this draft. Nothing was sent.",
+          ),
+        );
+        return;
+      }
       if (
         firstPersonalTurn &&
         detachedRecovery.scope.teammateID === "personal" &&
@@ -3839,6 +3849,29 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       ? (options.projectID?.trim() ?? "")
       : implicitProject;
     const reportDraft = options?.reportDraft;
+    const workspaceFrom = options?.workspaceFrom;
+    const matchesSource = (item: ChatSessionSummaryRecord) =>
+      workspaceFrom &&
+      item.id === workspaceFrom.sessionID &&
+      item.teammate?.id === teammateID &&
+      (item.project_id ?? "") === rosterProjectID &&
+      (item.teammate?.project_id ?? "") === rosterProjectID &&
+      item.teammate?.membership_revision === revision &&
+      matchesWorkspaceSource(teammateWorkspaceSource(item), workspaceFrom);
+    if (workspaceFrom) {
+      if (
+        !options?.teammateID ||
+        options.draft ||
+        reportDraft ||
+        options.reuseEmptyDraft ||
+        !chat.state.chatSessions.some(matchesSource)
+      ) {
+        setChatErrorState(
+          new Error("Choose a current conversation in this teammate’s profile to reuse its files."),
+        );
+        return;
+      }
+    }
     if (
       reportDraft &&
       (!rosterProjectID ||
@@ -3973,7 +4006,8 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const createAgentID = createExternalAgent ? requestedAgentID || agentAdapterID : "hecate";
     const requestedAgentPresetID = createExternalAgent ? "" : options?.agentPresetID?.trim() || "";
     const createWorkspace =
-      teammateID && !rosterProjectID ? "" : workspaceForNewChat(createProjectID);
+      workspaceFrom?.workspace ??
+      (teammateID && !rosterProjectID ? "" : workspaceForNewChat(createProjectID));
     const createDraftScope = composerDraftScope({
       projectID: createProjectID,
       agentID: createAgentID,
@@ -3984,6 +4018,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       provider: requestedProviderFilter,
       model: requestedSelectionModel,
       workspace: createWorkspace,
+      workspaceOriginID: workspaceFrom?.originID,
     });
     // Selection restores a session's draft before its detail GET settles.
     // Until the owner is known, keep that text with the original session.
@@ -4177,6 +4212,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         teammatePresetID: preset?.id,
         personalPolicy: teammateID === "personal" ? personalChatPolicy : undefined,
         workspace,
+        workspaceFrom,
       };
       const createProvider = requestedProviderFilter === "auto" ? "" : requestedProviderFilter;
       if (requestedReuseEmptyDraft) {
@@ -4226,7 +4262,16 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
             : {}),
           ...(handoffRoute || !preset?.model_hint ? { model: requestedModel } : {}),
           workspace_mode: workspaceMode,
-          ...(workspace ? { workspace } : {}),
+          ...(workspaceFrom
+            ? {
+                workspace_from: {
+                  session_id: workspaceFrom.sessionID,
+                  run_id: workspaceFrom.runID,
+                },
+              }
+            : workspace
+              ? { workspace }
+              : {}),
           rtk_enabled: hecateRTKEnabled,
         });
         if (discardDeletedCreatedSession(created.data, createResetGeneration, createProjectID)) {
@@ -4236,9 +4281,25 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         // personal draft or install a target for an unconfirmed conversation.
         if (!confirmsTeammate(created.data, destination)) {
           throw new Error(
-            rosterProjectID
-              ? "The runtime did not confirm this project teammate. No message was sent."
-              : "The runtime did not confirm the requested personal teammate. No message was sent.",
+            workspaceFrom
+              ? "The runtime did not confirm the requested teammate workspace. No message was sent."
+              : rosterProjectID
+                ? "The runtime did not confirm this project teammate. No message was sent."
+                : "The runtime did not confirm the requested personal teammate. No message was sent.",
+          );
+        }
+        if (workspaceFrom) {
+          // The confirmed link marks both sides shared. Preserve any newer
+          // source snapshot that arrived while creation was in flight.
+          setChatSessions((current) =>
+            current.map((item) =>
+              item.teammate && !item.teammate.workspace_origin_id && matchesSource(item)
+                ? {
+                    ...item,
+                    teammate: { ...item.teammate, workspace_origin_id: workspaceFrom.originID },
+                  }
+                : item,
+            ),
           );
         }
         const createWon = canActivateCreatedSession();

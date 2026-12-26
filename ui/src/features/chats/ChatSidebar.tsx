@@ -600,8 +600,9 @@ export function ChatSidebar({
                     <div id={policyStatusID} role="status" style={{ overflowWrap: "anywhere" }}>
                       {mismatchedDraftRoute ? (
                         <span style={{ color: "var(--amber)" }}>
-                          Restore {mismatchedDraftRoute.provider} / {mismatchedDraftRoute.model}{" "}
-                          before changing the work policy for this draft.
+                          {mismatchedDraftRoute.workspaceOriginID
+                            ? "Choose the same shared workspace in Profiles to restore this draft."
+                            : `Restore ${mismatchedDraftRoute.provider} / ${mismatchedDraftRoute.model} before changing the work policy for this draft.`}
                         </span>
                       ) : hecatePresetsLoading ? (
                         "Loading work policies…"

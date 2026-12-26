@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -41,7 +42,7 @@ func validChatSelections(body json.RawMessage, allowDelegation bool) bool {
 		if d.Decode(&value) != nil {
 			return false
 		}
-		for _, field := range []string{"teammate_id", "expected_membership_revision", "expected_execution_revision", "project_id", "agent_preset_id", "teammate_recall_token", "start_fresh", "expected_recall_task_id", "delegation_targets", "goal"} {
+		for _, field := range []string{"teammate_id", "expected_membership_revision", "expected_execution_revision", "project_id", "agent_preset_id", "teammate_recall_token", "start_fresh", "expected_recall_task_id", "delegation_targets", "goal", "workspace_from"} {
 			if !strings.EqualFold(name, field) {
 				continue
 			}
@@ -49,6 +50,9 @@ func validChatSelections(body json.RawMessage, allowDelegation bool) bool {
 				return false
 			}
 			seen[field] = true
+			if field == "workspace_from" && (allowDelegation || len(selectionFields(value, "session_id", "run_id")) != 2) {
+				return false
+			}
 			if field == "goal" && (!allowDelegation || !validGoalCommand(value)) {
 				return false
 			}
@@ -77,24 +81,29 @@ func validGoalCommand(raw json.RawMessage) bool {
 }
 
 func parseGoalFields(raw json.RawMessage) (ChatGoalRequest, bool) {
+	values := selectionFields(raw, "action", "goal_id", "expected_turn_id")
+	cmd := ChatGoalRequest{Action: values["action"], GoalID: values["goal_id"], ExpectedTurnID: values["expected_turn_id"]}
+	return cmd, values != nil && (cmd.GoalID == "") == (cmd.ExpectedTurnID == "")
+}
+
+func selectionFields(raw json.RawMessage, allowed ...string) map[string]string {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	if token, err := d.Token(); err != nil || token != json.Delim('{') {
-		return ChatGoalRequest{}, false
+		return nil
 	}
 	values := map[string]string{}
 	for d.More() {
 		key, err := d.Token()
 		field, ok := key.(string)
 		var value string
-		if err != nil || !ok || (field != "action" && field != "goal_id" && field != "expected_turn_id") ||
+		if err != nil || !ok || !slices.Contains(allowed, field) ||
 			values[field] != "" || d.Decode(&value) != nil || strings.TrimSpace(value) == "" || value != strings.TrimSpace(value) {
-			return ChatGoalRequest{}, false
+			return nil
 		}
 		values[field] = value
 	}
 	if end, err := d.Token(); err != nil || end != json.Delim('}') || d.Decode(new(json.RawMessage)) != io.EOF {
-		return ChatGoalRequest{}, false
+		return nil
 	}
-	cmd := ChatGoalRequest{Action: values["action"], GoalID: values["goal_id"], ExpectedTurnID: values["expected_turn_id"]}
-	return cmd, (cmd.GoalID == "") == (cmd.ExpectedTurnID == "")
+	return values
 }

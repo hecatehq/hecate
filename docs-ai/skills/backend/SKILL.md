@@ -16,6 +16,17 @@ Don't duplicate. This skill is the backend lens; the rules themselves live in:
 - [`../../core/workflow.md`](../../core/workflow.md) — operating loop, planning triggers, commit etiquette.
 - [`../../core/verification.md`](../../core/verification.md) — verification ladders, race-suite floor, done criteria.
 
+## Teammate workspace reuse
+
+Only `chatapp` resolves a `workspace_from` reference to the completed
+conversation's durable Task/Run path. Reject arbitrary roots and mismatched
+starters, projects or membership revisions. Mark both sessions in the same
+store transaction. Keep the original root ID stable through subsequent links
+and deletion; serialize turns across that family and recheck active owners.
+Every shared segment, including the original thread's next one, excludes
+workspace file instructions. Never reuse the source transcript, Task,
+approvals, lesson grants or policy as a side effect of linking files.
+
 ## Product lens
 
 The backend should feel like:

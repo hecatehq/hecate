@@ -153,7 +153,11 @@ flowchart LR
     Gate -->|require owning turn and check contact| App
     Gate -->|direct Task attempt| Blocked["409 · return to conversation"]
     Gate -->|admitted| Run["Supervised run"]
-    Run --> Workspace["Persistent conversation workspace"]
+    Run --> Workspace["Persistent managed workspace"]
+    Operator -->|select completed source and run| Link["Same contact and scope · verify Task and Run"]
+    Link -->|atomic source and new session binding| Session
+    Session -->|shared origin| Family["One active turn across linked conversations"]
+    Family --> Workspace
     Run -->|attempt metadata| History["Task state"]
     History -->|first attempts only| Outcomes["Scoped work history"]
     Composer["Operator · teammate composer"] -->|private request| Editor["Notebook editor"]
@@ -180,7 +184,8 @@ including on recovery. There is no notebook bridge to Cairnline or ACP.
 The identity is an attribution snapshot, not an instruction or grant.
 Only a separate tools-enabled Chat preset can supply a teammate's policy.
 The session keeps the selected snapshot even if the preset changes later.
-The first turn provisions an empty workspace. Follow-ups use the ordinary
+The first turn provisions an empty workspace unless the operator links files.
+Follow-ups use the ordinary
 managed Chat workspace and task lifecycle. Only an admitted turn in this
 conversation may start a new attempt. The origin gate rechecks the directory;
 an existing run may finish or receive an approval decision.
@@ -213,7 +218,8 @@ sequenceDiagram
     App-->>UI: Attributed transcript and supervised activity
 ```
 
-The project thread owns the workspace. Its first contact is historical
+The project thread owns its transcript and may share its managed workspace
+with another thread. Its first contact is historical
 attribution, not an authorization check for future recipients. Each Task
 owns one membership snapshot and participates in the same reviewed removal
 and approval lifecycle as assignment work. Handoffs neither change project
@@ -232,10 +238,19 @@ flowchart LR
     Native -->|"Project"| Roster["Choose current member and revision"]
     Personal --> Create["Create persistent teammate session"]
     Roster --> Create
-    Create --> Check{"Owner and policy confirmed?"}
+    Create --> Check{"Owner, policy and workspace confirmed?"}
     Check -->|"No"| Hold["Keep draft unsent"]
     Check -->|"Yes"| Chat["Tools-enabled Chat"]
 ```
+
+The chat store marks both ends of a [shared workspace](../runtime/chat-sessions.md#reuse-files-in-a-new-conversation)
+in one memory lock or SQL transaction. The original conversation ID is a
+stable key, not a live foreign key. Each conversation owns separate Tasks.
+Turn admission holds that key through background execution and handoffs,
+checks the canonical root and scans durable active owners while workspace
+admission is closed. This serializes teammate turns on one runtime, not
+multiple servers or arbitrary host processes. Reused roots retain untracked
+files and never elevate shared workspace guidance to system instructions.
 
 ### Delegated project turns
 

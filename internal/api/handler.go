@@ -69,6 +69,7 @@ type Handler struct {
 	taskOriginRunGateMu               sync.Mutex
 	taskOriginRunGate                 *taskruncoord.Gate
 	workspaceCoordinator              *workspacecoord.Registry
+	sharedTeammateTurns               sync.Map // workspace origin ID -> active conversation ID
 	taskRuntimeStartOnce              sync.Once
 	taskRuntimeStartErr               error
 	tracer                            profiler.Tracer

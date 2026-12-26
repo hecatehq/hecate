@@ -192,6 +192,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 	var background, registered bool
 	var goalLease agentChatLifecycleSnapshot
 	releaseRoster, releaseLaunch := func() {}, func() {}
+	releaseFiles := func() {}
 
 	// The task-backed chat watcher is server-owned once the user row commits.
 	// Keep its wait lifetime independent of the browser connection while the
@@ -204,6 +205,7 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		goalLease.release()
 		cancel()
 		trace.Finalize()
+		releaseFiles()
 		if registered {
 			h.agentChatLive.clearTurn(session.ID)
 		}
@@ -248,6 +250,14 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 		if err := h.chatApplication().CheckTeammateLink(r.Context(), session); err != nil {
 			h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
 			return
+		}
+		if session.SharedWorkspace() {
+			release, err := h.reserveSharedTeammateTurn(r.Context(), session)
+			if err != nil {
+				h.writeChatTurnAdmissionFailure(w, r, session.ID, err)
+				return
+			}
+			releaseFiles = release
 		}
 	}
 

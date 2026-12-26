@@ -129,6 +129,68 @@ test("profile memory changes preserve other notebooks and retire the affected co
   expect(gateway.chatMessagePayloads).toHaveLength(0);
 });
 
+test("start a separate conversation with the same managed files without sending a message", async ({
+  page,
+}) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const source = legacyChat({
+    id: "work",
+    title: "Release checklist",
+    teammate: athena,
+    workspace_mode: "persistent",
+    status: "completed",
+    task_id: "task",
+    latest_run_id: "run",
+  });
+  const gateway = await mockGatewayAPIs(page, { ...settings, projects: [], existingChat: source });
+  const linked = legacyChat({
+    id: "linked",
+    title: "Next steps",
+    teammate: { ...athena, workspace_origin_id: "work", workspace_source_run_id: "run" },
+    workspace_mode: "persistent",
+  });
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.fulfill({ json: { object: "teammates", data: [athena] } }),
+  );
+  await page.route("/hecate/v1/chat/sessions", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const body = route.request().postDataJSON();
+    expect(body).toMatchObject({
+      teammate_id: athena.id,
+      workspace_from: { session_id: "work", run_id: "run" },
+    });
+    expect(body).not.toHaveProperty("workspace");
+    return route.fulfill({ json: { object: "chat_session", data: linked } });
+  });
+  await page.route("/hecate/v1/chat/sessions/linked", (route) =>
+    route.fulfill({ json: { object: "chat_session", data: linked } }),
+  );
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Profile for Athena" }).click();
+  const profile = page.getByRole("dialog", { name: "Profile for Athena" });
+  const picker = profile.getByRole("combobox", { name: "Workspace" });
+  await expect(picker).toHaveValue("");
+  await picker.selectOption("work");
+  await expect(picker).toHaveAccessibleDescription(
+    /Edits are shared.*original conversation starts a new Task/,
+  );
+  await profile.getByRole("button", { name: "New conversation" }).click();
+  await expect(page).toHaveURL(/\/teammates\?chat=linked$/);
+  await expect(page.getByText(/Tools on · Shared files/)).toBeVisible();
+  await expect(page.getByText(/Previous messages aren’t copied/)).toBeVisible();
+  await page.getByRole("button", { name: "Chat settings" }).click();
+  await expect(page.getByText(/File edits are visible/)).toBeVisible();
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Profile for Athena" }).click();
+  await expect(
+    profile.getByRole("button", { name: /Release checklist.*Shared files/ }),
+  ).toBeVisible();
+  await picker.selectOption("work");
+  await expect(picker).not.toHaveAccessibleDescription(/new Task/);
+  expect(gateway.chatMessagePayloads).toEqual([]);
+});
+
 test("refresh the directory instead of duplicating a teammate after an uncertain save", async ({
   page,
 }) => {

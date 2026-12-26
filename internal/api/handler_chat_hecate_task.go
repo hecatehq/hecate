@@ -107,6 +107,11 @@ func (o hecateAgentTaskOrchestrator) startNewTask(ctx context.Context, cmd hecat
 			return types.Task{}, types.TaskRun{}, fmt.Errorf("managed chat workspace does not match the latest task run")
 		}
 	}
+	// A new linked chat has no task history of its own. Its immutable
+	// session binding already points to a verified managed root.
+	if cmd.Session.SharedWorkspace() {
+		reuseWorkspace = true
+	}
 	task := types.Task{
 		Teammate:           cmd.Teammate,
 		TeammateRecall:     cmd.TeammateRecall,
@@ -133,7 +138,7 @@ func (o hecateAgentTaskOrchestrator) startNewTask(ctx context.Context, cmd hecat
 		CreatedAt:          now,
 		UpdatedAt:          now,
 	}
-	if cmd.AutomaticHandoff {
+	if cmd.AutomaticHandoff || cmd.Session.SharedWorkspace() {
 		// A colleague may have edited workspace instructions. Never elevate
 		// those files to system instructions for a different participant.
 		task.WorkspaceSystemPromptPolicy = types.WorkspaceSystemPromptExclude

@@ -120,6 +120,7 @@ func IsValidationError(err error) bool {
 }
 
 type SessionStore interface {
+	CreateWithWorkspace(ctx context.Context, session chat.Session, sourceID string) (chat.Session, error)
 	Create(ctx context.Context, session chat.Session) (chat.Session, error)
 	Get(ctx context.Context, id string) (chat.Session, bool, error)
 	List(ctx context.Context) ([]chat.Session, error)
@@ -149,6 +150,7 @@ type AttachmentStore interface {
 }
 
 type TaskStore interface {
+	GetRun(context.Context, string, string) (types.TaskRun, bool, error)
 	GetTask(ctx context.Context, id string) (types.Task, bool, error)
 	UpdateTask(ctx context.Context, task types.Task) (types.Task, error)
 }
@@ -190,6 +192,7 @@ type Options struct {
 }
 
 type CreateSessionCommand struct {
+	WorkspaceFrom              *WorkspaceSource
 	ExpectedExecutionRevision  *string
 	ResolveCapabilities        func(context.Context, string, string) (types.ModelCapabilities, error)
 	ExpectedMembershipRevision *string
@@ -584,7 +587,7 @@ func (app *Application) CreateSession(ctx context.Context, cmd CreateSessionComm
 		return nil, Validation(err)
 	}
 	cmd.Session.WorkspaceSkills = skills
-	session, err := app.store.Create(ctx, cmd.Session)
+	session, err := app.createChat(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}

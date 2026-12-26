@@ -14,6 +14,7 @@ type Props = {
   newNative?: boolean;
   needsRoster?: boolean;
   isTeammate?: boolean;
+  sharedWorkspace?: boolean;
   isProjectTeammate?: boolean;
   isAgentChat: boolean;
   isHecateChat: boolean;
@@ -53,6 +54,7 @@ export function ChatEmptyState({
   newNative,
   needsRoster,
   isTeammate,
+  sharedWorkspace,
   isProjectTeammate,
   isAgentChat,
   isHecateChat,
@@ -115,11 +117,13 @@ export function ChatEmptyState({
       ? "Open Project teammates in the sidebar and choose who starts the conversation."
       : newNative
         ? "Tools are on. Your first message starts work in an empty managed workspace."
-        : isProjectTeammate
-          ? "Use @ to choose who replies next. Teammates share this conversation and its managed workspace."
-          : isTeammate
-            ? "This conversation starts with an empty managed workspace outside your projects."
-            : "Ask a question, inspect the workspace, or describe the change you want to make.";
+        : sharedWorkspace
+          ? "This conversation shares files with earlier work. Previous messages aren’t copied."
+          : isProjectTeammate
+            ? "Use @ to choose who replies next. Teammates share this conversation and its managed workspace."
+            : isTeammate
+              ? "This conversation starts with an empty managed workspace outside your projects."
+              : "Ask a question, inspect the workspace, or describe the change you want to make.";
   const title =
     isAgentChat && selectedAgentUnavailable
       ? `${selectedAgent?.name || "Selected agent"} is unavailable`

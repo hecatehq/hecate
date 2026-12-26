@@ -5921,7 +5921,7 @@ selected profile before the first turn. Later profile changes or deletion
 do not affect that chat. Omit all recipient fields on personal messages.
 
 Personal teammate sessions require `workspace_mode="persistent"` (default for this
-request). The first task provisions an empty workspace. External owners,
+request). The first task normally provisions an empty workspace. External owners,
 `project_id`, a source `workspace`, workspace skills, other modes and tools-off
 presets are invalid (`400`). Changing the mode later returns `409`. Send native
 messages with tools on and no workspace override (`400` otherwise). A model
@@ -5949,7 +5949,33 @@ These are native Hecate, tools-only sessions. Optionally supply `workspace`
 at creation to seed the managed copy from an absolute linked project root. Other
 paths, in-place or ephemeral modes, workspace skills, external agents, and
 tools-off presets are rejected. Without a source the managed workspace starts
-empty. Before a task is linked, workspace review is unavailable (`409`).
+empty. Before provisioning, workspace review is unavailable (`409`).
+
+For either a personal or project teammate, `POST /hecate/v1/chat/sessions`
+can [link existing files](chat-sessions.md#reuse-files-in-a-new-conversation)
+instead of provisioning a new copy. Supply the reviewed conversation's `id`
+and `latest_run_id` from the session list:
+
+```json
+{
+  "teammate_id": "personal",
+  "workspace_from": { "session_id": "chat_example", "run_id": "run_example" }
+}
+```
+
+Use the normal target's policy and membership revision fields. Do not send a
+`workspace` path or use `workspace_from` on a message (`400`). The source
+must be a completed native teammate conversation with a matching durable
+Task and completed Run, the same initial contact, project and membership
+revision. A changed, busy or missing source returns `409`. Selection does
+not copy the transcript or start work.
+
+Both sessions now return `teammate.workspace_origin_id` (the first
+conversation ID). The new session additionally returns
+`teammate.workspace_source_run_id` (the selected Run ID), the same managed
+`workspace` and no Task yet. Verify the binding before transferring a draft.
+Files are live and reviewable immediately. A competing turn returns `409`;
+wait for the active turn, approvals and terminals to settle.
 
 On **every** `POST /hecate/v1/chat/sessions/{id}/messages` in that thread,
 include the recipient ID and membership revision, even for the same member.

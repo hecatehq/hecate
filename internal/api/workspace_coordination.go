@@ -72,12 +72,19 @@ func writeWorkspaceMutationConflict(w http.ResponseWriter) {
 // closes the gap between a short run-creation admission and later execution,
 // including queued work recovered from durable storage after a restart.
 func (h *Handler) chatWorkspaceDurableOwner(ctx context.Context, workspaceKey, currentSessionID string) (string, bool, error) {
-	if h == nil || h.taskStore == nil {
-		return "", false, errors.New("task store is unavailable")
-	}
 	inspector, err := localfs.NewInspector()
 	if err != nil {
 		return "", false, fmt.Errorf("inspect durable workspace owner filesystems: %w", err)
+	}
+	if status, active, err := h.taskWorkspaceDurableOwner(ctx, workspaceKey, inspector); err != nil || active {
+		return status, active, err
+	}
+	return h.chatWorkspaceActiveSession(ctx, workspaceKey, currentSessionID, inspector)
+}
+
+func (h *Handler) taskWorkspaceDurableOwner(ctx context.Context, workspaceKey string, inspector *localfs.Inspector) (string, bool, error) {
+	if h == nil || h.taskStore == nil {
+		return "", false, errors.New("task store is unavailable")
 	}
 	afterID := ""
 	taskScanned := 0
@@ -109,7 +116,10 @@ func (h *Handler) chatWorkspaceDurableOwner(ctx context.Context, workspaceKey, c
 		}
 		afterID = nextID
 	}
+	return "", false, nil
+}
 
+func (h *Handler) chatWorkspaceActiveSession(ctx context.Context, workspaceKey, currentSessionID string, inspector *localfs.Inspector) (string, bool, error) {
 	if h.agentChat == nil {
 		return "", false, errors.New("chat store is unavailable")
 	}

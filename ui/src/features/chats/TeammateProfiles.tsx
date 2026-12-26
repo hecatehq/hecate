@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { getProjectWorkRoles } from "../../lib/api";
 import { formatAbsoluteTime } from "../../lib/format";
+import { matchesWorkspaceSource, teammateWorkspaceSource } from "../../lib/teammate-conversation";
 import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { ChatSessionSummaryRecord, NewTeammateChat } from "../../types/chat";
 import type { TeammateOutcomeTarget } from "../../types/teammate";
@@ -281,6 +282,8 @@ function Profile({
   onEdit: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [workspaceFrom, setWorkspaceFrom] = useState<NewTeammateChat["workspaceFrom"]>();
+  const workspaceHintID = useId();
   const target: TeammateOutcomeTarget = projectID
     ? {
         scope: "project",
@@ -290,6 +293,23 @@ function Profile({
       }
     : { scope: "personal", teammate_id: choice.value };
   const conversations = conversationsFor(sessions, projectID, choice);
+  const sources = conversations.flatMap((session) => {
+    const source = teammateWorkspaceSource(session);
+    return source
+      ? [
+          {
+            source,
+            title: session.title,
+            updated: session.updated_at,
+            shared: !!session.teammate?.workspace_origin_id,
+          },
+        ]
+      : [];
+  });
+  // Keep the reviewed run even if a refresh replaces or removes its row.
+  const reviewedSource =
+    workspaceFrom && sources.find(({ source }) => matchesWorkspaceSource(source, workspaceFrom));
+  const staleSource = workspaceFrom && !reviewedSource;
   const openTask =
     onOpenTask &&
     ((id: string, runID?: string) => {
@@ -315,10 +335,10 @@ function Profile({
           <button
             className="btn btn-primary"
             type="button"
-            disabled={blocked || choice.disabled || activity.stale}
+            disabled={blocked || choice.disabled || activity.stale || staleSource}
             onClick={() => {
               onClose();
-              onCreate(newTeammateChat(choice));
+              onCreate({ ...newTeammateChat(choice), ...(workspaceFrom && { workspaceFrom }) });
             }}
           >
             <Icon d={Icons.plus} size={13} /> New conversation
@@ -389,16 +409,61 @@ function Profile({
         )}
         <section>
           <h4>New conversation</h4>
-          <p>
-            Tools on ·{" "}
-            {projectID && workspace ? (
-              <>
-                Managed copy of <bdi>{workspace}</bdi>
-              </>
-            ) : (
-              "Empty managed workspace"
-            )}
-          </p>
+          {(sources.length > 0 || workspaceFrom) && (
+            <label style={{ display: "grid", gap: 4, minWidth: 0 }}>
+              Workspace
+              <select
+                className="input"
+                style={{ minWidth: 0, width: "100%" }}
+                aria-describedby={workspaceHintID}
+                aria-invalid={staleSource || undefined}
+                disabled={blocked}
+                value={staleSource ? "changed" : (workspaceFrom?.sessionID ?? "")}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  const selected = sources.find(({ source }) => source.sessionID === id);
+                  if (selected || !id) setWorkspaceFrom(selected?.source);
+                }}
+              >
+                <option value="">Fresh workspace</option>
+                {staleSource && (
+                  <option value="changed" disabled>
+                    Selection changed
+                  </option>
+                )}
+                {sources.map(({ source, title, updated }) => (
+                  <option value={source.sessionID} key={source.sessionID}>
+                    Reuse files from {title || "Untitled"}
+                    {updated && " · " + formatAbsoluteTime(updated)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {staleSource ? (
+            <p id={workspaceHintID} role="alert">
+              This conversation changed or is unavailable. Choose a workspace again.
+            </p>
+          ) : (
+            <p id={workspaceHintID} role="status">
+              Tools on ·{" "}
+              {workspaceFrom ? (
+                <>
+                  Edits are shared across conversations. Messages stay separate.
+                  {projectID
+                    ? " Teammates you hand off to can see these files."
+                    : !reviewedSource?.shared &&
+                      " Your next message in the original conversation starts a new Task. Its transcript stays visible, but model history and lesson approvals don’t carry over."}
+                </>
+              ) : projectID && workspace ? (
+                <>
+                  Managed copy of <bdi>{workspace}</bdi>
+                </>
+              ) : (
+                "Empty managed workspace"
+              )}
+            </p>
+          )}
           <p role={choice.disabled ? "alert" : undefined}>
             {choice.detail || "Default work policy"}
           </p>
@@ -455,6 +520,7 @@ function Profile({
                   <small>
                     {[
                       session.id === activeSessionID ? "Current" : null,
+                      session.teammate?.workspace_origin_id ? "Shared files" : null,
                       session.status,
                       session.updated_at && formatAbsoluteTime(session.updated_at),
                     ]

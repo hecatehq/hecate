@@ -346,6 +346,10 @@ lesson](docs/runtime/chat-sessions.md#sharing-a-project-lesson), choose
 **Share** and review the exact version and teammate. You can stop sharing
 without deleting your lesson.
 
+Want to keep yesterday's files without the transcript? Open a teammate in
+**Profiles**, choose **Reuse files from…** under **Workspace**, then select
+**New conversation**. Both conversations [use the same live files](docs/runtime/chat-sessions.md#reuse-files-in-a-new-conversation).
+
 For a shared thread, select a project in **Teammates**, then **Project teammates → New**.
 If it's empty, choose **Open project roster** and add a teammate first.
 Choose someone on the roster. Use the **@** picker to hand the next turn to a

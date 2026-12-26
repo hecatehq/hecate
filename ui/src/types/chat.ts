@@ -11,6 +11,8 @@ export type ChatWorkspaceMode = "persistent" | "ephemeral" | "in_place";
 export type ChatTeammateRecord = {
   id: string;
   name: string;
+  workspace_origin_id?: string;
+  workspace_source_run_id?: string;
   project_id?: string;
   role_id?: string;
   membership_revision?: string;
@@ -26,8 +28,16 @@ export type ProjectChatRecipient = {
   expectedExecutionRevision?: string;
 };
 
+export type TeammateWorkspaceSource = {
+  sessionID: string;
+  runID: string;
+  originID: string;
+  workspace: string;
+};
+
 export type NewTeammateChat = {
   teammateID: string;
+  workspaceFrom?: TeammateWorkspaceSource;
   expectedMembershipRevision?: string;
   expectedExecutionRevision?: string;
   teammatePreset?: Pick<ChatAgentPresetSnapshotRecord, "id" | "provider_hint" | "model_hint">;

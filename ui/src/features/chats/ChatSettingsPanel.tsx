@@ -58,7 +58,13 @@ export function ChatSettingsPanel({
   onCopyCommand,
 }: {
   showHecateControls: boolean;
-  teammate?: { id: string; label: string; sessionID: string; notebookGeneration?: number };
+  teammate?: {
+    id: string;
+    label: string;
+    sessionID: string;
+    notebookGeneration?: number;
+    sharedWorkspace?: boolean;
+  };
   isProjectTeammate?: boolean;
   toolsEnabled: boolean;
   toolsDisabledForModel: boolean;
@@ -142,8 +148,10 @@ export function ChatSettingsPanel({
             <ChatSettingsSection title="Mode">
               {teammate ? (
                 <p className="field-hint">
-                  Tools are always on. Hecate creates a managed workspace for this conversation on
-                  the first turn.
+                  Tools are always on.{" "}
+                  {teammate.sharedWorkspace
+                    ? "This workspace is shared across conversations. File edits are visible in all of them."
+                    : "Hecate creates a managed workspace for this conversation on the first turn."}
                 </p>
               ) : (
                 <div style={{ display: "grid", gap: 8 }}>

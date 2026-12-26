@@ -2,6 +2,57 @@ package chat
 
 import "testing"
 
+func runStoreSharedTeammateWorkspace(t *testing.T, store Store) {
+	ctx := t.Context()
+	source, err := store.Create(ctx, Session{
+		ID: "source", TaskID: "task", LatestRunID: "run", Status: "completed", Workspace: t.TempDir(),
+		Teammate: &TeammateSnapshot{ID: "iris", Name: "Iris"}, WorkspaceMode: WorkspaceModePersistent,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := Session{
+		ID: "linked", Workspace: source.Workspace, WorkspaceMode: WorkspaceModePersistent,
+		Teammate: &TeammateSnapshot{ID: "iris", Name: "Iris", WorkspaceOriginID: source.ID, WorkspaceSourceRunID: "run"},
+	}
+	if _, err := store.Create(ctx, next); err == nil {
+		t.Fatal("created a link without checking the source")
+	}
+	for _, mutate := range []func(*Session){
+		func(s *Session) { s.Teammate.WorkspaceSourceRunID = "stale" },
+		func(s *Session) { s.Teammate.ID = "other" },
+		func(s *Session) { s.Workspace = "different" },
+		func(s *Session) { s.Teammate.WorkspaceOriginID = "different" },
+		func(s *Session) { s.ID = "collision" },
+	} {
+		bad := cloneSession(next)
+		mutate(&bad)
+		if bad.ID == "collision" {
+			if _, err := store.Create(ctx, Session{ID: bad.ID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := store.CreateWithWorkspace(ctx, bad, source.ID); err == nil {
+			t.Fatal("accepted invalid link")
+		}
+		if old, ok, err := store.Get(ctx, source.ID); err != nil || !ok || old.SharedWorkspace() {
+			t.Fatalf("partial link on failure: %v", err)
+		}
+	}
+	if _, err := store.CreateWithWorkspace(ctx, next, source.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{source.ID, next.ID} {
+		got, ok, err := store.Get(ctx, id)
+		if err != nil || !ok || !got.SharedWorkspace() || got.WorkspaceOrigin() != source.ID || got.Workspace != source.Workspace {
+			t.Fatalf("lost shared root: %+v, %v", got, err)
+		}
+		if _, err := store.UpdateSession(ctx, id, func(s *Session) { s.Workspace = "other" }); err == nil {
+			t.Fatal("shared workspace path changed")
+		}
+	}
+}
+
 func TestSQLiteStore_MigratesPersonalTeammate(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

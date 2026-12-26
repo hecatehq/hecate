@@ -1800,6 +1800,101 @@ describe("useRuntimeConsole", () => {
   };
   const personalPolicies = () => jsonResponse({ object: "agent_presets", data: [personalPolicy] });
 
+  it.each([
+    "confirmed",
+    "old runtime",
+    "wrong path",
+    "wrong origin",
+    "wrong run",
+    "changed summary",
+    "newer snapshot",
+  ])("keeps workspace reuse separate from fresh Personal drafts: %s", async (scenario) => {
+    const workspaceFrom = {
+      sessionID: "previous",
+      runID: "run",
+      originID: "previous",
+      workspace: "/managed/review",
+    };
+    const source = {
+      ...personalOwner,
+      id: "previous",
+      title: "Previous",
+      agent_id: "hecate",
+      workspace: workspaceFrom.workspace,
+      status: "completed",
+      task_id: "task",
+      latest_run_id: scenario === "changed summary" ? "other" : "run",
+      message_count: 2,
+    };
+    const created = {
+      ...personalOwner,
+      id: "linked",
+      title: "Linked",
+      agent_id: "hecate",
+      workspace: scenario === "wrong path" ? "/elsewhere" : workspaceFrom.workspace,
+      teammate:
+        scenario === "old runtime"
+          ? personalOwner.teammate
+          : {
+              ...personalOwner.teammate,
+              workspace_origin_id: scenario === "wrong origin" ? "unrelated" : "previous",
+              workspace_source_run_id: scenario === "wrong run" ? "other" : "run",
+            },
+      status: "idle",
+      messages: [],
+    };
+    const posts: Record<string, unknown>[] = [];
+    let refreshSummary: (() => void) | undefined;
+    fetchMock.mockImplementation(
+      defaultBackendMock({
+        "/hecate/v1/chat/sessions": (init) => {
+          if (init?.method !== "POST")
+            return jsonResponse({ object: "chat_sessions", data: [source] });
+          posts.push(JSON.parse(String(init.body)));
+          refreshSummary?.();
+          return jsonResponse({ object: "chat_session", data: created });
+        },
+      }),
+    );
+    const { result } = renderRuntimeConsoleWithChatHook();
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    if (scenario === "newer snapshot") {
+      refreshSummary = () =>
+        result.current.chat.actions.setChatSessions([{ ...source, latest_run_id: "newer" }]);
+    }
+    act(() => result.current.actions.setMessage("Fresh Personal draft"));
+    await act(async () => {
+      await result.current.actions.createChatSession({ teammateID: "personal", workspaceFrom });
+    });
+    const stale = scenario === "changed summary";
+    expect(posts).toMatchObject(
+      stale
+        ? []
+        : [
+            {
+              teammate_id: "personal",
+              workspace_mode: "persistent",
+              workspace_from: { session_id: "previous", run_id: "run" },
+            },
+          ],
+    );
+    expect(posts.flatMap((post) => Object.keys(post))).not.toContain("workspace");
+    expect(JSON.stringify(posts)).not.toContain("/managed/");
+    const confirmed = scenario === "confirmed" || scenario === "newer snapshot";
+    expect(result.current.state.activeChatSessionID).toBe(confirmed ? "linked" : "");
+    const original = result.current.state.chatSessions.find((item) => item.id === source.id);
+    expect(original?.latest_run_id).toBe(
+      scenario === "newer snapshot" ? "newer" : source.latest_run_id,
+    );
+    expect(original?.teammate?.workspace_origin_id).toBe(
+      scenario === "confirmed" ? source.id : undefined,
+    );
+    expect(result.current.state.message).toBe(stale ? "Fresh Personal draft" : "");
+    expect(result.current.state.recoverableComposerDraft?.content).toBe(
+      stale ? undefined : "Fresh Personal draft",
+    );
+  });
+
   it.each(["personal", "sam", "roster-member"])(
     "keeps a detached personal draft scoped when opening %s",
     async (teammateID) => {

@@ -260,6 +260,7 @@ export type RetentionRunPayload = {
 
 export type CreateChatSessionPayload = {
   teammate_id?: string;
+  workspace_from?: { session_id: string; run_id: string };
   expected_membership_revision?: string;
   expected_execution_revision?: string;
   workspace_skills?: import("../types/workspace-skill").WorkspaceSkillSelection[];
