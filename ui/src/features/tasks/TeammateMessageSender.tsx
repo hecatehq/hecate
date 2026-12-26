@@ -129,9 +129,11 @@ function SendReview({
       healthy: p.healthy,
       configured: p.credential_ready,
     }));
-  const scopedModels = request?.provider
-    ? models.filter((m) => m.metadata?.provider === request.provider)
-    : models;
+  const scopedModels = models.filter(
+    (m) =>
+      m.metadata?.capabilities?.tool_calling !== "none" &&
+      (!request?.provider || m.metadata?.provider === request.provider),
+  );
   const routeAvailable =
     !!request?.model &&
     (!request?.provider || providerOptions.some((p) => p.id === request.provider)) &&

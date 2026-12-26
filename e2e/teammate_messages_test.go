@@ -15,7 +15,12 @@ import (
 
 func TestTeammateMessagesSQLiteRestart(t *testing.T) {
 	var calls atomic.Int32
-	upstream, captured := scriptedTaskUpstream(t, func(int) e2eBrowserCall { calls.Add(1); return e2eBrowserCall{} })
+	upstream, captured := scriptedTaskUpstream(t, func(int) e2eBrowserCall {
+		if calls.Add(1) == 2 {
+			return e2eBrowserCall{"list_dir", `{"path":"."}`}
+		}
+		return e2eBrowserCall{}
+	})
 	dir := t.TempDir()
 	start := func(t *testing.T) string {
 		t.Helper()
@@ -80,13 +85,26 @@ func TestTeammateMessagesSQLiteRestart(t *testing.T) {
 		if review.RunID == "" || review.TaskID == "" {
 			t.Fatalf("missing review run: %+v", review)
 		}
-		run := waitForE2ETaskRunTerminal(t, strings.TrimSuffix(api, "/hecate/v1"), review.TaskID, review.RunID, 15*time.Second)
-		if run.Status != "completed" || calls.Load() != 2 {
-			t.Fatalf("review: %+v (%d calls)", run, calls.Load())
+		host := strings.TrimSuffix(api, "/hecate/v1")
+		waitForE2ETaskRunStatus(t, host, review.TaskID, review.RunID, "awaiting_approval", 10*time.Second)
+		taskURL := api + "/tasks/" + review.TaskID
+		approvals := getJSON[e2eTaskApprovalsResponse](t, taskURL+"/approvals")
+		if len(approvals.Data) != 1 || approvals.Data[0].Status != "pending" || calls.Load() != 2 {
+			t.Fatal("expected a pending policy approval before the first read")
+		}
+		for _, step := range getJSON[e2eTaskStepsResponse](t, taskURL+"/runs/"+review.RunID+"/steps").Data {
+			if step.Kind == "tool" && step.ToolName == "list_dir" {
+				t.Fatal("read tool dispatched before approval")
+			}
 		}
 		last := captured.lastBody()
 		if !strings.Contains(fmt.Sprint(last["messages"]), preview.Excerpt) || strings.Contains(fmt.Sprint(last["messages"]), "Summarize your findings.") || requestAdvertisedTool(last, "file_write") || requestAdvertisedTool(last, "shell_exec") {
 			t.Fatal("expected only the reviewed excerpt and read-only tools")
+		}
+		postJSONDecode[e2eTaskApprovalResponse](t, taskURL+"/approvals/"+approvals.Data[0].ID+"/resolve", `{"decision":"approve"}`)
+		run := waitForE2ETaskRunTerminal(t, host, review.TaskID, review.RunID, 15*time.Second)
+		if run.Status != "completed" || calls.Load() != 3 {
+			t.Fatalf("review: %+v (%d calls)", run, calls.Load())
 		}
 	}) {
 		return
@@ -95,7 +113,7 @@ func TestTeammateMessagesSQLiteRestart(t *testing.T) {
 		api := start(t)
 		postJSONDecodeStatus[map[string]any](t, api+mailbox+"/review"+query, request, http.StatusConflict)
 		inbox := getJSON[struct{ Reviews []reviewRow }](t, api+"/teammate-inbox")
-		if len(inbox.Reviews) != 1 || inbox.Reviews[0].TaskID != review.TaskID || inbox.Reviews[0].RunID != review.RunID || inbox.Reviews[0].Status != "completed" || calls.Load() != 2 {
+		if len(inbox.Reviews) != 1 || inbox.Reviews[0].TaskID != review.TaskID || inbox.Reviews[0].RunID != review.RunID || inbox.Reviews[0].Status != "completed" || calls.Load() != 3 {
 			t.Fatalf("unexpected reviews: %+v", inbox)
 		}
 	})
