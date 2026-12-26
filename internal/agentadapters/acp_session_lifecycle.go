@@ -80,9 +80,6 @@ type acpSession struct {
 func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace, previousNativeSessionID string, selectedOptions []agentcontrols.ConfigOption, mcpServers []types.MCPServerConfig, logger *slog.Logger, coordinator *ApprovalCoordinator, metrics *telemetry.AgentAdapterMetrics, workspaceCoordinator *workspacecoord.Registry, terminalSupport bool) (*acpSession, bool, string, error) {
 	v2Enabled := useACPV2(adapter)
 	if v2Enabled {
-		if len(mcpServers) > 0 || len(selectedOptions) > 0 {
-			return nil, false, "", fmt.Errorf("experimental ACP v2 does not support MCP or selected session configuration")
-		}
 		terminalSupport = false
 		adapter.NativeSessionScope = NativeSessionScopeProcess
 	}
