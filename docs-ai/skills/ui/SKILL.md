@@ -154,8 +154,9 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   provider, and require a model for the resulting provider. Explain that
   standalone Tasks freeze the policy at creation and do
   not activate Project memory, context sources, preset-named skills, or Cairnline state.
-- Explicit workspace skill selection uses the shared `WorkspaceSkillPicker`
-  only for new native Chats and standard native agent-loop Tasks. Inspection
+- Explicit workspace skill selection uses `WorkspaceSkillPicker` for standard
+  native agent-loop Tasks. Existing non-teammate sessions can show frozen
+  metadata. Keep skill selection out of teammate creation. Inspection
   must be operator-triggered, with accessible checkboxes and provider-disclosure
   copy. Submit only path/fingerprint selections; clear stale selections when
   refreshing or changing workspace. Existing-session views show frozen metadata
@@ -229,9 +230,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   follow their owner, not the thread starter. Show the latest launch's
   Task count and link to the original conversation without taking action.
 - In Teammates, use the shared agent-picker shell. **Hecate** is the built-in
-  choice and owns provider/model selection. New and implicit first send start
-  with the Personal teammate outside projects; require a roster pick in a
-  project. Confirm the owner and persistent mode before sending text or files.
+  choice and owns provider/model selection. **New personal conversation** and
+  implicit first send start with the Personal teammate outside projects.
+  **New project teammate conversation** requires a roster pick. Pass the
+  reviewed teammate selection or an explicit External Agent through the sidebar.
+  Confirm the owner and persistent mode before sending text or files.
   Bind recovery to the same contact, revisions, route, policy and workspace.
   Refresh Personal policy options without replacing the selected snapshot.
   Require explicit reselection on drift. Check Chat-effective fields before

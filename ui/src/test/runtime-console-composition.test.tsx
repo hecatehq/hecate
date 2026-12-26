@@ -4457,12 +4457,14 @@ describe("useRuntimeConsole", () => {
     });
     expect(createBody).toBeUndefined();
     expect(result.current.state.message).toBe("Previous draft");
+    // A caller carrying stale fields must not pass them through to the session.
+    const previousSelection = {
+      teammateID: teammate.id,
+      agentPresetID: "previous",
+      workspaceSkills: [{ path: "SKILL.md", sha256: "a".repeat(64) }],
+    };
     await act(async () => {
-      await result.current.actions.createChatSession({
-        teammateID: teammate.id,
-        agentPresetID: "previous",
-        workspaceSkills: [{ path: "SKILL.md", sha256: "a".repeat(64) }],
-      });
+      await result.current.actions.createChatSession(previousSelection);
     });
     expect(createBody).toEqual({
       agent_id: "hecate",

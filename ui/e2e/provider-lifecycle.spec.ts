@@ -23,7 +23,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
 
   // Default fixture starts empty. Teammates should stay useful by showing the
   // provider onboarding surface after the operator starts a chat.
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect(
     page.getByText(/Connect a model or agent|No model provider configured/),
   ).toBeVisible();
@@ -47,7 +47,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   // the first-run provider discovery once configuration exists but no models
   // are routable yet.
   await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect(page.getByText(/Connect a model or agent|No routable model/)).toBeVisible();
   await expectComposerNotRunnable(page);
 
@@ -65,7 +65,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   // Teammates remains available after deleting the only configured provider by
   // returning to the same first-run setup surface.
   await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect(
     page.getByText(/Connect a model or agent|No model provider configured/),
   ).toBeVisible();

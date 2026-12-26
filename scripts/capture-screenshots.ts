@@ -2496,7 +2496,7 @@ async function main() {
     window.localStorage.setItem("hecate.agentWorkspace", "/Users/alice/dev/hecate");
   }, WORKSPACE_KEY);
   await openWorkspace(page, "chats");
-  await page.getByRole("button", { name: /New Hecate chat/i }).click();
+  await page.getByRole("button", { name: /New personal conversation/i }).click();
   await page.waitForSelector("text=Detected locally", { timeout: 5_000 });
   await page.waitForSelector("text=Add selected", { timeout: 5_000 });
   await page.waitForSelector("text=Open Connections", { timeout: 5_000 });

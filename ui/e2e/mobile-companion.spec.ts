@@ -58,7 +58,7 @@ test("runs and continues a rootless chat in the mobile companion console", async
   }
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "New Hecate chat", exact: true }).click();
+  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect
     .poll(() => createRequest)
     .toMatchObject({ teammate_id: "personal", workspace_mode: "persistent" });
