@@ -95,6 +95,16 @@ async function setup(response = preview) {
         owned_by: "local",
         metadata: { provider: "local", capabilities: { tool_calling: "basic" } },
       },
+      {
+        id: "mixed",
+        owned_by: "local",
+        metadata: { provider: "local", capabilities: { tool_calling: "basic" } },
+      },
+      {
+        id: "mixed",
+        owned_by: "other",
+        metadata: { provider: "other", capabilities: { tool_calling: "none" } },
+      },
     ],
     providers: [{ name: "local", kind: "local", healthy: true, status: "ok" }],
   });
@@ -116,6 +126,19 @@ async function setup(response = preview) {
   await user.selectOptions(recipient, "b");
   return { post, user, recipient, onOpenReview };
 }
+
+it("requires a specific provider when tool support differs for one model ID", async () => {
+  const { user, send } = await chooseReview();
+  await user.click(screen.getByRole("button", { name: /Model picker/ }));
+  await user.click(await screen.findByRole("option", { name: /mixed/ }));
+  expect(send).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Choose a provider");
+  await user.click(screen.getByRole("button", { name: "Any provider" }));
+  await user.click(await screen.findByRole("option", { name: "local" }));
+  await user.click(screen.getByRole("button", { name: /Model picker/ }));
+  await user.click(await screen.findByRole("option", { name: /mixed/ }));
+  expect(send).toBeEnabled();
+});
 
 async function chooseReview() {
   const props = await setup();

@@ -134,8 +134,15 @@ function SendReview({
       m.metadata?.capabilities?.tool_calling !== "none" &&
       (!request?.provider || m.metadata?.provider === request.provider),
   );
+  // An unpinned request carries only the model ID. Don't let a capable
+  // provider mask another installation of the same model without tools.
+  const needsProvider =
+    !!request?.model &&
+    !request.provider &&
+    models.some((m) => m.id === request.model && m.metadata?.capabilities?.tool_calling === "none");
   const routeAvailable =
     !!request?.model &&
+    !needsProvider &&
     (!request?.provider || providerOptions.some((p) => p.id === request.provider)) &&
     scopedModels.some(
       (m) =>
@@ -371,7 +378,9 @@ function SendReview({
                       </div>
                       {(!scopedModels.length || (request.model && !routeAvailable)) && (
                         <span role="alert">
-                          Choose an available route or check models in Connections.
+                          {needsProvider
+                            ? "Choose a provider. Not all providers support tools for this model."
+                            : "Choose an available route or check models in Connections."}
                         </span>
                       )}
                     </div>
