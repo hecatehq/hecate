@@ -17,7 +17,7 @@ import { matchesPersonalPolicy } from "../../lib/teammate-conversation";
 import { getAgentPresets } from "../../lib/api";
 import type { AgentAdapterRecord } from "../../types/agent-adapter";
 import type { AgentPresetRecord } from "../../types/agent-preset";
-import type { ChatSessionRecord, NewTeammateChat } from "../../types/chat";
+import type { ChatSessionRecord } from "../../types/chat";
 import { ProjectScopePanel } from "../projects/ProjectScopePanel";
 import {
   EntityIndexGroupLabel,
@@ -35,7 +35,7 @@ import { NewChatAgentButton, chatAgentOption, chatAgentOptionStatus } from "./Ch
 import type { ChatAgentOptionID } from "./ChatAgentControls";
 import { ChatBrowserPolicySummary } from "./ChatBrowserPolicySummary";
 import { ChatTeammatePicker, type PickerTrigger } from "./ChatTeammatePicker";
-import { TeammateProfiles } from "./TeammateProfiles";
+import { TeammateProfiles, type ProfileConversation } from "./TeammateProfiles";
 import type { WorkspaceSkillSelection } from "../../types/workspace-skill";
 
 export type SidebarSession = {
@@ -69,7 +69,7 @@ type Props = {
     projectID: string,
     agentPresetID?: string,
     workspaceSkills?: WorkspaceSkillSelection[],
-    teammate?: NewTeammateChat,
+    teammate?: ProfileConversation,
   ) => void;
   onChooseWorkspace: () => void;
   onClose?: () => void;
@@ -324,7 +324,7 @@ export function ChatSidebar({
     return true;
   }
 
-  function startTeammate(teammate: NewTeammateChat) {
+  function startTeammate(teammate: ProfileConversation) {
     if (
       reportWorkspaceMutationBlock() ||
       createDisabled ||

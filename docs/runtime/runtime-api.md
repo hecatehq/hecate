@@ -4024,6 +4024,48 @@ grant access, select a driver or Work policy, supply model context, or
 create an assignment. If another Cairnline client deletes a project outside
 Hecate, the exact roster-member DELETE still removes a leftover local link.
 
+#### Teammate messages
+
+The [mailbox](../operator/projects.md#teammate-messages) belongs to one
+current project member. Use
+`/hecate/v1/projects/{id}/roster/{teammate_id}/messages` as the base path.
+Every operation requires exactly one query parameter,
+`expected_membership_revision`, for the **recipient**. These operator
+endpoints are remote-safe and return `Cache-Control: private, no-store`.
+
+| Method and suffix      | Response object           | Effect                                                         |
+| ---------------------- | ------------------------- | -------------------------------------------------------------- |
+| `POST /preview`        | `teammate_message_review` | Preview a native project teammate's completed Run.             |
+| `POST`                 | `teammate_message`        | Store the reviewed reference; return metadata with status 201. |
+| `GET`                  | `teammate_messages`       | List up to 20 metadata records, oldest first.                  |
+| `GET /{message_id}`    | `teammate_message_review` | Revalidate and read the quoted source without consuming it.    |
+| `DELETE /{message_id}` | No body                   | Dismiss only this reference; status 204.                       |
+
+Send this body to `POST /preview`:
+
+```json
+{
+  "sender_id": "tm_a",
+  "sender_revision": "sender-membership-revision",
+  "task_id": "task_1",
+  "run_id": "run_1"
+}
+```
+
+The review echoes the source fields with `project_id`, `recipient_id`,
+`recipient_revision`, `excerpt`, `truncated` and `preview_digest`. Display
+the unverified excerpt as plain text (at most 1,600 Unicode code points and
+16 lines). To deliver, add only the reviewed `preview_digest` to the request
+body and post to the base path. The digest binds both memberships and the
+original final answer; it is not an execution credential. Metadata contains
+the source and recipient fields, `id` and `created_at`, never the excerpt
+or digest. Reading a delivered message includes both metadata and review.
+
+Invalid input or self-delivery returns 400. A missing message returns 404.
+Stale membership, unavailable or changed source, duplicate pending Run or a
+full mailbox returns 409. Recheck the mailbox after an ambiguous response;
+do not retry automatically. Neither delivery nor opening starts work.
+
 #### Removing a busy teammate
 
 Confirm loss of the member's private project lessons before sending
