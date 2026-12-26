@@ -496,8 +496,7 @@ async function openProjectConversation(page: Page) {
   return { gateway, members, recipient };
 }
 
-test("delegate to one reviewed project member for only the next message", async ({ page }) => {
-  const { gateway } = await openProjectConversation(page);
+async function selectProjectModel(page: Page) {
   const provider = page.getByRole("button", { name: /Provider picker:/ });
   if (!(await provider.textContent())?.includes("OpenAI")) {
     await provider.click();
@@ -508,6 +507,106 @@ test("delegate to one reviewed project member for only the next message", async 
   }
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /gpt-4o-mini/ }).click();
+}
+
+test("start a background goal, reopen it and explicitly continue after a blocker", async ({
+  page,
+}) => {
+  const { members } = await openProjectConversation(page);
+  await selectProjectModel(page);
+  const objective = "Prepare the release";
+  const requests: Record<string, unknown>[] = [];
+  let sessionID = "";
+  let reopened = false;
+  const snapshot = (status: "running" | "blocked" | "review") => ({
+    object: "chat_session",
+    data: {
+      id: sessionID,
+      title: "Hecate chat",
+      agent_id: "hecate",
+      project_id: members[0].project_id,
+      teammate: members[0],
+      workspace: "/tmp/goal",
+      workspace_mode: "persistent",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      status: status === "running" ? "running" : "completed",
+      task_id: "task1",
+      latest_run_id: "run1",
+      capabilities: { tool_calling: "basic" },
+      goal: {
+        id: "goal1",
+        turn_id: status === "review" ? "turn2" : "goal1",
+        objective,
+        teammate: members[0],
+        status,
+        steps: status === "review" ? 2 : 1,
+        report: status === "blocked" ? "Which version?" : undefined,
+      },
+      messages: [
+        {
+          id: "message1",
+          turn_id: "goal1",
+          turn_kind: "hecate_task",
+          role: "user",
+          teammate: members[0],
+          content: objective,
+        },
+      ],
+    },
+  });
+  await page.route(/\/hecate\/v1\/chat\/sessions\/[^/]+$/, (route) =>
+    sessionID && route.request().method() === "GET"
+      ? route.fulfill({ json: snapshot("running") })
+      : route.fallback(),
+  );
+  await page.route("/hecate/v1/chat/sessions/*/stream", (route) =>
+    route.fulfill({
+      contentType: "text/event-stream",
+      body: `event: session_update\ndata: ${JSON.stringify(snapshot(reopened ? "blocked" : "running"))}\n\n`,
+    }),
+  );
+  await page.route("/hecate/v1/chat/sessions/*/messages", (route) => {
+    sessionID = new URL(route.request().url()).pathname.split("/").at(-2) ?? "";
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 202,
+      json: snapshot(requests.length === 1 ? "running" : "review"),
+    });
+  });
+  await page.getByRole("button", { name: "Background goal" }).click();
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill(objective);
+  await page.getByRole("button", { name: "Start goal" }).click();
+  await expect(page.getByText(/Goal · @Athena · Working/)).toBeVisible();
+  expect(requests[0]).toMatchObject({
+    goal: { action: "start" },
+    client_request_id: expect.any(String),
+    teammate_id: members[0].id,
+    content: objective,
+  });
+  await page.reload();
+  reopened = true;
+  await page.getByRole("link", { name: /Chat .*, Athena/ }).click();
+  await page.getByText(/Goal · @Athena · Needs input/).click();
+  await expect(page.getByText(/Which version/)).toBeVisible();
+  expect(requests).toHaveLength(1);
+  await page.getByRole("button", { name: "Continue this goal" }).click();
+  await message.fill("Use version 2");
+  await page.getByRole("button", { name: "Continue goal" }).click();
+  await expect(page.getByText(/Goal · @Athena · Ready for review · 2 tasks/)).toBeVisible();
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toMatchObject({
+    goal: { action: "continue", goal_id: "goal1", expected_turn_id: "goal1" },
+    teammate_id: members[0].id,
+    content: "Use version 2",
+  });
+  expect(requests[1].client_request_id).not.toBe(requests[0].client_request_id);
+});
+
+test("delegate to one reviewed project member for only the next message", async ({ page }) => {
+  const { gateway } = await openProjectConversation(page);
+  await selectProjectModel(page);
   await page.getByText("Delegate this turn", { exact: true }).press("Enter");
   const choice = page.getByRole("checkbox", { name: /Hermes.*Release review.*Read-only/ });
   await expect(choice).not.toBeChecked();

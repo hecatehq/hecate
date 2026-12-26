@@ -46,6 +46,7 @@ import {
 import { ChatDictationControl } from "./ChatDictationControl";
 import { ProjectRecipientPicker, useProjectRecipient } from "./ProjectRecipientPicker";
 import { useTeammateDelegation } from "./useTeammateDelegation";
+import { useTeammateGoal } from "./useTeammateGoal";
 import { ChatNoticeInline } from "./ChatNotice";
 import {
   appendPreparedChatFiles,
@@ -420,9 +421,9 @@ export function ChatComposer(props: ChatComposerProps) {
     queueingMessage &&
     (activeRecall || pendingRecall || staleRecall || recall.token || recall.fresh),
   );
-  const delegation = useTeammateDelegation({
+  const projectTurn = {
     recipient,
-    session: target?.scope === "project" ? (activeChatSession ?? undefined) : undefined,
+    session: teammate && activeChatSession?.project_id ? activeChatSession : undefined,
     provider: providerFilter,
     model,
     fresh: recall.fresh,
@@ -438,9 +439,20 @@ export function ChatComposer(props: ChatComposerProps) {
       composerRouteControlsDisabled ||
       chat.state.chatOwnershipMutationInFlight,
     ),
+  };
+  const delegation = useTeammateDelegation(projectTurn);
+  const goal = useTeammateGoal({
+    ...projectTurn,
+    unavailable:
+      projectTurn.unavailable ||
+      delegation.targets.length > 0 ||
+      activeQueuedChatMessages.length > 0,
+    message,
+    focusMessage: () => textareaRef.current?.focus(),
   });
   const sendDisabled =
     setupSendDisabled ||
+    goal.blocked ||
     Boolean(recipient && !recipient.selected) ||
     recall.mustStartFresh ||
     recallBlocksQueue;
@@ -565,7 +577,7 @@ export function ChatComposer(props: ChatComposerProps) {
   const [commandPickerDismissed, setCommandPickerDismissed] = useState(false);
   const [activeCommandIndex, setActiveCommandIndex] = useState(0);
   const [composerFocused, setComposerFocused] = useState(false);
-  const commandQuery = memory.request ? null : messageCommandQuery(message);
+  const commandQuery = memory.request || goal.request ? null : messageCommandQuery(message);
   const commandSuggestions = useMemo(() => {
     if (commandQuery === null) return [];
     const query = commandQuery.toLowerCase();
@@ -926,6 +938,7 @@ export function ChatComposer(props: ChatComposerProps) {
   function handleSubmit(e: SyntheticEvent<HTMLFormElement>) {
     if (memory.request || memory.reviewing) {
       e.preventDefault();
+      goal.clear();
       if (memoryBlocked || memory.reviewing) return;
       messageHistoryCursorRef.current = null;
       messageHistoryPendingTextRef.current = "";
@@ -941,7 +954,7 @@ export function ChatComposer(props: ChatComposerProps) {
       e.preventDefault();
       return;
     }
-    const hecateCommand = parseHecateMessageCommand(message);
+    const hecateCommand = goal.request ? null : parseHecateMessageCommand(message);
     if (
       chat.state.pendingChatAttachments.length === 0 &&
       hecateCommand &&
@@ -964,7 +977,13 @@ export function ChatComposer(props: ChatComposerProps) {
       return;
     }
     attachmentSelectionGenerationRef.current += 1;
-    if (delegation.targets.length) {
+    if (goal.request) {
+      void chatActions.submitChat(e, {
+        goal: goal.request,
+        ...(recall.fresh ? { start_fresh: true } : {}),
+      });
+      goal.clear();
+    } else if (delegation.targets.length) {
       void chatActions.submitChat(e, {
         delegation_targets: delegation.targets,
         ...(recall.fresh ? { start_fresh: true } : {}),
@@ -1237,8 +1256,9 @@ export function ChatComposer(props: ChatComposerProps) {
               />
             </>
           )}
-          {delegation.controls}
-          {recall.controls}
+          {!goal.request && delegation.controls}
+          {goal.controls}
+          {!goal.request && recall.controls}
         </fieldset>
       )}
       {composerVisible && (
@@ -1602,11 +1622,15 @@ export function ChatComposer(props: ChatComposerProps) {
                   if (files.length > 0) void addPendingFiles(files);
                 }}
                 placeholder={
-                  compactLayout
-                    ? "Message…"
-                    : modEnterMode
-                      ? `Message… (${modKey}+Enter to send)`
-                      : "Message… (Shift+Enter for newline)"
+                  goal.request
+                    ? goal.request.action === "continue"
+                      ? "Add guidance for the next steps…"
+                      : "Describe the goal and how to verify it…"
+                    : compactLayout
+                      ? "Message…"
+                      : modEnterMode
+                        ? `Message… (${modKey}+Enter to send)`
+                        : "Message… (Shift+Enter for newline)"
                 }
                 rows={1}
                 style={{
@@ -1679,6 +1703,14 @@ export function ChatComposer(props: ChatComposerProps) {
                   disabled={memoryBlocked}
                 >
                   Review memory
+                </button>
+              ) : goal.label ? (
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm chat-composer-touch-action chat-composer-send"
+                  disabled={sendDisabled || steeringSending}
+                >
+                  {goal.label}
                 </button>
               ) : (
                 <button
@@ -1903,26 +1935,29 @@ export function ChatComposer(props: ChatComposerProps) {
                       Stop
                     </button>
                   )}
-                {!memory.request && projectProposalAvailable && onDraftProjectProposal && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    aria-label="Draft Project Assistant proposal from message"
-                    disabled={projectProposalDrafting}
-                    title="Draft a Project Assistant proposal from this message"
-                    onClick={() => onDraftProjectProposal()}
-                    style={{
-                      flexShrink: 0,
-                      fontFamily: "var(--font-mono)",
-                      fontSize: 10,
-                      padding: "2px 6px",
-                      color: "var(--teal)",
-                    }}
-                  >
-                    <Icon d={Icons.projects} size={12} />
-                    {projectProposalDrafting ? "Drafting..." : "Draft proposal"}
-                  </button>
-                )}
+                {!goal.request &&
+                  !memory.request &&
+                  projectProposalAvailable &&
+                  onDraftProjectProposal && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      aria-label="Draft Project Assistant proposal from message"
+                      disabled={projectProposalDrafting}
+                      title="Draft a Project Assistant proposal from this message"
+                      onClick={() => onDraftProjectProposal()}
+                      style={{
+                        flexShrink: 0,
+                        fontFamily: "var(--font-mono)",
+                        fontSize: 10,
+                        padding: "2px 6px",
+                        color: "var(--teal)",
+                      }}
+                    >
+                      <Icon d={Icons.projects} size={12} />
+                      {projectProposalDrafting ? "Drafting..." : "Draft proposal"}
+                    </button>
+                  )}
               </span>
               {!compactLayout && (
                 <button

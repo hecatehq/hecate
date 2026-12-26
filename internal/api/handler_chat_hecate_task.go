@@ -33,6 +33,7 @@ type hecateAgentTaskOrchestrator struct {
 }
 
 type hecateAgentTaskRunCommand struct {
+	GoalProviderInstance       types.ProviderInstanceIdentity
 	DelegationTargets          [2]string
 	DelegationProviderInstance types.ProviderInstanceIdentity
 	TeammateRecall             *types.TeammateRecall
@@ -151,6 +152,7 @@ func (o hecateAgentTaskOrchestrator) startNewTask(ctx context.Context, cmd hecat
 	}
 	result, err := o.runner.StartTaskWithRunInitializer(ctx, task, o.resourceID, func(run *types.TaskRun) {
 		run.DelegationTargets = cmd.DelegationTargets
+		run.GoalProviderInstance = cmd.GoalProviderInstance
 		run.DelegationProviderInstance = cmd.DelegationProviderInstance
 		run.InputRef = strings.TrimSpace(cmd.InputRef)
 		run.ToolCallingVerification = cmd.ToolCallingVerification

@@ -45,6 +45,11 @@ func (h *Handler) nextDelegation(ctx context.Context, d *chatapp.Delegation, pri
 	if err != nil || !more {
 		return zero, false, err
 	}
+	return h.nextChatStep(ctx, prior, session, run, next, d, nil, operatorPrompt)
+}
+
+func (h *Handler) nextChatStep(ctx context.Context, prior hecateChatSegment, session chat.Session, run types.TaskRun, next chat.TeammateSnapshot, d *chatapp.Delegation, g *chatapp.GoalLaunch, operatorPrompt string) (hecateChatSegment, bool, error) {
+	var zero hecateChatSegment
 	if err := h.taskRunner.WaitRunExit(ctx, run.ID); err != nil {
 		return zero, false, err
 	}
@@ -55,45 +60,70 @@ func (h *Handler) nextDelegation(ctx context.Context, d *chatapp.Delegation, pri
 		return zero, false, chatapp.ErrDelegationChanged
 	}
 	route, err := h.recallRoute(ctx, session.Provider, session.Model)
-	if err != nil || route.Instance != run.DelegationProviderInstance || route.Provider != prior.cmd.Session.Provider || route.Model != prior.cmd.Session.Model {
+	instance := run.DelegationProviderInstance
+	if g != nil {
+		instance = run.GoalProviderInstance
+	}
+	if err != nil || route.Instance != instance || route.Provider != prior.cmd.Session.Provider || route.Model != prior.cmd.Session.Model {
 		return zero, false, chatapp.ErrDelegationChanged
 	}
 	turn, release, err := h.prepareProjectChatTurn(ctx, session, chatapp.DelegatedRecipient(next))
 	if err != nil {
 		return zero, false, err
 	}
-	if err := h.chatApplication().CheckDelegation(ctx, session, d, turn, next); err != nil {
-		release()
-		return zero, false, err
+	var prompt, system string
+	if g != nil {
+		if turn.Recipient == nil || *turn.Recipient != next {
+			release()
+			return zero, false, chatapp.ErrGoalChanged
+		}
+		session.AgentPreset = turn.Preset
+		prompt, system = g.Prompt(), prior.cmd.SystemPrompt
+	} else {
+		if err := h.chatApplication().CheckDelegation(ctx, session, d, turn, next); err != nil {
+			release()
+			return zero, false, err
+		}
+		session.AgentPreset = turn.Preset
+		prompt, system = d.Prompt(), h.hecateChatTaskSystemPrompt(ctx, session, operatorPrompt, true)
 	}
-	session.AgentPreset = turn.Preset
 	message := hecateAgentMessageSnapshot(session, prior.messageSnapshot.Capabilities, newChatID("segment"))
 	message.TaskID = ""
 	return hecateChatSegment{
 		additional: true, projectTurn: turn, releaseRoster: release, assistantID: newChatID("msg"),
 		messageSnapshot: message, boundary: prior.boundary,
 		cmd: hecateAgentTaskRunCommand{
-			Session: session, Teammate: turn.TaskTeammate(), Prompt: d.Prompt(), ForceNewTask: true,
-			SystemPrompt:      h.hecateChatTaskSystemPrompt(ctx, session, operatorPrompt, true),
-			DelegationTargets: d.Targets(), DelegationProviderInstance: route.Instance, ToolCallingVerification: prior.cmd.ToolCallingVerification,
+			Session: session, Teammate: turn.TaskTeammate(), Prompt: prompt, ForceNewTask: true,
+			SystemPrompt: system, GoalProviderInstance: run.GoalProviderInstance,
+			DelegationTargets: d.Targets(), DelegationProviderInstance: run.DelegationProviderInstance, ToolCallingVerification: prior.cmd.ToolCallingVerification,
 		},
 	}, true, nil
 }
 
-func (h *Handler) stopDelegation(ctx context.Context, session chat.Session, messageID string, cancelled bool) chat.Session {
+func (h *Handler) stopChatSteps(ctx context.Context, session chat.Session, messageID string, cancelled, goal bool) chat.Session {
 	persist, cancel := newAgentChatPersistenceContext(ctx)
 	defer cancel()
 	updated, err := h.agentChat.UpdateMessage(persist, session.ID, messageID, func(m *chat.Message) {
 		m.Status = "failed"
 		m.Error = "Delegation stopped. Check the roster, work policies and provider before sending another message."
+		if goal {
+			m.Error = "Goal stopped. Review the owner, work policy and provider before continuing."
+		}
 		if cancelled {
 			m.Status = "cancelled"
 			m.Error = "Delegation cancelled."
+			if goal {
+				m.Error = "Goal cancelled."
+			}
 		}
-		m.Content = strings.TrimSpace(m.Content + "\n\n" + m.Error)
+		// If a later launch was denied, keep the already-completed
+		// checkpoint separate from the coordinator error.
+		if !goal || m.Context.GoalOutcome != types.GoalProgressContinue {
+			m.Content = strings.TrimSpace(m.Content + "\n\n" + m.Error)
+		}
 	})
 	if err != nil {
-		h.logger.WarnContext(persist, "chat.delegation.stop_failed", "session_id", session.ID)
+		h.logger.WarnContext(persist, "chat.steps.stop_failed", "session_id", session.ID)
 		return session
 	}
 	return updated

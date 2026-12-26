@@ -250,7 +250,7 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 	if spec.NewID == nil {
 		return nil, fmt.Errorf("resource id generator is required")
 	}
-	if err := bindDelegationRoute(&spec); err != nil {
+	if err := bindTeammateRoute(&spec); err != nil {
 		return nil, err
 	}
 	// TaskRun is the durable execution record. Prefer its workflow snapshot so
@@ -320,16 +320,17 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 			pendingToolCallsApproved = false
 		}
 	}
-	// A dispatched delegation ends the lead's run. If it was interrupted
+	// Dispatching either coordination tool ends the run. If interrupted
 	// before settlement, neither replay the request nor ask the model again.
 	// A still-pending approval has no dispatch evidence and resumes normally.
 	if spec.ResumeCheckpoint != nil && spec.ResumeCheckpoint.SameRun && len(pendingToolCalls) == 0 {
-		if tail, _, ok := resumableToolBatch(conversation.Messages()); ok && tail.ToolCalls[0].Function.Name == AgentToolDelegateToTeammate {
-			failed := runState.Result("failed")
-			failed.LastError = "Delegation was interrupted before handoff. Send a new message to try again."
-			failed.OtelStatusCode = "error"
-			failed.OtelStatusMessage = "delegation_interrupted"
-			return failed, nil
+		if tail, _, ok := resumableToolBatch(conversation.Messages()); ok {
+			switch tail.ToolCalls[0].Function.Name {
+			case AgentToolDelegateToTeammate:
+				return interruptedTeammateReport(runState, "Delegation was interrupted before handoff. Send a new message to try again.", "delegation_interrupted"), nil
+			case AgentToolReportGoalProgress:
+				return interruptedTeammateReport(runState, "Goal reporting was interrupted. Review the work before continuing.", "goal_report_interrupted"), nil
+			}
 		}
 	}
 	if conversation.HasDeferredContinuation() {
@@ -662,17 +663,21 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 				return nil, artifactErr
 			}
 			runState.TrackConversationArtifact(conversationArtifact)
-			if request := dispatch.delegation; !isToolError && request.TeammateID != "" {
-				// This is an inert proposal. Only the live Chat coordinator can
-				// launch work after observing a durably completed run.
-				answer := "Delegation requested: " + request.Brief
+			if !isToolError && (dispatch.delegation.TeammateID != "" || dispatch.goalProgress.Status != "") {
+				// Only the live Chat coordinator can act on the typed outcome
+				// after observing a durably completed run.
+				answer := dispatch.goalProgress.Report
+				if dispatch.delegation.TeammateID != "" {
+					answer = "Delegation requested: " + dispatch.delegation.Brief
+				}
 				artifact := buildFinalAnswerArtifact(spec, finalStep.ID, time.Now().UTC(), answer)
 				if err := runState.AddArtifact(spec, artifact); err != nil {
 					return nil, err
 				}
 				res := runState.Result("completed")
 				res.OtelStatusCode = "ok"
-				res.delegationRequest = request
+				res.delegationRequest = dispatch.delegation
+				res.goalProgress = dispatch.goalProgress
 				return res, nil
 			}
 		}
@@ -716,11 +721,15 @@ func emitAssistantMessageEvents(spec ExecutionSpec, modelCall int, msg types.Mes
 	}
 	for _, call := range msg.ToolCalls {
 		var input any
-		if call.Function.Name == AgentToolDelegateToTeammate {
-			// Keep the brief in the scoped conversation, not the event stream.
+		// Keep handoff text in the scoped conversation, not the event stream.
+		switch call.Function.Name {
+		case AgentToolDelegateToTeammate:
 			args, _ := delegationArgs(call.Function.Arguments)
 			input = map[string]any{"brief_bytes": len(args.Brief)}
-		} else {
+		case AgentToolReportGoalProgress:
+			progress, _ := goalProgressArgs(call.Function.Arguments)
+			input = map[string]any{"status": progress.Status, "report_bytes": len(progress.Report)}
+		default:
 			input = decodeToolArgumentsForEvent(call.Function.Arguments)
 		}
 		spec.EmitRunEvent(runtimeevents.EventAssistantToolCallProposed.String(), map[string]any{
@@ -1185,6 +1194,9 @@ func agentToolDefinitionsForExecution(task types.Task, run types.TaskRun, opts a
 	tools := agentToolDefinitionsForWorkflow(task, taskworkflow.ModeForExecution(task, run), opts)
 	if delegationAvailable(task, run) {
 		tools = append(tools, delegationTool(run.DelegationTargets))
+	}
+	if goalProgressAvailable(task, run) {
+		tools = append(tools, goalProgressTool())
 	}
 	return tools
 }

@@ -15,6 +15,7 @@ import {
 } from "../../app/state/queuedChatStorage";
 import {
   ApiError,
+  cancelChatSession,
   createChatMessage,
   discoverLocalProviders,
   draftChatProjectAssistant,
@@ -65,6 +66,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/api")>();
   return {
     ...actual,
+    cancelChatSession: vi.fn(),
     createChatMessage: vi.fn(),
     streamChatSession: vi.fn(async () => undefined),
     getChatSession: vi.fn(),
@@ -148,6 +150,7 @@ afterEach(() => {
     delete (navigator as unknown as Record<string, unknown>).clipboard;
   }
   vi.mocked(discoverLocalProviders).mockReset();
+  vi.mocked(cancelChatSession).mockReset();
   vi.mocked(createChatMessage).mockReset();
   vi.mocked(getChatSession).mockReset();
   vi.mocked(getProjectRoster).mockReset();
@@ -1004,6 +1007,318 @@ describe("ChatView input", () => {
     },
   );
 
+  it("starts a background goal once and exposes Stop even before the first task links", async () => {
+    const { state, initial } = projectTeammateFixture();
+    vi.mocked(createChatMessage).mockResolvedValue({
+      object: "chat_session",
+      data: {
+        ...state.activeChatSession,
+        status: "running",
+        goal: {
+          id: "g1",
+          turn_id: "g1",
+          objective: state.message,
+          teammate: initial,
+          status: "running",
+          steps: 0,
+        },
+      },
+    });
+    const user = userEvent.setup();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "openai" }),
+      ),
+    );
+    await user.click(await screen.findByRole("button", { name: "Background goal" }));
+    expect(screen.getByText(/Up to 3 consecutive tasks/)).toBeVisible();
+    expect(screen.queryByText("Delegate this turn")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText(/Goal · @Avery · Working · 0 tasks/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Stop active task" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Continue this goal" })).toBeNull();
+    expect(vi.mocked(createChatMessage).mock.calls[0][1]).toMatchObject({
+      goal: { action: "start" },
+      client_request_id: expect.stringMatching(/^goal-/),
+      teammate_id: initial.id,
+      expected_membership_revision: initial.membership_revision,
+      provider: "openai",
+      model: "gpt-4o-mini",
+      content: state.message,
+      tools_enabled: true,
+    });
+    expect(screen.queryByLabelText("Queued messages")).toBeNull();
+    expect(createChatMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { action: "continue", choose: "Continue this goal", send: "Continue goal" },
+    { action: "start", choose: "Replace this goal", send: "Replace goal" },
+  ])(
+    "pins $send to the reviewed latest goal, not to an automatic retry",
+    async ({ action, choose, send }) => {
+      const { state, initial } = projectTeammateFixture();
+      state.activeChatSession.goal = {
+        id: "original",
+        turn_id: "latest",
+        objective: "Ship the release",
+        teammate: initial,
+        status: "interrupted",
+        steps: 2,
+        report: "Needs <input>.",
+      };
+      vi.mocked(createChatMessage).mockRejectedValue(new ApiError("Changed", 409));
+      const user = userEvent.setup();
+      render(
+        withRuntimeConsole(
+          <CoordinatorOverridesProvider value={null}>
+            <ChatView />
+          </CoordinatorOverridesProvider>,
+          setup({ ...state, providerFilter: "openai" }),
+        ),
+      );
+      await user.click(await screen.findByText(/Goal · @Avery · Interrupted · 2 tasks/));
+      expect(
+        screen.getByText(/Check the linked task, pending approvals and workspace/),
+      ).toBeVisible();
+      expect(screen.getByText(/Needs <input>/)).toBeVisible();
+      await user.click(await screen.findByRole("button", { name: choose }));
+      expect(screen.getByText(/openai \/ gpt-4o-mini/)).toBeVisible();
+      expect(JSON.stringify([localStorage, sessionStorage])).not.toContain("expected_turn_id");
+      await user.click(screen.getByRole("button", { name: send }));
+      await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(createChatMessage).mock.calls[0][1]).toMatchObject({
+        goal: { action, goal_id: "original", expected_turn_id: "latest" },
+        content: state.message,
+        teammate_id: initial.id,
+      });
+      expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(state.message);
+      expect(screen.queryByRole("button", { name: send })).toBeNull();
+      expect(screen.queryByLabelText("Queued messages")).toBeNull();
+    },
+  );
+
+  it("never retargets a goal after a recipient change or downgrades Enter to a normal send", async () => {
+    const { state, initial } = projectTeammateFixture();
+    state.activeChatSession.goal = {
+      id: "original",
+      turn_id: "latest",
+      objective: "Verify changes",
+      teammate: initial,
+      status: "blocked",
+      steps: 1,
+    };
+    const user = userEvent.setup();
+    const submitChat = vi.fn();
+    render(
+      withRuntimeConsole(
+        <ChatView onNavigate={vi.fn()} />,
+        setup(
+          { ...state, providerFilter: "openai", message: "/review the release" },
+          { submitChat },
+        ),
+      ),
+    );
+    await user.click(await screen.findByRole("button", { name: "Continue this goal" }));
+    await user.click(screen.getByRole("button", { name: "Project recipient: @Avery" }));
+    await user.click(await screen.findByRole("option", { name: "Jordan" }));
+    expect(screen.getByRole("button", { name: "Continue goal" })).toBeDisabled();
+    await user.click(screen.getByRole("textbox", { name: "Message" }));
+    await user.keyboard("{Enter}");
+    expect(submitChat).not.toHaveBeenCalled();
+    expect(draftChatProjectAssistant).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel goal setup" }));
+    expect(screen.queryByRole("button", { name: "Continue this goal" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Replace this goal" })).toBeEnabled();
+  });
+
+  it("checks an ambiguous launch without replaying it or restoring goal authority", async () => {
+    const { state, initial } = projectTeammateFixture();
+    vi.mocked(createChatMessage).mockRejectedValue(new Error("lost acknowledgement"));
+    vi.mocked(getChatSession).mockResolvedValue({
+      object: "chat_session",
+      data: {
+        ...state.activeChatSession,
+        status: "running",
+        goal: {
+          id: "goal",
+          turn_id: "goal",
+          objective: state.message,
+          teammate: initial,
+          status: "running",
+          steps: 1,
+        },
+      },
+    });
+    const user = userEvent.setup();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "openai" }),
+      ),
+    );
+    await user.click(await screen.findByRole("button", { name: "Background goal" }));
+    await user.click(screen.getByRole("button", { name: "Start goal" }));
+    expect(await screen.findByText(/Goal submission could not be confirmed/)).toBeVisible();
+    expect(screen.getByText(/Goal · @Avery · Working/)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
+    expect(createChatMessage).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText("Queued messages")).toBeNull();
+  });
+
+  it("keeps overlong multi-byte goals out of dispatch", async () => {
+    const { state } = projectTeammateFixture();
+    const user = userEvent.setup();
+    const submitChat = vi.fn();
+    render(
+      withRuntimeConsole(
+        <ChatView />,
+        setup({ ...state, providerFilter: "openai", message: "é".repeat(4097) }, { submitChat }),
+      ),
+    );
+    await user.click(await screen.findByRole("button", { name: "Background goal" }));
+    expect(screen.getByRole("button", { name: "Start goal" })).toBeDisabled();
+    expect(screen.getByText(/Shorten the message to 8 KiB/)).toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(submitChat).not.toHaveBeenCalled();
+  });
+
+  async function arrangeGoalWithForeground(scope: "other" | "same") {
+    const { state, initial } = projectTeammateFixture();
+    const id = state.activeChatSession.id;
+    const foreground = scope === "other" ? "second-chat" : id;
+    const goal = {
+      id: "goal",
+      turn_id: "goal",
+      objective: state.message,
+      teammate: initial,
+      status: "running",
+      steps: 1,
+    };
+    state.activeChatSession.goal = goal;
+    state.activeChatSession.status = "running";
+    const stopped = {
+      ...state.activeChatSession,
+      status: "cancelled",
+      goal: { ...goal, status: "cancelled" },
+    };
+    vi.mocked(cancelChatSession).mockResolvedValue({
+      object: "chat_session",
+      data: state.activeChatSession,
+    });
+    vi.mocked(getChatSession).mockResolvedValue({ object: "chat_session", data: stopped });
+    function StartForeground() {
+      const chat = useChat();
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              const generation = chat.actions.beginChatTurn(foreground, "hecate_task");
+              if (generation !== null) chat.actions.startChatTurnAdmission(generation);
+            }}
+          >
+            Admit foreground
+          </button>
+          <output aria-label="Foreground owner">{chat.actions.getActiveChatTurnSessionID()}</output>
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+          <StartForeground />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "openai" }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Admit foreground" }));
+    return { id, user, foreground };
+  }
+
+  it("stops a selected background goal without cancelling another foreground session", async () => {
+    const { id, user, foreground } = await arrangeGoalWithForeground("other");
+    await user.click(screen.getByRole("button", { name: "Stop active task" }));
+    expect(await screen.findByText(/Goal · @Avery · Stopped/)).toBeVisible();
+    expect(cancelChatSession).toHaveBeenCalledExactlyOnceWith(id);
+    expect(getChatSession).toHaveBeenCalledWith(id);
+    expect(screen.getByLabelText("Foreground owner")).toHaveTextContent(foreground);
+  });
+
+  it("keeps the same session admission fence even with a running goal snapshot", async () => {
+    const { foreground } = await arrangeGoalWithForeground("same");
+    expect(screen.queryByRole("button", { name: "Stop active task" })).toBeNull();
+    expect(cancelChatSession).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Foreground owner")).toHaveTextContent(foreground);
+  });
+
+  it("keeps command-shaped goal text out of the picker and Project Assistant", async () => {
+    const { state } = projectTeammateFixture();
+    const user = userEvent.setup();
+    vi.mocked(createChatMessage).mockResolvedValue({
+      object: "chat_session",
+      data: state.activeChatSession,
+    });
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView onNavigate={vi.fn()} />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "openai" }),
+      ),
+    );
+    await user.click(await screen.findByRole("button", { name: "Background goal" }));
+    const draft = screen.getByRole("textbox", { name: "Message" });
+    await user.clear(draft);
+    await user.type(draft, "/plan");
+    expect(screen.queryByRole("option", { name: "Insert /plan command" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Draft Project Assistant proposal from message" }),
+    ).toBeNull();
+    await user.keyboard(" a release{Enter}");
+    expect(vi.mocked(createChatMessage).mock.calls[0][1]).toMatchObject({
+      goal: { action: "start" },
+      content: "/plan a release",
+    });
+    expect(draftChatProjectAssistant).not.toHaveBeenCalled();
+  });
+
+  it("keeps a goal send out of the busy queue", async () => {
+    const { state } = projectTeammateFixture();
+    state.activeChatSession.status = "running";
+    state.activeChatSession.task_id = "task_1";
+    function TryGoal() {
+      const { submitChat } = useChatActions({ chatTarget: "agent", setNoticeMessage: vi.fn() });
+      return (
+        <form onSubmit={(event) => void submitChat(event, { goal: { action: "start" } })}>
+          <button type="submit">Try goal</button>
+        </form>
+      );
+    }
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+          <TryGoal />
+        </CoordinatorOverridesProvider>,
+        setup(state),
+      ),
+    );
+    await screen.findByRole("button", { name: "Project recipient: @Avery" });
+    await userEvent.click(screen.getByRole("button", { name: "Try goal" }));
+    expect(await screen.findByText(/Goals require an idle/)).toBeVisible();
+    expect(screen.queryByLabelText("Queued messages")).toBeNull();
+    expect(createChatMessage).not.toHaveBeenCalled();
+  });
+
   it("delegates one live turn to a reviewed profile and shows the worker and lead separately", async () => {
     const { state, initial, next } = projectTeammateFixture();
     vi.mocked(getTeammates).mockResolvedValue({
@@ -1213,6 +1528,8 @@ describe("ChatView input", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByText("Delegate this turn"));
     expect(screen.getByText(/without a fixed policy or MCP servers/)).toBeVisible();
+    await user.click(screen.getByText("Background goal"));
+    expect(screen.getByText(/Goals require a persistent managed workspace/)).toBeVisible();
     expect(screen.queryByRole("checkbox", { name: /Jordan/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Chat settings" }));

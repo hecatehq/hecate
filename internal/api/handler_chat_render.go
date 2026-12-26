@@ -122,6 +122,7 @@ func renderChatSession(session chat.Session, limits agentChatSnapshotConfig) Cha
 		})
 	}
 	return ChatSessionItem{
+		Goal:                 renderChatGoal(session),
 		Teammate:             renderChatTeammate(session.Teammate),
 		ID:                   session.ID,
 		Title:                session.Title,

@@ -73,6 +73,12 @@ func buildApprovalActionSummary(calls []types.ToolCall) ([]string, bool) {
 func summarizeApprovalToolCall(call types.ToolCall) (string, bool) {
 	raw := call.Function.Arguments
 	switch call.Function.Name {
+	case AgentToolReportGoalProgress:
+		args, ok := goalProgressArgs(raw)
+		if !ok {
+			return "report_goal_progress details unavailable", false
+		}
+		return fmt.Sprintf("report_goal_progress status=%s report_bytes=%d", args.Status, len(args.Report)), false
 	case AgentToolDelegateToTeammate:
 		args, ok := delegationArgs(raw)
 		if !ok || !safeApprovalAtom(args.TeammateID, false) {

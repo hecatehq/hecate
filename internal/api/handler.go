@@ -783,8 +783,9 @@ func (h *Handler) Shutdown(ctx context.Context) error {
 	if h.agentChatIdleSweepCancel != nil {
 		h.agentChatIdleSweepCancel()
 	}
+	var goalWorkers []<-chan struct{}
 	if h.agentChatLive != nil {
-		h.agentChatLive.cancelAllTurns("shutdown")
+		goalWorkers = h.agentChatLive.cancelAllTurns("shutdown")
 	}
 
 	var agentChatDone <-chan error
@@ -826,6 +827,17 @@ func (h *Handler) Shutdown(ctx context.Context) error {
 		terminalErr = <-terminalDone
 	}
 	var shutdownErrs []error
+	// HTTP shutdown cannot join work that already returned 202. Wait for
+	// its terminal writes before callers close the shared stores.
+goals:
+	for _, done := range goalWorkers {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			shutdownErrs = append(shutdownErrs, fmt.Errorf("background goals shutdown: %w", ctx.Err()))
+			break goals
+		}
+	}
 	if schedulerErr != nil {
 		shutdownErrs = append(shutdownErrs, fmt.Errorf("task scheduler shutdown: %w", schedulerErr))
 	}

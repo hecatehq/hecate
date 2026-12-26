@@ -509,6 +509,12 @@ participant. Group by turn ID for the operator request and by Run ID for
 execution. The delegation tool proposal event records the length of the
 brief, not its contents.
 
+Background goals group checkpoint Tasks under one turn ID per launch.
+The `report_goal_progress` proposal records `status` and `report_bytes`,
+not the report body. The operator-visible transcript and Task artifacts
+can contain the objective and reports. A `202` response acknowledges the
+launch, not a successful Task or goal.
+
 External-agent approval metrics:
 
 | Metric                                        | Type            | Labels                                                                | Meaning                                                                                                                                                                                                                                     |

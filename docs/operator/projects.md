@@ -212,6 +212,10 @@ To let the selected member ask colleagues to work in the same files,
 choose [**Delegate this turn**](../runtime/chat-sessions.md#delegating-a-project-turn).
 Select only members whose permissions you want available for this request.
 
+For ongoing work by one member, choose [**Background goal**](../runtime/chat-sessions.md#background-goals)
+instead. The goal stays with this conversation and its managed files. It
+doesn't create a Cairnline work item, assignment or schedule.
+
 When you **Assign work**, choose a responsibility. For a Hecate Task, open
 **Review & start**. If the roster has matching teammates, choose one under
 **Teammate (optional)** or leave **No teammate** selected. Hecate never

@@ -72,7 +72,7 @@ func (h *Handler) projectChatRestart(ctx context.Context, session chat.Session) 
 	if run.Status == "completed" {
 		// A delegation grant and its coordination prompt end with the
 		// operator turn, even when the lead chose to work alone.
-		return run.DelegationProviderInstance.Valid(), nil
+		return run.DelegationProviderInstance.Valid() || run.GoalProviderInstance.Valid(), nil
 	}
 	drainCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer cancel()

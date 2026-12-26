@@ -51,6 +51,7 @@ import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
 import { isMobileTauriRuntime } from "../../lib/tauri";
 import { chatTeammateLabeler, personalTeammateLabel } from "../../lib/teammate-labels";
 import { teammateMemoryRequest } from "../../lib/teammate-memory-request";
+import { activeGoal } from "../../lib/project-chat-recipient";
 import type { AgentAdapterRecord } from "../../types/agent-adapter";
 import type {
   ChatConfigOptionRecord,
@@ -609,12 +610,14 @@ export function ChatView({
   // via useNewChatAgentID(); no need to re-derive here.
   const nothingRunnable = !state.loading && modelRouteUnavailable && agentRouteUnavailable;
   const activeHecateAgentSegment = activeTaskBackedHecateSegment(state.activeChatSession);
-  const hecateAgentBusy = isHecateChat && Boolean(activeHecateAgentSegment);
+  const hecateAgentBusy =
+    isHecateChat &&
+    (Boolean(activeHecateAgentSegment) || activeGoal(state.activeChatSession?.goal));
   const externalAgentBusy =
     isExternalAgentChat && agentSessionHasActiveWork(state.activeChatSession);
   const activeHecateTaskID = activeHecateAgentSegment?.task_id || "";
   const activeHecateRunID = activeHecateAgentSegment?.latest_run_id || "";
-  const hecateAgentModelLocked = isHecateChat && Boolean(activeHecateAgentSegment);
+  const hecateAgentModelLocked = hecateAgentBusy;
   const hecateChatProviderValue = hecateAgentModelLocked
     ? activeHecateAgentSegment?.provider || state.activeChatSession?.provider || "auto"
     : selectedProviderRouteKey;
@@ -811,12 +814,14 @@ export function ChatView({
       ? chat.state.chatTurnKind
       : isExternalAgentChat
         ? "external_agent"
-        : activeHecateAgentSegment || hecateTaskToolsAvailable
+        : hecateAgentBusy || hecateTaskToolsAvailable
           ? "hecate_task"
           : "direct_model";
-  const activeTurnCancellationAvailable = state.chatTurnActive
-    ? selectedTurnLoading && chat.state.chatTurnCancellationAvailable
-    : agentBusy;
+  const activeTurnCancellationAvailable = selectedTurnLoading
+    ? chat.state.chatTurnCancellationAvailable
+    : state.chatTurnActive
+      ? selectedChatReady && activeGoal(state.activeChatSession?.goal)
+      : agentBusy;
   const chatCreationPending = state.chatCreating;
   const implicitSessionAllocation = state.chatCreating && unknownTurnOwnsDetachedComposer;
   const detachedCreationPending = state.chatCreating && !activeSessionID;

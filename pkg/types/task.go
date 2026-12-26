@@ -357,6 +357,19 @@ type TeammateDelegationRequest struct {
 	Brief      string `json:"brief"`
 }
 
+// TeammateGoalProgress is a model's report, not evidence that the goal
+// was achieved or permission to launch another Task.
+type TeammateGoalProgress struct {
+	Status string `json:"status"`
+	Report string `json:"report"`
+}
+
+const (
+	GoalProgressContinue  = "continue"
+	GoalProgressBlocked   = "blocked"
+	GoalProgressCompleted = "completed"
+)
+
 type TaskRun struct {
 	ID     string
 	TaskID string
@@ -397,6 +410,10 @@ type TaskRun struct {
 	// Pins each leg of the same Chat turn, including work delegated to a
 	// teammate without permission to request further delegation.
 	DelegationProviderInstance ProviderInstanceIdentity `json:",omitzero"`
+	// A goal checkpoint is private to the first attempt of its own Task.
+	// Neither the connection pin nor the report carries over on retry.
+	GoalProviderInstance ProviderInstanceIdentity `json:",omitzero"`
+	GoalProgress         TeammateGoalProgress     `json:",omitzero"`
 	// PriorCostMicrosUSD is the cumulative LLM spend of every prior
 	// run in this run's resume chain (excluding this run itself).
 	// Fresh runs are zero; resumed/retry-from-model-call runs inherit the

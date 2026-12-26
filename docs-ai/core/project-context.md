@@ -181,6 +181,17 @@ Give every participant a fresh Task. Bind assistant rows to their own runs;
 keep the single original user link. Forward only bounded untrusted final
 reports, never command output, raw history or private lesson grants.
 
+Project background goals belong to Hecate, not Cairnline. Derive the
+current goal from typed transcript links and settled progress, not message
+text. Commit the keyed user row before accepting background work. Keep
+the lifecycle lease until terminal writes drain; HTTP disconnect is not
+Stop. Only a successful typed progress call may advance a live launch.
+Fence each of at most three fresh sequential Tasks by the same membership,
+work policy, managed workspace and provider instance. Keep the goal out
+of normal project history. A restart loses launch authority; preserve
+pending Task approvals and require an explicit versioned continuation.
+Do not silently replace a goal, replay a draft or schedule it.
+
 Work history is a read-only baseline, not verified evidence. Derive a
 bounded first-run sample from task state only for explicitly attributed
 native work. Keep personal contact IDs distinct from project membership.

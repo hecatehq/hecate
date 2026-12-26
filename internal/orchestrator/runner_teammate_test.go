@@ -1,10 +1,12 @@
 package orchestrator
 
 import (
+	"context"
 	"math"
 	"testing"
 	"time"
 
+	"github.com/hecatehq/hecate/internal/taskruncoord"
 	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/pkg/types"
 )
@@ -33,6 +35,7 @@ func TestRunner_TeammateAttempt(t *testing.T) {
 				want = types.TeammateAttemptFirst
 				result, err = runner.StartTaskWithRunInitializer(ctx, task, defaultResourceID, func(run *types.TaskRun) {
 					run.TeammateAttempt, run.TeammateTokens = "forged", 5
+					run.GoalProgress = types.TeammateGoalProgress{Status: "continue", Report: "forged"}
 				})
 			case "schedule":
 				want = ""
@@ -45,6 +48,8 @@ func TestRunner_TeammateAttempt(t *testing.T) {
 				source, createErr := store.CreateRun(ctx, types.TaskRun{
 					ID: "source", TaskID: task.ID, Number: 1, Status: "completed", ModelCallCount: 1,
 					TeammateAttempt: types.TeammateAttemptFirst, TeammateTokens: 9,
+					GoalProviderInstance: types.ProviderInstanceIdentity{ID: "pin", Kind: types.ProviderInstanceIdentityRuntime},
+					GoalProgress:         types.TeammateGoalProgress{Status: "continue", Report: "earlier"},
 				})
 				if createErr != nil {
 					t.Fatal(createErr)
@@ -75,6 +80,9 @@ func TestRunner_TeammateAttempt(t *testing.T) {
 			run, found, err := store.GetRun(ctx, task.ID, result.Run.ID)
 			if err != nil || !found || run.TeammateAttempt != want || run.TeammateTokens != 0 {
 				t.Fatalf("stored attempt = %q tokens = %d found = %t err = %v, want %q with no inherited usage", run.TeammateAttempt, run.TeammateTokens, found, err, want)
+			}
+			if run.GoalProviderInstance.Valid() || run.GoalProgress != (types.TeammateGoalProgress{}) {
+				t.Fatal("new run inherited goal authority or report")
 			}
 		})
 	}
@@ -191,6 +199,87 @@ func TestRunner_TeammateUsageAtApprovalPause(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestRunner_GoalApprovalPreservesRequestedModelAndRoutedAccounting(t *testing.T) {
+	for _, tc := range approvalLifecycleStores(t) {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			runner := newClaimedRunProcessorTestRunner(tc.store, &recordingQueue{})
+			runner.workspaces = NewWorkspaceManager(t.TempDir())
+			gate := taskruncoord.NewOriginGate()
+			gate.SetTeammateValidator(func(context.Context, types.Task, string) error { return nil })
+			runner.SetOriginRunGate(gate)
+			s := goalSpec(t)
+			s.Task.RequestedModel = "fast"
+			s.Task.Status = types.TaskStatusNotStarted
+			task, err := tc.store.CreateTask(ctx, s.Task)
+			if err != nil {
+				t.Fatal(err)
+			}
+			current, err := runner.StartTaskWithRunInitializer(ctx, task, defaultResourceID, func(run *types.TaskRun) {
+				run.GoalProviderInstance = s.Run.GoalProviderInstance
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			routed := func(call types.ToolCall) *types.ChatResponse {
+				resp := makeChatResp(makeAssistantMsg("", call))
+				resp.Route = types.RouteDecision{Provider: task.RequestedProvider, Model: "fast-v2", ProviderInstance: s.Run.GoalProviderInstance}
+				resp.Cost.TotalMicrosUSD = 13
+				return resp
+			}
+			llm := &scriptedLLM{responses: []*types.ChatResponse{
+				routed(agentLoopToolCall("inspect", "shell_exec", `{"command":"echo hi"}`)),
+				routed(goalCall("completed")),
+			}}
+			shell := &stubExecutor{}
+			runner.agent = NewAgentLoopExecutor(llm, shell, nil, nil, 3, []string{"shell_exec", AgentToolReportGoalProgress}, HTTPRequestPolicy{})
+			trace := runner.tracer.Start(current.Run.RequestID)
+			defer trace.Finalize()
+			current, err = runner.executeRun(ctx, trace, current.Task, current.Run, current.Run.RequestID, nil)
+			for i := 1; i <= 2; i++ {
+				if err != nil || current.Run.Status != "awaiting_approval" || current.Run.Model != "fast-v2" ||
+					current.Run.TotalCostMicrosUSD != int64(i)*13 {
+					t.Fatalf("pause %d: %+v, err=%v", i, current, err)
+				}
+				approvals, err := tc.store.ListApprovals(ctx, task.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				approvalID := ""
+				for _, approval := range approvals {
+					if approval.Status == "pending" {
+						approvalID = approval.ID
+					}
+				}
+				resolved, err := runner.ResolveTaskApproval(ctx, ResolveApprovalRequest{
+					Task: current.Task, ApprovalID: approvalID, Decision: "approve", IDGenerator: defaultResourceID,
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				checkpoint, err := runner.resumeCheckpointForRun(ctx, task.ID, resolved.Run.ID)
+				if err != nil || checkpoint == nil || !checkpoint.PendingToolCallsApproved {
+					t.Fatalf("approval checkpoint %d unavailable: %v", i, err)
+				}
+				current, err = runner.executeRun(ctx, trace, resolved.Task, resolved.Run, resolved.Run.RequestID, checkpoint)
+				if err != nil {
+					t.Fatalf("resume %d: %v", i, err)
+				}
+			}
+			if current.Run.Status != "completed" || current.Run.GoalProgress.Status != "completed" ||
+				current.Run.Model != "fast-v2" || current.Run.TotalCostMicrosUSD != 26 || len(llm.lastReqs) != 2 || len(shell.calls) != 1 {
+				t.Fatalf("unexpected result: %+v", current.Run)
+			}
+			for _, req := range llm.lastReqs {
+				if req.Model != "fast" || req.Scope.ProviderHint != task.RequestedProvider ||
+					req.Requirements.ProviderInstance != s.Run.GoalProviderInstance || !req.Requirements.ExactProvider || !req.Requirements.NoProviderFailover {
+					t.Fatal("resumed request lost the admitted model or provider pin")
+				}
+			}
+		})
 	}
 }
 

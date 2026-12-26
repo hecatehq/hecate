@@ -291,7 +291,26 @@ export type ChatAvailableCommandRecord = {
   input_hint?: string;
 };
 
+export type ChatGoalRecord = {
+  id: string;
+  turn_id: string;
+  objective: string;
+  teammate: ChatTeammateRecord;
+  status:
+    | "running"
+    | "awaiting_approval"
+    | "blocked"
+    | "review"
+    | "paused"
+    | "failed"
+    | "cancelled"
+    | "interrupted";
+  steps: number;
+  report?: string;
+};
+
 export type ChatSessionRecord = {
+  goal?: ChatGoalRecord;
   teammate?: ChatTeammateRecord;
   workspace_skills?: import("./workspace-skill").WorkspaceSkillInfo[];
   id: string;

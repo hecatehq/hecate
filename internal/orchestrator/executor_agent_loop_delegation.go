@@ -1,11 +1,9 @@
 package orchestrator
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/go-json-experiment/json"
 	"github.com/hecatehq/hecate/pkg/types"
@@ -13,17 +11,9 @@ import (
 
 const AgentToolDelegateToTeammate = "delegate_to_teammate"
 
-// The lead and every worker are separate first attempts. Only a lead may
-// propose a handoff. Neither a prompt nor a previous run can opt into this.
 func delegationLeg(task types.Task, run types.TaskRun) bool {
-	return task.OriginKind == "chat" && task.ProjectID != "" && task.OutcomeTeammateID() != "" &&
-		task.WorkspaceMode == "persistent" && run.TaskID == task.ID && run.ProjectID == task.ProjectID &&
-		run.Number == 1 && run.TeammateAttempt == types.TeammateAttemptFirst && run.WorkflowMode == "" &&
-		run.ScheduleID == "" && run.ScheduleOccurrenceID == "" && run.ScheduledFor.IsZero() &&
-		task.TeammateRecall == nil && run.InputRef == "" && len(task.MCPServers) == 0 && !agentPresetDisablesTools(task) &&
-		run.DelegationProviderInstance.Valid() && run.DelegationRequest == (types.TeammateDelegationRequest{}) &&
-		run.Provider != "" && !strings.EqualFold(run.Provider, "auto") && run.Provider == task.RequestedProvider &&
-		run.Model != "" && run.Model == task.RequestedModel
+	return run.DelegationProviderInstance.Valid() && run.GoalProviderInstance == (types.ProviderInstanceIdentity{}) &&
+		coordinatedTeammateRun(task, run)
 }
 
 func delegationAvailable(task types.Task, run types.TaskRun) bool {
@@ -36,23 +26,6 @@ func delegationAvailable(task types.Task, run types.TaskRun) bool {
 		}
 	}
 	return true
-}
-
-// Workers and the final synthesis have no targets, but still must use
-// exactly the connection admitted for the lead's turn.
-func bindDelegationRoute(spec *ExecutionSpec) error {
-	run := spec.Run
-	if run.DelegationProviderInstance == (types.ProviderInstanceIdentity{}) && run.DelegationTargets == ([2]string{}) {
-		return nil
-	}
-	req := &spec.ChatRequirements
-	if !delegationLeg(spec.Task, run) || (run.DelegationTargets != ([2]string{}) && !delegationAvailable(spec.Task, run)) ||
-		(spec.ResumeCheckpoint != nil && !spec.ResumeCheckpoint.SameRun) ||
-		(req.ProviderInstance.Valid() && req.ProviderInstance != run.DelegationProviderInstance) {
-		return errors.New("invalid project teammate delegation or provider binding")
-	}
-	req.NoProviderFailover, req.ExactProvider, req.ProviderInstance = true, true, run.DelegationProviderInstance
-	return nil
 }
 
 func delegationTool(targets [2]string) types.Tool {
@@ -79,10 +52,7 @@ func delegationTool(targets [2]string) types.Tool {
 func delegationArgs(raw string) (types.TeammateDelegationRequest, bool) {
 	var req types.TeammateDelegationRequest
 	if len(raw) > 16<<10 || json.Unmarshal([]byte(raw), &req, json.RejectUnknownMembers(true)) != nil ||
-		req.TeammateID == "" || strings.TrimSpace(req.Brief) == "" || len(req.Brief) > 2048 ||
-		strings.ContainsFunc(req.Brief, func(r rune) bool {
-			return unicode.Is(unicode.Bidi_Control, r) || (unicode.IsControl(r) && r != '\n' && r != '\t')
-		}) {
+		req.TeammateID == "" || !validTeammateText(req.Brief) {
 		return types.TeammateDelegationRequest{}, false
 	}
 	return req, true
@@ -92,22 +62,6 @@ func delegationRequest(spec ExecutionSpec, call types.ToolCall) (types.TeammateD
 	req, ok := delegationArgs(call.Function.Arguments)
 	ids := spec.Run.DelegationTargets
 	return req, ok && delegationAvailable(spec.Task, spec.Run) && (req.TeammateID == ids[0] || req.TeammateID == ids[1])
-}
-
-// Validate before publishing a proposal or persisting arguments, including
-// on approval recovery. Never dispatch the prefix of a mixed batch.
-func validateRunToolCallBatch(spec ExecutionSpec, calls []types.ToolCall) error {
-	if err := validateAgentToolCallBatch(calls); err != nil {
-		return err
-	}
-	for _, call := range calls {
-		if call.Function.Name == AgentToolDelegateToTeammate {
-			if _, ok := delegationRequest(spec, call); !ok || len(calls) != 1 {
-				return errors.New("delegation requires a single call, an approved teammate and a brief of up to 2048 bytes")
-			}
-		}
-	}
-	return nil
 }
 
 func dispatchDelegation(spec ExecutionSpec, call types.ToolCall, stepIndex int, when time.Time) agentLoopToolDispatchResult {

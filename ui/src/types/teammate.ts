@@ -54,15 +54,27 @@ export type ChatDelegationTarget = {
   expected_execution_revision?: string;
 };
 
+export type ChatGoalRequest =
+  | { action: "start"; goal_id?: never; expected_turn_id?: never }
+  | { action: "start" | "continue"; goal_id: string; expected_turn_id: string };
+
 // These choices are only valid on the live message. Never save them in a draft or queue.
 export type ChatTeammateSelection = { start_fresh?: boolean } & (
   | {
       teammate_recall_token?: string;
       expected_recall_task_id?: string;
       delegation_targets?: never;
+      goal?: never;
     }
   | {
       delegation_targets: ChatDelegationTarget[];
+      goal?: never;
+      teammate_recall_token?: never;
+      expected_recall_task_id?: never;
+    }
+  | {
+      goal: ChatGoalRequest;
+      delegation_targets?: never;
       teammate_recall_token?: never;
       expected_recall_task_id?: never;
     }

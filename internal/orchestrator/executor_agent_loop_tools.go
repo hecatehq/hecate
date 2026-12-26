@@ -33,6 +33,7 @@ type agentLoopToolDispatcher struct {
 
 type agentLoopToolDispatchResult struct {
 	delegation             types.TeammateDelegationRequest
+	goalProgress           types.TeammateGoalProgress
 	Text                   string
 	Step                   *types.TaskStep
 	Artifacts              []types.TaskArtifact
@@ -143,6 +144,8 @@ func (d *agentLoopToolDispatcher) Dispatch(ctx context.Context, spec ExecutionSp
 	switch call.Function.Name {
 	case AgentToolDelegateToTeammate:
 		return dispatchDelegation(spec, call, stepIndex, startedAt), nil
+	case AgentToolReportGoalProgress:
+		return dispatchGoalProgress(spec, call, stepIndex, startedAt), nil
 	case AgentToolReadAttachment, AgentToolSearchAttachment:
 		return dispatchAttachmentTool(ctx, spec, call, stepIndex, startedAt), nil
 	case "shell_exec":

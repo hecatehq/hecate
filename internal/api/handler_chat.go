@@ -354,6 +354,9 @@ func (h *Handler) handleAgentChatAvailableCommandsUpdate(update agentadapters.Av
 // live across handoffs on both reconnects and the stream. Never persist
 // this projection: a restarted process cannot continue a delegation.
 func (h *Handler) liveChatSession(session chat.Session) chat.Session {
+	if h.agentChatLive != nil {
+		session = h.agentChatLive.overlayGoal(session)
+	}
 	if isTerminalAgentChatStatus(session.Status) && h.agentChatLive != nil && h.agentChatLive.delegating(session.ID) {
 		session.Status = "running"
 	}
@@ -389,7 +392,7 @@ func (h *Handler) HandleUpdateChatSession(w http.ResponseWriter, r *http.Request
 		return
 	}
 	h.agentChatLive.publishSession(result.Session)
-	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(result.Session, h.agentChatSnapshotConfig())})
+	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(h.liveChatSession(result.Session), h.agentChatSnapshotConfig())})
 }
 
 func (h *Handler) HandleCompactChatSession(w http.ResponseWriter, r *http.Request) {
@@ -406,7 +409,7 @@ func (h *Handler) HandleCompactChatSession(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	h.agentChatLive.publishSession(session)
-	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(session, h.agentChatSnapshotConfig())})
+	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(h.liveChatSession(session), h.agentChatSnapshotConfig())})
 }
 
 func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request) {
@@ -1178,10 +1181,14 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 	if !decodeChatSubmission(w, r, &req) {
 		return
 	}
-	if len(req.DelegationTargets) > 0 && (session.Teammate == nil || session.ProjectID == "" || !isHecateChatSession(session) ||
+	if req.Goal != nil && (len(req.DelegationTargets) > 0 || strings.TrimSpace(req.ClientRequestID) == "") {
+		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "a background goal requires a client request ID and a single owner")
+		return
+	}
+	if (req.Goal != nil || len(req.DelegationTargets) > 0) && (session.Teammate == nil || session.ProjectID == "" || !isHecateChatSession(session) ||
 		req.TeammateRecallToken != nil || req.ExpectedRecallTaskID != nil || len(req.AttachmentIDs) > 0 || len(req.MCPServers) > 0 ||
 		(req.ToolsEnabled != nil && !*req.ToolsEnabled) || !session.AgentPreset.Empty()) {
-		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "delegation requires a tools-enabled project teammate message without private lessons, attachments, session presets or MCP servers")
+		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "goals and delegation require a tools-enabled project teammate message without private lessons, attachments, session presets or MCP servers")
 		return
 	}
 	if (req.TeammateRecallToken != nil || req.StartFresh != nil || req.ExpectedRecallTaskID != nil) && (session.Teammate == nil || !isHecateChatSession(session)) {

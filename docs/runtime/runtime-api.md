@@ -5885,6 +5885,45 @@ message once. Do not treat a completed intermediate Run as end of stream.
 The live coordinator stops on a failed or cancelled participant or stale
 handoff. Check the last message before sending again.
 
+For a [background goal](chat-sessions.md#background-goals), POST to the
+same project session's `/messages` endpoint with a new `client_request_id`
+and the selected owner's current membership and execution revisions:
+
+```json
+{
+  "content": "Prepare release notes and verify the links.",
+  "client_request_id": "release-1",
+  "teammate_id": "athena",
+  "expected_membership_revision": "athena-rev",
+  "goal": { "action": "start" }
+}
+```
+
+Use the same explicit model and input restrictions as delegation, with no
+`delegation_targets`. The trimmed objective or guidance is limited to 8,192
+UTF-8 bytes. The first launch returns `202` after the user row is committed.
+Read the full session or subscribe to its normal event stream. An exact
+replay returns `200` with the current session, not a second launch.
+
+The full session's optional `goal` contains `id` (original turn), `turn_id`
+(latest launch), `teammate`, `objective`, `steps` (linked Tasks across
+launches), optional `report` and `status`: `running`, `awaiting_approval`,
+`blocked`, `review`, `paused`, `failed`, `cancelled` or `interrupted`.
+Use the existing session cancel endpoint to stop. A blocked goal needs
+operator guidance, not a tool approval.
+
+To continue, use a fresh request ID, the same owner membership, guidance
+in `content`, and the two IDs returned by the latest snapshot:
+
+```json
+{ "goal": { "action": "continue", "goal_id": "turn_1", "expected_turn_id": "turn_2" } }
+```
+
+Use `start` with both IDs to replace the current goal. Malformed commands
+return `400`; stale versions or incompatible membership return `409`.
+Never auto-queue a goal or restore its launch intent from a draft. The
+goal, its revision and the guidance participate in the request fingerprint.
+
 Session and message creation accept one JSON object (up to 32 MiB). Use
 the documented field names, without duplicate or null project or recipient
 selections. Start new attempts in a project teammate conversation through
