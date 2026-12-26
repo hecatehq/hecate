@@ -52,7 +52,7 @@ func (s *MemoryStore) CompareAndSwapTaskSchedule(_ context.Context, mutation Tas
 	schedule.ID = existing.ID
 	schedule.CreatedAt = existing.CreatedAt
 	schedule.Revision = existing.Revision + 1
-	s.skipEventClaimsLocked(existing.ID, schedule.UpdatedAt)
+	s.skipEventClaimsLocked(schedule)
 	s.schedules[schedule.ID] = schedule
 	return schedule, true, nil
 }

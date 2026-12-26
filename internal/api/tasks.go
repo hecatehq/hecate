@@ -203,6 +203,7 @@ type TaskItem struct {
 	Title                                 string   `json:"title"`
 	Prompt                                string   `json:"prompt"`
 	ProjectID                             string   `json:"project_id,omitempty"`
+	FailureTriggerSource                  bool     `json:"failure_trigger_source,omitempty"`
 	WorkItemID                            string   `json:"work_item_id,omitempty"`
 	AssignmentID                          string   `json:"assignment_id,omitempty"`
 	AgentPresetID                         string   `json:"agent_preset_id,omitempty"`

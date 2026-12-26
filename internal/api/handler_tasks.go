@@ -674,6 +674,7 @@ func renderTaskItem(task types.Task) TaskItem {
 		Title:                                 task.Title,
 		Prompt:                                task.Prompt,
 		ProjectID:                             task.ProjectID,
+		FailureTriggerSource:                  taskstate.EligibleFailureSource(task, task.ProjectID),
 		WorkItemID:                            task.WorkItemID,
 		AssignmentID:                          task.AssignmentID,
 		Teammate:                              renderTaskTeammate(task.Teammate),

@@ -104,22 +104,24 @@ func eventOccurrenceTime(at, last time.Time) time.Time {
 
 const eventSubscriptionChanged = "failure trigger paused or changed"
 
-// A changed subscription invalidates unstarted event claims, including any
-// left by an interrupted host. Already admitted Runs are not interrupted.
-func (s *MemoryStore) skipEventClaimsLocked(scheduleID string, at time.Time) {
+// A changed subscription invalidates unstarted event claims. Switching
+// into event mode also retires any timed claims left by an interrupted host.
+// Already admitted Runs are not interrupted.
+func (s *MemoryStore) skipEventClaimsLocked(schedule TaskSchedule) {
 	for key, occurrence := range s.occurrences {
-		if occurrence.ScheduleID == scheduleID && occurrence.SourceRunID != "" && occurrence.Status == TaskScheduleOccurrenceClaimed {
-			occurrence.Status, occurrence.Error, occurrence.CompletedAt = TaskScheduleOccurrenceSkipped, eventSubscriptionChanged, at
+		if occurrence.ScheduleID == schedule.ID && occurrence.Status == TaskScheduleOccurrenceClaimed &&
+			(schedule.Kind == TaskScheduleKindTaskFailed || occurrence.SourceRunID != "") {
+			occurrence.Status, occurrence.Error, occurrence.CompletedAt = TaskScheduleOccurrenceSkipped, eventSubscriptionChanged, schedule.UpdatedAt
 			s.occurrences[key] = occurrence
 		}
 	}
 }
 
-func (s *SQLiteStore) skipEventClaimsTx(ctx context.Context, tx storage.Tx, scheduleID string, at time.Time) error {
+func (s *SQLiteStore) skipEventClaimsTx(ctx context.Context, tx storage.Tx, scheduleID, kind string, at time.Time) error {
 	_, err := tx.ExecContext(ctx, fmt.Sprintf(`
 		UPDATE %s SET status = 'skipped', error = ?, completed_at = ?
-		WHERE schedule_id = ? AND source_run_id <> '' AND status = 'claimed'
-	`, s.occurrencesTable), eventSubscriptionChanged, s.taskScheduleTimeValue(at), scheduleID)
+		WHERE schedule_id = ? AND status = 'claimed' AND (? OR source_run_id <> '')
+	`, s.occurrencesTable), eventSubscriptionChanged, s.taskScheduleTimeValue(at), scheduleID, kind == TaskScheduleKindTaskFailed)
 	return err
 }
 
@@ -146,7 +148,7 @@ func (s *SQLiteStore) pauseFailureTriggersTx(ctx context.Context, tx storage.Tx,
 		return err
 	}
 	for _, id := range ids {
-		if err := s.skipEventClaimsTx(ctx, tx, id, now); err != nil {
+		if err := s.skipEventClaimsTx(ctx, tx, id, TaskScheduleKindTaskFailed, now); err != nil {
 			return err
 		}
 	}

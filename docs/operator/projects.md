@@ -345,7 +345,7 @@ failed Task's prompt, output, or workspace. **Recent occurrences** shows
 the source Task and failed Run IDs so you can inspect that failure in Tasks.
 
 The picker lists eligible Tasks among the latest 200 in the project.
-Conversations and other teammate responsibilities cannot trigger work.
+Conversations, Tasks with private recall and other teammate responsibilities cannot trigger work.
 Only new **failed** Runs count, not cancellations, old failures or missed
 triggers while paused. If several fail before the scheduler picks up work,
 only the latest triggers a review. Pausing, changing the watched Task or
