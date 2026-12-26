@@ -45,8 +45,9 @@ type ArtifactFilter struct {
 }
 
 const (
-	TaskScheduleKindOnce = "once"
-	TaskScheduleKindCron = "cron"
+	TaskScheduleKindOnce       = "once"
+	TaskScheduleKindCron       = "cron"
+	TaskScheduleKindTaskFailed = "task_failed"
 
 	TaskScheduleOccurrenceClaimed = "claimed"
 	TaskScheduleOccurrenceStarted = "started"
@@ -62,12 +63,16 @@ type TaskSchedule struct {
 	TaskID         string
 	Kind           string
 	CronExpression string
-	Timezone       string
-	RunAt          time.Time
-	Enabled        bool
-	NextRunAt      time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// A failure trigger holds at most one unclaimed Run reference. Claiming
+	// transfers it to occurrence history without copying any Task output.
+	SourceTaskID string
+	PendingRunID string
+	Timezone     string
+	RunAt        time.Time
+	Enabled      bool
+	NextRunAt    time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 	// Revision advances on every schedule definition change and occurrence
 	// claim. It is an internal CAS token and is intentionally omitted from the
 	// public schedule wire shape.
@@ -86,6 +91,8 @@ type TaskScheduleFilter struct {
 type TaskScheduleOccurrence struct {
 	ID           string
 	TaskID       string
+	SourceTaskID string
+	SourceRunID  string
 	ScheduleID   string
 	ScheduledFor time.Time
 	Status       string
@@ -97,7 +104,8 @@ type TaskScheduleOccurrence struct {
 }
 
 // TaskScheduleOccurrenceClaim advances a schedule only if ScheduledFor still
-// equals its durable NextRunAt. A zero NextRunAt disables the schedule.
+// equals its durable NextRunAt. A zero NextRunAt disarms a timed schedule;
+// an event subscription stays enabled while waiting for the next signal.
 type TaskScheduleOccurrenceClaim struct {
 	OccurrenceID string
 	ScheduleID   string

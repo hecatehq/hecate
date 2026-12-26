@@ -43,6 +43,7 @@ func (h *Handler) HandlePutTaskSchedule(w http.ResponseWriter, r *http.Request) 
 	schedule, err := h.taskscheduleApplication().Upsert(r.Context(), taskschedule.UpsertCommand{
 		TaskID:         taskID,
 		Kind:           req.Kind,
+		SourceTaskID:   req.SourceTaskID,
 		CronExpression: req.CronExpression,
 		Timezone:       req.Timezone,
 		RunAt:          runAt,
@@ -200,6 +201,7 @@ func renderTaskSchedule(schedule taskstate.TaskSchedule) TaskScheduleItem {
 		ID:             schedule.ID,
 		TaskID:         schedule.TaskID,
 		Kind:           schedule.Kind,
+		SourceTaskID:   schedule.SourceTaskID,
 		CronExpression: schedule.CronExpression,
 		Timezone:       schedule.Timezone,
 		RunAt:          renderTaskScheduleTime(schedule.RunAt),
@@ -213,6 +215,8 @@ func renderTaskSchedule(schedule taskstate.TaskSchedule) TaskScheduleItem {
 func renderTaskScheduleOccurrence(occurrence taskstate.TaskScheduleOccurrence) TaskScheduleOccurrenceItem {
 	return TaskScheduleOccurrenceItem{
 		ID:           occurrence.ID,
+		SourceTaskID: occurrence.SourceTaskID,
+		SourceRunID:  occurrence.SourceRunID,
 		TaskID:       occurrence.TaskID,
 		ScheduleID:   occurrence.ScheduleID,
 		ScheduledFor: renderTaskScheduleTime(occurrence.ScheduledFor),

@@ -22,6 +22,10 @@ type ScheduleStoreFactory func(t *testing.T) scheduleConformanceStore
 
 func RunScheduleStoreConformanceTests(t *testing.T, name string, factory ScheduleStoreFactory) {
 	t.Helper()
+	t.Run(name+"/FailureSubscription", func(t *testing.T) {
+		t.Parallel()
+		runFailureSubscription(t, factory(t))
+	})
 	t.Run(name+"/ResponsibilityUpdates", func(t *testing.T) {
 		t.Parallel()
 		runStoreResponsibilityUpdates(t, factory(t))

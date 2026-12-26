@@ -977,6 +977,17 @@ export function TaskDetail({
         {task.origin_kind !== "chat" && onSaveSchedule && onDeleteSchedule && (
           <TaskScheduleControl
             key={task.id}
+            responsibilityProjectID={
+              task.teammate?.teammate_id &&
+              !task.origin_kind &&
+              !task.origin_id &&
+              !task.work_item_id &&
+              !task.assignment_id &&
+              task.execution_kind === "agent_loop" &&
+              !task.workflow_mode
+                ? task.project_id
+                : undefined
+            }
             schedule={schedule}
             occurrences={scheduleOccurrences}
             availability={scheduleLoadState}

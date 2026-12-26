@@ -728,6 +728,8 @@ flowchart TD
     ScheduleEditor["PUT /hecate/v1/tasks/{id}/schedule"] --> ScheduleApi["Schedule API"]
     ScheduleApi -->|"on enable for named work"| Admission["Check membership and applicable source"]
     ScheduleApi --> ScheduleState["Schedule state<br/>+ occurrence ledger"]
+    Failure["First failed Run transition"] -->|"same project, explicit source Task"| Pending["Replace pending signal<br/>with latest Run ID"]
+    Pending -->|"same terminal commit"| ScheduleState
     Clock["In-process scheduler<br/>polls due times"] --> Scheduler["Schedule manager"]
     Scheduler -->|"list due"| ScheduleState
     ScheduleState -->|"atomic claim + advance"| Scheduler
@@ -825,6 +827,15 @@ Key invariants:
   after a crash. Queue insertion is the only post-commit side effect; it is
   duplicate-safe, enters targeted reconciliation on failure, and is also
   recovered by the normal boot scan.
+- **Failure triggers use the same ledger.** Only a standalone teammate
+  responsibility can subscribe, and no responsibility can be a source.
+  The first failed terminal transition atomically arms each enabled matching
+  subscription, replacing its unclaimed Run reference and advancing the
+  revision. Claim moves the reference to occurrence history and leaves
+  the subscription enabled but idle. Configuration changes invalidate
+  outstanding event claims in the same write; the ordinary scheduled Run
+  admission fence protects against a stale worker. No prompt or tool
+  output passes from the source to the reacting Task.
 - **Catch-up is bounded.** A due one-time Schedule produces one occurrence.
   Missed recurring times coalesce into one occurrence, then advance to the
   first time after the current clock. If any Run is active—including

@@ -21,16 +21,39 @@ func (s *SQLiteStore) CompareAndSwapTaskSchedule(ctx context.Context, mutation T
 	if err := validateTaskSchedule(schedule); err != nil {
 		return TaskSchedule{}, false, err
 	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return TaskSchedule{}, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Serialize enrollment with deletion and the source's terminal commit.
+	// An event arriving after enrollment will see the subscription.
+	if schedule.Kind == TaskScheduleKindTaskFailed && schedule.Enabled {
+		source, err := s.getTaskForRunStartTx(ctx, tx, schedule.SourceTaskID)
+		if errors.Is(err, ErrTaskNotFound) {
+			return TaskSchedule{}, false, ErrFailureSourceChanged
+		}
+		if err != nil {
+			return TaskSchedule{}, false, err
+		}
+		target, err := s.getTaskForRunStartTx(ctx, tx, schedule.TaskID)
+		if err != nil {
+			return TaskSchedule{}, false, err
+		}
+		if !failureSubscriptionMatches(schedule, source, target) {
+			return TaskSchedule{}, false, ErrFailureSourceChanged
+		}
+	}
 	var row *sql.Row
 	if mutation.ExpectedRevision == 0 {
-		row = s.db.QueryRowContext(ctx, fmt.Sprintf(`
+		row = tx.QueryRowContext(ctx, fmt.Sprintf(`
 			INSERT INTO %s (
 				id, task_id, kind, cron_expression, timezone, run_at, enabled,
-				next_run_at, created_at, updated_at, revision
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+				next_run_at, created_at, updated_at, revision, source_task_id
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
 			ON CONFLICT (task_id) DO NOTHING
 			RETURNING id, task_id, kind, cron_expression, timezone, run_at,
-				enabled, next_run_at, created_at, updated_at, revision
+				enabled, next_run_at, created_at, updated_at, revision, source_task_id, pending_run_id
 		`, s.schedulesTable),
 			schedule.ID,
 			schedule.TaskID,
@@ -42,15 +65,16 @@ func (s *SQLiteStore) CompareAndSwapTaskSchedule(ctx context.Context, mutation T
 			s.taskScheduleTimeValue(schedule.NextRunAt),
 			s.taskScheduleTimeValue(schedule.CreatedAt),
 			s.taskScheduleTimeValue(schedule.UpdatedAt),
+			schedule.SourceTaskID,
 		)
 	} else {
-		row = s.db.QueryRowContext(ctx, fmt.Sprintf(`
+		row = tx.QueryRowContext(ctx, fmt.Sprintf(`
 			UPDATE %s
 			SET kind = ?, cron_expression = ?, timezone = ?, run_at = ?, enabled = ?,
-				next_run_at = ?, updated_at = ?, revision = revision + 1
+				next_run_at = ?, updated_at = ?, revision = revision + 1, source_task_id = ?, pending_run_id = ''
 			WHERE task_id = ? AND revision = ?
 			RETURNING id, task_id, kind, cron_expression, timezone, run_at,
-				enabled, next_run_at, created_at, updated_at, revision
+				enabled, next_run_at, created_at, updated_at, revision, source_task_id, pending_run_id
 		`, s.schedulesTable),
 			schedule.Kind,
 			schedule.CronExpression,
@@ -59,18 +83,27 @@ func (s *SQLiteStore) CompareAndSwapTaskSchedule(ctx context.Context, mutation T
 			schedule.Enabled,
 			s.taskScheduleTimeValue(schedule.NextRunAt),
 			s.taskScheduleTimeValue(schedule.UpdatedAt),
+			schedule.SourceTaskID,
 			schedule.TaskID,
 			mutation.ExpectedRevision,
 		)
 	}
 	stored, err := scanTaskSchedule(row)
 	if err == nil {
+		if mutation.ExpectedRevision > 0 {
+			if err := s.skipEventClaimsTx(ctx, tx, stored.ID, schedule.UpdatedAt); err != nil {
+				return TaskSchedule{}, false, err
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return TaskSchedule{}, false, err
+		}
 		return stored, true, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return TaskSchedule{}, false, err
 	}
-	current, found, err := s.GetTaskScheduleByTask(ctx, schedule.TaskID)
+	current, found, err := s.getTaskSchedule(ctx, tx, "task_id = ?", schedule.TaskID, false)
 	if err != nil {
 		return TaskSchedule{}, false, err
 	}
@@ -101,7 +134,7 @@ func (s *SQLiteStore) getTaskSchedule(
 ) (TaskSchedule, bool, error) {
 	query := fmt.Sprintf(`
 		SELECT id, task_id, kind, cron_expression, timezone, run_at,
-			enabled, next_run_at, created_at, updated_at, revision
+			enabled, next_run_at, created_at, updated_at, revision, source_task_id, pending_run_id
 		FROM %s
 		WHERE %s
 	`, s.schedulesTable, where)
@@ -138,7 +171,7 @@ func (s *SQLiteStore) ListTaskSchedules(ctx context.Context, filter TaskSchedule
 	}
 	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
 		SELECT id, task_id, kind, cron_expression, timezone, run_at,
-			enabled, next_run_at, created_at, updated_at, revision
+			enabled, next_run_at, created_at, updated_at, revision, source_task_id, pending_run_id
 		FROM %s
 		WHERE %s
 		ORDER BY created_at DESC, id ASC
@@ -161,6 +194,9 @@ func (s *SQLiteStore) DeleteTaskSchedule(ctx context.Context, id string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if _, _, err := s.getTaskSchedule(ctx, tx, "id = ?", id, true); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE schedule_id = ?`, s.occurrencesTable), id); err != nil {
 		return err
 	}
@@ -182,7 +218,7 @@ func (s *SQLiteStore) ListDueTaskSchedules(ctx context.Context, dueAt time.Time,
 	}
 	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
 		SELECT id, task_id, kind, cron_expression, timezone, run_at,
-			enabled, next_run_at, created_at, updated_at, revision
+			enabled, next_run_at, created_at, updated_at, revision, source_task_id, pending_run_id
 		FROM %s
 		WHERE enabled = ? AND next_run_at IS NOT NULL AND next_run_at <= ?
 		ORDER BY next_run_at ASC, id ASC
@@ -223,6 +259,21 @@ func (s *SQLiteStore) ClaimTaskScheduleOccurrence(ctx context.Context, claim Tas
 	if !found || schedule.Revision != claim.ExpectedScheduleRevision || !schedule.Enabled || !schedule.NextRunAt.Equal(claim.ScheduledFor) {
 		return TaskScheduleOccurrence{}, false, nil
 	}
+	event := schedule.Kind == TaskScheduleKindTaskFailed
+	if event {
+		if schedule.PendingRunID == "" || !claim.NextRunAt.IsZero() {
+			return TaskScheduleOccurrence{}, false, ErrFailureSourceChanged
+		}
+		var last any
+		if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT MAX(scheduled_for) FROM %s WHERE schedule_id = ?`, s.occurrencesTable), schedule.ID).Scan(&last); err != nil {
+			return TaskScheduleOccurrence{}, false, err
+		}
+		lastTime, err := parseTaskScheduleTime(last)
+		if err != nil {
+			return TaskScheduleOccurrence{}, false, err
+		}
+		claim.ScheduledFor = eventOccurrenceTime(claim.ScheduledFor, lastTime)
+	}
 	var exists int
 	err = tx.QueryRowContext(ctx, fmt.Sprintf(`
 		SELECT 1 FROM %s WHERE schedule_id = ? AND scheduled_for = ?
@@ -237,6 +288,8 @@ func (s *SQLiteStore) ClaimTaskScheduleOccurrence(ctx context.Context, claim Tas
 	occurrence := TaskScheduleOccurrence{
 		ID:           claim.OccurrenceID,
 		TaskID:       schedule.TaskID,
+		SourceTaskID: schedule.SourceTaskID,
+		SourceRunID:  schedule.PendingRunID,
 		ScheduleID:   claim.ScheduleID,
 		ScheduledFor: claim.ScheduledFor,
 		Status:       TaskScheduleOccurrenceClaimed,
@@ -246,8 +299,8 @@ func (s *SQLiteStore) ClaimTaskScheduleOccurrence(ctx context.Context, claim Tas
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`
 		INSERT INTO %s (
 			id, task_id, schedule_id, scheduled_for, status, claim_owner, claimed_at,
-			run_id, error, completed_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, '', '', NULL)
+			run_id, error, completed_at, source_task_id, source_run_id
+		) VALUES (?, ?, ?, ?, ?, ?, ?, '', '', NULL, ?, ?)
 	`, s.occurrencesTable),
 		occurrence.ID,
 		occurrence.TaskID,
@@ -256,13 +309,15 @@ func (s *SQLiteStore) ClaimTaskScheduleOccurrence(ctx context.Context, claim Tas
 		occurrence.Status,
 		occurrence.ClaimOwner,
 		s.taskScheduleTimeValue(occurrence.ClaimedAt),
+		occurrence.SourceTaskID,
+		occurrence.SourceRunID,
 	); err != nil {
 		return TaskScheduleOccurrence{}, false, err
 	}
-	nextEnabled := !claim.NextRunAt.IsZero()
+	nextEnabled := event || !claim.NextRunAt.IsZero()
 	result, err := tx.ExecContext(ctx, fmt.Sprintf(`
 		UPDATE %s
-		SET enabled = ?, next_run_at = ?, updated_at = ?, revision = revision + 1
+		SET enabled = ?, next_run_at = ?, updated_at = ?, revision = revision + 1, pending_run_id = ''
 		WHERE id = ? AND revision = ? AND enabled = ? AND next_run_at = ?
 	`, s.schedulesTable),
 		nextEnabled,
@@ -271,7 +326,7 @@ func (s *SQLiteStore) ClaimTaskScheduleOccurrence(ctx context.Context, claim Tas
 		claim.ScheduleID,
 		claim.ExpectedScheduleRevision,
 		true,
-		s.taskScheduleTimeValue(claim.ScheduledFor),
+		s.taskScheduleTimeValue(schedule.NextRunAt),
 	)
 	if err != nil {
 		return TaskScheduleOccurrence{}, false, err
@@ -331,7 +386,7 @@ func (s *SQLiteStore) ReclaimTaskScheduleOccurrence(ctx context.Context, reclaim
 			AND status = ?
 			AND claimed_at <= ?
 		RETURNING id, task_id, schedule_id, scheduled_for, status, claim_owner, claimed_at,
-			run_id, error, completed_at
+			run_id, error, completed_at, source_task_id, source_run_id
 	`, s.occurrencesTable),
 		reclaim.ClaimOwner,
 		s.taskScheduleTimeValue(reclaim.ClaimedAt),
@@ -365,7 +420,7 @@ func (s *SQLiteStore) RenewTaskScheduleOccurrence(ctx context.Context, renewal T
 			AND claim_owner = ?
 			AND claimed_at <= ?
 		RETURNING id, task_id, schedule_id, scheduled_for, status, claim_owner, claimed_at,
-			run_id, error, completed_at
+			run_id, error, completed_at, source_task_id, source_run_id
 	`, s.occurrencesTable),
 		s.taskScheduleTimeValue(renewal.ClaimedAt),
 		renewal.OccurrenceID,
@@ -398,7 +453,7 @@ func (s *SQLiteStore) CompleteTaskScheduleOccurrence(ctx context.Context, comple
 			AND status = ?
 			AND claim_owner = ?
 		RETURNING id, task_id, schedule_id, scheduled_for, status, claim_owner, claimed_at,
-			run_id, error, completed_at
+			run_id, error, completed_at, source_task_id, source_run_id
 	`, s.occurrencesTable),
 		completion.Status,
 		completion.RunID,
@@ -441,7 +496,7 @@ func (s *SQLiteStore) ListTaskScheduleOccurrences(ctx context.Context, filter Ta
 	}
 	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
 		SELECT id, task_id, schedule_id, scheduled_for, status, claim_owner, claimed_at,
-			run_id, error, completed_at
+			run_id, error, completed_at, source_task_id, source_run_id
 		FROM %s
 		WHERE %s
 		ORDER BY %s
@@ -718,7 +773,7 @@ func (s *SQLiteStore) getTaskScheduleOccurrenceForAdmissionTx(
 ) (TaskScheduleOccurrence, bool, error) {
 	query := fmt.Sprintf(`
 		SELECT id, task_id, schedule_id, scheduled_for, status, claim_owner, claimed_at,
-			run_id, error, completed_at
+			run_id, error, completed_at, source_task_id, source_run_id
 		FROM %s
 		WHERE schedule_id = ? AND scheduled_for = ?
 	`, s.occurrencesTable)
@@ -806,6 +861,8 @@ func scanTaskSchedule(scanner taskScheduleScanner) (TaskSchedule, error) {
 		&createdAt,
 		&updatedAt,
 		&schedule.Revision,
+		&schedule.SourceTaskID,
+		&schedule.PendingRunID,
 	); err != nil {
 		return TaskSchedule{}, err
 	}
@@ -851,6 +908,8 @@ func scanTaskScheduleOccurrence(scanner taskScheduleScanner) (TaskScheduleOccurr
 		&occurrence.RunID,
 		&occurrence.Error,
 		&completedAt,
+		&occurrence.SourceTaskID,
+		&occurrence.SourceRunID,
 	); err != nil {
 		return TaskScheduleOccurrence{}, err
 	}

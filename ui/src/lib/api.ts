@@ -351,7 +351,8 @@ export type CreateTaskPayload = {
 };
 
 export type UpsertTaskSchedulePayload = {
-  kind: "once" | "cron";
+  kind: "once" | "cron" | "task_failed";
+  source_task_id?: string;
   timezone: string;
   enabled: boolean;
   run_at?: string;

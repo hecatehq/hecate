@@ -551,7 +551,7 @@ or editing an enabled Schedule for a stale teammate or unavailable recurring
 source returns `409`. Admission rechecks both for each new attempt; a failed
 check produces no Run. Pause and delete remain available through Tasks.
 
-`PUT` requires `kind`, `timezone`, and the boolean `enabled` field. Supported
+`PUT` requires `kind`, the boolean `enabled` field and, for timed schedules, `timezone`. Supported
 kinds are:
 
 - `once` — requires a future RFC3339 `run_at`. It fires at most once, then
@@ -559,11 +559,16 @@ kinds are:
 - `cron` — requires a standard five-field `cron_expression` (minute, hour, day
   of month, month, day of week). Seconds, descriptor forms, and expressions
   with no possible future occurrence are not accepted, even while disabled.
+- `task_failed` — only on a standalone teammate responsibility. Requires
+  `source_task_id` for one different Task in the same project. Conversations,
+  Tasks with private recall and other teammate responsibilities cannot be
+  watched. No `run_at` or `cron_expression`; the response uses UTC. Other
+  schedule kinds reject nonempty `source_task_id`.
 
 `timezone` must be an IANA name such as `Europe/Madrid` or `UTC`; the
 process-local pseudo-zone `Local` is rejected. Cron evaluation follows that
 zone, including daylight-saving transitions. A once Schedule stores `run_at`
-as an exact instant. An enabled Schedule exposes its derived UTC
+as an exact instant. An enabled timed Schedule exposes its derived UTC
 `next_run_at`; a paused Schedule keeps its authored configuration but omits
 `next_run_at`. Re-enabling a cron Schedule derives its next future occurrence
 from the current time.
@@ -590,11 +595,31 @@ Recurring example:
 }
 ```
 
+Failure trigger example:
+
+```json
+{
+  "kind": "task_failed",
+  "source_task_id": "task_build",
+  "enabled": true
+}
+```
+
+An enabled failure trigger omits `next_run_at` until a newly failed Run
+arms it. That field then records the pending failure time, not a prediction.
+Multiple failures before claim coalesce to the latest. No historical replay
+on enrollment or re-enable. Each claimed occurrence records `source_task_id`
+and `source_run_id` for inspection, not model input. The reacting Task
+retains its own frozen prompt, workspace policy and permissions. Pausing
+or changing the subscription clears pending failures and skips unstarted
+event claims. Deleting the source Task also pauses its watchers.
+
 An occurrence is durable trigger history with `id`, `task_id`, `schedule_id`,
 `scheduled_for`, `status`, `claimed_at`, and optional `run_id`, `error`, and
 `completed_at`. Status is `claimed`, `started`, `skipped`, or `failed`.
 `started` links to the ordinary Run created for that occurrence. `skipped`
-means another Run for the Task was already active; Hecate does not queue a
+means another Run for the Task was already active or the failure subscription
+changed before admission; Hecate does not queue a
 backlog behind it. `failed` means the trigger was claimed but Hecate could not
 start the Run.
 

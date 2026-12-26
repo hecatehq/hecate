@@ -8,6 +8,7 @@ import {
   createTeammateResponsibility,
   deleteTaskSchedule,
   getTask,
+  getTasks,
   getTaskScheduleOccurrences,
   getTaskSchedules,
   getTeammateResponsibilities,
@@ -22,6 +23,7 @@ vi.mock("../../lib/api", async (original) => ({
   createTeammateResponsibility: vi.fn(),
   getTeammateResponsibilities: vi.fn(),
   getTask: vi.fn(),
+  getTasks: vi.fn(),
   getTaskSchedules: vi.fn(),
   getTaskScheduleOccurrences: vi.fn(),
   upsertTaskSchedule: vi.fn(),
@@ -140,6 +142,77 @@ describe("Recurring teammate work", () => {
       object: "task_schedule_occurrences",
       data: [],
     });
+  });
+
+  it("watches only an explicit project Task and shows the matching failure history", async () => {
+    vi.mocked(getTeammateResponsibilities).mockResolvedValueOnce({
+      object: "teammate_responsibilities",
+      data: [task],
+      has_more: false,
+    });
+    const source = { ...task, id: "build", title: "Check builds", teammate: undefined };
+    vi.mocked(getTasks).mockResolvedValueOnce({
+      object: "tasks",
+      data: [
+        task,
+        source,
+        { ...source, id: "foreign", project_id: "second" },
+        { ...source, id: "chat", origin_kind: "chat" },
+      ],
+    });
+    vi.mocked(upsertTaskSchedule).mockResolvedValueOnce({
+      object: "task_schedule",
+      data: {
+        ...schedule,
+        kind: "task_failed",
+        source_task_id: "build",
+        cron_expression: undefined,
+        next_run_at: undefined,
+      },
+    });
+    vi.mocked(getTaskScheduleOccurrences).mockResolvedValueOnce({
+      object: "task_schedule_occurrences",
+      data: [
+        {
+          id: "occ",
+          task_id: task.id,
+          schedule_id: schedule.id,
+          status: "started",
+          claimed_at: now,
+          scheduled_for: now,
+          source_task_id: "build",
+          source_run_id: "failed-build",
+          run_id: "review",
+        },
+      ],
+    });
+    const { user } = setup();
+    await user.click(await screen.findByRole("button", { name: "Review Look for regressions" }));
+    await user.click(await screen.findByRole("button", { name: "Set schedule" }));
+    expect(getTasks).not.toHaveBeenCalled();
+    await user.click(screen.getByLabelText("When a Task fails"));
+    expect(getTasks).toHaveBeenCalledWith(200, member.project_id);
+    expect(screen.queryByLabelText("Timezone")).not.toBeInTheDocument();
+    expect(button("Save schedule")).toBeDisabled();
+    await screen.findByRole("option", { name: "Check builds · build" });
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    await user.selectOptions(screen.getByLabelText("Watch project Task"), "build");
+    await user.click(button("Save schedule"));
+    expect(upsertTaskSchedule).toHaveBeenCalledWith(task.id, {
+      kind: "task_failed",
+      source_task_id: "build",
+      timezone: "UTC",
+      enabled: true,
+    });
+    await screen.findByText("When a project Task fails");
+    await screen.findByText(/Last occurrence/);
+    vi.mocked(getTasks).mockRejectedValueOnce(new Error("down"));
+    await user.click(button("Edit schedule"));
+    await screen.findByText(/Failed Task build · Run failed-build/);
+    await screen.findByText(/Could not load project Tasks/);
+    expect(button("Save schedule")).toBeDisabled();
+    await user.click(screen.getByLabelText(/Schedule enabled/));
+    expect(button("Save schedule")).toBeEnabled();
   });
 
   it("creates an unscheduled Task, reviews the returned policy and retries only a rejected schedule", async () => {

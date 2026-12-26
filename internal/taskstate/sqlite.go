@@ -212,6 +212,13 @@ func (s *SQLiteStore) DeleteTask(ctx context.Context, id string) error {
 			return ErrActiveRun
 		}
 	}
+	if err := s.pauseFailureTriggersTx(ctx, tx, id); err != nil {
+		return err
+	}
+	// Match a subscription edit's Schedule-before-Occurrence lock order.
+	if _, _, err := s.getTaskSchedule(ctx, tx, "task_id = ?", id, true); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`
 		DELETE FROM %s
 		WHERE schedule_id IN (SELECT id FROM %s WHERE task_id = ?)
@@ -846,6 +853,11 @@ func (s *SQLiteStore) ApplyRunTerminalTransition(ctx context.Context, tr Termina
 		}
 		if !terminalReplay && !tr.PreserveTaskProjection {
 			if err := s.sqliteUpdateTaskTx(ctx, tx, task); err != nil {
+				return TerminalRunTransitionResult{}, err
+			}
+		}
+		if !terminalReplay && run.Status == "failed" {
+			if err := s.signalFailureTx(ctx, tx, storedTask, run.ID, finishedAt); err != nil {
 				return TerminalRunTransitionResult{}, err
 			}
 		}
@@ -1523,6 +1535,9 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 		if _, err := s.db.ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("migrate %s task store: %w", s.backend, err)
 		}
+	}
+	if err := s.ensureFailureTriggerColumns(ctx); err != nil {
+		return fmt.Errorf("migrate %s task failure triggers: %w", s.backend, err)
 	}
 	if err := s.ensureRunWorkspacePathProjection(ctx); err != nil {
 		return err

@@ -140,7 +140,8 @@ export function ProjectRecurringWork({ onBack, onOpenTask, ...options }: Props) 
         {!rows && !error && <div role="status">Loading recurring work…</div>}
         {rows?.data.length === 0 && (
           <div style={projectWorkSubtleTextStyle}>
-            No recurring work yet. Create a Task, review its permissions, then set a schedule.
+            No recurring work yet. Create a Task, review its permissions, then choose a time or a
+            Task failure.
           </div>
         )}
         {rows?.data.map((task) => {
@@ -315,6 +316,7 @@ function RecurringTaskReview({
     return (
       <TaskScheduleControl
         dialog={{ defaultKind: "cron", onClose: () => setEditing(false) }}
+        responsibilityProjectID={member.project_id}
         schedule={schedule}
         occurrences={occurrences}
         historyState={history}

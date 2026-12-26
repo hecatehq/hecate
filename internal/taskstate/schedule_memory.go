@@ -23,6 +23,9 @@ func (s *MemoryStore) CompareAndSwapTaskSchedule(_ context.Context, mutation Tas
 	if _, ok := s.tasks[schedule.TaskID]; !ok {
 		return TaskSchedule{}, false, fmt.Errorf("task %q not found", schedule.TaskID)
 	}
+	if schedule.Kind == TaskScheduleKindTaskFailed && schedule.Enabled && !failureSubscriptionMatches(schedule, s.tasks[schedule.SourceTaskID], s.tasks[schedule.TaskID]) {
+		return TaskSchedule{}, false, ErrFailureSourceChanged
+	}
 	var existing TaskSchedule
 	found := false
 	for _, item := range s.schedules {
@@ -49,6 +52,7 @@ func (s *MemoryStore) CompareAndSwapTaskSchedule(_ context.Context, mutation Tas
 	schedule.ID = existing.ID
 	schedule.CreatedAt = existing.CreatedAt
 	schedule.Revision = existing.Revision + 1
+	s.skipEventClaimsLocked(existing.ID, schedule.UpdatedAt)
 	s.schedules[schedule.ID] = schedule
 	return schedule, true, nil
 }
@@ -159,6 +163,17 @@ func (s *MemoryStore) ClaimTaskScheduleOccurrence(_ context.Context, claim TaskS
 	if !ok || schedule.Revision != claim.ExpectedScheduleRevision || !schedule.Enabled || !schedule.NextRunAt.Equal(claim.ScheduledFor) {
 		return TaskScheduleOccurrence{}, false, nil
 	}
+	event := schedule.Kind == TaskScheduleKindTaskFailed
+	if event {
+		if schedule.PendingRunID == "" || !claim.NextRunAt.IsZero() {
+			return TaskScheduleOccurrence{}, false, ErrFailureSourceChanged
+		}
+		for _, prior := range s.occurrences {
+			if prior.ScheduleID == schedule.ID {
+				claim.ScheduledFor = eventOccurrenceTime(claim.ScheduledFor, prior.ScheduledFor)
+			}
+		}
+	}
 	key := taskScheduleOccurrenceKey(claim.ScheduleID, claim.ScheduledFor)
 	if _, exists := s.occurrences[key]; exists {
 		return TaskScheduleOccurrence{}, false, nil
@@ -166,6 +181,8 @@ func (s *MemoryStore) ClaimTaskScheduleOccurrence(_ context.Context, claim TaskS
 	occurrence := TaskScheduleOccurrence{
 		ID:           claim.OccurrenceID,
 		TaskID:       schedule.TaskID,
+		SourceTaskID: schedule.SourceTaskID,
+		SourceRunID:  schedule.PendingRunID,
 		ScheduleID:   claim.ScheduleID,
 		ScheduledFor: claim.ScheduledFor,
 		Status:       TaskScheduleOccurrenceClaimed,
@@ -179,7 +196,8 @@ func (s *MemoryStore) ClaimTaskScheduleOccurrence(_ context.Context, claim TaskS
 	}
 	s.occurrences[key] = occurrence
 	schedule.NextRunAt = claim.NextRunAt
-	schedule.Enabled = !claim.NextRunAt.IsZero()
+	schedule.Enabled = event || !claim.NextRunAt.IsZero()
+	schedule.PendingRunID = ""
 	schedule.UpdatedAt = claim.ClaimedAt
 	schedule.Revision++
 	s.schedules[schedule.ID] = schedule
@@ -570,10 +588,13 @@ func validateTaskSchedule(schedule TaskSchedule) error {
 	if schedule.TaskID == "" {
 		return fmt.Errorf("task schedule task id is required")
 	}
-	if schedule.Kind != TaskScheduleKindOnce && schedule.Kind != TaskScheduleKindCron {
-		return fmt.Errorf("task schedule kind must be %q or %q", TaskScheduleKindOnce, TaskScheduleKindCron)
-	}
-	if schedule.Enabled && schedule.NextRunAt.IsZero() {
+	if schedule.Kind == TaskScheduleKindTaskFailed {
+		if schedule.SourceTaskID == "" || schedule.SourceTaskID == schedule.TaskID || !schedule.NextRunAt.IsZero() || schedule.PendingRunID != "" || !schedule.RunAt.IsZero() || schedule.CronExpression != "" {
+			return fmt.Errorf("invalid task failure trigger")
+		}
+	} else if (schedule.Kind != TaskScheduleKindOnce && schedule.Kind != TaskScheduleKindCron) || schedule.SourceTaskID != "" || schedule.PendingRunID != "" {
+		return fmt.Errorf("invalid task schedule kind or source")
+	} else if schedule.Enabled && schedule.NextRunAt.IsZero() {
 		return fmt.Errorf("enabled task schedule next run time is required")
 	}
 	if schedule.Revision < 1 {
