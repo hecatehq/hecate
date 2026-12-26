@@ -28,6 +28,23 @@ func (f *fakeBrowserInspector) Inspect(_ context.Context, req browserrunner.Insp
 	return f.result, f.err
 }
 
+func TestParallelWorkHonorsIndependentPresetCapabilities(t *testing.T) {
+	t.Parallel()
+	task := types.Task{AgentPresetID: "tools", OriginKind: types.ParallelTaskOrigin, OriginID: "pair",
+		AgentPresetToolsEnabled: new(true), SandboxReadOnly: true, AgentPresetBrowserAllowed: new(true),
+		AgentPresetBrowserAllowedOrigins: []string{"https://example.test"}}
+	opts := agentToolDefinitionOptions{IncludeBrowserInspection: true}
+	catalog := agentToolDefinitionsForTask(task, opts)
+	if !hasToolDefinition(catalog, AgentToolBrowserInspect) || hasToolDefinition(catalog, AgentToolHTTPRequest) ||
+		hasToolDefinition(catalog, "file_write") || !agentPresetBlocksBrowser(task, AgentToolBrowserFlow) {
+		t.Fatal("parallel Task ignored the scoped browser, network or write permissions")
+	}
+	task.AgentPresetToolsEnabled = new(false)
+	if len(agentToolDefinitionsForTask(task, opts)) != 0 {
+		t.Fatal("disabled tools were advertised")
+	}
+}
+
 func TestAgentLoopBrowserToolCatalogFailsClosedWithoutPresetSnapshot(t *testing.T) {
 	t.Parallel()
 	allowed := true

@@ -11,6 +11,8 @@ import {
 
 import { useChat } from "../../app/state/chat";
 import { useProjects } from "../../app/state/projects";
+import { useRuntime } from "../../app/state/runtime";
+import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
 import { useProvidersAndModels } from "../../app/state/providersAndModels";
 import { useSettings } from "../../app/state/settings";
 import {
@@ -332,6 +334,7 @@ export function ProjectsView({
 }: Props) {
   const chat = useChat();
   const projects = useProjects();
+  const remoteRuntime = isRemoteRuntimeSession(useRuntime().state.sessionInfo);
   const providersAndModels = useProvidersAndModels();
   const settings = useSettings();
   const requestedProjectID = requestedNavigation?.projectID ?? "";
@@ -4170,6 +4173,7 @@ export function ProjectsView({
         {selectedProject && rosterOpen && (
           <ProjectRosterModal
             key={selectedProject.id}
+            allowParallelWork={!remoteRuntime}
             returnFocusRef={rosterButtonRef}
             projectName={selectedProject.name}
             roots={selectedProject.roots}

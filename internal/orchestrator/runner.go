@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/hecatehq/hecate/internal/browserrunner"
+	"github.com/hecatehq/hecate/internal/gitrunner"
 	"github.com/hecatehq/hecate/internal/profiler"
 	"github.com/hecatehq/hecate/internal/projectlearning"
 	"github.com/hecatehq/hecate/internal/runtimeevents"
@@ -594,11 +595,28 @@ func (r *Runner) beginWorkspaceProvisioningWrite(ctx context.Context, workspaceP
 	return registry.WaitWriterForCreation(ctx, workspacePath)
 }
 
-// validateQAWorkspace binds a report-only QA Run to the generated workspace
+// validateIsolatedWorkspace binds QA and parallel Runs to the generated workspace
 // for its own Task/Run IDs. Stored Run.WorkspacePath is otherwise an
 // execution-time input, so this check is intentionally repeated when a worker
 // claims a Run after a restart.
-func (r *Runner) validateQAWorkspace(task types.Task, run types.TaskRun) (types.TaskRun, error) {
+func (r *Runner) validateIsolatedWorkspace(task types.Task, run types.TaskRun) (types.TaskRun, error) {
+	if task.OriginKind == types.ParallelTaskOrigin {
+		if r == nil || r.workspaces == nil || task.ID != run.TaskID || task.OriginID == "" ||
+			task.ProjectID == "" || task.ProjectID != run.ProjectID || task.WorkingDirectory == "" || task.Repo != "" ||
+			task.Teammate.TeammateID == "" || task.Teammate.MembershipRevision == "" || task.TeammateRecall != nil ||
+			task.AgentPresetID == "" || task.AgentPresetApprovalPolicy == "" || len(task.MCPServers) != 0 ||
+			task.ParallelBaseCommit == "" || task.AgentPresetToolsEnabled == nil || !*task.AgentPresetToolsEnabled ||
+			task.WorkspaceSystemPromptPolicy != types.WorkspaceSystemPromptExclude || task.WorkspaceMode != "ephemeral" ||
+			task.WorkspaceReuse || task.SandboxAllowedRoot != "" || task.ExecutionKind != "agent_loop" || run.ScheduleID != "" {
+			return run, gitrunner.ErrParallelBase
+		}
+		path, err := r.workspaces.managedRunWorkspacePath(task, run)
+		if err != nil || workspacecoord.CanonicalKeysOverlap(path, task.WorkingDirectory) {
+			return run, gitrunner.ErrParallelBase
+		}
+		run.WorkspacePath = path
+		return run, nil
+	}
 	if !taskworkflow.IsQAExecution(task, run) {
 		return run, nil
 	}
@@ -613,6 +631,27 @@ func (r *Runner) validateQAWorkspace(task types.Task, run types.TaskRun) (types.
 	}
 	run.WorkspacePath = managedPath
 	return run, nil
+}
+
+// CheckParallelWorkspace prevents the patch handlers from following a
+// replaced managed root or an alias of it in a persisted Run.
+func (r *Runner) CheckParallelWorkspace(task types.Task, run types.TaskRun) error {
+	if task.OriginKind != types.ParallelTaskOrigin {
+		return gitrunner.ErrParallelBase
+	}
+	managed, err := r.validateIsolatedWorkspace(task, run)
+	if err != nil || managed.WorkspacePath != run.WorkspacePath {
+		return gitrunner.ErrParallelBase
+	}
+	return nil
+}
+
+// ParallelPatch accepts only a completed Run's own managed checkout.
+func (r *Runner) ParallelPatch(ctx context.Context, task types.Task, run types.TaskRun) (string, error) {
+	if run.Status != "completed" || r.CheckParallelWorkspace(task, run) != nil {
+		return "", gitrunner.ErrParallelBase
+	}
+	return gitrunner.NewLocalRunner().ParallelPatch(ctx, run.WorkspacePath, task.ParallelBaseCommit)
 }
 
 func (r *Runner) beginOriginRunMutation(ctx context.Context, task types.Task, runID string) (*taskruncoord.Lease, error) {
@@ -983,11 +1022,9 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 		recordOrchestratorRunFailed(trace, task.ID, run, "workflow_policy_invalid", err)
 		return nil, fmt.Errorf("validate workflow execution: %w", err)
 	}
-	if taskworkflow.IsQAExecution(task, run) {
-		// Resumes and continuations normally reuse the preceding workspace.
-		// QA is read-only and has no work product to preserve, so a retained
-		// report-only contract instead receives a fresh managed workspace for
-		// this Run. That keeps its generated task/run path authoritative.
+	if taskworkflow.IsQAExecution(task, run) || task.OriginKind == types.ParallelTaskOrigin {
+		// A continuation must not edit the checkout presented for review on
+		// an earlier Run. QA also requires a fresh managed root on each Run.
 		run.WorkspacePath = ""
 		run.WorkspaceID = "workspace_" + task.ID
 	}
@@ -1072,7 +1109,7 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 			}()
 		}
 	}
-	if run, err = r.validateQAWorkspace(task, run); err != nil {
+	if run, err = r.validateIsolatedWorkspace(task, run); err != nil {
 		recordOrchestratorRunFailed(trace, task.ID, run, "workspace_policy_invalid", err)
 		return nil, err
 	}
@@ -1107,7 +1144,7 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 			recordOrchestratorRunFailed(trace, task.ID, run, "workflow_policy_invalid", err)
 			return nil, fmt.Errorf("validate workflow execution after run initialization: %w", err)
 		}
-		if run, err = r.validateQAWorkspace(task, run); err != nil {
+		if run, err = r.validateIsolatedWorkspace(task, run); err != nil {
 			recordOrchestratorRunFailed(trace, task.ID, run, "workspace_policy_invalid", err)
 			return nil, err
 		}
@@ -1486,7 +1523,7 @@ func (r *Runner) executeRun(ctx context.Context, trace *profiler.Trace, task typ
 		recordOrchestratorRunFailed(trace, task.ID, run, "workflow_policy_invalid", err)
 		return nil, fmt.Errorf("validate workflow execution: %w", err)
 	}
-	validatedRun, err := r.validateQAWorkspace(task, run)
+	validatedRun, err := r.validateIsolatedWorkspace(task, run)
 	if err != nil {
 		recordOrchestratorRunFailed(trace, task.ID, run, "workspace_policy_invalid", err)
 		return nil, err

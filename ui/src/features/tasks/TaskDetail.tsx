@@ -35,6 +35,7 @@ import { TranscriptActivityTimeline } from "../transcript/TranscriptActivityTime
 import { TranscriptMarkdown } from "../transcript/TranscriptMarkdown";
 
 import { RunSummary } from "./RunSummary";
+import { ParallelPatchReview } from "./ParallelPatchReview";
 import { TeammateReport } from "./TeammateReport";
 import { TeammateMessageSender } from "./TeammateMessageSender";
 import type { TeammateReview } from "../../types/approval-inbox";
@@ -609,6 +610,9 @@ type Props = {
   reportTarget?: ReportFollowUpTarget;
   onOpenReview?: (review: TeammateReview) => void;
   onOpenTaskList?: () => void;
+  parallelPeer?: TaskRecord;
+  allowParallelPatch?: boolean;
+  onOpenParallelPeer?: (taskID: string) => void;
   onFocusRequestHandled?: (nonce: number) => void;
   // onResumeRaisingCeiling raises the task's per-task cost ceiling
   // and resumes the run in one server-side transaction. Surfaced
@@ -666,6 +670,9 @@ export function TaskDetail({
   reportTarget,
   onOpenReview,
   onOpenTaskList,
+  parallelPeer,
+  allowParallelPatch,
+  onOpenParallelPeer,
   onFocusRequestHandled,
   onResumeRaisingCeiling,
   onApplyPatch,
@@ -744,7 +751,10 @@ export function TaskDetail({
   const runIsTerminal =
     run?.status === "completed" || run?.status === "failed" || run?.status === "cancelled";
   const source = taskSource(task);
-  const canSchedule = source.kind !== "chat" && source.kind !== "teammate_review";
+  const canSchedule =
+    source.kind !== "chat" &&
+    source.kind !== "teammate_review" &&
+    source.kind !== "teammate_parallel";
   const sourceChat = taskChatSourceRef(task, run);
   const requestedAutoProvider = run?.provider?.toLowerCase() === "auto";
   const resolvedProviderID = run?.provider && !requestedAutoProvider ? run.provider : "";
@@ -1212,11 +1222,29 @@ export function TaskDetail({
                   ? "This one-time review did not start. Start the first Run from the header."
                   : task.origin_kind === "chat"
                     ? "This Task comes from a Chat and has no execution history yet. Start the first Run from the header."
-                    : schedule
-                      ? "This Task has a Schedule but has not started a Run yet. You can inspect the Schedule or start the first Run from the header."
-                      : "This Task is not running and has no execution history. Add a Schedule or start the first Run from the header."}
+                    : task.origin_kind === "teammate_parallel"
+                      ? "Start unconfirmed. Refresh this Task before starting a Run."
+                      : schedule
+                        ? "This Task has a Schedule but has not started a Run yet. You can inspect the Schedule or start the first Run from the header."
+                        : "This Task is not running and has no execution history. Add a Schedule or start the first Run from the header."}
             </p>
           </div>
+        )}
+        {task.origin_kind === "teammate_parallel" && (
+          <ParallelPatchReview
+            key={JSON.stringify([
+              task.id,
+              detailRun?.id,
+              detailRun?.status,
+              task.parallel_base_commit,
+              allowParallelPatch,
+            ])}
+            task={task}
+            run={detailRun}
+            peer={parallelPeer}
+            allowPatch={allowParallelPatch}
+            onOpenPeer={onOpenParallelPeer}
+          />
         )}
         {detailRun && (
           <TeammateReport

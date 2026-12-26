@@ -105,6 +105,13 @@ func (m *WorkspaceManager) planProvision(task types.Task, run types.TaskRun) (wo
 		return workspaceProvisionPlan{}, fmt.Errorf("workspace manager is not configured")
 	}
 	source := workspaceSource(task)
+	if task.OriginKind == types.ParallelTaskOrigin {
+		if source.kind != "git" || source.path != task.WorkingDirectory || task.WorkspaceMode != "ephemeral" ||
+			task.WorkspaceReuse || task.Repo != "" || task.SandboxAllowedRoot != "" || task.ParallelBaseCommit == "" {
+			return workspaceProvisionPlan{}, gitrunner.ErrParallelBase
+		}
+		source.parallelBase = task.ParallelBaseCommit
+	}
 	if task.IsTeammateResponsibility() && (task.WorkspaceReuse || task.WorkspaceMode != "ephemeral" || task.Repo != "" || source.path != task.WorkingDirectory) {
 		return workspaceProvisionPlan{}, fmt.Errorf("recurring work requires the original source and a fresh isolated workspace")
 	}
@@ -153,6 +160,9 @@ func (m *WorkspaceManager) planProvision(task types.Task, run types.TaskRun) (wo
 	root, workspacePath, relativePath, err := m.plannedWorkspacePath(task.ID, run.ID)
 	if err != nil {
 		return workspaceProvisionPlan{}, err
+	}
+	if source.parallelBase != "" && workspacecoord.CanonicalKeysOverlap(root, source.path) {
+		return workspaceProvisionPlan{}, gitrunner.ErrParallelBase
 	}
 	if task.IsTeammateResponsibility() && source.path != "" && workspacecoord.CanonicalKeysOverlap(root, source.path) {
 		return workspaceProvisionPlan{}, fmt.Errorf("recurring work source overlaps the managed workspace directory")
@@ -419,6 +429,7 @@ func (m *WorkspaceManager) plannedWorkspacePath(taskID, runID string) (root, wor
 }
 
 type workspaceSourceSpec struct {
+	parallelBase       string
 	path               string
 	kind               string
 	excludeGitMetadata bool
@@ -441,7 +452,7 @@ func workspaceSource(task types.Task) workspaceSourceSpec {
 func provisionWorkspaceSource(ctx context.Context, destination *os.Root, source workspaceSourceSpec) ([]stagedDirectoryMode, error) {
 	switch source.kind {
 	case "git":
-		return provisionGitWorkspace(ctx, source.path, destination)
+		return provisionGitWorkspace(ctx, source, destination)
 	case "directory":
 		return provisionDirectoryWorkspace(ctx, source.path, destination, source.excludeGitMetadata)
 	default:
@@ -449,7 +460,7 @@ func provisionWorkspaceSource(ctx context.Context, destination *os.Root, source 
 	}
 }
 
-func provisionGitWorkspace(ctx context.Context, sourcePath string, destination *os.Root) ([]stagedDirectoryMode, error) {
+func provisionGitWorkspace(ctx context.Context, source workspaceSourceSpec, destination *os.Root) ([]stagedDirectoryMode, error) {
 	tempRoot, err := os.MkdirTemp("", "hecate-workspace-clone-")
 	if err != nil {
 		return nil, fmt.Errorf("create private Git clone staging directory: %w", err)
@@ -460,6 +471,22 @@ func provisionGitWorkspace(ctx context.Context, sourcePath string, destination *
 		return nil, fmt.Errorf("canonicalize private Git clone staging directory: %w", err)
 	}
 	clonePath := filepath.Join(canonicalTempRoot, "workspace")
+	if source.parallelBase != "" {
+		if err := gitrunner.NewLocalRunner().CheckoutParallel(ctx, source.path, clonePath, source.parallelBase); err != nil {
+			return nil, gitrunner.ErrParallelBase
+		}
+	} else if err := cloneWorkspace(ctx, source.path, clonePath); err != nil {
+		return nil, err
+	}
+	cloneRoot, _, err := openStableExistingRoot(clonePath)
+	if err != nil {
+		return nil, fmt.Errorf("open staged Git workspace: %w", err)
+	}
+	defer cloneRoot.Close()
+	return copyRootDirectory(ctx, cloneRoot, destination)
+}
+
+func cloneWorkspace(ctx context.Context, sourcePath, clonePath string) error {
 	result, err := gitrunner.NewLocalRunner().Clone(ctx, sourcePath, clonePath)
 	if err != nil {
 		output := strings.TrimSpace(result.Stdout)
@@ -470,16 +497,11 @@ func provisionGitWorkspace(ctx context.Context, sourcePath string, destination *
 			output += stderr
 		}
 		if output != "" {
-			return nil, fmt.Errorf("clone workspace: %w: %s", err, output)
+			return fmt.Errorf("clone workspace: %w: %s", err, output)
 		}
-		return nil, fmt.Errorf("clone workspace: %w", err)
+		return fmt.Errorf("clone workspace: %w", err)
 	}
-	cloneRoot, _, err := openStableExistingRoot(clonePath)
-	if err != nil {
-		return nil, fmt.Errorf("open staged Git workspace: %w", err)
-	}
-	defer cloneRoot.Close()
-	return copyRootDirectory(ctx, cloneRoot, destination)
+	return nil
 }
 
 func provisionDirectoryWorkspace(ctx context.Context, sourcePath string, destination *os.Root, excludeGitMetadata bool) ([]stagedDirectoryMode, error) {

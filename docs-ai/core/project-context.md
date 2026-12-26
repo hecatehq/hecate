@@ -259,6 +259,17 @@ Report follow-ups are operator-reviewed, unsent drafts for a new project
 conversation with the exact original membership and current Chat profile.
 Do not continue the scheduled Run or inherit its workspace or permissions.
 
+Parallel work is a pair of local-only native Tasks, not a shared workspace,
+Chat delegation or Cairnline assignment. Freeze both roster revisions, Task
+policies, cost ceilings and the same canonical source HEAD in preflight;
+recompute before creating either. A digest is not a replay token. Inspect
+Tasks after an ambiguous launch. Admit and gate each Run separately. Keep
+the approval checkout, but provision each new attempt from that exact
+commit via `gitrunner.CheckoutParallel`. Never link Git metadata, inherit
+source configuration or authorize in-place edits. Only export a bounded
+tracked text diff from the exact completed Run's managed checkout. Review
+doesn't grant discard, apply-to-source, schedule or mailbox authority.
+
 Recurring teammate work is a standalone Hecate Task, not a goal, Chat,
 portable role or assignment. Resolve the current roster member under the
 project/roster gate, freeze a tools-enabled Task policy via

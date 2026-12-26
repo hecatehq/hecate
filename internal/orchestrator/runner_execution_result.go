@@ -110,8 +110,10 @@ func (p executionResultPersister) persistArtifacts(ctx context.Context, artifact
 	// QA v0's declared success artifacts are its manifest and report. More
 	// importantly, this legacy summary uses a broad local Git process rather
 	// than the bounded structured-read path, so it must not run outside QA's
-	// dispatcher-enforced evidence catalog.
-	if !taskworkflow.IsQAExecution(p.task, p.run) {
+	// dispatcher-enforced evidence catalog. Parallel work must not load
+	// agent-editable Git configuration at completion either. Its explicit
+	// operator review runs through gitrunner's passive view.
+	if !taskworkflow.IsQAExecution(p.task, p.run) && p.task.OriginKind != types.ParallelTaskOrigin {
 		if artifact, ok := p.runner.gitSummaryArtifact(ctx, p.task, p.run, p.requestID, p.trace.TraceID); ok {
 			persistedArtifact, err := p.persistArtifact(ctx, artifact, false)
 			if err != nil {

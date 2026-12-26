@@ -54,6 +54,31 @@ export type TeammateResponsibilitiesResponse = {
   has_more: boolean;
 };
 
+export type ParallelWorkPayload = {
+  source_root: string;
+  requested_provider?: string;
+  requested_model?: string;
+  members: {
+    teammate_id: string;
+    expected_membership_revision: string;
+    title: string;
+    prompt: string;
+    agent_preset_id: string;
+    budget_micros_usd: number;
+  }[];
+};
+
+export type ParallelWorkPreview = {
+  review_digest: string;
+  queue_workers: number;
+  tasks: import("./task").TaskRecord[];
+};
+
+export type ParallelWorkResult = {
+  group_id: string;
+  tasks: { task_id: string; run_id?: string; status: "admitted" | "start_unconfirmed" }[];
+};
+
 export type CreateTeammateResponsibilityPayload = {
   expected_membership_revision: string;
   title: string;

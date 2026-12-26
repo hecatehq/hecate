@@ -371,6 +371,11 @@ review the result, answer a blocker or continue from the last report.
 When the goal is **Ready for review**, choose **Accept & close** to record
 your decision, or **Request changes** to send the teammate feedback.
 
+To compare two approaches to the same change, choose [**Parallel work**](docs/operator/projects.md#parallel-work)
+on the project roster. Give two teammates separate instructions, policies
+and budgets. Each gets a private Git checkout of the same commit. Review
+each patch in Tasks and choose what to integrate yourself.
+
 For a repeating check, open **Recurring work** beside a teammate on the
 project roster. [Create a Task and review its permissions](docs/operator/projects.md#recurring-work)
 before scheduling it. For example, ask Athena to check the release checklist

@@ -15,6 +15,7 @@ export type TaskRecord = {
   system_prompt?: string;
   repo?: string;
   base_branch?: string;
+  parallel_base_commit?: string;
   workspace_mode?: string;
   execution_kind?: string;
   // Hecate-owned bounded task execution contract. "qa" is a

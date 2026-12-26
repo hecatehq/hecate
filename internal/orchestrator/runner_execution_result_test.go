@@ -153,6 +153,15 @@ func TestExecutionResultPersister_PersistsStepsArtifactsAndTerminalCounts(t *tes
 }
 
 func TestExecutionResultPersister_QASkipsAutomaticGitSummary(t *testing.T) {
+	testIsolatedRunSkipsAutomaticGitSummary(t, false)
+}
+
+func TestParallelWorkSkipsAutomaticGitSummary(t *testing.T) {
+	testIsolatedRunSkipsAutomaticGitSummary(t, true)
+}
+
+func testIsolatedRunSkipsAutomaticGitSummary(t *testing.T, parallel bool) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("test uses a POSIX fsmonitor hook")
 	}
@@ -183,29 +192,33 @@ func TestExecutionResultPersister_QASkipsAutomaticGitSummary(t *testing.T) {
 	runGit(t, workspace, "config", "core.fsmonitor", helper)
 	runGit(t, workspace, "config", "core.fsmonitorHookVersion", "2")
 
-	task.WorkflowMode = types.WorkflowModeQA
-	task.WorkflowVersion = taskworkflow.QAVersion
 	task.WorkspaceMode = "ephemeral"
-	task.SandboxReadOnly = true
-	run.WorkflowMode = types.WorkflowModeQA
-	run.WorkflowVersion = taskworkflow.QAVersion
+	if parallel {
+		task.OriginKind, task.OriginID = types.ParallelTaskOrigin, "group"
+	} else {
+		task.WorkflowMode = types.WorkflowModeQA
+		task.WorkflowVersion = taskworkflow.QAVersion
+		task.SandboxReadOnly = true
+		run.WorkflowMode = types.WorkflowModeQA
+		run.WorkflowVersion = taskworkflow.QAVersion
+	}
 	run.WorkspacePath = workspace
 	if _, err := store.UpdateTask(ctx, task); err != nil {
-		t.Fatalf("UpdateTask(QA): %v", err)
+		t.Fatalf("UpdateTask: %v", err)
 	}
 	if _, err := store.UpdateRun(ctx, run); err != nil {
-		t.Fatalf("UpdateRun(QA): %v", err)
+		t.Fatalf("UpdateRun: %v", err)
 	}
 
 	artifacts, err := newExecutionResultPersister(runner, trace, task, run, run.RequestID).persistArtifacts(ctx, nil)
 	if err != nil {
-		t.Fatalf("persistArtifacts(QA): %v", err)
+		t.Fatalf("persistArtifacts: %v", err)
 	}
 	if len(artifacts) != 0 {
-		t.Fatalf("QA persisted artifacts = %+v, want no automatic git summary", artifacts)
+		t.Fatalf("persisted artifacts = %+v, want no automatic git summary", artifacts)
 	}
 	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("repository fsmonitor helper ran during QA automatic artifact persistence; stat error = %v", err)
+		t.Fatalf("repository fsmonitor helper ran during automatic artifact persistence; stat error = %v", err)
 	}
 }
 

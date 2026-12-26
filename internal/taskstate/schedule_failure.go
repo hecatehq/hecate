@@ -18,7 +18,7 @@ var ErrFailureSourceChanged = errors.New("source Task for the failure trigger is
 func EligibleFailureSource(task types.Task, projectID string) bool {
 	return projectID != "" && task.ID != "" && task.ProjectID == projectID &&
 		task.OriginKind != "chat" && task.OriginKind != types.TaskOriginTeammateReview &&
-		task.TeammateRecall == nil && !task.IsTeammateResponsibility()
+		task.OriginKind != types.ParallelTaskOrigin && task.TeammateRecall == nil && !task.IsTeammateResponsibility()
 }
 
 func failureSubscriptionMatches(schedule TaskSchedule, source, target types.Task) bool {

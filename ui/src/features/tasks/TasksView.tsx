@@ -35,6 +35,8 @@ import {
   useProvidersAndModels,
 } from "../../app/state/providersAndModels";
 import { useChat } from "../../app/state/chat";
+import { useRuntime } from "../../app/state/runtime";
+import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
 import { useProjects } from "../../app/state/projects";
 import { useSettings } from "../../app/state/settings";
 import { projectDefaultWorkspace } from "../../lib/project-workspace";
@@ -283,6 +285,7 @@ export function TasksView({
   ) => void;
 } = {}) {
   const [loading, setLoading] = useState(true);
+  const remoteRuntime = isRemoteRuntimeSession(useRuntime().state.sessionInfo);
   const [taskListLoadError, setTaskListLoadError] = useState("");
   const [taskDetailLoadError, setTaskDetailLoadError] = useState("");
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
@@ -1561,6 +1564,19 @@ export function TasksView({
       {selectedTask ? (
         <TaskDetail
           task={selectedTask}
+          allowParallelPatch={!remoteRuntime}
+          parallelPeer={
+            selectedTask.origin_kind === "teammate_parallel" && selectedTask.origin_id
+              ? tasks.find(
+                  (t) =>
+                    t.id !== selectedTask.id &&
+                    t.origin_kind === "teammate_parallel" &&
+                    t.project_id === selectedTask.project_id &&
+                    t.origin_id === selectedTask.origin_id,
+                )
+              : undefined
+          }
+          onOpenParallelPeer={handleSelectTask}
           sourceIsTeammate={
             selectedTask.origin_kind === "chat" &&
             chat.state.chatSessions.some(

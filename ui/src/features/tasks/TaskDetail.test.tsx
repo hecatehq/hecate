@@ -162,6 +162,40 @@ function setup(propOverrides: Partial<React.ComponentProps<typeof TaskDetail>> =
   return { props, user, render: () => render(<TaskDetail {...props} />) };
 }
 
+describe("Parallel Task detail", () => {
+  it("keeps the paired Task visible and reviews a completed Run without enabling a Schedule", async () => {
+    const task = makeProjectTeammateChatTask({
+      origin_kind: "teammate_parallel",
+      origin_id: "group",
+      parallel_base_commit: "abc",
+    });
+    const peer = makeTask({ id: "peer", title: "Tests" });
+    const onOpenParallelPeer = vi.fn();
+    const view = setup({
+      task,
+      parallelPeer: peer,
+      onOpenParallelPeer,
+      onSaveSchedule: vi.fn(),
+      onDeleteSchedule: vi.fn(),
+    });
+    view.render();
+    expect(screen.queryByRole("button", { name: "Schedule" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review Git patch" })).toBeEnabled();
+    await view.user.click(screen.getByRole("button", { name: "Open paired Task: Tests" }));
+    expect(onOpenParallelPeer).toHaveBeenCalledWith("peer");
+  });
+  it("does not export a failed Run or promise that its files carry over", () => {
+    const task = makeTask({
+      origin_kind: "teammate_parallel",
+      parallel_base_commit: "abc",
+      status: "failed",
+    });
+    setup({ task, run: makeRun({ status: "failed" }) }).render();
+    expect(screen.queryByRole("button", { name: "Review Git patch" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Both use a fresh checkout/)).toBeVisible();
+  });
+});
+
 describe("TaskDetail teammate report", () => {
   const task = makeProjectTeammateChatTask({
     origin_kind: undefined,
