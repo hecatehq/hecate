@@ -11,12 +11,7 @@
 // the bag out into slice providers seeded with state and a
 // coordinator-overrides context that intercepts action calls.
 
-import type {
-  ChatTarget,
-  HecateChatTarget,
-  PendingChatAttachment,
-  QueuedChatMessage,
-} from "../app/state/_shared";
+import type { ChatTarget, PendingChatAttachment, QueuedChatMessage } from "../app/state/_shared";
 import type { LocalProviderIssue } from "../lib/provider-issues";
 import type { AgentAdapterHealthRecord, AgentAdapterRecord } from "../types/agent-adapter";
 import type {
@@ -148,7 +143,6 @@ export type RuntimeConsoleFixtureState = {
   agentAdapterHealthLoadingByID: Map<string, true>;
   modelToolSupportLoadingByKey: Map<string, true>;
   pendingThread: ChatMessage[] | null;
-  chatTargetBySessionID: Map<string, HecateChatTarget>;
   defaultChatTarget: ChatTarget;
   defaultChatToolsEnabled: boolean;
   chatToolsEnabledBySessionID: Map<string, boolean>;
@@ -242,7 +236,6 @@ export function createRuntimeConsoleFixture(
     agentAdapterHealthLoadingByID: new Map(),
     modelToolSupportLoadingByKey: new Map(),
     pendingThread: null,
-    chatTargetBySessionID: new Map(),
     defaultChatTarget: "agent",
     defaultChatToolsEnabled: true,
     chatToolsEnabledBySessionID: new Map(),
