@@ -1,6 +1,6 @@
 // useFloatingMenu: shared open/setOpen + outside-click + ref
 // scaffolding that every picker in the console was inlining
-// (ModelPicker, DropdownPicker, ProviderPicker, AgentAdapterPicker,
+// (ModelPicker, DropdownPicker, ProviderPicker,
 // ChatAgentControls, ObservabilityView's StatusFilterPicker, and
 // ChipInput). Pairs with `useFloatingDropdownStyle` for portal-
 // positioning and `dropdownKeyboard` for arrow-key nav, but neither
