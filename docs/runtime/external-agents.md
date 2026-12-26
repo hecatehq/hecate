@@ -1207,12 +1207,27 @@ prompt inputs are cleaned up. Explicit tool clears replace stale operator
 activity fields. Existing executable trust, environment allowlists, workspace
 policies, prompt resource staging, redaction, and process-tree cleanup apply.
 
-V2 currently rejects MCP setup and selected session configuration. Terminal
-callbacks, command discovery, usage/thought projection, background work, and
-persistent provider-session adoption are not enabled. Both owned adapters use
-process-scoped recovery for this path: after a restart, Hecate reports a fresh
-native session instead of claiming durable provider continuity. Retained Hecate
-chat history remains available to the operator. Custom or command permission
+V2 supports stdio MCP servers with absolute executable paths and HTTP MCP
+servers when the adapter advertises the transport. Names must be unique, and
+setup rejects malformed server fields before launching work. MCP credentials
+are forwarded to the provider, not included in session list or replay data.
+Session setup and config changes return complete selector lists; config changes
+apply to the next provider invocation. Resume replaces the client-provided MCP
+set, so omission removes those servers.
+
+Agent-owned foreground terminals stream bounded byte output, retain snapshots
+for replay, and project into the existing terminal activity view. Independent
+base64 chunks are decoded before appending, including chunks that split UTF-8.
+Explicit snapshots replace output. Terminal-scoped cancellation stops the
+advertised provider invocation and reports cancelled work; the session remains
+usable. These display streams do not enable Hecate's v1 client-side terminal
+execution callbacks or add a new command-spawn capability.
+
+Command discovery, usage/thought projection, background/interactive terminal
+controls, and persistent provider-session adoption are not enabled. Both owned
+adapters use process-scoped recovery: after a restart, Hecate reports a fresh
+native session instead of claiming durable provider continuity. Hecate chat
+history remains available to the operator. Custom or command permission
 subjects decline until their context can be represented in the approval view.
 
 The standalone adapters opt in separately with `--experimental-acp-v2`.

@@ -14,11 +14,13 @@ import (
 	acp "github.com/coder/acp-go-sdk"
 	kitacp "github.com/hecatehq/acp-adapter-kit/acp"
 	v2 "github.com/hecatehq/acp-adapter-kit/acp/v2"
+	"github.com/hecatehq/hecate/internal/agentcontrols"
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
-func v2TestConnection(t *testing.T, handler v2.PromptHandler, client *acpChatClient) *acpV2Connection {
+func v2TestConnection(t *testing.T, handler v2.PromptHandler, client *acpChatClient, options ...v2.SessionOptions) *acpV2Connection {
 	t.Helper()
-	manager, err := v2.NewSessionManager(handler)
+	manager, err := v2.NewSessionManager(handler, options...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,5 +288,152 @@ func TestACPV2CancellationSettlesPendingApproval(t *testing.T) {
 	}
 	if <-decision {
 		t.Fatal("cancelled approval authorized work")
+	}
+}
+
+func TestACPV2MCPAndConfigurationProjection(t *testing.T) {
+	seen := make(chan v2.SessionSettings, 1)
+	client := &acpChatClient{}
+	c := v2TestConnection(t, func(ctx context.Context, p v2.Prompt, turn *v2.Turn) (string, *kitacp.RPCError) {
+		seen <- p.Settings
+		return "", nil
+	}, client, v2.SessionOptions{MCPHTTP: true, ConfigOptions: []v2.ConfigOption{{ConfigID: "model", Name: "Model", Type: "select", CurrentValue: json.RawMessage(`"a"`), Options: []v2.ConfigValue{{Value: "a", Name: "A"}, {Value: "b", Name: "B"}}}}})
+	var server acp.McpServer
+	if err := json.Unmarshal([]byte(`{"type":"http","name":"tools","url":"https://example.test/mcp","headers":[{"name":"Authorization","value":"private-header"}]}`), &server); err != nil {
+		t.Fatal(err)
+	}
+	session, err := c.NewSession(context.Background(), acp.NewSessionRequest{Cwd: t.TempDir(), McpServers: []acp.McpServer{server}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(session.ConfigOptions) != 1 || session.ConfigOptions[0].Select == nil || session.ConfigOptions[0].Select.Id != "model" {
+		t.Fatalf("config=%+v", session.ConfigOptions)
+	}
+	var request acp.SetSessionConfigOptionRequest
+	raw, _ := json.Marshal(map[string]any{"sessionId": session.SessionId, "configId": "model", "value": "b"})
+	if err := json.Unmarshal(raw, &request); err != nil {
+		t.Fatal(err)
+	}
+	response, err := c.SetSessionConfigOption(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.ConfigOptions[0].Select.CurrentValue != "b" {
+		t.Fatal("value not projected")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if _, err := c.Prompt(ctx, acp.PromptRequest{SessionId: session.SessionId, Prompt: []acp.ContentBlock{acp.TextBlock("hello")}}); err != nil {
+		t.Fatal(err)
+	}
+	settings := <-seen
+	if len(settings.MCPServers) != 1 || settings.MCPServers[0].Headers[0].Value != "private-header" || string(settings.ConfigOptions[0].CurrentValue) != `"b"` {
+		t.Fatal("settings not forwarded")
+	}
+}
+
+func TestACPV2TerminalBytesActivityAndCancellation(t *testing.T) {
+	started := make(chan struct{})
+	client := &acpChatClient{}
+	turn := newACPTurn(4096, nil)
+	var activities []Activity
+	turn.setActivityCallback(func(a Activity) { activities = append(activities, a) })
+	client.setTurn(turn)
+	c := v2TestConnection(t, func(ctx context.Context, p v2.Prompt, turn *v2.Turn) (string, *kitacp.RPCError) {
+		child, stop := context.WithCancel(ctx)
+		defer stop()
+		if err := turn.StartTerminal("term", "fixture", p.Cwd, stop); err != nil {
+			panic(err)
+		}
+		if err := turn.TerminalOutput("term", []byte{0xe2}); err != nil {
+			panic(err)
+		}
+		if err := turn.TerminalOutput("term", []byte{0x82, 0xac}); err != nil {
+			panic(err)
+		}
+		close(started)
+		<-child.Done()
+		if err := turn.ExitTerminal("term", nil, nil); err != nil {
+			panic(err)
+		}
+		return "", nil
+	}, client)
+	session, err := c.NewSession(context.Background(), acp.NewSessionRequest{Cwd: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.Prompt(ctx, acp.PromptRequest{SessionId: session.SessionId, Prompt: []acp.ContentBlock{acp.TextBlock("hello")}})
+		done <- err
+	}()
+	<-started
+	// Request response is a notification barrier, so terminal state is visible.
+	_, err = acp.SendRequest[json.RawMessage](c.conn, ctx, "session/list", map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.CancelTerminal(ctx, string(session.SessionId), "term"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, a := range activities {
+		if a.Type == "terminal" && a.ArtifactPreview == "€" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("split UTF-8 bytes lost in terminal projection")
+	}
+	if err := c.CancelTerminal(ctx, string(session.SessionId), "term"); err == nil {
+		t.Fatal("exited terminal cancellable")
+	}
+}
+
+func TestACPV2EmbeddedConfigurationAndMCPSetup(t *testing.T) {
+	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "1")
+	t.Setenv(adapterTestProcessOverridesEnv, "")
+	for _, tt := range []struct{ id, command, model string }{{"codex", "codex", "gpt-5"}, {"claude_code", "claude", "sonnet"}} {
+		t.Run(tt.id, func(t *testing.T) {
+			installFakeEmbeddedProviderCLI(t, tt.command, filepath.Join(t.TempDir(), "prompt.txt"), "configured v2 output")
+			manager := NewSessionManager()
+			t.Cleanup(func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				if err := manager.Shutdown(ctx); err != nil {
+					t.Error(err)
+				}
+			})
+			cwd := t.TempDir()
+			servers := []types.MCPServerConfig{{Name: "tools", URL: "https://example.test/mcp", Headers: map[string]string{"Authorization": "fixture-private-header"}}}
+			prepared, err := manager.PrepareSession(context.Background(), PrepareSessionRequest{SessionID: "host", AdapterID: tt.id, Workspace: cwd, MCPServers: servers, ConfigOptions: []agentcontrols.ConfigOption{{ID: "model", CurrentValue: tt.model}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			found := false
+			for _, option := range prepared.ConfigOptions {
+				if option.ID == "model" && option.CurrentValue == tt.model {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatal("selected model not applied")
+			}
+			result, err := manager.Run(context.Background(), RunRequest{SessionID: "host", AdapterID: tt.id, Workspace: cwd, MCPServers: servers, Prompt: PromptInput{Text: "hello"}, Timeout: 10 * time.Second, MaxOutputBytes: 64 * 1024})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(result.Output, "configured v2 output") {
+				t.Fatal("missing configured provider output")
+			}
+			if strings.Contains(result.Output+result.RawOutput, "fixture-private-header") {
+				t.Fatal("MCP credential leaked to activity wire")
+			}
+		})
 	}
 }
