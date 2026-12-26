@@ -786,6 +786,11 @@ flowchart TD
     State -->|"Selected Run's summary artifact"| Answer
     Answer -->|"Ask · preview quote"| FollowUp["Check original membership + current Chat profile"]
     FollowUp -->|"Open draft · runtime confirms recipient"| Draft["New project conversation · unsent quote"]
+    Answer -->|"Operator reviews peer and excerpt"| Mailbox["projectruntime · pending message references"]
+    Owners -->|"Both membership revisions"| Mailbox
+    Mailbox -->|"Recipient profile · Messages"| ReadMessage["projectapp · validate original Run and digest"]
+    State -->|"Exact final answer"| ReadMessage
+    ReadMessage -->|"Open draft · recipient policy"| Draft
     Draft -->|"Operator sends"| ChatTurn["Normal teammate turn"]
     Waiting -->|"Open original Task or Chat"| Review["Owner rechecks decision"]
     RunEvents --> Snapshot

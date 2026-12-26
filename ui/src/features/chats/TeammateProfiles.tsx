@@ -10,9 +10,13 @@ import { TeammateExperience } from "../shared/TeammateWorkHistory";
 import { Icon, Icons, Modal } from "../shared/ui";
 import { EmptyProjectRoster } from "./ChatTeammatePicker";
 import { TeammateCurrentWork } from "./TeammateCurrentWork";
+import { TeammateMailbox } from "./TeammateMailbox";
 import { TeammateEditor } from "./TeammateEditor";
 import { activityLabels, useTeammateActivity } from "./useTeammateActivity";
 import { newTeammateChat, useTeammateDirectory, type TeammateChoice } from "./useChatTeammates";
+
+// An optional, unsent quote for the Chat coordinator, never a create payload.
+export type ProfileConversation = NewTeammateChat & { reportDraft?: string };
 
 type Props = {
   projectID: string;
@@ -22,7 +26,7 @@ type Props = {
   sessions: ChatSessionSummaryRecord[];
   activeSessionID: string;
   disabled: boolean;
-  onCreate: (selection: NewTeammateChat) => void;
+  onCreate: (selection: ProfileConversation) => void;
   onOpenSession: (id: string) => Promise<void>;
   onOpenTask?: (id: string, runID?: string) => void;
   onOpenProjectRoster?: (projectID: string) => void;
@@ -496,6 +500,20 @@ function Profile({
           />
           {target.scope === "project" && !activity.stale && (
             <TeammateCurrentWork target={target} onOpenTask={openTask} disabled={blocked} />
+          )}
+          {target.scope === "project" && !activity.stale && (
+            <TeammateMailbox
+              projectID={projectID}
+              recipient={choice}
+              choices={choices}
+              disabled={blocked}
+              onDismissing={setConfirming}
+              onOpenTask={openTask}
+              onDraft={(reportDraft) => {
+                onClose();
+                onCreate({ ...newTeammateChat(choice), reportDraft });
+              }}
+            />
           )}
         </section>
         <section>

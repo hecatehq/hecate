@@ -938,7 +938,7 @@ export function deleteTeammate(id: string): Promise<void> {
   return fetchJSON(`${HECATE_API}/teammates/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-function projectRosterURL(projectID: string) {
+export function projectRosterURL(projectID: string) {
   return `${HECATE_API}/projects/${encodeURIComponent(projectID)}/roster`;
 }
 

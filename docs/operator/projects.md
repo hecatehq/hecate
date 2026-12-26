@@ -284,6 +284,31 @@ use Hecate's [storage backend](deployment.md#storage-backend). With
 `HECATE_BACKEND=memory`, they reset on restart even though the project and its
 responsibilities persist in Cairnline.
 
+### Teammate messages
+
+Suppose Athena found a failing build and you want Hermes to investigate
+later. Select the project and open Athena's completed Run in **Tasks**.
+Under **Run overview**, choose **Message teammate** and select Hermes.
+Check the excerpt for sensitive information before choosing **Send to
+mailbox**. This works with native project teammate conversations,
+assignments and recurring work. It doesn't start a Run.
+
+In **Teammates → Profiles**, select the same project, open Hermes's profile
+and expand **Messages**. Choose **Review message** to read the unverified
+excerpt or **Source run** to inspect the original. **Open draft** checks the
+message again and starts a fresh conversation with Hermes under his current
+Chat profile. Edit the quoted draft and send it when ready. No files, tools,
+permissions or private notebooks transfer with the message.
+
+Messages stay until you **Dismiss** them, even after opening a draft.
+Dismissal removes the reference, not the original Run or an existing draft.
+There are 20 slots per project member, one per Run. Close and reopen
+**Messages** to refresh. SQLite and Postgres preserve messages across
+restarts; the memory backend does not. Removing either teammate or changing
+their role invalidates the message. If the original Task is deleted or its
+answer changes, the message can no longer be opened. Dismiss the reference
+to free its slot.
+
 ### Recurring work
 
 Use a **Background goal** to advance one objective in a conversation.

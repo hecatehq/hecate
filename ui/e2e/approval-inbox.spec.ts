@@ -372,6 +372,106 @@ test("open a proactive report on a phone, even when a newer run exists by the ti
   expect(writes).toEqual([]);
 });
 
+test("forward one report and review it in a different teammate's mailbox after reload", async ({
+  page,
+}) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const project_id = "proj_e2e";
+  const members = [
+    { id: "tm", name: "Athena", project_id, membership_revision: "rev" },
+    { id: "peer", name: "Hermes", project_id, membership_revision: "new" },
+  ];
+  const gateway = await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    teammates: members,
+    models: MOCK_TOOL_MODELS,
+  });
+  await page.route("/hecate/v1/teammates", (r) =>
+    r.fulfill({ json: { object: "teammates", data: members } }),
+  );
+  await page.route("/hecate/v1/projects/proj_e2e/roster", (r) =>
+    r.fulfill({
+      json: {
+        object: "project_roster",
+        data: members.map((m) => ({
+          project_id,
+          teammate_id: m.id,
+          membership_revision: m.membership_revision,
+        })),
+      },
+    }),
+  );
+  const source = { sender_id: "tm", sender_revision: "rev", task_id: "scheduled", run_id: "run-1" };
+  const preview = {
+    ...source,
+    project_id,
+    recipient_id: "peer",
+    recipient_revision: "new",
+    excerpt: reportFinding,
+    truncated: false,
+    preview_digest: "digest",
+  };
+  const receipt = {
+    ...source,
+    project_id,
+    recipient_id: "peer",
+    recipient_revision: "new",
+    id: "m1",
+    created_at: "2026-07-14T08:30:00Z",
+  };
+  const posts: unknown[] = [];
+  await page.route("**/roster/peer/messages**", (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    expect(url.searchParams.get("expected_membership_revision")).toBe("new");
+    if (req.method() === "POST") {
+      posts.push(req.postDataJSON());
+      if (url.pathname.endsWith("/preview"))
+        return route.fulfill({ json: { object: "teammate_message_review", data: preview } });
+      return route.fulfill({ status: 201, json: { object: "teammate_message", data: receipt } });
+    }
+    if (url.pathname.endsWith("/m1"))
+      return route.fulfill({
+        json: { object: "teammate_message_review", data: { ...preview, ...receipt } },
+      });
+    return route.fulfill({ json: { object: "teammate_messages", data: [receipt] } });
+  });
+  await page.addInitScript((id) => localStorage.setItem("hecate.project", id), project_id);
+  const { writes } = await openReport(page);
+  await page.getByRole("button", { name: "Message teammate" }).click();
+  const send = page.getByRole("dialog", { name: "Message teammate" });
+  await send.getByRole("combobox", { name: "Recipient" }).selectOption("peer");
+  await expect(send).toContainText(reportFinding);
+  await send.getByRole("button", { name: "Send to mailbox" }).click();
+  await expect(send).toContainText("Sent to Hermes");
+  expect(posts).toEqual([source, { ...source, preview_digest: "digest" }]);
+  expect(writes).toEqual([]);
+  await page.setViewportSize({ width: 1150, height: 800 });
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Profile for Hermes" }).click();
+  const profile = page.getByRole("dialog", { name: "Profile for Hermes" });
+  await profile.getByRole("button", { name: "Messages", exact: true }).click();
+  await expect(profile).not.toContainText(reportFinding);
+  await profile.getByRole("button", { name: "Review message" }).click();
+  await expect(profile).toContainText("> " + reportFinding);
+  const create = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/chat/sessions"),
+  );
+  await profile.getByRole("button", { name: "Open draft" }).click();
+  const payload = (await create).postDataJSON();
+  expect(payload).toMatchObject({
+    project_id,
+    teammate_id: "peer",
+    expected_membership_revision: "new",
+  });
+  expect(JSON.stringify(payload)).not.toContain(reportFinding);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
+    /> Two builds need investigation/,
+  );
+  expect(gateway.chatMessagePayloads).toEqual([]);
+});
+
 async function previewReportFollowUp(page: Page, membership = "rev") {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   const profile = {

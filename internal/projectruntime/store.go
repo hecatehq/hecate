@@ -74,6 +74,7 @@ type MemoryStore struct {
 	notebooks       map[rosterKey]TeammateMemory
 	shares          map[string]LessonShare
 	shareIDs        map[rosterKey]map[string]struct{}
+	mailboxes       map[rosterKey][]TeammateMessage
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -86,6 +87,7 @@ func NewMemoryStore() *MemoryStore {
 		notebooks:       make(map[rosterKey]TeammateMemory),
 		shares:          make(map[string]LessonShare),
 		shareIDs:        make(map[rosterKey]map[string]struct{}),
+		mailboxes:       make(map[rosterKey][]TeammateMessage),
 	}
 }
 
@@ -243,6 +245,7 @@ func (s *MemoryStore) Clear(context.Context) (int, error) {
 	clear(s.notebooks)
 	clear(s.shares)
 	clear(s.shareIDs)
+	clear(s.mailboxes)
 	return deleted, nil
 }
 

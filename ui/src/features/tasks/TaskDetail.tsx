@@ -36,6 +36,7 @@ import { TranscriptMarkdown } from "../transcript/TranscriptMarkdown";
 
 import { RunSummary } from "./RunSummary";
 import { TeammateReport } from "./TeammateReport";
+import { TeammateMessageSender } from "./TeammateMessageSender";
 import type { ReportFollowUpTarget } from "./ReportFollowUp";
 import { AgentConversationView } from "./TaskAgentConversation";
 import { TaskRunRecovery } from "./TaskRunRecovery";
@@ -1290,6 +1291,18 @@ export function TaskDetail({
                 )}
                 {run.otel_status_message && run.status === "failed" && (
                   <Badge status="error" label={run.otel_status_message} />
+                )}
+                {reportTarget && detailRun && (
+                  <TeammateMessageSender
+                    key={JSON.stringify([
+                      task.id,
+                      detailRun.id,
+                      task.teammate?.membership_revision,
+                    ])}
+                    task={task}
+                    run={detailRun}
+                    projectID={reportTarget.project.id}
+                  />
                 )}
               </div>
             </div>

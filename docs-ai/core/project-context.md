@@ -220,6 +220,16 @@ of normal project history. A restart loses launch authority; preserve
 pending Task approvals and require an explicit versioned continuation.
 Do not silently replace a goal, replay a draft or schedule it.
 
+Keep durable teammate messages separate from the operator inbox and
+Cairnline handoffs. Resolve the exact project's active sender and recipient
+under roster admission. Persist only bounded, revision-pinned Run references
+and digests in `projectruntime`. Recheck the native final answer and both
+memberships in `projectapp.Mailbox`; never copy a transcript into a mailbox,
+log the excerpt, follow a replacement Run, or launch work on delivery.
+Review the quoted draft and recheck the reference before opening a fresh
+conversation under the recipient's own policy. Dismissal is explicit and
+does not retract previously opened drafts.
+
 Goal acceptance requires exclusive conversation admission, a fresh read,
 no live or unsettled backing work and the exact goal and latest turn IDs.
 Mark only that completed assistant report. Never grant permissions, create

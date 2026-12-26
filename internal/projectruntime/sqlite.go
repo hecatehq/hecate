@@ -23,6 +23,7 @@ type SQLiteStore struct {
 	rosterTable          string
 	personalMemoryTable  string
 	sharesTable          string
+	messagesTable        string
 }
 
 func NewSQLiteStore(ctx context.Context, client *storage.SQLiteClient) (*SQLiteStore, error) {
@@ -47,6 +48,7 @@ func newSQLStore(ctx context.Context, client storage.SQLClient) (*SQLiteStore, e
 		rosterTable:          client.QualifiedTable("project_roster"),
 		personalMemoryTable:  client.QualifiedTable("personal_teammate_memory"),
 		sharesTable:          client.QualifiedTable("teammate_lesson_shares"),
+		messagesTable:        client.QualifiedTable("teammate_messages"),
 	}
 	if err := store.migrate(ctx); err != nil {
 		return nil, err
@@ -103,7 +105,10 @@ CREATE TABLE IF NOT EXISTS %s (
 	if err := s.migrateTeammateMemory(ctx); err != nil {
 		return err
 	}
-	return s.migrateLessonShares(ctx)
+	if err := s.migrateLessonShares(ctx); err != nil {
+		return err
+	}
+	return s.migrateMessages(ctx)
 }
 
 func (s *SQLiteStore) Get(ctx context.Context, projectID, assignmentID string) (AssignmentRuntime, bool, error) {
