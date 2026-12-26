@@ -155,11 +155,16 @@ Open **Teammates → Profiles** and choose the scope in the sidebar:
 - Select a project to see its active roster. Open a profile to inspect
   **Work history** or **Private memory** for this membership. Expand
   **Current work** to see recurring work and active assignments among the
-  last 30 project tasks.
+  last 30 project tasks. Reopen this section for a fresh snapshot.
 
-In either scope, choose **New conversation** or reopen a listed thread.
-Project profiles list conversations started with that teammate during the
-current membership, not every thread they joined later.
+Status updates about every 10 seconds while **Profiles** is visible. It
+reflects work in the selected scope only. A pending approval takes priority
+over running work. Missing or incomplete data doesn't mean someone is idle.
+
+Choose **New conversation** or reopen a listed thread. A project profile
+lists conversations started with that teammate during the current membership.
+It also shows [background goals](../runtime/chat-sessions.md#background-goals)
+they own, even in threads started with someone else.
 
 Use **Projects → Project roster** to manage membership, responsibilities
 and removal. To add someone:

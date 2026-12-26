@@ -2,6 +2,17 @@ import type { ChatGoalRecord, ChatSessionRecord, ProjectChatRecipient } from "..
 
 export const maxDelegationTargets = 2;
 
+export const goalStatusLabels: Record<ChatGoalRecord["status"], string> = {
+  running: "Working",
+  awaiting_approval: "Waiting for approval",
+  blocked: "Needs input",
+  review: "Ready for review",
+  paused: "Paused",
+  failed: "Failed",
+  cancelled: "Stopped",
+  interrupted: "Interrupted",
+};
+
 export function activeGoal(goal?: ChatGoalRecord): boolean {
   return goal?.status === "running" || goal?.status === "awaiting_approval";
 }

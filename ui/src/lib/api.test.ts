@@ -64,6 +64,7 @@ import {
   getTeammateMemory,
   getTeammateOutcomes,
   getTeammates,
+  getTeammateActivity,
   previewTeammateBenchmark,
   runTeammateBenchmark,
   previewTeammateMemory,
@@ -621,6 +622,20 @@ describe("api client", () => {
           }),
         }),
       ],
+    ]);
+  });
+
+  it("requests only the selected activity scope without caching", async () => {
+    const signal = new AbortController().signal;
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ object: "teammate_activity", data: [] }),
+    );
+    await getTeammateActivity("", signal);
+    await getTeammateActivity("p/&", signal);
+    const options = expect.objectContaining({ signal, cache: "no-store" });
+    expect(fetchMock.mock.calls).toEqual([
+      ["/hecate/v1/teammate-activity?scope=personal", options],
+      ["/hecate/v1/teammate-activity?scope=project&project_id=p%2F%26", options],
     ]);
   });
 

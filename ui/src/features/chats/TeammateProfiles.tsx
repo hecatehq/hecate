@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { getProjectWorkRoles } from "../../lib/api";
 import { formatAbsoluteTime } from "../../lib/format";
 import type { AgentPresetRecord } from "../../types/agent-preset";
@@ -9,6 +9,7 @@ import { TeammateExperience } from "../shared/TeammateWorkHistory";
 import { Icon, Icons, Modal } from "../shared/ui";
 import { TeammateCurrentWork } from "./TeammateCurrentWork";
 import { TeammateEditor } from "./TeammateEditor";
+import { activityLabels, useTeammateActivity } from "./useTeammateActivity";
 import { newTeammateChat, useTeammateDirectory, type TeammateChoice } from "./useChatTeammates";
 
 type Props = {
@@ -66,8 +67,36 @@ function ProjectRole({ projectID, roleID }: { projectID: string; roleID: string 
   );
 }
 
+function activityFor(
+  { frame, membership }: ReturnType<typeof useTeammateActivity>,
+  choice: TeammateChoice,
+) {
+  if (
+    membership &&
+    (!membership.has(choice.value) || membership.get(choice.value) !== choice.revision)
+  )
+    return { label: "Refresh profiles", stale: true };
+  if (typeof frame === "string")
+    return { label: frame === "loading" ? "Checking status…" : "Status unavailable" };
+  const member = frame.profiles.get(choice.value);
+  if (!member || member.membership_revision !== choice.revision)
+    return { label: "Refresh profiles", stale: true };
+  return { label: activityLabels[member.status], member, partial: frame.partial };
+}
+
+function ActivityLabel({ activity }: { activity: ReturnType<typeof activityFor> }) {
+  return (
+    <span className="teammate-activity" data-status={activity.member?.status}>
+      {activity.label}
+    </span>
+  );
+}
+
 export function TeammateProfiles(props: Props) {
   const { projectID, personalPolicy, sessions, disabled } = props;
+  const live = useTeammateActivity(projectID);
+  const { frame, refresh: refreshActivity } = live;
+  const descriptionID = useId();
   const { choices, loading, failed, refresh } = useTeammateDirectory(projectID, personalPolicy);
   const [query, setQuery] = useState("");
   const [selectedID, setSelectedID] = useState("");
@@ -84,6 +113,7 @@ export function TeammateProfiles(props: Props) {
   function reload() {
     setSaved("");
     refresh();
+    refreshActivity();
   }
   return (
     <>
@@ -123,7 +153,11 @@ export function TeammateProfiles(props: Props) {
             Saved <bdi>{saved}</bdi>.
           </div>
         )}
-        {visible.map((choice) => {
+        {typeof frame !== "string" && frame.partial && (
+          <div className="teammate-list-note">Showing recent activity only.</div>
+        )}
+        {visible.map((choice, index) => {
+          const activity = activityFor(live, choice);
           const count = conversationsFor(sessions, projectID, choice).length;
           return (
             <button
@@ -131,6 +165,7 @@ export function TeammateProfiles(props: Props) {
               type="button"
               className="teammate-row"
               aria-label={`Profile for ${choice.label}`}
+              aria-describedby={descriptionID + index}
               onClick={(event) => {
                 trigger.current = event.currentTarget;
                 setSelectedID(choice.value);
@@ -141,7 +176,8 @@ export function TeammateProfiles(props: Props) {
               </span>
               <span className="teammate-row-label">
                 <bdi>{choice.label}</bdi>
-                <small>
+                <small id={descriptionID + index}>
+                  <ActivityLabel activity={activity} /> ·{" "}
                   {choice.disabled
                     ? "Profile unavailable"
                     : choice.preset?.name ||
@@ -190,6 +226,7 @@ export function TeammateProfiles(props: Props) {
             setQuery("");
             setSaved(item.name);
             refresh();
+            refreshActivity();
             search.current?.focus();
           }}
         />
@@ -198,6 +235,7 @@ export function TeammateProfiles(props: Props) {
           <Profile
             {...props}
             choice={selected}
+            activity={activityFor(live, selected)}
             choices={choices}
             returnFocusRef={trigger}
             onClose={close}
@@ -212,6 +250,7 @@ export function TeammateProfiles(props: Props) {
 function Profile({
   returnFocusRef,
   choice,
+  activity,
   choices,
   projectID,
   projectName,
@@ -227,6 +266,7 @@ function Profile({
   onMemoryChange,
 }: Props & {
   choice: TeammateChoice;
+  activity: ReturnType<typeof activityFor>;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
   choices: TeammateChoice[];
   onClose: () => void;
@@ -252,6 +292,7 @@ function Profile({
   return (
     <Modal
       title="Teammate profile"
+      focusToken={activity}
       returnFocusRef={returnFocusRef}
       ariaLabel={`Profile for ${choice.label}`}
       onClose={onClose}
@@ -266,7 +307,7 @@ function Profile({
           <button
             className="btn btn-primary"
             type="button"
-            disabled={blocked || choice.disabled}
+            disabled={blocked || choice.disabled || activity.stale}
             onClick={() => {
               onClose();
               onCreate(newTeammateChat(choice));
@@ -288,7 +329,7 @@ function Profile({
                 <bdi>{choice.label}</bdi>
               </h3>
               <span>
-                {projectName || "No project"}
+                <ActivityLabel activity={activity} /> · {projectName || "No project"}
                 {projectID && choice.roleID && (
                   <ProjectRole projectID={projectID} roleID={choice.roleID} />
                 )}
@@ -301,6 +342,43 @@ function Profile({
             </p>
           )}
         </section>
+        {projectID && activity.member && (activity.member.goals.length > 0 || activity.partial) && (
+          <section aria-label="Background goals">
+            <h4>Background goals</h4>
+            {activity.member.goals.map((goal) => {
+              const thread = sessions.find((session) => session.id === goal.session_id);
+              // A missing summary is normal for an older thread. A known
+              // different owner or scope is not a valid navigation target.
+              const conflict =
+                thread && (thread.agent_id !== "hecate" || thread.project_id !== projectID);
+              if (conflict) return <p key={goal.session_id}>Conversation unavailable</p>;
+              return (
+                <div key={goal.session_id} className="teammate-thread">
+                  <button
+                    type="button"
+                    className="teammate-row"
+                    disabled={blocked}
+                    onClick={() => {
+                      onClose();
+                      void onOpenSession(goal.session_id);
+                    }}
+                  >
+                    <span className="teammate-row-label">
+                      <bdi>{thread?.title || "Open conversation"}</bdi>
+                      <small>
+                        {activityLabels[goal.status]} · {goal.launch_steps}{" "}
+                        {goal.launch_steps === 1 ? "task" : "tasks"} this launch
+                      </small>
+                      <small>{formatAbsoluteTime(goal.updated_at)}</small>
+                    </span>
+                    <Icon d={Icons.chevR} size={12} />
+                  </button>
+                </div>
+              );
+            })}
+            {activity.partial && <p>Showing recent activity only.</p>}
+          </section>
+        )}
         <section>
           <h4>New conversation</h4>
           <p>
@@ -343,7 +421,7 @@ function Profile({
               if (pending) onMemoryChange?.(target);
             }}
           />
-          {target.scope === "project" && (
+          {target.scope === "project" && !activity.stale && (
             <TeammateCurrentWork target={target} onOpenTask={openTask} disabled={blocked} />
           )}
         </section>

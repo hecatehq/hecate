@@ -178,6 +178,17 @@ review. A plain answer or reaching the step limit pauses the goal.
 **Ready for review** is the teammate's assessment, not a verified outcome.
 **Stop** prevents further steps; it doesn't undo edits.
 
+To find a goal while it's running, open **Teammates → Profiles** in the
+project and choose its owner. For example, if Hermes started the thread but
+Athena owns the goal, look under Athena's **Background goals**. Each entry
+shows the status and number of Tasks in the latest launch, not the lifetime
+total. Select it to open the original conversation without continuing work
+or granting approval.
+
+Profiles checks up to 200 active runs in the selected scope and the 200
+most recently active goals in a project. Cancelled goals aren't listed.
+If the snapshot is incomplete, check the original conversation or Task.
+
 You can return to a checkpoint from the [teammate inbox](../operator/projects.md#teammate-inbox).
 It links to the conversation without copying your objective or the teammate's
 report. A new launch replaces the previous checkpoint in the inbox.

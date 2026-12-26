@@ -312,7 +312,8 @@ workspace for this conversation. Reopen the same thread to keep working
 with its files, approvals and run history. [How teammate conversations work](docs/runtime/chat-sessions.md#personal-teammate-conversations).
 
 Use [**Profiles**](docs/runtime/chat-sessions.md#teammate-profiles) to find or
-create a teammate, review their lessons and work history, or resume a conversation.
+create a teammate, check their live status and background goals, review lessons
+and work history, or resume a conversation.
 To give a named teammate instructions and permissions for Chat, choose a Work
 policy under **No project → Profiles → Edit teammate → Chat profile**.
 A personal thread keeps the

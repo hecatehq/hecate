@@ -741,6 +741,10 @@ flowchart TD
     Inbox -->|"Approvals first"| Waiting["Waiting for you"]
     GoalMetadata["Current Chat goal + live turn"] --> Signals["Read-only teammate inbox"]
     State -->|"Active Run check + latest recurring failures"| Signals
+    State -->|"Active teammate Runs"| Activity["teammateactivity · scoped snapshot"]
+    GoalMetadata -->|"Project goal owner + latest launch"| Activity
+    Owners["Personal directory or current roster"] --> Activity
+    Activity -->|"Status + goal links only"| Profiles["Teammates · Profiles"]
     Signals -->|"Independent snapshot"| Waiting
     Waiting -->|"Open original Task or Chat"| Review["Owner rechecks decision"]
     RunEvents --> Snapshot

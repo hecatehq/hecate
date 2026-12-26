@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   getProjectRoster,
+  getTeammateActivity,
   getTeammates,
   getTeammateMemory,
   getTeammateOutcomes,
@@ -12,6 +13,7 @@ import { TeammateProfiles } from "./TeammateProfiles";
 
 vi.mock("../../lib/api", () => ({
   getProjectRoster: vi.fn(),
+  getTeammateActivity: vi.fn(),
   getTeammates: vi.fn(),
   getTeammateMemory: vi.fn(),
   getTeammateOutcomes: vi.fn(),
@@ -61,9 +63,119 @@ function setup(projectID = "", sessions: ChatSessionSummaryRecord[] = [thread]) 
 describe("TeammateProfiles", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(getTeammateActivity).mockRejectedValue(new Error("offline"));
     vi.mocked(getTeammates).mockResolvedValue({ object: "teammates", data: [sam] });
     vi.mocked(getProjectRoster).mockResolvedValue({ object: "project_roster", data: [member] });
   });
+  it("shows goals by owner even when someone else started the conversation", async () => {
+    vi.mocked(getTeammateActivity).mockResolvedValue({
+      object: "teammate_activity",
+      scope: "project",
+      project_id: "proj",
+      has_more: false,
+      data: [
+        {
+          ...member,
+          status: "awaiting_approval",
+          goals: [
+            {
+              session_id: "thread",
+              goal_id: "goal",
+              turn_id: "launch",
+              launch_steps: 2,
+              updated_at: "2026-07-14T08:30:00Z",
+              status: "running",
+            },
+          ],
+        },
+      ],
+    });
+    const props = setup("proj", [
+      {
+        ...thread,
+        project_id: "proj",
+        teammate: { id: "other", name: "Lee", project_id: "proj", membership_revision: "other" },
+      },
+    ]);
+    const row = await screen.findByRole("button", { name: "Profile for Sam" });
+    expect(row).toHaveAccessibleDescription(/Waiting for approval/);
+    fireEvent.click(row);
+    const goals = within(screen.getByRole("region", { name: "Background goals" }));
+    expect(goals.getByText("Working · 2 tasks this launch")).toBeVisible();
+    expect(props.onOpenSession).not.toHaveBeenCalled();
+    fireEvent.click(goals.getByRole("button", { name: /Review/ }));
+    expect(props.onOpenSession).toHaveBeenCalledWith("thread");
+    expect(props.onCreate).not.toHaveBeenCalled();
+    expect(props.onOpenTask).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes an unloaded thread from a conflicting one and keeps focus on a failed refresh", async () => {
+    const goal = {
+      session_id: "older",
+      goal_id: "initial",
+      turn_id: "launch",
+      launch_steps: 1,
+      updated_at: "2026-07-14T08:30:00Z",
+      status: "blocked" as const,
+    };
+    vi.mocked(getTeammateActivity).mockResolvedValueOnce({
+      object: "teammate_activity",
+      scope: "project",
+      project_id: "proj",
+      has_more: false,
+      data: [{ ...member, status: "blocked", goals: [goal, { ...goal, session_id: thread.id }] }],
+    });
+    const props = setup("proj", [{ ...thread, project_id: "unrelated" }]);
+    fireEvent.click(await screen.findByRole("button", { name: "Profile for Sam" }));
+    const profile = screen.getByRole("dialog");
+    const goals = within(screen.getByRole("region", { name: "Background goals" }));
+    expect(goals.getByText("Conversation unavailable")).toBeVisible();
+    expect(goals.getAllByRole("button")).toHaveLength(1);
+    const open = goals.getByRole("button", { name: /Open conversation/ });
+    open.focus();
+    fireEvent.focus(window);
+    await within(profile).findByText("Status unavailable");
+    expect(profile.contains(document.activeElement)).toBe(true);
+    expect(props.onOpenSession).not.toHaveBeenCalled();
+  });
+
+  it("retires outdated links on a roster change without moving a goal to the new membership", async () => {
+    vi.mocked(getTeammateActivity).mockResolvedValue({
+      object: "teammate_activity",
+      scope: "project",
+      project_id: "proj",
+      has_more: false,
+      data: [
+        {
+          ...member,
+          membership_revision: "rejoined",
+          status: "blocked",
+          goals: [
+            {
+              session_id: "other",
+              goal_id: "goal",
+              turn_id: "launch",
+              launch_steps: 1,
+              updated_at: "2026-07-14T08:30:00Z",
+              status: "blocked",
+            },
+          ],
+        },
+      ],
+    });
+    setup("proj");
+    fireEvent.click(await screen.findByRole("button", { name: "Profile for Sam" }));
+    const profile = within(screen.getByRole("dialog"));
+    expect(profile.getByText("Refresh profiles")).toBeVisible();
+    expect(profile.queryByRole("button", { name: "Current work" })).toBeNull();
+    vi.mocked(getTeammateActivity).mockRejectedValue(new Error("offline"));
+    fireEvent.focus(window);
+    await waitFor(() => expect(getTeammateActivity).toHaveBeenCalledTimes(2));
+    expect(profile.getByText("Refresh profiles")).toBeVisible();
+    expect(profile.queryByText("Background goals")).toBeNull();
+    expect(profile.getByRole("button", { name: "New conversation" })).toBeDisabled();
+  });
+
   it("shows relevant conversations and opens the exact backing run without loading private data", async () => {
     const props = setup("", [
       thread,
@@ -73,6 +185,7 @@ describe("TeammateProfiles", () => {
     ]);
     fireEvent.click(await screen.findByRole("button", { name: "Profile for Sam" }));
     const profile = within(screen.getByRole("dialog"));
+    expect(profile.getByText("Status unavailable")).toBeVisible();
     expect(profile.getByText("Review")).toBeVisible();
     expect(profile.queryByText(/Other person|Project thread|Adapter/)).toBeNull();
     expect(getTeammateMemory).not.toHaveBeenCalled();
