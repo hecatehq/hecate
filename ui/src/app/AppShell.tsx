@@ -611,7 +611,11 @@ function AuthenticatedShell({
     return "";
   }
 
-  async function openChatFromProject(request: ProjectChatRequest, recipient?: NewTeammateChat) {
+  async function openChatFromProject(
+    request: ProjectChatRequest,
+    recipient?: NewTeammateChat,
+    reportDraft?: string,
+  ) {
     invalidateTaskChatNavigation();
     const ownershipBlockReason = projectChatOwnershipBlockReason();
     if (ownershipBlockReason) {
@@ -671,11 +675,15 @@ function AuthenticatedShell({
       ...recipient,
       agentID: "hecate",
       projectID: request.projectID,
-      provider: request.provider,
-      model: request.model,
       title: request.title,
-      draft: request.draft,
-      reuseEmptyDraft: Boolean(request.draft),
+      ...(reportDraft
+        ? { reportDraft }
+        : {
+            provider: request.provider,
+            model: request.model,
+            draft: request.draft,
+            reuseEmptyDraft: Boolean(request.draft),
+          }),
     });
     onSelectWorkspace("chats");
   }
@@ -893,6 +901,13 @@ function AuthenticatedShell({
                   focusIntent={taskFocusRequest}
                   onFocusRequestHandled={handleTaskFocusRequestHandled}
                   onOpenChat={openChatFromTask}
+                  onOpenReportDraft={(projectID, recipient, draft) =>
+                    void openChatFromProject(
+                      { projectID, title: "Report follow-up" },
+                      recipient,
+                      draft,
+                    )
+                  }
                   onOpenTrace={openTraceFromChat}
                   onSelectionChange={handleTaskSelection}
                 />

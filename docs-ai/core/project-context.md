@@ -214,6 +214,9 @@ an exact latest Run match for Run outcomes. Rank completion metadata separately
 so reports never displace alerts. Never copy transcript, answer, instructions
 or failure payloads into the inbox, reconstruct membership
 from today's roster, or turn a notification into launch authority.
+Report follow-ups are operator-reviewed, unsent drafts for a new project
+conversation with the exact original membership and current Chat profile.
+Do not continue the scheduled Run or inherit its workspace or permissions.
 
 Recurring teammate work is a standalone Hecate Task, not a goal, Chat,
 portable role or assignment. Resolve the current roster member under the

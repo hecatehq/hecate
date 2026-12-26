@@ -1,11 +1,13 @@
 import { useState, type Ref } from "react";
 import type { TaskArtifactRecord, TaskRecord, TaskRunRecord } from "../../types/task";
+import { ReportFollowUp, type ReportFollowUpTarget } from "./ReportFollowUp";
 
 type Props = {
   task: TaskRecord;
   run: TaskRunRecord;
   artifacts: TaskArtifactRecord[] | null;
   headingRef: Ref<HTMLHeadingElement>;
+  target?: ReportFollowUpTarget;
 };
 
 const reportLimit = 16_000;
@@ -41,7 +43,7 @@ function finalAnswer(run: TaskRunRecord, artifacts: TaskArtifactRecord[]) {
   return text ? { text, truncated: answer.content_text.length > reportLimit } : null;
 }
 
-export function TeammateReport({ task, run, artifacts, headingRef }: Props) {
+export function TeammateReport({ task, run, artifacts, headingRef, target }: Props) {
   const [expanded, setExpanded] = useState(false);
   const member = task.teammate;
   // Use frozen attribution, even if the schedule or roster has since changed.
@@ -106,6 +108,16 @@ export function TeammateReport({ task, run, artifacts, headingRef }: Props) {
           >
             {expanded ? "Show less" : "Read more"}
           </button>
+        )}
+        {answer && target && target.project.id === task.project_id && (
+          <ReportFollowUp
+            key={JSON.stringify([task.id, run.id, member.teammate_id, member.membership_revision])}
+            target={target}
+            member={member}
+            taskID={task.id}
+            runID={run.id}
+            answer={answer}
+          />
         )}
       </div>
       {artifacts === null ? (

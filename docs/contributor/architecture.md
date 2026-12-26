@@ -749,6 +749,9 @@ flowchart TD
     Signals -->|"Completed occurrences · metadata only"| Reports["Reports · separate limit"]
     Reports -->|"Open exact Task and Run"| Answer["Task detail · unverified final answer"]
     State -->|"Selected Run's summary artifact"| Answer
+    Answer -->|"Ask · preview quote"| FollowUp["Check original membership + current Chat profile"]
+    FollowUp -->|"Open draft · runtime confirms recipient"| Draft["New project conversation · unsent quote"]
+    Draft -->|"Operator sends"| ChatTurn["Normal teammate turn"]
     Waiting -->|"Open original Task or Chat"| Review["Owner rechecks decision"]
     RunEvents --> Snapshot
     Snapshot --> Stream["GET /runs/{id}/stream<br/>(SSE, resumable via<br/>after_sequence / Last-Event-ID)"]

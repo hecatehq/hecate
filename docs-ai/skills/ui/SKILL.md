@@ -109,6 +109,13 @@ links. Render the unverified answer from the selected Task
 and Run's own final summary artifact; never substitute activity, conversation
 or tool output for a missing answer.
 
+Offer report follow-ups only from the original project's Task detail.
+Preview a bounded, quoted excerpt and relative Task/Run path. Match the
+original teammate ID and membership revision to the current roster, then
+use the reviewed Chat profile for a new conversation. Keep the quote out
+of create requests, detached drafts and recovery. Seed only a confirmed,
+still-current conversation with an untouched composer; never auto-send.
+
 Organize the UI around operator jobs, not components:
 
 - Understand local runtime readiness and current configuration.

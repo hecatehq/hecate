@@ -635,6 +635,9 @@ export type CreateChatSessionOptions = Partial<NewTeammateChat> & {
   model?: string;
   title?: string;
   draft?: string;
+  // Unlike an ordinary composer draft, a quoted answer must never be
+  // staged in the detached composer or its recovery slot before confirmation.
+  reportDraft?: string;
   reuseEmptyDraft?: boolean;
 };
 
@@ -3748,6 +3751,18 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const rosterProjectID = options?.teammateID
       ? (options.projectID?.trim() ?? "")
       : implicitProject;
+    const reportDraft = options?.reportDraft;
+    if (
+      reportDraft &&
+      (!rosterProjectID ||
+        !revision ||
+        !options?.teammateID ||
+        options.draft ||
+        options.reuseEmptyDraft)
+    ) {
+      setChatErrorState(new Error("Open this report with its original project teammate."));
+      return;
+    }
     if (
       native &&
       (!teammateID ||
@@ -3848,6 +3863,11 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       sourceSessionID !== currentActiveChatSessionID()
         ? { ...liveSourceComposerSnapshot, content: message }
         : liveSourceComposerSnapshot;
+    if (reportDraft && !sourceSessionID && sourceComposerSnapshot.content.trim()) {
+      finishChatSessionCreate(createIntent);
+      params.setNoticeMessage("error", "Save or clear the current draft before opening a report.");
+      return;
+    }
     const sourceWorkspace = agentWorkspace;
     const sourceWorkspaceBranch = agentWorkspaceBranch;
     const requestedAgentID = options?.agentID?.trim();
@@ -3884,6 +3904,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       (!sourceSessionID || (sourceSession !== null && !sourceSession.teammate)) &&
       !(options && Object.prototype.hasOwnProperty.call(options, "draft"));
     const matchingRecovery =
+      !reportDraft &&
       recoverableComposerDraft &&
       composerDraftScopesMatch(recoverableComposerDraft.scope, createDraftScope)
         ? recoverableComposerDraft
@@ -3906,7 +3927,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       !detachedDraftBelongsElsewhere &&
       composerDraftScopesMatch(currentComposerDraftScope(), createDraftScope);
     let requestedDraft = options?.draft ?? "";
-    if (teammateID && !requestedDraft) {
+    if (teammateID && !requestedDraft && !reportDraft) {
       requestedDraft =
         boundRecovery || (sameComposer && ambientDraft)
           ? ambientDraft
@@ -4126,7 +4147,15 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           );
         }
         const createWon = canActivateCreatedSession();
-        const createdDraft = pendingCreateDraft(transitionGeneration, requestedDraft);
+        // Never overwrite edits made during creation or move a report to
+        // a different conversation when navigation wins the race.
+        const seedReport =
+          reportDraft &&
+          createWon &&
+          getMessageSnapshot().revision === createTransferSnapshot.revision;
+        const createdDraft = seedReport
+          ? reportDraft
+          : pendingCreateDraft(transitionGeneration, requestedDraft);
         setComposerDraftsBySessionID((current) => {
           const next = new Map(current);
           next.set(created.data.id, createdDraft);
@@ -4150,6 +4179,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           recordChatSessionSummary(created.data);
           return;
         }
+        if (seedReport) setMessage(createdDraft);
         setActiveChatSessionID(created.data.id);
         applyChatSession(created.data);
       } catch (error) {

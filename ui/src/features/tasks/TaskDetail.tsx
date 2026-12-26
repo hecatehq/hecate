@@ -36,6 +36,7 @@ import { TranscriptMarkdown } from "../transcript/TranscriptMarkdown";
 
 import { RunSummary } from "./RunSummary";
 import { TeammateReport } from "./TeammateReport";
+import type { ReportFollowUpTarget } from "./ReportFollowUp";
 import { AgentConversationView } from "./TaskAgentConversation";
 import { TaskRunRecovery } from "./TaskRunRecovery";
 import {
@@ -602,6 +603,7 @@ type Props = {
   // stored in run events and shown in the timeline.
   onRetryFromModelCall: (modelCall: number, reason: string) => void;
   onOpenChat?: (sessionID: string, messageID?: string) => void;
+  reportTarget?: ReportFollowUpTarget;
   onOpenTaskList?: () => void;
   onFocusRequestHandled?: (nonce: number) => void;
   // onResumeRaisingCeiling raises the task's per-task cost ceiling
@@ -656,6 +658,7 @@ export function TaskDetail({
   onRefresh,
   onRetryFromModelCall,
   onOpenChat,
+  reportTarget,
   onOpenTaskList,
   onFocusRequestHandled,
   onResumeRaisingCeiling,
@@ -1196,6 +1199,7 @@ export function TaskDetail({
             run={detailRun}
             artifacts={loadedArtifacts}
             headingRef={reportRef}
+            target={reportTarget}
           />
         )}
         {run && (

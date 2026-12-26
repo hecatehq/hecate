@@ -369,7 +369,9 @@ every weekday at 09:00 and report anything missing.
 Open **Inbox** in the status bar. **Waiting for you** counts approvals, goals
 that need attention and failed recurring work. **Reports** shows completed
 recurring work separately. Open a [teammate report](docs/operator/projects.md#teammate-inbox)
-to read the final answer in the original Task run.
+to read the final answer in the original Task run. Choose **Ask Athena**
+to start a new conversation with a quote from the report. You can edit the
+question and quote before sending.
 
 ### Tools and approvals in Chat
 

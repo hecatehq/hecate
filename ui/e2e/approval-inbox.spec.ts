@@ -1,4 +1,10 @@
-import { test, expect } from "./fixtures";
+import {
+  test,
+  expect,
+  mockGatewayAPIs,
+  MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+  MOCK_TOOL_MODELS,
+} from "./fixtures";
 import type { Page } from "@playwright/test";
 
 async function setupGoal(page: Page) {
@@ -182,9 +188,9 @@ for (const run of [false, true]) {
   });
 }
 
-test("open a proactive report on a phone, even when a newer run exists by the time it opens", async ({
-  page,
-}) => {
+const reportFinding = "Two builds need investigation.";
+
+async function openReport(page: Page, answer = reportFinding) {
   await page.setViewportSize({ width: 360, height: 760 });
   const task = {
     id: "scheduled",
@@ -193,6 +199,8 @@ test("open a proactive report on a phone, even when a newer run exists by the ti
     latest_run_id: "newer",
     project_id: "proj_e2e",
     execution_kind: "agent_loop",
+    prompt: "Private scheduled instructions",
+    workspace_mode: "ephemeral",
     teammate: { teammate_id: "tm", name: "Athena", membership_revision: "rev", role_id: "qa" },
   };
   const run = {
@@ -205,7 +213,8 @@ test("open a proactive report on a phone, even when a newer run exists by the ti
     schedule_id: "schedule",
     schedule_occurrence_id: "occ",
     scheduled_for: "2026-03-16T12:00:00Z",
-    artifact_count: 1,
+    workspace_path: "/tmp/private-scheduled-run",
+    artifact_count: 2,
   };
   const artifact = {
     id: "answer",
@@ -216,7 +225,7 @@ test("open a proactive report on a phone, even when a newer run exists by the ti
     storage_kind: "inline",
     mime_type: "text/plain",
     status: "ready",
-    content_text: "Two builds need investigation.",
+    content_text: answer,
   };
   const writes: string[] = [];
   const reads: string[] = [];
@@ -238,7 +247,16 @@ test("open a proactive report on a phone, even when a newer run exists by the ti
         : path.endsWith("/runs")
           ? [{ ...run, id: "newer", number: 2, schedule_occurrence_id: "next" }, run]
           : path.endsWith("/run-1/artifacts")
-            ? [artifact]
+            ? [
+                artifact,
+                {
+                  ...artifact,
+                  id: "output",
+                  kind: "stdout",
+                  name: "output.txt",
+                  content_text: "Private tool output",
+                },
+              ]
             : [];
     return route.fulfill({ json: { object: "list", data } });
   });
@@ -262,7 +280,7 @@ test("open a proactive report on a phone, even when a newer run exists by the ti
             status: "completed",
             updated_at: new Date().toISOString(),
             step_count: 2,
-            artifact_count: 1,
+            artifact_count: run.artifact_count,
           },
         ],
       },
@@ -273,17 +291,22 @@ test("open a proactive report on a phone, even when a newer run exists by the ti
   const dialog = page.getByRole("dialog", { name: "Inbox" });
   const link = dialog.getByRole("button", { name: /^Athena · Check builds/ });
   await expect(link).toBeVisible();
-  await expect(dialog).not.toContainText(artifact.content_text);
+  await expect(dialog).not.toContainText(reportFinding);
   expect(reads).toEqual([]);
   const stream = page.waitForResponse(/\/run-1\/stream\?/);
   await link.click();
   await stream;
   await expect(page).toHaveURL(/task=scheduled&run=run-1/);
-  await expect(page.getByRole("region", { name: "Teammate report" })).toContainText(
-    artifact.content_text,
-  );
+  await expect(page.getByRole("region", { name: "Teammate report" })).toContainText(reportFinding);
   await expect(page.getByRole("heading", { name: "Teammate report" })).toBeFocused();
   expect(reads).toEqual(["/hecate/v1/tasks/scheduled/runs/run-1/artifacts"]);
+  return { link, run, reads, writes };
+}
+
+test("open a proactive report on a phone, even when a newer run exists by the time it opens", async ({
+  page,
+}) => {
+  const { link, run, reads, writes } = await openReport(page);
   await page.getByRole("button", { name: "Back to tasks" }).click();
   await expect(page.getByRole("region", { name: "Teammate report" })).toBeHidden();
   await page.getByRole("button", { name: "Reports · 1" }).click();
@@ -298,9 +321,140 @@ test("open a proactive report on a phone, even when a newer run exists by the ti
   await page.getByRole("button", { name: "Reports · 1" }).click();
   await link.click();
   await expect(page.getByText(/This teammate report is no longer available/)).toBeVisible();
-  await expect(page.getByText(artifact.content_text)).toHaveCount(0);
+  await expect(page.getByText(reportFinding)).toHaveCount(0);
   expect(reads.some((path) => path.includes("/newer/"))).toBe(false);
   expect(writes).toEqual([]);
+});
+
+async function previewReportFollowUp(page: Page, membership = "rev") {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const profile = {
+    id: "inspect",
+    name: "Build reviewer",
+    tools_enabled: true,
+    writes_allowed: false,
+    network_allowed: false,
+    approval_policy: "require",
+    provider_hint: "openai",
+    model_hint: "gpt-4o-mini",
+  };
+  const member = {
+    id: "tm",
+    name: "Athena",
+    project_id: "proj_e2e",
+    membership_revision: membership,
+    agent_preset_id: profile.id,
+    agent_preset_name: profile.name,
+    execution_revision: "current-profile",
+  };
+  const gateway = await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    teammates: [member],
+    teammatePresets: [profile],
+    models: MOCK_TOOL_MODELS,
+  });
+  await page.route("/hecate/v1/teammates", (r) =>
+    r.fulfill({ json: { object: "teammates", data: [{ ...member, agent_preset: profile }] } }),
+  );
+  await page.route("/hecate/v1/projects/proj_e2e/roster", (r) =>
+    r.fulfill({
+      json: {
+        object: "project_roster",
+        data: [
+          {
+            project_id: member.project_id,
+            teammate_id: member.id,
+            membership_revision: membership,
+            role_id: "qa",
+          },
+        ],
+      },
+    }),
+  );
+  const creates: unknown[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"))
+      creates.push(req.postDataJSON());
+  });
+  const { writes } = await openReport(
+    page,
+    reportFinding + "\n" + "More findings. ".repeat(600) + "End of long answer",
+  );
+  await page.getByRole("button", { name: "Ask Athena" }).click();
+  const preview = page.getByRole("dialog", { name: "Ask Athena" });
+  await expect(preview).toBeVisible();
+  return { gateway, creates, preview, writes };
+}
+
+test("review a bounded report excerpt and send only the edited draft to its original teammate", async ({
+  page,
+}) => {
+  const { gateway, creates, preview, writes } = await previewReportFollowUp(page);
+  const source = "/tasks?task=scheduled&run=run-1";
+  await expect(preview).toContainText("Build reviewer");
+  await expect(preview).toContainText("E2E workspace");
+  await expect(preview).toContainText("New managed copy of /tmp/hecate-e2e");
+  await expect(preview).toContainText("> " + reportFinding);
+  await expect(preview).toContainText(source);
+  await expect(preview).not.toContainText("End of long answer");
+  const reviewedDraft = await preview.getByText("Unverified report (excerpt)").textContent();
+  expect(creates).toHaveLength(0);
+  await preview.getByRole("button", { name: "Open draft" }).click();
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(message).toHaveValue(/Two builds need investigation/);
+  const draft = await message.inputValue();
+  expect(draft).toBe(reviewedDraft);
+  expect(draft).toContain(source);
+  expect(draft).not.toMatch(
+    /Private tool output|Private scheduled instructions|private-scheduled-run|End of long answer/,
+  );
+  const owner = {
+    teammate_id: "tm",
+    expected_membership_revision: "rev",
+    expected_execution_revision: "current-profile",
+  };
+  expect(creates).toMatchObject([
+    {
+      ...owner,
+      agent_id: "hecate",
+      project_id: "proj_e2e",
+      workspace_mode: "persistent",
+      workspace: "/tmp/hecate-e2e",
+    },
+  ]);
+  expect(JSON.stringify(creates)).not.toContain(reportFinding);
+  expect(gateway.chatMessagePayloads).toHaveLength(0);
+  const edited = "Which build blocks the release?\n\n" + draft;
+  await message.fill(edited);
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect
+    .poll(() => gateway.chatMessagePayloads)
+    .toMatchObject([
+      {
+        ...owner,
+        content: edited,
+        tools_enabled: true,
+        model: "gpt-4o-mini",
+      },
+    ]);
+  expect(gateway.chatAttachmentUploads).toHaveLength(0);
+  expect(writes).toEqual([]);
+});
+
+test("rejoining the project does not authorize a follow-up to an old report", async ({ page }) => {
+  const { gateway, creates, preview } = await previewReportFollowUp(page, "rejoined");
+  await expect(preview.getByRole("alert")).toContainText("membership is no longer active");
+  await expect(preview.getByRole("button", { name: "Open draft" })).toBeDisabled();
+  const refresh = preview.getByRole("button", { name: "Refresh teammates" });
+  await refresh.focus();
+  await page.keyboard.press("Enter");
+  await expect(preview.getByRole("alert")).toContainText("membership is no longer active");
+  await expect(preview.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Ask Athena" })).toBeFocused();
+  await expect(page.getByRole("region", { name: "Teammate report" })).toContainText(reportFinding);
+  expect(creates).toHaveLength(0);
+  expect(gateway.chatMessagePayloads).toHaveLength(0);
 });
 
 test("review a native decision from the global inbox", async ({ page }) => {

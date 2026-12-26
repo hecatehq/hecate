@@ -346,6 +346,19 @@ report problems. Check the
 evidence in the Task before relying on the answer. If no final answer was
 retained, the Task says so. Long answers have a **Read more** preview.
 
+To ask about a finding, choose **Ask Athena** beside the answer in the
+original project. Check the recipient, Chat profile, workspace and quoted
+text, then choose **Open draft**. In **Teammates**, edit the question
+(for example, “Which failed build should we fix first?”), remove anything
+you don't want to share, check the model and press **Send**.
+
+The draft includes the source run's path and up to 16 lines (1,600 characters)
+of the unverified answer. It doesn't copy logs, tools, files or the Task's
+permissions. This starts a [new project conversation](../runtime/chat-sessions.md#project-teammate-conversations),
+not a rerun or a change to the schedule. Opening the draft makes no model
+call. If Athena left the roster, even if she rejoined later, the old report
+stays readable but you can't start a follow-up from it.
+
 Only the latest occurrence of each enabled recurring Task can produce a
 report. A newer occurrence, a different latest run or pausing the schedule
 removes it from the inbox. Manual starts don't generate reports. Open
