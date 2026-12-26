@@ -4,7 +4,6 @@ import {
   chatTargetToExecutionMode,
   executionModeToChatTarget,
   normalizeStoredChatTarget,
-  normalizeStoredHecateChatTarget,
   parseQueuedChatMessageList,
   parseStoredChatTarget,
 } from "./_shared";
@@ -186,19 +185,6 @@ describe("normalizeStoredChatTarget", () => {
     expect(normalizeStoredChatTarget("model")).toBe("agent");
     expect(normalizeStoredChatTarget("garbage")).toBe("agent");
     expect(normalizeStoredChatTarget("")).toBe("agent");
-  });
-});
-
-describe("normalizeStoredHecateChatTarget", () => {
-  it("preserves only the current Hecate target", () => {
-    expect(normalizeStoredHecateChatTarget("agent")).toBe("agent");
-  });
-
-  it("returns the empty string for unknown values so the entry is dropped", () => {
-    expect(normalizeStoredHecateChatTarget("")).toBe("");
-    expect(normalizeStoredHecateChatTarget("external_agent")).toBe("");
-    expect(normalizeStoredHecateChatTarget("garbage")).toBe("");
-    expect(normalizeStoredHecateChatTarget("model")).toBe("");
   });
 });
 

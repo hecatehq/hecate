@@ -81,17 +81,8 @@ function providersAndModelsInitialState(fixture: RuntimeConsoleFixtureState) {
 }
 
 function chatInitialState(fixture: RuntimeConsoleFixtureState) {
-  // Same chatTarget mapping rule as the syncer: an active non-external
-  // session needs the per-session override to land on the derived
-  // chatTarget the test expects.
-  let chatTargetBySessionID = fixture.chatTargetBySessionID;
-  if (fixture.activeChatSessionID && fixture.chatTarget !== "external_agent") {
-    chatTargetBySessionID = new Map(fixture.chatTargetBySessionID);
-    chatTargetBySessionID.set(fixture.activeChatSessionID, fixture.chatTarget);
-  }
   return {
     defaultChatTarget: fixture.chatTarget,
-    chatTargetBySessionID,
     agentAdapterID: fixture.agentAdapterID,
     agentConfigOptions: fixture.agentConfigOptions,
     agentWorkspace: fixture.agentWorkspace,
@@ -401,24 +392,7 @@ function FixtureSyncer({ state }: { state: RuntimeConsoleFixtureState }) {
     chatActionsRef.current.setChatError(state.chatError);
     chatActionsRef.current.setModelFilter(state.modelFilter);
     chatActionsRef.current.setProviderFilter(state.providerFilter);
-    // Fixture compat: tests still provide `chatTarget` as a derived
-    // field while the chat slice owns defaultChatTarget +
-    // chatTargetBySessionID. The derivation rule is:
-    //   - if active session is external_agent → "external_agent"
-    //   - else if active session has a per-session override → that
-    //   - else the message execution-mode tail
-    //   - else defaultChatTarget
-    // Tests pin the *derived* field. We map it back: when there's an
-    // active session and the test wants "model" or "agent", set the
-    // per-session override; otherwise plumb defaultChatTarget.
     chatActionsRef.current.setDefaultChatTarget(state.chatTarget);
-    if (state.activeChatSessionID && state.chatTarget !== "external_agent") {
-      const overrides = new Map(state.chatTargetBySessionID);
-      overrides.set(state.activeChatSessionID, state.chatTarget);
-      chatActionsRef.current.setChatTargetBySessionID(overrides);
-    } else {
-      chatActionsRef.current.setChatTargetBySessionID(state.chatTargetBySessionID);
-    }
     // Tools-enabled fixture sync: usePersistedState reads localStorage on
     // mount and tests can write to chatToolsEnabled* state directly, so
     // we mirror those into the slice each render. Without this, the

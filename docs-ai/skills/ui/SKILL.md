@@ -457,6 +457,9 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   an explicit warning that retained server copies may consume draft quota until
   a later upload reclaims them after 24 hours; direct the operator to that
   triggered reclamation or immediate chat deletion, never automatic expiry.
+- Derive the loaded conversation's owner from its `agent_id`. Keep the
+  saved default for new conversations and per-session tool preferences
+  independent. Leave retired browser target overrides untouched on upgrade.
 - Individual chat deletion and project deletion are destructive chat-ownership
   mutations. Route every entry point through a shared tokenized
   ownership reservation
@@ -468,7 +471,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   acquisition fails until the server create settles. Fence deferred
   stream/tool-continuation writes against the current queue-lineage generation
   and session/project tombstones after every await. Before writing a
-  returned session into summaries, active state, or per-session target/tools maps,
+  returned session into summaries, active state, or per-session tool preferences,
   reject and tombstone it when that
   generation changed or its requested/returned project is tombstoned. Ordinary
   navigation may still leave a successfully created session in the sidebar.

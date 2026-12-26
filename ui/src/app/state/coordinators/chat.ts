@@ -697,12 +697,8 @@ type ChatActionsReturn = {
   deleteChatSession: (id: string) => Promise<boolean>;
   renameChatSession: (id: string, title: string) => Promise<void>;
   setChatTarget: (nextTarget: ChatTarget) => void;
-  // Pin the tools-on/off state for the currently active session, or —
-  // when no session is active — set the user default. Mirrors the
-  // setChatTarget split: per-session override map + global default,
-  // resolved by `useChatToolsEnabled`. The Hecate chat-settings panel
-  // is the only caller today; new turn-level UX should funnel through
-  // here so the resolution stays single-source.
+  // Pin tools for the active session or set the user default when no session
+  // is active. Teammates always use tools. See `useChatToolsEnabled`.
   setChatToolsEnabled: (enabled: boolean) => void;
   setNewChatAgent: (nextAgentID: string) => void;
   updateAgentWorkspace: (nextWorkspace: string) => void;
@@ -810,7 +806,6 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     completeActiveChatTransition,
     isCurrentActiveChatTransition,
     setDefaultChatTarget,
-    setChatTargetBySessionID,
     setDefaultChatToolsEnabled,
     setChatToolsEnabledBySessionID,
     setAgentAdapterID,
@@ -1430,14 +1425,8 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         setDefaultChatTarget(nextTarget);
         return;
       }
-      if (!nextExternal) {
-        setChatTargetBySessionID((current) => {
-          const next = new Map(current);
-          next.set(activeChatSessionID, nextTarget);
-          return next;
-        });
-        return;
-      }
+      // Reselecting the current native session leaves the new-session default alone.
+      if (!nextExternal) return;
     }
     setDefaultChatTarget(nextTarget);
   }
@@ -2876,11 +2865,6 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       }
       if (!isExternalAgent && sessionID) {
         const sid = sessionID;
-        setChatTargetBySessionID((current) => {
-          const next = new Map(current);
-          next.set(sid, "agent");
-          return next;
-        });
         setChatToolsEnabledBySessionID((current) => {
           const next = new Map(current);
           next.set(sid, turnToolsEnabled);
@@ -4321,11 +4305,6 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           return next;
         });
         clearRecoverableComposerDraft(pendingCreateRecoveryID(transitionGeneration, recoveryID));
-        setChatTargetBySessionID((current) => {
-          const next = new Map(current);
-          next.set(created.data.id, "agent");
-          return next;
-        });
         setChatToolsEnabledBySessionID((current) => {
           const next = new Map(current);
           next.set(created.data.id, true);
@@ -4572,12 +4551,6 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         return false;
       }
       setChatSessions((current) => current.filter((s) => s.id !== id));
-      setChatTargetBySessionID((current) => {
-        if (!current.has(id)) return current;
-        const next = new Map(current);
-        next.delete(id);
-        return next;
-      });
       setSavedComposerDraftsBySessionID((current) => {
         if (!current.has(id)) return current;
         const next = new Map(current);

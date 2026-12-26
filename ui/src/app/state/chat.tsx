@@ -3,8 +3,8 @@
 // (message body, model, filters, system prompt), in-flight chat
 // machinery (loading flag, streaming content, chat result,
 // pending tool calls + thread), the chat-error cluster, queued
-// chat messages, target routing (default target + per-session
-// override map), workspace + external-agent selection, and the
+// chat messages, default target, per-session tool preferences,
+// workspace + external-agent selection, and the
 // pagination state for agent chat sessions.
 //
 // Most persisted fields use `usePersistedState`; the queued-message
@@ -55,16 +55,13 @@ import type {
 } from "../../types/chat";
 import {
   type ChatTarget,
-  type HecateChatTarget,
   type PendingChatAttachment,
   type QueuedChatMessage,
   chatToolsEnabledBySessionIDStorageKey,
   chatToolsEnabledStorageKey,
-  parseChatTargetsBySessionID,
   parseChatToolsEnabledBySessionID,
   parseStoredChatTarget,
   parseStoredChatToolsEnabled,
-  serializeChatTargetsBySessionID,
   serializeChatToolsEnabledBySessionID,
 } from "./_shared";
 import { useQueuedChatMessageStore, type QueuedChatEnqueueResult } from "./queuedChatStorage";
@@ -195,7 +192,6 @@ function chatSessionSnapshotIsBusy(session: ChatStopFenceSessionSnapshot): boole
 
 export type ChatState = {
   defaultChatTarget: ChatTarget;
-  chatTargetBySessionID: Map<string, HecateChatTarget>;
   // User-default tools-enabled preference for new Hecate chats. The
   // per-session map below overrides this when a session has its own
   // pinned tools state; the default applies when neither the session
@@ -297,7 +293,6 @@ export type ChatActions = {
   completeActiveChatTransition: (generation: number) => void;
   isCurrentActiveChatTransition: (generation: number) => boolean;
   setDefaultChatTarget: Setter<ChatTarget>;
-  setChatTargetBySessionID: Setter<Map<string, HecateChatTarget>>;
   setDefaultChatToolsEnabled: Setter<boolean>;
   setChatToolsEnabledBySessionID: Setter<Map<string, boolean>>;
   setPersonalChatPolicy: Setter<AgentPresetRecord | undefined>;
@@ -437,14 +432,6 @@ export function ChatProvider({
     "hecate.chatTarget",
     parseStoredChatTarget,
     initialState?.defaultChatTarget ?? "agent",
-  );
-  const [chatTargetBySessionID, setChatTargetBySessionID] = usePersistedState<
-    Map<string, HecateChatTarget>
-  >(
-    "hecate.chatTargetBySessionID",
-    parseStoredJSON(parseChatTargetsBySessionID),
-    initialState?.chatTargetBySessionID ?? new Map(),
-    { serialize: serializeChatTargetsBySessionID },
   );
   const [defaultChatToolsEnabled, setDefaultChatToolsEnabled] = usePersistedState<boolean>(
     chatToolsEnabledStorageKey,
@@ -1296,8 +1283,6 @@ export function ChatProvider({
   activeChatSessionRef.current = activeChatSession;
   const queuedChatMessagesRef = useRef(queuedChatMessages);
   queuedChatMessagesRef.current = queuedChatMessages;
-  const chatTargetBySessionIDRef = useRef(chatTargetBySessionID);
-  chatTargetBySessionIDRef.current = chatTargetBySessionID;
   const chatToolsEnabledBySessionIDRef = useRef(chatToolsEnabledBySessionID);
   chatToolsEnabledBySessionIDRef.current = chatToolsEnabledBySessionID;
   const chatAttachmentTurnOwnerRef = useRef<{
@@ -1607,12 +1592,6 @@ export function ChatProvider({
         for (const sessionID of sessionIDs) next.delete(sessionID);
         return next;
       });
-      setChatTargetBySessionID((current) => {
-        if (![...sessionIDs].some((sessionID) => current.has(sessionID))) return current;
-        const next = new Map(current);
-        for (const sessionID of sessionIDs) next.delete(sessionID);
-        return next;
-      });
       setChatToolsEnabledBySessionID((current) => {
         if (![...sessionIDs].some((sessionID) => current.has(sessionID))) return current;
         const next = new Map(current);
@@ -1637,7 +1616,6 @@ export function ChatProvider({
       clearChatErrorState,
       setActiveChatSessionID,
       setChatSessions,
-      setChatTargetBySessionID,
       setChatToolsEnabledBySessionID,
       deleteQueuedChatMessagesForSession,
       deleteQueuedChatProjectMessagesWhere,
@@ -1675,9 +1653,6 @@ export function ChatProvider({
       }
       for (const queued of queuedChatMessagesRef.current) {
         if (isMissingAndUnprotected(queued.session_id)) deletedSessionIDs.add(queued.session_id);
-      }
-      for (const sessionID of chatTargetBySessionIDRef.current.keys()) {
-        if (isMissingAndUnprotected(sessionID)) deletedSessionIDs.add(sessionID);
       }
       for (const sessionID of chatToolsEnabledBySessionIDRef.current.keys()) {
         if (isMissingAndUnprotected(sessionID)) deletedSessionIDs.add(sessionID);
@@ -1755,8 +1730,6 @@ export function ChatProvider({
     if (activeChatSessionRef.current?.id) deletedSessionIDs.add(activeChatSessionRef.current.id);
     if (activeChatSessionIDRef.current) deletedSessionIDs.add(activeChatSessionIDRef.current);
     for (const queued of queuedChatMessagesRef.current) deletedSessionIDs.add(queued.session_id);
-    for (const sessionID of chatTargetBySessionIDRef.current.keys())
-      deletedSessionIDs.add(sessionID);
     for (const sessionID of chatToolsEnabledBySessionIDRef.current.keys()) {
       deletedSessionIDs.add(sessionID);
     }
@@ -1776,7 +1749,6 @@ export function ChatProvider({
   const state = useMemo<ChatState>(
     () => ({
       defaultChatTarget,
-      chatTargetBySessionID,
       defaultChatToolsEnabled,
       chatToolsEnabledBySessionID,
       personalChatPolicy,
@@ -1827,7 +1799,6 @@ export function ChatProvider({
     }),
     [
       defaultChatTarget,
-      chatTargetBySessionID,
       defaultChatToolsEnabled,
       chatToolsEnabledBySessionID,
       personalChatPolicy,
@@ -1899,7 +1870,6 @@ export function ChatProvider({
       completeActiveChatTransition,
       isCurrentActiveChatTransition,
       setDefaultChatTarget,
-      setChatTargetBySessionID,
       setDefaultChatToolsEnabled,
       setChatToolsEnabledBySessionID,
       setPersonalChatPolicy,
@@ -2032,7 +2002,6 @@ export function ChatProvider({
       isCurrentActiveChatTransition,
       saveRecoverableComposerDraft,
       setDefaultChatTarget,
-      setChatTargetBySessionID,
       setDefaultChatToolsEnabled,
       setChatToolsEnabledBySessionID,
       setAgentAdapterID,

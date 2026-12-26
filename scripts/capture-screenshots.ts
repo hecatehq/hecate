@@ -2561,10 +2561,6 @@ async function main() {
     ({ sessionID, workspaceKey }) => {
       window.localStorage.setItem(workspaceKey, "chats");
       window.localStorage.setItem("hecate.chatTarget", "agent");
-      window.localStorage.setItem(
-        "hecate.chatTargetBySessionID",
-        JSON.stringify({ [sessionID]: "agent" }),
-      );
       window.localStorage.setItem("hecate.chatSessionID", sessionID);
       window.localStorage.setItem("hecate.providerFilter", "ollama");
       window.localStorage.setItem("hecate.model", "ministral-3:latest");
@@ -2605,10 +2601,6 @@ async function main() {
     ({ sessionID, workspaceKey }) => {
       window.localStorage.setItem(workspaceKey, "chats");
       window.localStorage.setItem("hecate.chatTarget", "agent");
-      window.localStorage.setItem(
-        "hecate.chatTargetBySessionID",
-        JSON.stringify({ [sessionID]: "agent" }),
-      );
       window.localStorage.setItem("hecate.chatSessionID", sessionID);
       window.localStorage.setItem("hecate.providerFilter", "ollama");
       window.localStorage.setItem("hecate.model", "smollm2:135m");
@@ -2777,10 +2769,6 @@ async function main() {
     ({ sessionID, workspaceKey }) => {
       window.localStorage.setItem(workspaceKey, "chats");
       window.localStorage.setItem("hecate.chatTarget", "external_agent");
-      window.localStorage.setItem(
-        "hecate.chatTargetBySessionID",
-        JSON.stringify({ [sessionID]: "external_agent" }),
-      );
       window.localStorage.setItem("hecate.agentAdapterID", "codex");
       window.localStorage.setItem("hecate.agentWorkspace", "/Users/alice/dev/hecate");
       window.localStorage.setItem("hecate.chatSessionID", sessionID);
