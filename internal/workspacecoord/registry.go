@@ -343,6 +343,9 @@ func (registry *Registry) releaseWriter(key string, expected *workspaceState) {
 	}
 	state.writers--
 	registry.pruneLocked(key, state)
+	if state.writers == 0 {
+		registry.notifyLocked()
+	}
 }
 
 // ExclusiveLease keeps a workspace closed to new writers while its owner
@@ -373,6 +376,40 @@ func (lease *ExclusiveLease) Workspace() string {
 	return lease.key
 }
 
+// WaitIdle waits for existing writers and rejects destructive closures.
+// It does not reserve the workspace. Callers must separately fence new
+// work from the owner being drained.
+func (registry *Registry) WaitIdle(ctx context.Context, workspacePath string) error {
+	if err := contextErr(ctx); err != nil {
+		return err
+	}
+	key, err := CanonicalWorkspace(workspacePath)
+	if err != nil {
+		return err
+	}
+	if registry == nil {
+		return errors.New("workspace coordination registry is not configured")
+	}
+	for {
+		registry.mu.Lock()
+		registry.ensureLocked()
+		err := registry.checkIdleLocked(key)
+		changed := registry.changed
+		registry.mu.Unlock()
+		if ctxErr := contextErr(ctx); ctxErr != nil {
+			return ctxErr
+		}
+		if !errors.Is(err, ErrBusy) {
+			return err
+		}
+		select {
+		case <-contextDone(ctx):
+			return ctx.Err()
+		case <-changed:
+		}
+	}
+}
+
 // TryClose acquires an exclusive destructive closure without waiting. It
 // returns BusyError when writers are active and ClosedError when another
 // closure already owns the workspace. Once acquired, new writers are rejected
@@ -395,22 +432,29 @@ func (registry *Registry) TryClose(ctx context.Context, workspacePath string) (*
 		return nil, err
 	}
 	registry.ensureLocked()
+	if err := registry.checkIdleLocked(key); err != nil {
+		return nil, err
+	}
+	state := registry.stateLocked(key)
+	state.exclusive = true
+	return &ExclusiveLease{registry: registry, key: key, state: state}, nil
+}
+
+func (registry *Registry) checkIdleLocked(key string) error {
 	activeWriters := 0
 	for existingKey, state := range registry.states {
 		if !CanonicalKeysOverlap(key, existingKey) {
 			continue
 		}
 		if state.exclusive {
-			return nil, &ClosedError{Workspace: existingKey}
+			return &ClosedError{Workspace: existingKey}
 		}
 		activeWriters += state.writers
 	}
 	if activeWriters > 0 {
-		return nil, &BusyError{Workspace: key, ActiveWriters: activeWriters}
+		return &BusyError{Workspace: key, ActiveWriters: activeWriters}
 	}
-	state := registry.stateLocked(key)
-	state.exclusive = true
-	return &ExclusiveLease{registry: registry, key: key, state: state}, nil
+	return nil
 }
 
 func (registry *Registry) releaseExclusive(key string, expected *workspaceState) {

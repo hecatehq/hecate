@@ -174,6 +174,11 @@ Never put directory data into a prompt, select a roster role, link these
 sessions to a project, or reuse assignment bindings on their backing Tasks.
 Require tools and a persistent managed workspace per conversation. Do not
 downgrade to direct-model turns or inherit a source folder.
+Drain interrupted teammate runs and retained terminal writers before
+committing another turn. A failed
+or cancelled Task may have no continuation artifact: keep the managed files,
+start a new Task on the next explicit message and never transfer a recall
+grant, pending tool or interrupted prompt.
 Never use a roster refresh to replay a stop or a departure to revoke grants.
 
 Project teammate conversations use an immutable project and initial contact

@@ -7021,7 +7021,14 @@ persistence; an overlapping destructive closure rejects admission with
 `409 conflict` without appending or dispatching the turn. For
 `tools_enabled=true` on a Hecate Chat session, the first tool-enabled prompt
 creates a visible `agent_loop` Task and starts it. Follow-ups normally
-continue the latest terminal Task Run. A change of project teammate,
+continue the latest terminal Task Run. On a personal teammate session,
+an interrupted Task (failed or cancelled, including pre-execution rejection)
+may lack continuation history. A new message starts a new Task in
+the same workspace once the previous executor exits and its terminal
+writers release the files. Until then the API
+returns `409` without appending a turn. An old `expected_recall_task_id`
+cannot carry private lessons to the new Task; request `start_fresh` or
+review a new grant. A change of project teammate,
 membership or profile starts a new task-backed segment in the same transcript,
 as does switching from direct model chat (tools off) to tools on.
 

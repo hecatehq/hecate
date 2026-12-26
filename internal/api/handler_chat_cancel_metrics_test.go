@@ -265,18 +265,24 @@ func TestHecateChatOperatorCancelRecordsOperatorMetricWithDetachedWatcher(t *tes
 
 func waitForChatTaskLink(t *testing.T, store chat.Store, sessionID string) {
 	t.Helper()
+	waitForNewChatTaskLink(t, store, sessionID, "")
+}
+
+func waitForNewChatTaskLink(t *testing.T, store chat.Store, sessionID, previousTaskID string) string {
+	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		session, ok, err := store.Get(t.Context(), sessionID)
 		if err != nil {
 			t.Fatalf("Get session: %v", err)
 		}
-		if ok && session.TaskID != "" && session.LatestRunID != "" {
-			return
+		if ok && session.TaskID != "" && session.TaskID != previousTaskID && session.LatestRunID != "" {
+			return session.TaskID
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("chat did not persist task/run linkage")
+	return ""
 }
 
 func chatMetricStringAttribute(set attribute.Set, key string) string {

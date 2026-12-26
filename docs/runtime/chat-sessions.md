@@ -79,6 +79,11 @@ checklist in `release.md`, then reopen that thread to revise it.
   files or sending your message. If the policy changed, refresh and review
   it before retrying. The initial title uses the date and time, not your
   unsent text or filenames.
+- If work failed, was stopped or was rejected before the first model call,
+  wait for the previous worker to exit. Your next message starts a new Task
+  with the same files. No interrupted prompt or tool call is replayed.
+  If the Task used private lessons, choose **Start fresh** or review the
+  lessons again before sending.
 - The name is saved when you start the thread. Renaming a teammate does
   not rewrite history. Deleting their directory entry blocks new messages
   and task retries without deleting the transcript or interrupting an
