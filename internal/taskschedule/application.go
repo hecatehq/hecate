@@ -90,6 +90,9 @@ func (app *Application) Upsert(ctx context.Context, cmd UpsertCommand) (taskstat
 	if !found {
 		return taskstate.TaskSchedule{}, ErrTaskNotFound
 	}
+	if task.OriginKind == types.TaskOriginTeammateReview {
+		return taskstate.TaskSchedule{}, apperrors.Validation(errors.New("one-off teammate reviews cannot be scheduled"))
+	}
 	if strings.TrimSpace(task.OriginKind) == "chat" {
 		return taskstate.TaskSchedule{}, apperrors.Validation(ErrChatOwnedTaskCannotBeScheduled)
 	}

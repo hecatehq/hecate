@@ -115,6 +115,11 @@ Choose a member when starting a project conversation. You can then
 [set a background goal](docs/runtime/chat-sessions.md#background-goals)
 or follow a run in **Tasks**.
 
+For a second opinion, choose **Message teammate** on a completed project
+run. Check the excerpt, select **Request a one-time review**, and set the
+model and cost ceiling. Follow the [review](docs/operator/projects.md#one-time-reviews)
+in **Inbox**. Sending a message alone never starts a task.
+
 Want a local bot to check for pending handoffs or reviews? Preview the
 [read-only bot guide](docs/runtime/mcp.md#read-only-bot-guide) with
 `hecate mcp bot --project proj_example --preview`. Replace `proj_example`

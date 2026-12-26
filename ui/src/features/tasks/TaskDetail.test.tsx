@@ -218,6 +218,35 @@ describe("TaskDetail teammate report", () => {
     expect(report).not.toHaveTextContent("middle");
   });
 
+  it("shows only the review Run’s own answer and offers no scheduling or another handoff", () => {
+    const review = {
+      ...task,
+      origin_kind: "teammate_review",
+      origin_id: "source-run",
+      review_source_task_id: "original",
+    };
+    const ownRun = makeRun({ project_id: task.project_id });
+    const { props, render } = setup({
+      task: review,
+      run: ownRun,
+      runs: [ownRun],
+      artifacts: [{ ...answer, run_id: "source-run" }],
+      onSaveSchedule: vi.fn(),
+      onDeleteSchedule: vi.fn(),
+      scheduleLoadState: "error",
+      scheduleLoadError: "scheduler unavailable",
+    });
+    const view = render();
+    const region = screen.getByRole("region", { name: "Teammate review" });
+    expect(region).toHaveTextContent("No final answer is available");
+    expect(screen.queryByText(/scheduler unavailable/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /schedule|message teammate/i })).toBeNull();
+    view.rerender(<TaskDetail {...props} artifacts={[answer]} />);
+    expect(region).toHaveTextContent("Athena · Unverified");
+    expect(region).toHaveTextContent("<img src=x>");
+    expect(within(region).queryByRole("img")).toBeNull();
+  });
+
   it("does not substitute output, stale summaries or ambiguous answers", () => {
     const { props, render } = setup({
       task,

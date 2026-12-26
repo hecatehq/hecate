@@ -220,6 +220,7 @@ type TaskItem struct {
 	ExecutionProfile                      string   `json:"execution_profile,omitempty"`
 	OriginKind                            string   `json:"origin_kind,omitempty"`
 	OriginID                              string   `json:"origin_id,omitempty"`
+	ReviewSourceTaskID                    string   `json:"review_source_task_id,omitempty"`
 	ConversationTurnRequired              bool     `json:"conversation_turn_required,omitempty"`
 	Repo                                  string   `json:"repo,omitempty"`
 	BaseBranch                            string   `json:"base_branch,omitempty"`
