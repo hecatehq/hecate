@@ -27,7 +27,11 @@ import {
   prioritizeAgentConfigOptions,
 } from "./agentConfigOptions";
 
-const HECATE_CHAT_AGENT_OPTION = { id: "hecate", label: "Hecate" } as const;
+const HECATE_CHAT_AGENT_OPTION = {
+  id: "hecate",
+  label: "Hecate",
+  title: "Start a teammate conversation with tools on in a managed workspace.",
+} as const;
 
 export type ChatAgentOptionID = "hecate" | (string & {});
 
@@ -78,7 +82,7 @@ export function NewChatAgentButton({
     selected.id === "hecate" ? undefined : adapters.find((item) => item.id === selected.id);
   const selectedHealth = selected.id === "hecate" ? undefined : healthByID.get(selected.id);
   const selectedStatus = chatAgentOptionStatus(selected.id, selectedAdapter, selectedHealth);
-  const options = chatAgentPickerOptions(adapters, healthByID, disableUnavailable, 17);
+  const options = chatAgentPickerOptions(adapters, healthByID, disableUnavailable);
   const selectedDisabled =
     (selectedAdapter && !isExternalAgentChoice(selectedAdapter)) ||
     (disableUnavailable && !selectedStatus.ready);
@@ -104,7 +108,7 @@ export function NewChatAgentButton({
     createTitle ||
     (startsExternalAgent
       ? externalAgentLaunchDisclosure
-      : `Start a new ${effectiveSelected.label} chat`);
+      : "Start a conversation with your Personal teammate");
 
   const fallbackRequestedFor = useRef<string | null>(null);
   useEffect(() => {
@@ -191,17 +195,20 @@ export function NewChatAgentButton({
             style={{
               overflow: "hidden",
               textOverflow: "ellipsis",
-              whiteSpace: createExpanded === undefined ? "nowrap" : "normal",
+              whiteSpace: startsExternalAgent ? "nowrap" : "normal",
             }}
           >
-            {createLabel || `New ${effectiveSelected.label} chat`}
+            {createLabel ||
+              (startsExternalAgent
+                ? `New ${effectiveSelected.label} chat`
+                : "New personal conversation")}
           </span>
         </button>
         <button
           ref={triggerRef}
           type="button"
           className="btn btn-primary btn-sm new-chat-agent-picker-trigger"
-          aria-label="Choose agent for new chat"
+          aria-label="Choose agent for new conversation"
           aria-expanded={open}
           aria-haspopup="listbox"
           disabled={selectionDisabled}
@@ -331,69 +338,10 @@ function externalAgentExecutablePath(adapter: AgentAdapterRecord | undefined): s
   return path.startsWith("dev-override://") ? "" : path;
 }
 
-export function ChatAgentPicker({
-  value,
-  adapters,
-  healthByID,
-  disableUnavailable = false,
-  compact = false,
-  onChange,
-}: {
-  value: string;
-  adapters: AgentAdapterRecord[];
-  healthByID: Map<string, AgentAdapterHealthRecord>;
-  disableUnavailable?: boolean;
-  compact?: boolean;
-  onChange: (value: ChatAgentOptionID) => void;
-}) {
-  const selected = chatAgentOption(value, adapters);
-  const options = chatAgentPickerOptions(
-    adapters,
-    healthByID,
-    disableUnavailable,
-    compact ? 16 : 18,
-  );
-
-  return (
-    <DropdownPicker
-      ariaLabel="Agent"
-      value={selected.id}
-      options={options}
-      onChange={onChange}
-      triggerIcon={
-        <BrandAvatar
-          brand={selected.id}
-          fallback={selected.label}
-          boxed={false}
-          size={compact ? 16 : 18}
-        />
-      }
-      triggerMinWidth={0}
-      menuMinWidth={230}
-      buttonStyle={
-        compact
-          ? {
-              background: "transparent",
-              border: 0,
-              borderRadius: 6,
-              color: "var(--teal)",
-              fontSize: 11,
-              justifyContent: "flex-start",
-              minHeight: 24,
-              padding: "2px 4px",
-              width: "auto",
-            }
-          : { color: "var(--teal)", justifyContent: "space-between", width: "100%" }
-      }
-    />
-  );
-}
-
 function chatAgentPickerOptions(
   adapters: AgentAdapterRecord[],
   healthByID: Map<string, AgentAdapterHealthRecord>,
   disableUnavailable: boolean,
-  iconSize: number,
 ): DropdownPickerOption<ChatAgentOptionID>[] {
   const options = [
     HECATE_CHAT_AGENT_OPTION,
@@ -413,7 +361,7 @@ function chatAgentPickerOptions(
       title: status.title,
       disabled,
       disabledReason: disabled ? status.title : undefined,
-      icon: <BrandAvatar brand={option.id} fallback={option.label} boxed={false} size={iconSize} />,
+      icon: <BrandAvatar brand={option.id} fallback={option.label} boxed={false} size={17} />,
       statusLabel: status.label,
       statusColor: status.color,
     };
@@ -440,11 +388,7 @@ export function chatAgentOption(
       title: adapter.description || adapter.command || adapter.name || value,
     };
   }
-  return {
-    id: "hecate",
-    label: "Hecate",
-    title: "Start a teammate conversation with tools on in a managed workspace.",
-  };
+  return HECATE_CHAT_AGENT_OPTION;
 }
 
 export function chatAgentOptionStatus(
@@ -453,7 +397,12 @@ export function chatAgentOptionStatus(
   health?: AgentAdapterHealthRecord,
 ): { label: string; color: string; title: string; ready: boolean } {
   if (optionID === "hecate") {
-    return { label: "local", color: "var(--teal)", title: "Hecate Chat", ready: true };
+    return {
+      label: "built-in",
+      color: "var(--teal)",
+      title: HECATE_CHAT_AGENT_OPTION.title,
+      ready: true,
+    };
   }
   const readiness = resolveExternalAgentReadiness(adapter, health ?? null);
   const launchReady = !readiness.launchBlocked;
@@ -693,76 +642,6 @@ function adapterAvailableTitle(
   const cleanDetail = sanitizedAdapterDetail(detail);
   const action = `${name} is available. New chat re-resolves the executable and prepares its ACP session; the first message verifies any deferred prompt-serving vendor invocation and authentication.${suffix}`;
   return cleanDetail ? `${cleanDetail} ${action}` : action;
-}
-
-export function HecateToolsToggle({
-  enabled,
-  toolsDisabledForModel,
-  onChange,
-}: {
-  enabled: boolean;
-  toolsDisabledForModel: boolean;
-  onChange: (enabled: boolean) => void;
-}) {
-  const effectiveEnabled = enabled && !toolsDisabledForModel;
-  const toolsOnTitle = toolsDisabledForModel
-    ? "This model does not report tool-calling support. Hecate will send messages as direct model chat until you choose a tool-capable model."
-    : "Create or continue a linked Task with tools, approvals, artifacts, and telemetry.";
-  const title =
-    enabled && toolsDisabledForModel
-      ? toolsOnTitle
-      : effectiveEnabled
-        ? toolsOnTitle
-        : "Chat directly with the selected model. This does not create a Task or use tools.";
-  return (
-    <div
-      role="group"
-      aria-label="Hecate tools"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        border: "1px solid var(--border)",
-        borderRadius: "999px",
-        flexShrink: 0,
-        background: "var(--bg0)",
-        gap: 6,
-        height: 30,
-        padding: "0 5px 0 11px",
-      }}
-    >
-      <span
-        style={{
-          color: "var(--t3)",
-          fontFamily: "var(--font-mono)",
-          fontSize: 10,
-          whiteSpace: "nowrap",
-        }}
-      >
-        tools:
-      </span>
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm"
-        aria-label={effectiveEnabled ? "tools on" : "tools off"}
-        aria-pressed={effectiveEnabled}
-        onClick={() => onChange(!enabled)}
-        title={title}
-        style={{
-          border: 0,
-          borderRadius: "999px",
-          minWidth: 38,
-          padding: "3px 9px",
-          fontFamily: "var(--font-mono)",
-          fontSize: 10,
-          background: effectiveEnabled ? "var(--teal-bg)" : "var(--bg3)",
-          color: enabled && toolsDisabledForModel ? "var(--amber)" : "var(--t1)",
-          justifyContent: "center",
-        }}
-      >
-        {effectiveEnabled ? "on" : "off"}
-      </button>
-    </div>
-  );
 }
 
 export function ExternalAgentConfigControls({

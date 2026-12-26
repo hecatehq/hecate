@@ -311,7 +311,6 @@ export function ChatView({
     selectChatSession: chatActions.selectChatSession,
     setAgentWorkspace: chatActions.updateAgentWorkspace,
     setChatConfigOption: chatActions.setChatConfigOption,
-    setChatTarget: chatActions.setChatTarget,
     setChatToolsEnabled: chatActions.setChatToolsEnabled,
     setHecateRTKEnabled: chatActions.setHecateRTKEnabled,
     setHecateWorkspaceMode: chatActions.setHecateWorkspaceMode,
@@ -513,7 +512,7 @@ export function ChatView({
   const selectableModels = (() => {
     // Scope the model list to providers the operator has explicitly
     // configured. The /v1/models endpoint may return models from
-    // env-driven providers too, but those aren't routable from Chats
+    // env-driven providers too, but those aren't routable from Teammates
     // unless the settings store knows about them.
     if (!providerConfigLoaded) return state.providerScopedModels;
     if (configuredProviders.length === 0) return [];
@@ -624,9 +623,12 @@ export function ChatView({
     Boolean(selectedAgent) &&
     !selectedAgent?.available &&
     selectedAgent?.remote_credential_ok !== false;
-  // newChatAgentID is already computed at the top of the component
-  // via useNewChatAgentID(); no need to re-derive here.
-  const nothingRunnable = !state.loading && modelRouteUnavailable && agentRouteUnavailable;
+  const needsFirstConnection =
+    isHecateChat &&
+    !state.loading &&
+    !hasConfiguredProviders &&
+    modelRouteUnavailable &&
+    agentRouteUnavailable;
   const activeHecateAgentSegment = activeTaskBackedHecateSegment(state.activeChatSession);
   const hecateAgentBusy =
     isHecateChat &&
@@ -662,7 +664,11 @@ export function ChatView({
     : selectedProviderName;
   const latestChatUsage = isAgentChat ? findLatestAgentUsage(state.activeChatSession) : null;
   const selectedModelIssue =
-    !hecateAgentModelLocked && providerConfigLoaded && state.model && selectableModels.length > 0
+    isHecateChat &&
+    !hecateAgentModelLocked &&
+    providerConfigLoaded &&
+    state.model &&
+    selectableModels.length > 0
       ? buildSelectedModelIssue({
           model: state.model,
           providerFilter: state.providerFilter,
@@ -1542,7 +1548,6 @@ export function ChatView({
     <MasterDetailWorkspace className={`chat-view${sidebarOpen ? " chat-view--sidebar-open" : ""}`}>
       {sidebarOpen && (
         <ChatSidebar
-          isAgentChat={isAgentChat}
           onOpenProjectRoster={
             onNavigate &&
             ((projectID) => {
@@ -1575,30 +1580,20 @@ export function ChatView({
             textareaRef.current?.focus();
             return true;
           }}
-          onCreateChat={(agentID, projectID, agentPresetID, workspaceSkills, teammate) => {
+          onCreateChat={(request) => {
             if (blockForWorkspaceDiscard()) return;
             createdChatNavigationPendingRef.current = true;
             setApprovalModal(null);
             setChatSettingsOpen(false);
+            const teammate = "teammateID" in request;
             setDraftChatStarted(!teammate);
             focusComposerWhenReady();
             if (teammate) {
               setStartingTeammate(true);
-              void actions
-                .createChatSession({
-                  ...teammate,
-                  ...(projectID ? { projectID } : {}),
-                  ...(agentPresetID && teammate.teammateID === "personal" ? { agentPresetID } : {}),
-                })
-                .finally(() => setStartingTeammate(false));
+              void actions.createChatSession(request).finally(() => setStartingTeammate(false));
               return;
             }
-            void actions.createChatSession({
-              agentID,
-              projectID,
-              agentPresetID,
-              workspaceSkills,
-            });
+            void actions.createChatSession(request);
           }}
           onChooseWorkspace={() => void chooseWorkspace()}
           closeButtonRef={sidebarCloseButtonRef}
@@ -1776,7 +1771,6 @@ export function ChatView({
                     isTeammate={isTeammate}
                     sharedWorkspace={Boolean(activeTeammate?.workspace_origin_id)}
                     isProjectTeammate={isProjectTeammate}
-                    isAgentChat={isAgentChat}
                     isHecateChat={isHecateChat}
                     isExternalAgentChat={isExternalAgentChat}
                     externalAgentSessionPrepared={selectedChatReady}
@@ -1786,7 +1780,7 @@ export function ChatView({
                     selectedModelIssue={selectedModelIssue}
                     modelMutationDisabled={selectedChatCancelling || workspaceDiscardPending}
                     agentRouteUnavailable={isExternalAgentChat && agentRouteUnavailable}
-                    nothingRunnable={nothingRunnable}
+                    needsFirstConnection={needsFirstConnection}
                     agentAdapters={state.agentAdapters}
                     selectedAgent={selectedAgent}
                     selectedAgentUnavailable={selectedAgentUnavailable}
@@ -1816,10 +1810,6 @@ export function ChatView({
                       void quickAddLocalProviders(discoveries);
                     }}
                     onRefreshQuickLocalProviders={refreshQuickLocalProviders}
-                    onSwitchTarget={(target) => {
-                      if (blockForWorkspaceDiscard()) return;
-                      actions.setChatTarget(target);
-                    }}
                     rtkAvailable={state.hecateRTKAvailable}
                     rtkPath={state.hecateRTKPath}
                     rtkEnabled={state.hecateRTKEnabled}
