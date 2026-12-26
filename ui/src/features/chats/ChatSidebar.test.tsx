@@ -94,7 +94,7 @@ describe("ChatSidebar new-chat creation", () => {
         { state, actions: createRuntimeConsoleActions() },
       ),
     );
-    fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Search conversations" }), {
       target: { value: "samuel" },
     });
     const link = screen.getByRole("link", { name: "Chat Budget, Samuel" });
@@ -814,7 +814,7 @@ describe("ChatSidebar new-chat creation", () => {
     const storageGetter = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
       throw new DOMException("storage denied", "SecurityError");
     });
-    fireEvent.change(screen.getByRole("textbox", { name: "Search chats" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Search conversations" }), {
       target: { value: "cleanup" },
     });
 
