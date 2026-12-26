@@ -97,8 +97,43 @@ it("revalidates the quoted excerpt and refuses a changed source", async () => {
   expect(screen.queryByText(/Unverified answer/)).toBeNull();
 });
 
-it("closing the mailbox while checking a draft cancels the navigation", async () => {
-  const { user, props } = setup();
+it("asks to refresh profiles when a new sender is missing from the directory", async () => {
+  const { user, props, view } = setup();
+  view.rerender(
+    <TeammateMailbox {...props} choices={[props.recipient]} membership={new Map([["a", "va"]])} />,
+  );
+  await user.click(screen.getByRole("button", { name: "Messages" }));
+  expect(await screen.findByText(/Refresh profiles/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Review message" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Source run" })).toBeNull();
+});
+
+it.each(["removed", "rejoined"])(
+  "retires the quote and pending draft when a sender is %s",
+  async (change) => {
+    const { props, view, signal, release, gate } = await checkingDraft();
+    const membership = new Map([
+      ["b", "vb"],
+      ["a", "va"],
+    ]);
+    view.rerender(<TeammateMailbox {...props} membership={membership} />);
+    expect(signal?.aborted).toBe(false);
+    const next = new Map(membership);
+    if (change === "removed") next.delete("a");
+    else next.set("a", "new");
+    view.rerender(<TeammateMailbox {...props} membership={next} />);
+    expect(signal?.aborted).toBe(true);
+    expect(screen.queryByText(/Unverified answer/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open draft" })).toBeNull();
+    expect(screen.getByText(/Refresh profiles/)).toBeVisible();
+    release(review);
+    await gate;
+    expect(props.onDraft).not.toHaveBeenCalled();
+  },
+);
+
+async function checkingDraft() {
+  const { user, props, view } = setup();
   let release!: (item: typeof review) => void;
   const gate = new Promise<typeof review>((resolve) => {
     release = resolve;
@@ -109,6 +144,11 @@ it("closing the mailbox while checking a draft cancels the navigation", async ()
   await user.click(await screen.findByRole("button", { name: "Review message" }));
   await user.click(await screen.findByRole("button", { name: "Open draft" }));
   const signal = vi.mocked(fetchJSON).mock.lastCall?.[1]?.signal;
+  return { user, props, view, messages, signal, release, gate };
+}
+
+it("closing the mailbox while checking a draft cancels the navigation", async () => {
+  const { user, props, messages, signal, release, gate } = await checkingDraft();
   await user.click(messages);
   expect(signal?.aborted).toBe(true);
   release(review);

@@ -17,6 +17,7 @@ import type { TeammateChoice } from "./useChatTeammates";
 type Props = {
   projectID: string;
   recipient: TeammateChoice;
+  membership?: ReadonlyMap<string, string | undefined>;
   choices: TeammateChoice[];
   disabled: boolean;
   onDraft: (draft: string) => void;
@@ -82,6 +83,7 @@ function mailboxDraft(review: TeammateMessageReview, name: string) {
 function MailboxList({
   address,
   choices,
+  membership,
   recipient,
   disabled,
   onDraft,
@@ -94,10 +96,22 @@ function MailboxList({
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
+  // Profiles may outlive either end of a handoff. Retire a sender as soon
+  // as a verified activity frame disagrees with the directory snapshot.
+  const visible = Array.isArray(rows)
+    ? rows.flatMap((row) => {
+        if (membership && membership.get(row.sender_id) !== row.sender_revision) return [];
+        const from = choices.find(
+          (c) => c.value === row.sender_id && c.revision === row.sender_revision,
+        );
+        return from ? [{ row, from }] : [];
+      })
+    : [];
+  const retired = Boolean(pending) && !visible.some(({ row }) => row.id === pending);
   useLayoutEffect(() => {
-    if (disabled) active.current?.abort();
+    if (disabled || retired) active.current?.abort();
     return () => active.current?.abort();
-  }, [disabled]);
+  }, [disabled, retired]);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -168,33 +182,35 @@ function MailboxList({
     return <p>No messages. Forward a project teammate’s final answer from a completed Task.</p>;
   return (
     <>
-      <small>
-        Open a message to review it. Dismissing removes the reference, not the original run.
-      </small>
+      {visible.length > 0 && (
+        <small>
+          Open a message to review it. Dismissing removes the reference, not the original run.
+        </small>
+      )}
+      {visible.length < rows.length && (
+        <p role="status">
+          The roster changed. Close this profile and choose Refresh profiles to check your messages.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
-      {rows.map((row) => {
-        const from = choices.find(
-          (c) => c.value === row.sender_id && c.revision === row.sender_revision,
-        );
+      {visible.map(({ row, from }) => {
         const selected = row.id === review?.id;
         return (
           <div key={row.id} style={{ paddingBlock: 10, borderBottom: "1px solid var(--border)" }}>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
               <strong>
-                From <bdi>{from?.label || "unavailable teammate"}</bdi>
+                From <bdi>{from.label}</bdi>
               </strong>
               <small>{formatAbsoluteTime(row.created_at)}</small>
-              {from && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={blocked}
-                  aria-expanded={selected}
-                  onClick={() => (selected ? setReview(undefined) : void inspect(row, from.label))}
-                >
-                  {selected ? "Hide message" : "Review message"}
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={blocked}
+                aria-expanded={selected}
+                onClick={() => (selected ? setReview(undefined) : void inspect(row, from.label))}
+              >
+                {selected ? "Hide message" : "Review message"}
+              </button>
               {onOpenTask && (
                 <button
                   type="button"
@@ -215,7 +231,7 @@ function MailboxList({
               </button>
             </div>
             {pending === row.id && <small role="status">Checking message…</small>}
-            {selected && from && review && (
+            {selected && review && (
               <>
                 <div style={{ whiteSpace: "pre-wrap", paddingBlock: 10 }}>
                   {mailboxDraft(review, from.label)}
