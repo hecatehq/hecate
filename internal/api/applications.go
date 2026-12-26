@@ -44,6 +44,8 @@ func (h *Handler) taskApplication() *taskapp.Application {
 		MaxMCPServers: h.config.Server.TaskMaxMCPServersPerTask,
 		IDGenerator:   newOpaqueTaskResourceID,
 		OriginRunGate: h.taskRunOriginGate(),
+
+		BeginScheduledResponsibility: h.beginTeammateExperience,
 	})
 }
 

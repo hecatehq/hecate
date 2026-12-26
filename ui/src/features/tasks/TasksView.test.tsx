@@ -507,54 +507,95 @@ describe("TasksView scheduling", () => {
     expect(await screen.findByRole("button", { name: "Schedule" })).toBeEnabled();
   });
 
-  it.each(["pause", "delete"])("refreshes downstream reviews after a source %s", async (action) => {
-    const source = { ...task, latest_run_id: "" };
-    const target = { ...source, id: "hermes", title: "Check claims" };
-    const cron = {
-      id: "timer",
-      task_id: source.id,
-      kind: "cron" as const,
-      cron_expression: "0 9 * * *",
-      timezone: "UTC",
-      enabled: true,
-      created_at: "2026-07-20T08:00:00Z",
-      updated_at: "2026-07-20T08:00:00Z",
-    };
-    const review = {
-      id: "review",
-      task_id: target.id,
-      kind: "teammate_report" as const,
-      source_task_id: action === "pause" ? source.id : "off-page-failure-responder",
-      timezone: "UTC",
-      enabled: true,
-      created_at: cron.created_at,
-      updated_at: cron.updated_at,
-    };
-    const paused = { ...cron, enabled: false };
-    vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [source, target] });
-    vi.mocked(getTaskRuns).mockResolvedValue({ object: "list", data: [] });
-    vi.mocked(getTaskSchedules)
-      .mockResolvedValueOnce({ object: "task_schedules", data: [cron, review] })
-      .mockResolvedValueOnce({
-        object: "task_schedules",
-        data: [...(action === "pause" ? [paused] : []), { ...review, enabled: false }],
-      });
-    vi.mocked(upsertTaskSchedule).mockResolvedValue({ object: "task_schedule", data: paused });
-    const state = createRuntimeConsoleFixture({ session: localSession });
-    render(withRuntimeConsole(<TasksView />, { state, actions: createRuntimeConsoleActions() }));
-    await screen.findByTitle("Automatic report review");
-    if (action === "pause") {
-      fireEvent.click(screen.getByTitle(/Edit schedule/));
-      fireEvent.click(screen.getByRole("checkbox", { name: /Schedule enabled/ }));
-      fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
-    } else {
-      fireEvent.focus(screen.getByRole("link", { name: /^Task Review project cockpit/ }));
-      fireEvent.click(screen.getByRole("button", { name: `Delete task ${source.title}` }));
-      fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
-    }
-    expect(await screen.findByTitle("Report review paused")).toBeTruthy();
-    expect(screen.queryByTitle("Automatic report review")).toBeNull();
-  });
+  it.each(["pause", "delete", "navigation"])(
+    "refreshes only visible reviews after %s",
+    async (action) => {
+      const source = { ...task, latest_run_id: "" };
+      const target = { ...source, id: "hermes", title: "Check claims" };
+      const cron = {
+        id: "timer",
+        task_id: source.id,
+        kind: "cron" as const,
+        cron_expression: "0 9 * * *",
+        timezone: "UTC",
+        enabled: true,
+        created_at: "2026-07-20T08:00:00Z",
+        updated_at: "2026-07-20T08:00:00Z",
+      };
+      const review = {
+        id: "review",
+        task_id: target.id,
+        kind: "teammate_report" as const,
+        source_task_id: action === "delete" ? "off-page-failure-responder" : source.id,
+        timezone: "UTC",
+        enabled: true,
+        created_at: cron.created_at,
+        updated_at: cron.updated_at,
+      };
+      const paused = { ...cron, enabled: false };
+      vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [source, target] });
+      vi.mocked(getTaskRuns).mockResolvedValue({ object: "list", data: [] });
+      vi.mocked(getTaskSchedules)
+        .mockResolvedValueOnce({ object: "task_schedules", data: [cron, review] })
+        .mockResolvedValueOnce({
+          object: "task_schedules",
+          data: [...(action === "pause" ? [paused] : []), { ...review, enabled: false }],
+        });
+      vi.mocked(upsertTaskSchedule).mockResolvedValue({ object: "task_schedule", data: paused });
+      const state = createRuntimeConsoleFixture({ session: localSession });
+      const actions = createRuntimeConsoleActions();
+      const view = render(withRuntimeConsole(<TasksView />, { state, actions }));
+      await screen.findByTitle("Automatic report review");
+      const pending = deferred<Awaited<ReturnType<typeof upsertTaskSchedule>>>();
+      if (action === "navigation")
+        vi.mocked(upsertTaskSchedule).mockReturnValueOnce(pending.promise);
+      if (action !== "delete") {
+        fireEvent.click(screen.getByTitle(/Edit schedule/));
+        fireEvent.click(screen.getByRole("checkbox", { name: /Schedule enabled/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+      } else {
+        fireEvent.focus(screen.getByRole("link", { name: /^Task Review project cockpit/ }));
+        fireEvent.click(screen.getByRole("button", { name: `Delete task ${source.title}` }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete task" }));
+      }
+      expect(upsertTaskSchedule).toHaveBeenCalledTimes(action === "delete" ? 0 : 1);
+      if (action === "navigation") {
+        const project = {
+          id: "beta",
+          name: "Beta",
+          roots: [],
+          created_at: cron.created_at,
+          updated_at: cron.updated_at,
+        };
+        const other = { ...target, id: "other", title: "Another review", project_id: project.id };
+        vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [other] });
+        vi.mocked(getTaskSchedules)
+          .mockReset()
+          .mockResolvedValueOnce({
+            object: "task_schedules",
+            data: [
+              { ...review, task_id: other.id, id: "other-rule", source_task_id: "beta-sender" },
+            ],
+          });
+        const next = createRuntimeConsoleFixture({
+          session: localSession,
+          projects: [project],
+          activeProjectID: project.id,
+        });
+        view.rerender(withRuntimeConsole(<TasksView />, { state: next, actions }));
+        await screen.findByRole("heading", { name: other.title });
+        await screen.findByTitle("Edit schedule: Automatic report review");
+        await act(async () => {
+          pending.resolve({ object: "task_schedule", data: paused });
+          await pending.promise;
+        });
+      }
+      const navigated = action === "navigation";
+      const status = navigated ? "Edit schedule: Automatic report review" : "Report review paused";
+      expect(await screen.findByTitle(status)).toBeTruthy();
+      expect(getTaskSchedules).toHaveBeenCalledTimes(navigated ? 1 : 2);
+    },
+  );
 
   it("reports a successful save even when occurrence history cannot refresh", async () => {
     const listedTask = { ...task, latest_run_id: "" };
