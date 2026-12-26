@@ -16,6 +16,9 @@ import (
 )
 
 type Session struct {
+	// LiveGoalTurnID is overlaid on read, never persisted. Without a live
+	// coordinator a partial goal is interrupted, not authority to execute.
+	LiveGoalTurnID  string `json:"-"`
 	ID              string
 	Title           string
 	ProjectID       string
@@ -374,6 +377,11 @@ type MCPApp struct {
 }
 
 type ContextPacket struct {
+	// Internal transcript links, not instructions or execution grants. The
+	// goal ID points at the original user turn. Only a settled assistant
+	// response carries a checkpoint outcome.
+	GoalID      string `json:"goal_id,omitempty"`
+	GoalOutcome string `json:"goal_outcome,omitempty"`
 	// DelegationRequested identifies an intermediate lead response even if
 	// the next assistant row could not be appended. Not part of the public packet.
 	DelegationRequested  bool            `json:"delegation_requested,omitempty"`
@@ -424,7 +432,7 @@ type ContextItem struct {
 }
 
 func (packet ContextPacket) Empty() bool {
-	return !packet.DelegationRequested &&
+	return packet.GoalID == "" && packet.GoalOutcome == "" && !packet.DelegationRequested &&
 		packet.Version == "" &&
 		packet.ExecutionMode == "" &&
 		packet.Provider == "" &&
@@ -569,8 +577,16 @@ func ReconcileInterruptedTurns(ctx context.Context, store Store, now time.Time) 
 			continue
 		}
 		sessionReconciled := false
+		goalTurn := ""
 		for _, message := range session.Messages {
-			if message.Role != "assistant" || message.Status != "running" {
+			if message.Role == "user" && message.Context.GoalID != "" {
+				goalTurn = message.TurnID
+			}
+			// A persisted Task can still have a queue entry or an approval.
+			// Only its in-process goal watcher was lost. Settle that watcher
+			// without changing the backing Task or granting another step.
+			goal := goalTurn != "" && goalTurn == message.TurnID
+			if message.Role != "assistant" || (message.Status != "running" && !(goal && IsActiveWorkStatus(message.Status))) {
 				continue
 			}
 			if _, err := store.UpdateMessage(ctx, session.ID, message.ID, func(item *Message) {
@@ -578,6 +594,10 @@ func ReconcileInterruptedTurns(ctx context.Context, store Store, now time.Time) 
 				item.ExitCode = 1
 				item.CompletedAt = now
 				item.Error = "interrupted by Hecate restart"
+				if goal {
+					item.Context.GoalOutcome = "interrupted"
+					item.Error = "Goal interrupted by restart. Check the linked Task and any pending approval before continuing."
+				}
 				if item.Content == "" {
 					item.Content = "Agent turn interrupted by Hecate restart."
 				}

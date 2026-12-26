@@ -1,6 +1,38 @@
-import type { ChatSessionRecord, ProjectChatRecipient } from "../types/chat";
+import type { ChatGoalRecord, ChatSessionRecord, ProjectChatRecipient } from "../types/chat";
 
 export const maxDelegationTargets = 2;
+
+export function activeGoal(goal?: ChatGoalRecord): boolean {
+  return goal?.status === "running" || goal?.status === "awaiting_approval";
+}
+
+export function goalOwnerMatches(goal: ChatGoalRecord, recipient: ProjectChatRecipient | null) {
+  return Boolean(
+    recipient &&
+    goal.teammate.id === recipient.teammateID &&
+    goal.teammate.membership_revision === recipient.expectedMembershipRevision,
+  );
+}
+
+export function projectGoalBlock(
+  session: ChatSessionRecord,
+  provider: string,
+  model: string,
+  privateLessons: boolean,
+  attachments: boolean,
+): string {
+  if (
+    session.workspace_mode !== "persistent" ||
+    session.agent_preset ||
+    session.mcp_servers?.length
+  )
+    return "Goals require a persistent managed workspace with no fixed policy or MCP servers.";
+  if ([provider, model].some((value) => !value?.trim() || value.trim().toLowerCase() === "auto"))
+    return "Choose a specific provider and model for this goal.";
+  if (privateLessons) return "Start fresh without private lessons before running a goal.";
+  if (attachments) return "Remove attachments before running a goal.";
+  return "";
+}
 
 export function projectDelegationBlock(
   session: ChatSessionRecord,

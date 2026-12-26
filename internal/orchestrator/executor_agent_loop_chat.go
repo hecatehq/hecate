@@ -33,9 +33,9 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	}
 	messages := conversation.Messages()
 	req := agentLoopChatRequest(spec, messages, tools)
-	// A delegation is pinned by admission for all legs. Never replace that
-	// exact route with metadata from an earlier response.
-	if !spec.Run.DelegationProviderInstance.Valid() {
+	// Coordinated teammate runs are pinned by admission. Never replace
+	// that exact route with metadata from an earlier response.
+	if !spec.Run.DelegationProviderInstance.Valid() && !spec.Run.GoalProviderInstance.Valid() {
 		runState.fenceProviderBoundRequest(&req)
 	}
 	resp, err := e.dispatchModelCall(ctx, spec, conversation.ArtifactID(), messages, modelCall, req)

@@ -56,7 +56,7 @@ func (h *Handler) closeIdleChatSessions(ctx context.Context, timeout time.Durati
 			}
 			continue
 		}
-		if session.UpdatedAt.IsZero() || session.UpdatedAt.After(cutoff) || session.Status == "running" {
+		if session.UpdatedAt.IsZero() || session.UpdatedAt.After(cutoff) || session.Status == "running" || h.agentChatLive.hasTurn(session.ID) {
 			continue
 		}
 		lifecycleClosure := h.agentChatLive.closeSessionLifecycle(session.ID)
@@ -127,6 +127,10 @@ func (h *Handler) annotateChatIdleTimeout(ctx context.Context, sessionID string,
 		message := session.Messages[i]
 		if message.Role != "assistant" {
 			continue
+		}
+		// Expiring an idle session cannot retract a stored checkpoint.
+		if message.Context.GoalOutcome != "" {
+			return
 		}
 		_, _ = h.agentChat.UpdateMessage(ctx, session.ID, message.ID, func(item *chat.Message) {
 			item.Status = "cancelled"

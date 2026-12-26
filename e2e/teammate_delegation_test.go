@@ -11,6 +11,30 @@ import (
 	"testing"
 )
 
+func addProjectChatMember(t *testing.T, api, project, name string) (string, string) {
+	t.Helper()
+	id := postJSONDecodeStatus[struct{ Data struct{ ID string } }](t, api+"/teammates", fmt.Sprintf(`{"name":%q}`, name), http.StatusCreated).Data.ID
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, api+"/projects/"+project+"/roster/"+id, strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var roster struct {
+		Data struct {
+			Revision string `json:"membership_revision"`
+		}
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&roster) != nil || roster.Data.Revision == "" {
+		t.Fatal("roster membership missing")
+	}
+	return id, fmt.Sprintf(`"teammate_id":%q,"expected_membership_revision":%q`, id, roster.Data.Revision)
+}
+
 func TestTeammateDelegationSQLite(t *testing.T) {
 	var worker atomic.Value
 	server, captured := scriptedTaskUpstream(t, func(index int) e2eBrowserCall {
@@ -33,32 +57,8 @@ func TestTeammateDelegationSQLite(t *testing.T) {
 		t.Fatal("tool probe failed")
 	}
 	project := postJSONDecodeStatus[e2eProjectResponse](t, api+"/projects", `{"name":"Delegation"}`, http.StatusCreated).Data.ID
-	member := func(name string) (string, string) {
-		t.Helper()
-		id := postJSONDecodeStatus[struct{ Data struct{ ID string } }](t, api+"/teammates", fmt.Sprintf(`{"name":%q}`, name), http.StatusCreated).Data.ID
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, api+"/projects/"+project+"/roster/"+id, strings.NewReader("{}"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		var roster struct {
-			Data struct {
-				Revision string `json:"membership_revision"`
-			}
-		}
-		if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&roster) != nil || roster.Data.Revision == "" {
-			t.Fatal("roster membership missing")
-		}
-		return id, fmt.Sprintf(`"teammate_id":%q,"expected_membership_revision":%q`, id, roster.Data.Revision)
-	}
-
-	_, lead := member("Athena")
-	id, target := member("Hermes")
+	_, lead := addProjectChatMember(t, api, project, "Athena")
+	id, target := addProjectChatMember(t, api, project, "Hermes")
 	worker.Store(id)
 	chats := api + "/chat/sessions"
 	session := postJSONDecode[e2eChatSessionResponse](t, chats, fmt.Sprintf(

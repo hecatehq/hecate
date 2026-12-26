@@ -40,7 +40,7 @@ import { applyOverride, CoordinatorOverridesContext } from "./coordinators/overr
 import { ApiError, type ChatMessage } from "../../lib/api";
 import type { MCPServerFormEntry } from "../../lib/mcp-server-form";
 import { parseStoredJSON, parseStoredString, usePersistedState } from "../../lib/persistedState";
-import { resolveProjectChatRecipient } from "../../lib/project-chat-recipient";
+import { activeGoal, resolveProjectChatRecipient } from "../../lib/project-chat-recipient";
 import type { ModelFilter } from "../../types/model";
 import type { ProviderFilter } from "../../types/provider";
 import type {
@@ -169,7 +169,7 @@ export type ChatWorkspaceModeMutation = {
 function chatSessionSnapshotIsBusy(session: ChatStopFenceSessionSnapshot): boolean {
   const busy = (status?: string) =>
     status === "queued" || status === "running" || status === "awaiting_approval";
-  if (busy(session.status)) return true;
+  if (busy(session.status) || ("goal" in session && activeGoal(session.goal))) return true;
   if ("segments" in session && (session.segments ?? []).some((segment) => busy(segment.status))) {
     return true;
   }
@@ -1211,6 +1211,12 @@ export function ChatProvider({
     if (chatCancellationOwnerRef.current?.token !== owner.token || !owner.sessionID) return false;
     const activeTurn = activeChatTurnRef.current;
     if (!activeTurn) return owner.turnGeneration === null;
+    // A selected server-owned goal can run alongside an unrelated local
+    // submission. Never borrow or interrupt that submission's generation.
+    if (owner.turnGeneration === null && activeTurn.sessionID !== owner.sessionID) {
+      const selected = activeChatSessionRef.current;
+      return selected?.id === owner.sessionID && activeGoal(selected.goal);
+    }
     return (
       owner.turnGeneration === activeTurn.generation &&
       activeTurn.sessionID === owner.sessionID &&

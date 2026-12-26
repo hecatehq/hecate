@@ -1348,6 +1348,36 @@ func runStoreDoesNotHydrateTaskIDForAnonymousAgentSegment(t *testing.T, store St
 	}
 }
 
+func runStoreReconcileGoal(t *testing.T, store Store, status string) {
+	t.Helper()
+	ctx := t.Context()
+	s, err := store.Create(ctx, Session{ID: "goal", AgentID: DefaultAgentID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []Message{
+		{ID: "operator", Role: "user", TurnID: "launch", Context: ContextPacket{GoalID: "launch"}},
+		{ID: "step", Role: "assistant", TurnID: "launch", Status: status, TaskID: "task", RunID: "run"},
+	} {
+		if _, err := store.AppendMessage(ctx, s.ID, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, want := range []int{1, 0} {
+		n, err := ReconcileInterruptedTurns(ctx, store, time.Now())
+		if err != nil || n != want {
+			t.Fatalf("reconciled %d sessions, want %d: %v", n, want, err)
+		}
+	}
+	got, ok, err := store.Get(ctx, s.ID)
+	if !ok || err != nil || got.Status != "cancelled" || len(got.Messages) != 2 {
+		t.Fatalf("restart left stale session status %q: %v", got.Status, err)
+	}
+	if m := got.Messages[1]; m.Context.GoalOutcome != "interrupted" || m.RunID != "run" || m.TaskID != "task" || m.Status != "cancelled" || got.Messages[0].Context.GoalID != "launch" {
+		t.Fatal("restart lost goal or task link")
+	}
+}
+
 func runStoreReconcileInterruptedTurns(t *testing.T, store Store) {
 	t.Helper()
 	ctx := context.Background()

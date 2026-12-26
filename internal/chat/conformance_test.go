@@ -30,6 +30,12 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreReconcileInterruptedTurns(t, factory(t))
 	})
+	for _, status := range []string{"queued", "running", "awaiting_approval"} {
+		t.Run(name+"/ReconcileGoal/"+status, func(t *testing.T) {
+			t.Parallel()
+			runStoreReconcileGoal(t, factory(t), status)
+		})
+	}
 	t.Run(name+"/DoesNotHydrateTaskIDForAnonymousAgentSegment", func(t *testing.T) {
 		t.Parallel()
 		runStoreDoesNotHydrateTaskIDForAnonymousAgentSegment(t, factory(t))

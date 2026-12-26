@@ -41,7 +41,7 @@ func validChatSelections(body json.RawMessage, allowDelegation bool) bool {
 		if d.Decode(&value) != nil {
 			return false
 		}
-		for _, field := range []string{"teammate_id", "expected_membership_revision", "expected_execution_revision", "project_id", "agent_preset_id", "teammate_recall_token", "start_fresh", "expected_recall_task_id", "delegation_targets"} {
+		for _, field := range []string{"teammate_id", "expected_membership_revision", "expected_execution_revision", "project_id", "agent_preset_id", "teammate_recall_token", "start_fresh", "expected_recall_task_id", "delegation_targets", "goal"} {
 			if !strings.EqualFold(name, field) {
 				continue
 			}
@@ -49,6 +49,9 @@ func validChatSelections(body json.RawMessage, allowDelegation bool) bool {
 				return false
 			}
 			seen[field] = true
+			if field == "goal" && (!allowDelegation || !validGoalCommand(value)) {
+				return false
+			}
 			if field == "delegation_targets" {
 				var targets []json.RawMessage
 				if !allowDelegation || json.Unmarshal(value, &targets) != nil || len(targets) < 1 || len(targets) > 2 {
@@ -66,4 +69,27 @@ func validChatSelections(body json.RawMessage, allowDelegation bool) bool {
 		}
 	}
 	return true
+}
+
+func validGoalCommand(raw json.RawMessage) bool {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+		return false
+	}
+	seen := map[string]bool{}
+	var action string
+	for d.More() {
+		key, err := d.Token()
+		field, ok := key.(string)
+		var value string
+		if err != nil || !ok || (field != "action" && field != "goal_id" && field != "expected_turn_id") ||
+			seen[field] || d.Decode(&value) != nil || strings.TrimSpace(value) == "" || value != strings.TrimSpace(value) {
+			return false
+		}
+		seen[field] = true
+		if field == "action" {
+			action = value
+		}
+	}
+	return (action == "start" || (action == "continue" && seen["goal_id"])) && seen["goal_id"] == seen["expected_turn_id"]
 }

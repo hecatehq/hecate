@@ -956,6 +956,7 @@ type ChatDelegationTarget struct {
 }
 
 type CreateChatMessageRequest struct {
+	Goal                       *ChatGoalRequest       `json:"goal,omitempty"`
 	DelegationTargets          []ChatDelegationTarget `json:"delegation_targets,omitempty"`
 	ExpectedRecallTaskID       *string                `json:"expected_recall_task_id,omitempty"`
 	TeammateRecallToken        *string                `json:"teammate_recall_token,omitempty"`
@@ -1040,6 +1041,7 @@ type ChatSessionSummaryItem struct {
 }
 
 type ChatSessionItem struct {
+	Goal                 *ChatGoalItem                     `json:"goal,omitempty"`
 	Teammate             *ChatTeammateItem                 `json:"teammate,omitempty"`
 	WorkspaceSkills      []types.WorkspaceSkillInfo        `json:"workspace_skills,omitempty"`
 	ID                   string                            `json:"id"`

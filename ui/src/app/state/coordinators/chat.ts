@@ -67,8 +67,11 @@ import {
   projectDefaultWorkspace,
 } from "../../../lib/project-workspace";
 import {
+  activeGoal,
+  goalOwnerMatches,
   maxDelegationTargets,
   projectDelegationBlock,
+  projectGoalBlock,
   resolveProjectChatRecipient,
 } from "../../../lib/project-chat-recipient";
 import { taskUsesLessons } from "../../../lib/teammate-recall";
@@ -272,7 +275,7 @@ function chatSessionIsBusy(session: ChatSessionRecord | null): boolean {
   const busy = (status?: string) =>
     status === "queued" || status === "running" || status === "awaiting_approval";
   if (!session) return false;
-  if (busy(session.status)) return true;
+  if (busy(session.status) || activeGoal(session.goal)) return true;
   if ((session.segments ?? []).some((segment) => busy(segment.status))) return true;
   return (session.messages ?? []).some(
     (message) => message.role === "assistant" && busy(message.status),
@@ -2050,6 +2053,49 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const turnExecutionMode = requestedExecutionMode;
     const isDirectModelTurn = !isExternalAgent && !turnToolsEnabled;
     const targets = selection?.delegation_targets;
+    const goal = selection?.goal;
+    if (goal) {
+      // Check again before queue handling. A stale selection must never
+      // authorize a replacement or be submitted as a regular follow-up.
+      const owner = resolveProjectChatRecipient(activeChatSession, chat.state.projectChatRecipient);
+      const current = activeChatSession?.goal;
+      if (
+        queued ||
+        isExternalAgent ||
+        isDirectModelTurn ||
+        !owner ||
+        !activeChatSession ||
+        activeChatSession.id !== activeChatSessionID ||
+        currentActiveChatSessionID() !== activeChatSessionID ||
+        chatLoading ||
+        isChatTurnActive() ||
+        chatSessionIsBusy(activeChatSession) ||
+        chat.state.queuedChatMessages.some((item) => item.session_id === activeChatSessionID) ||
+        goal.goal_id !== current?.id ||
+        goal.expected_turn_id !== current?.turn_id ||
+        (goal.action === "continue" && (!current || !goalOwnerMatches(current, owner)))
+      ) {
+        setChatErrorState(
+          new Error(
+            "Goals require an idle project conversation and a current owner. Review the latest goal before sending.",
+          ),
+        );
+        return;
+      }
+      const blocked = projectGoalBlock(
+        activeChatSession,
+        turnProviderFilter,
+        turnModel,
+        !selection.start_fresh &&
+          (taskUsesLessons(activeChatSession) ||
+            chat.state.chatErrorCode === "teammate.recall_stale"),
+        hasPendingChatAttachments() || attachmentDrafts.length > 0,
+      );
+      if (blocked || new TextEncoder().encode(content).length > 8192) {
+        setChatErrorState(new Error(blocked || "Goal messages are limited to 8 KiB."));
+        return;
+      }
+    }
     if (targets) {
       // Check again before claiming a draft: a late busy signal must never
       // convert this one-turn grant into a queued or single-recipient send.
@@ -2262,7 +2308,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const turnGeneration = beginChatTurn(
       activeChatSessionID,
       isExternalAgent ? "external_agent" : isDirectModelTurn ? "direct_model" : "hecate_task",
-      Boolean(selection && !targets),
+      Boolean(selection && !targets && !goal),
     );
     if (turnGeneration === null) {
       if (implicitCreateIntent !== null) finishChatSessionCreate(implicitCreateIntent);
@@ -2882,7 +2928,9 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
             catchUpApprovalsOnNextEvent = true;
           }
         })();
-      } else {
+      } else if (!goal) {
+        // Goals skip this short-lived stream: RootEffects follows the
+        // accepted snapshot, including after navigation and reload.
         streamPromise = streamChatSession(sessionID, handleStreamEvent, streamSignal).catch(
           (streamError) => {
             if (streamSignal.aborted) return;
@@ -2910,7 +2958,13 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           ? { teammate_id: recipientID, expected_membership_revision: revision }
           : {}),
         ...(executionRevision ? { expected_execution_revision: executionRevision } : {}),
-        ...(queued ? { client_request_id: queued.id } : {}),
+        ...(queued
+          ? { client_request_id: queued.id }
+          : goal
+            ? {
+                client_request_id: `goal-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+              }
+            : {}),
         ...(uploadedAttachments.length > 0
           ? { attachment_ids: uploadedAttachments.map((attachment) => attachment.id) }
           : {}),
@@ -3129,6 +3183,43 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           setQueuedChatErrorStateIfSelected(
             new Error(
               "The queued message submission could not be confirmed. It remains queued and will not be retried automatically. Check its delivery status before taking another action.",
+            ),
+          );
+        }
+        return;
+      }
+
+      if (goal && messagePostStarted && !knownPrecommitError) {
+        // Keep the text recoverable outside the active composer. A repeated
+        // Enter must not accidentally queue a duplicate with no goal marker.
+        saveSessionComposerDraft(
+          submitSessionID,
+          addressedDraft(composerContentSnapshot, submittedRecipient),
+        );
+        try {
+          const latest = await getChatSession(submitSessionID);
+          if (!submitRequestIsFresh()) return;
+          applyChatSession(latest.data, { kind: "turn", turnGeneration });
+        } catch {
+          // Neither a failed response nor a failed read authorizes a retry.
+          if (submitRequestIsFresh()) {
+            setActiveChatSession((current) =>
+              current?.id === submitSessionID
+                ? {
+                    ...current,
+                    messages: (current.messages ?? []).filter(
+                      (item) => item.id !== optimisticMessageID,
+                    ),
+                  }
+                : current,
+            );
+          }
+        }
+        if (!submitRequestIsFresh()) return;
+        if (currentActiveChatSessionID() === submitSessionID) {
+          setChatErrorState(
+            new Error(
+              "Goal submission could not be confirmed. Refresh the conversation and check its progress before starting any more work.",
             ),
           );
         }

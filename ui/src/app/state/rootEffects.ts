@@ -3,7 +3,7 @@
 // individual view: dashboard load on mount, approvals catch-up on
 // session change, RTK enabled sync on session change, notice toast
 // auto-dismiss, provider/model defaults cascade, queued-message
-// drain, external-agent session following. These effects coordinate across slices, so they stay
+// drain, server-owned chat following. These effects coordinate across slices, so they stay
 // outside the views — the AppShell mounts <RootEffects /> once
 // at the top so the effects run for the whole session.
 //
@@ -28,7 +28,7 @@ import { useProvidersAndModels } from "./providersAndModels";
 import { useProjects } from "./projects";
 import { useRuntime } from "./runtime";
 import { useSettings } from "./settings";
-import { useChatActions } from "./coordinators/chat";
+import { chatSessionIsBusy, useChatActions } from "./coordinators/chat";
 import { useDashboardActions } from "./coordinators/dashboard";
 import { useSettingsActions } from "./coordinators/settings";
 import {
@@ -38,6 +38,7 @@ import {
   waitForExternalAgentObserverRetry,
 } from "./externalAgentObserver";
 import { ApiError, streamChatSession } from "../../lib/api";
+import { activeGoal } from "../../lib/project-chat-recipient";
 import { taskUsesLessons } from "../../lib/teammate-recall";
 import { teammateMemoryRequest } from "../../lib/teammate-memory-request";
 import type { ConfiguredStateResponse } from "../../types/provider";
@@ -45,23 +46,6 @@ import { configuredProviderForKey, configuredProviderMatches } from "../../lib/p
 
 function chatSessionIsExternal(session: { agent_id?: string } | null): boolean {
   return Boolean(session?.agent_id && session.agent_id !== "hecate");
-}
-
-function chatSessionIsBusy(
-  session: {
-    status?: string;
-    segments?: Array<{ status?: string }>;
-    messages?: Array<{ role: string; status?: string }>;
-  } | null,
-): boolean {
-  const busy = (status?: string) =>
-    status === "queued" || status === "running" || status === "awaiting_approval";
-  if (!session) return false;
-  if (busy(session.status)) return true;
-  if ((session.segments ?? []).some((segment) => busy(segment.status))) return true;
-  return (session.messages ?? []).some(
-    (message) => message.role === "assistant" && busy(message.status),
-  );
 }
 
 function chatSessionIsTerminal(session: { status?: string } | null): boolean {
@@ -215,22 +199,24 @@ export function RootEffects() {
   const { dismissNoticeIfMatching } = settings.actions;
   const settingsConfig = settings.state.config;
   const projectCatalogOwnershipBlocked = Boolean(chatOwnershipMutationBlockReason());
-  const selectedObservableExternalSessionID =
+  const observingGoal = activeGoal(activeChatSession?.goal);
+  const selectedObservableSessionID =
     activeChatSession?.id === activeChatSessionID &&
-    chatSessionIsExternal(activeChatSession) &&
-    (chatSessionIsBusy(activeChatSession) || chatSessionHasPendingExternalTurn(activeChatSession))
+    (observingGoal ||
+      (chatSessionIsExternal(activeChatSession) &&
+        (chatSessionIsBusy(activeChatSession) ||
+          chatSessionHasPendingExternalTurn(activeChatSession))))
       ? activeChatSessionID
       : "";
-  const localSubmitOwnsSelectedExternalSession =
-    chatTurnActive &&
-    chatTurnSessionID !== "" &&
-    chatTurnSessionID === selectedObservableExternalSessionID;
-  const selectedExternalObservationStartsBusyRef = useRef(false);
-  selectedExternalObservationStartsBusyRef.current =
-    selectedObservableExternalSessionID !== "" && chatSessionIsBusy(activeChatSession);
-  const selectedExternalObservationStartsPendingRef = useRef(false);
-  selectedExternalObservationStartsPendingRef.current =
-    selectedObservableExternalSessionID !== "" &&
+  const localSubmitOwnsSelectedSession =
+    chatTurnActive && chatTurnSessionID !== "" && chatTurnSessionID === selectedObservableSessionID;
+  const observationStartsBusyRef = useRef(false);
+  observationStartsBusyRef.current =
+    selectedObservableSessionID !== "" && chatSessionIsBusy(activeChatSession);
+  const observationStartsPendingRef = useRef(false);
+  observationStartsPendingRef.current =
+    selectedObservableSessionID !== "" &&
+    !observingGoal &&
     chatSessionHasPendingExternalTurn(activeChatSession);
   const projectCatalogOwnershipWasBlockedRef = useRef(projectCatalogOwnershipBlocked);
   const recoverProjectCatalogAfterOwnership = useCallback(
@@ -361,16 +347,16 @@ export function RootEffects() {
   }, [activeChatSessionID]);
 
   useEffect(() => {
-    const sessionID = selectedObservableExternalSessionID;
-    if (!sessionID || localSubmitOwnsSelectedExternalSession) return;
+    const sessionID = selectedObservableSessionID;
+    if (!sessionID || localSubmitOwnsSelectedSession) return;
 
     const abortController = new AbortController();
     let disposed = false;
 
     const observe = async () => {
       let retryAttempt = 0;
-      let observedCurrentTurn = selectedExternalObservationStartsBusyRef.current;
-      const beganFromAdmissionGap = selectedExternalObservationStartsPendingRef.current;
+      let observedCurrentTurn = observationStartsBusyRef.current;
+      const beganFromAdmissionGap = observationStartsPendingRef.current;
       let catchUpApprovalsOnNextEvent = false;
       while (!disposed && !abortController.signal.aborted) {
         let acceptedTerminalSnapshot = false;
@@ -403,6 +389,7 @@ export function RootEffects() {
                   const busy = chatSessionIsBusy(event.payload.data);
                   if (busy) observedCurrentTurn = true;
                   const terminal =
+                    !activeGoal(event.payload.data.goal) &&
                     chatSessionIsTerminal(event.payload.data) &&
                     (observedCurrentTurn || beganFromAdmissionGap);
                   const applied = currentActions.applyChatSession(
@@ -457,14 +444,18 @@ export function RootEffects() {
           if (externalAgentObserverFailureIsOrphanedTurn(error)) {
             externalAgentObserverActionsRef.current.setChatErrorState(
               error,
-              "This External Agent turn is no longer active.",
+              observingGoal
+                ? "This background goal is no longer active. Refresh the conversation."
+                : "This External Agent turn is no longer active.",
             );
             return;
           }
           if (externalAgentObserverFailureIsNonRetryable(error)) {
             externalAgentObserverActionsRef.current.setChatErrorState(
               error,
-              "Failed to follow the External Agent chat.",
+              observingGoal
+                ? "Failed to follow the background goal. Refresh the conversation."
+                : "Failed to follow the External Agent chat.",
             );
             return;
           }
@@ -483,7 +474,7 @@ export function RootEffects() {
       disposed = true;
       abortController.abort();
     };
-  }, [localSubmitOwnsSelectedExternalSession, selectedObservableExternalSessionID]);
+  }, [localSubmitOwnsSelectedSession, selectedObservableSessionID, observingGoal]);
 
   useEffect(() => {
     if (!activeChatSession || chatSessionIsExternal(activeChatSession)) {

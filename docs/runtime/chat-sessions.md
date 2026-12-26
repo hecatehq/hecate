@@ -111,6 +111,46 @@ the lead gets a short report and can decide what to do next.
   or resumed after a restart. If a member, policy or connection changes,
   review the work so far and the current roster before sending again.
 
+### Background goals
+
+Use a goal when **one teammate** should keep working while you leave the
+conversation. For example:
+
+> Athena, prepare the release notes from the changes in this workspace.
+> Check the links. Ask me before including anything marked internal.
+
+1. In a project teammate conversation, choose the owner with **@** and
+   select a specific tool-capable provider and model.
+2. Select **Background goal**, write the objective and choose **Start goal**.
+   This is a live, text-only launch. Don't select delegates, attachments,
+   private lessons, a fixed session preset or per-message MCP servers.
+3. You can close the browser tab or switch chats. **Keep the Hecate runtime
+   running.** Return to the conversation and expand **Goal** to see the
+   objective, latest report and total Task count. Inspect the Task links,
+   approvals and file changes in the usual places.
+
+Each launch authorizes **up to three sequential Tasks** in the same managed
+workspace. Each has its own costs, approvals and execution limits. A progress
+report can start the next Task, ask for input or submit the result for
+review. A plain answer or reaching the step limit pauses the goal.
+**Ready for review** is the teammate's assessment, not a verified outcome.
+**Stop** prevents further steps; it doesn't undo edits.
+
+For **Needs input** or **Paused**, select the original owner, review their
+current policy, choose **Continue this goal**, type your guidance and
+choose **Continue goal**. This sends the original objective, last reported
+progress and new guidance to the selected route. It does not replay earlier
+chat, tool output or authorizations. A normal message doesn't continue
+the goal. **Replace this goal** starts a different objective without deleting
+the transcript or resetting the files.
+
+There's one current goal per project conversation. SQLite and PostgreSQL
+keep it across runtime restarts; the memory backend does not. After an
+interruption check the linked Task, pending approvals and workspace before
+continuing. A Task can outlive its watcher. Hecate will not start the next
+step from saved messages. Removing and re-adding the owner does not restore
+their previous membership.
+
 ## Teammate work history
 
 Open **Chat settings → Work history** in a personal teammate conversation,

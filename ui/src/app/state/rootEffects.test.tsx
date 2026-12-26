@@ -840,6 +840,87 @@ describe("RootEffects", () => {
     expect(streamRequests).toBe(1);
   });
 
+  it("reattaches a background goal after hydration and follows it across completed tasks without relaunching", async () => {
+    const owner = {
+      id: "member",
+      name: "Athena",
+      project_id: "project",
+      membership_revision: "rev",
+    };
+    function session(steps: number): ChatSessionRecord {
+      return {
+        id: "chat_goal",
+        title: "Goal",
+        workspace: "/workspace",
+        agent_id: "hecate",
+        teammate: owner,
+        project_id: owner.project_id,
+        status: steps ? "completed" : "running",
+        goal: {
+          id: "goal",
+          turn_id: "goal",
+          objective: "Verify",
+          teammate: owner,
+          status: steps === 2 ? "review" : "running",
+          steps,
+        },
+        messages: [
+          { id: "response", role: "assistant", content: "Step " + steps, status: "completed" },
+        ],
+      };
+    }
+    let streams = 0;
+    const sends: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "POST") sends.push(url);
+        if (url.endsWith("/hecate/v1/chat/sessions/chat_goal/stream")) {
+          streams++;
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(chatSessionSSEFrame(session(streams)));
+                controller.close();
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "text/event-stream" } },
+          );
+        }
+        if (url.includes("/chat_goal/approvals"))
+          return Response.json({ object: "chat_approvals", data: [] });
+        return new Response(null, { status: 404 });
+      }),
+    );
+    render(
+      withRuntimeConsole(
+        <>
+          <RootEffects />
+          <ExternalSessionObserverStatus />
+        </>,
+        {
+          state: createRuntimeConsoleFixture({
+            activeChatSessionID: "chat_goal",
+            activeChatSession: session(0),
+            chatTarget: "agent",
+          }),
+          actions: {
+            ...createRuntimeConsoleActions(),
+            loadDashboard: vi.fn(async () => undefined),
+            loadProjects: vi.fn(async () => ({ status: "applied" as const })),
+          },
+        },
+      ),
+    );
+    await waitFor(
+      () => expect(screen.getByLabelText("Observed session")).toHaveTextContent("completed:Step 2"),
+      { timeout: 1800 },
+    );
+    expect(streams).toBe(2);
+    expect(sends).toHaveLength(0);
+  });
+
   it("reconnects with bounded backoff when a busy external-session stream closes", async () => {
     let streamRequests = 0;
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {

@@ -440,7 +440,7 @@ func (r *Runner) hasPolicy(name string) bool {
 func agentLoopGatedTools(policies map[string]struct{}) []string {
 	// all_tools gates every tool the agent can call — no need to enumerate.
 	if _, ok := policies["all_tools"]; ok {
-		out := []string{"shell_exec", "git_exec", "git_status", "git_diff", "file_write", "file_edit", "apply_patch", "read_file", "grep", "glob", "artifact_read", "list_dir", AgentToolCodeIntelligence, AgentToolReadAttachment, AgentToolSearchAttachment, "http_request", AgentToolWebSearch, AgentToolDraftProjectProposal, AgentToolDelegateToTeammate}
+		out := []string{"shell_exec", "git_exec", "git_status", "git_diff", "file_write", "file_edit", "apply_patch", "read_file", "grep", "glob", "artifact_read", "list_dir", AgentToolCodeIntelligence, AgentToolReadAttachment, AgentToolSearchAttachment, "http_request", AgentToolWebSearch, AgentToolDraftProjectProposal, AgentToolDelegateToTeammate, AgentToolReportGoalProgress}
 		return append(out, agentLoopTerminalToolNames()...)
 	}
 	out := make([]string, 0, len(policies))
@@ -1103,6 +1103,7 @@ func (r *Runner) startTaskWithOptions(ctx context.Context, task types.Task, idge
 	run.TeammateAttempt = ""
 	run.TeammateTokens = 0
 	run.DelegationRequest = types.TeammateDelegationRequest{}
+	run.GoalProgress = types.TeammateGoalProgress{}
 	if task.OutcomeTeammateID() != "" && run.WorkflowMode == "" && options.Schedule == nil && run.ScheduleID == "" {
 		switch {
 		case options.AppendPrompt != "":

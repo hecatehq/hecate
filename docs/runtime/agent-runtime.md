@@ -47,6 +47,16 @@ Model-generated text is untrusted context, not a permission grant.
 All participants are pinned to one provider instance and model, with no
 provider failover. Each Task retains its normal execution limits.
 
+For a [background goal](chat-sessions.md#background-goals), only the selected
+owner receives `report_goal_progress`. A single call must give `status`
+(`continue`, `blocked`, `completed`) and a nonblank `report` of at most
+2,048 UTF-8 bytes. The call ends the current Run. Normal approval gates
+apply. Only a successful typed `continue` can advance the live coordinator,
+up to three Tasks per launch. Each step pins the original provider instance
+and rechecks the owner and work policy. Model routing policy still applies.
+An interrupted tool report, ordinary model text, a retry or a persisted
+report cannot launch more work.
+
 **Invariant: one chat, many segments, one active task-backed loop.** A single
 Hecate Chat session can carry an arbitrary history of segments — alternating
 tools-on and tools-off — in one continuous transcript. Within that transcript

@@ -136,6 +136,8 @@ const (
 )
 
 type agentChatTurnControl struct {
+	background bool
+	goalTurnID string
 	delegating bool
 	cancel     context.CancelFunc
 	done       chan struct{}
@@ -218,6 +220,7 @@ func (l *agentChatLive) publishSettledSession(session chat.Session, messageID st
 }
 
 func (l *agentChatLive) publishSessionWithSettlement(session chat.Session, settledMessageID string) {
+	session = l.overlayGoal(session)
 	l.publish(session.ID, AgentChatLiveEvent{
 		Type: AgentChatLiveEventSessionUpdate,
 		SessionUpdate: &ChatSessionResponse{
@@ -381,6 +384,10 @@ func (l *agentChatLive) reapLifecycleLocked(sessionID string, state *agentChatLi
 // turn, so registration either wins first and is cancelled and awaited, or is
 // rejected before a message append, attachment claim, or provider dispatch.
 func (l *agentChatLive) registerTurn(snapshot agentChatLifecycleSnapshot, cancel context.CancelFunc) agentChatTurnRegistration {
+	return l.registerChatWork(snapshot, cancel, false)
+}
+
+func (l *agentChatLive) registerChatWork(snapshot agentChatLifecycleSnapshot, cancel context.CancelFunc, background bool) agentChatTurnRegistration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.turnAdmissionClosed {
@@ -395,7 +402,7 @@ func (l *agentChatLive) registerTurn(snapshot agentChatLifecycleSnapshot, cancel
 	if _, exists := l.mutating[snapshot.sessionID]; exists {
 		return agentChatTurnBusy
 	}
-	l.activeTurns[snapshot.sessionID] = &agentChatTurnControl{cancel: cancel, done: make(chan struct{})}
+	l.activeTurns[snapshot.sessionID] = &agentChatTurnControl{cancel: cancel, done: make(chan struct{}), background: background}
 	return agentChatTurnAccepted
 }
 
@@ -625,6 +632,26 @@ func (l *agentChatLive) setDelegating(sessionID string, active bool) {
 	}
 }
 
+func (l *agentChatLive) setGoal(sessionID, turnID string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if turn := l.activeTurns[sessionID]; turn != nil {
+		turn.goalTurnID = turnID
+	}
+}
+
+func (l *agentChatLive) overlayGoal(session chat.Session) chat.Session {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if turn := l.activeTurns[session.ID]; turn != nil && turn.goalTurnID != "" {
+		session.LiveGoalTurnID = turn.goalTurnID
+		if session.Status != "awaiting_approval" {
+			session.Status = "running"
+		}
+	}
+	return session
+}
+
 func (l *agentChatLive) delegating(sessionID string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -693,19 +720,24 @@ func (l *agentChatLive) cancelTurnAndWait(ctx context.Context, sessionID string)
 // wins, so an operator Stop that selected a turn before shutdown keeps its more
 // specific attribution. Handler.Shutdown calls this before draining the
 // adapter runtime so custom runners cannot leave detached turn contexts alive.
-func (l *agentChatLive) cancelAllTurns(reason string) {
+func (l *agentChatLive) cancelAllTurns(reason string) []<-chan struct{} {
 	l.mu.Lock()
 	l.turnAdmissionClosed = true
 	turns := make([]*agentChatTurnControl, 0, len(l.activeTurns))
+	var workers []<-chan struct{}
 	for _, turn := range l.activeTurns {
 		if turn == nil {
 			continue
 		}
 		turn.markCancelReasonLocked(reason)
+		if turn.background {
+			workers = append(workers, turn.done)
+		}
 		turns = append(turns, turn)
 	}
 	l.mu.Unlock()
 	for _, turn := range turns {
 		turn.cancel()
 	}
+	return workers
 }
