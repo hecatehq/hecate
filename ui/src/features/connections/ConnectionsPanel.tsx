@@ -237,14 +237,14 @@ export function ConnectionsPanel({
       // sessionStorage unavailable — nothing to focus.
     }
     if (!focusTarget) return;
-    // An existing chat can request setup for an agent that's no longer
-    // offered for new work. Reveal that exact row before moving focus.
+    // Reveal the exact repair target before focus, including missing or
+    // legacy agents that would normally be inside a closed disclosure.
     const requested = agentAdapters.find(
       (adapter) =>
         focusTarget === `external-agents-adapter-${adapter.id}` ||
         focusTarget === externalAgentSetupFocusTarget(adapter.id),
     );
-    if (requested && !isExternalAgentChoice(requested) && requestedAdapterID !== requested.id) {
+    if (requested && requestedAdapterID !== requested.id) {
       setRequestedAdapterID(requested.id);
       return;
     }
@@ -419,16 +419,6 @@ export function ConnectionsPanel({
         />
       )}
 
-      <DictationReadinessSection
-        providerConfigSnapshot={settingsConfig}
-        localProviderSetupAvailable={!remoteRuntime}
-        onAddProvider={onAddProvider}
-      />
-
-      <GitHubConnectionSection
-        allowRuntime={Boolean(runtime.state.sessionInfo) && !remoteRuntime}
-      />
-
       <AdapterStatusSection
         agentAdapters={agentAdapters}
         requestedAdapterID={requestedAdapterID}
@@ -449,6 +439,16 @@ export function ConnectionsPanel({
           void handleApproveAdapter(adapterID, expectedIdentity)
         }
         onRevokeAdapter={(adapterID) => void handleRevokeAdapter(adapterID)}
+      />
+
+      <DictationReadinessSection
+        providerConfigSnapshot={settingsConfig}
+        localProviderSetupAvailable={!remoteRuntime}
+        onAddProvider={onAddProvider}
+      />
+
+      <GitHubConnectionSection
+        allowRuntime={Boolean(runtime.state.sessionInfo) && !remoteRuntime}
       />
 
       <SectionHeader
@@ -897,6 +897,23 @@ function AdapterStatusSection({
     return null;
   }
 
+  // Keep the full setup list when there is no local app to start with.
+  // Credential repairs and existing trust decisions always stay in reach.
+  const detected = shown.filter((adapter) => adapter.available).length;
+  const other =
+    !remoteRuntime && detected > 0
+      ? shown.filter(
+          (adapter) =>
+            adapter.id !== requestedAdapterID &&
+            !adapter.available &&
+            adapter.status === "missing" &&
+            adapter.remote_credential_ok !== false &&
+            !adapter.executable_trust?.approved &&
+            (!adapter.executable_trust ||
+              adapter.executable_trust.reason === "executable_not_found"),
+        )
+      : [];
+
   function rows(adapters: AgentAdapterRecord[]) {
     return adapters.map((adapter, i) => (
       <AdapterStatusRow
@@ -923,8 +940,8 @@ function AdapterStatusSection({
     <div style={{ marginBottom: 24 }} data-testid="external-agents-adapters">
       <SectionHeader
         title="External agents"
-        description="Hecate passively discovers installed agents without running them. Review and approve an exact executable identity before Hecate may start it. Check runs an approved app in a short-lived ACP session without sending a prompt."
-        meta={`${shown.length} agent${shown.length === 1 ? "" : "s"}`}
+        description="Refresh finds installed apps without running them. Review and approve an app, then choose it and a folder in Teammates. Check is optional and may run the approved app in a temporary ACP session without sending a prompt."
+        meta={remoteRuntime ? undefined : `${detected} detected`}
         actions={
           <button
             type="button"
@@ -945,7 +962,17 @@ function AdapterStatusSection({
         }
       />
       <div className="card" style={{ overflow: "hidden" }}>
-        {rows(shown)}
+        {rows(shown.filter((adapter) => !other.includes(adapter)))}
+        {other.length > 0 && (
+          <details>
+            <summary
+              style={{ padding: "10px 14px", color: "var(--t2)", fontSize: 12, cursor: "pointer" }}
+            >
+              Other supported agents ({other.length})
+            </summary>
+            {rows(other)}
+          </details>
+        )}
         {legacy.length > 0 && (
           <details>
             <summary
@@ -1239,7 +1266,16 @@ function AdapterStatusRow({
             {detail.message}
           </div>
         )}
-        {!remoteRuntime && !adapter.available && <AgentSetupDocsLink adapter={adapter} />}
+        {!remoteRuntime && !adapter.available && (
+          <>
+            {readiness.kind === "setup" && readiness.detail !== readiness.setupHint && (
+              <div style={{ marginTop: 6, color: "var(--t2)", fontSize: 11, lineHeight: 1.4 }}>
+                {readiness.setupHint}
+              </div>
+            )}
+            <AgentSetupDocsLink adapter={adapter} />
+          </>
+        )}
         {visibleCheckError && (
           <div
             data-testid={`external-agents-adapter-${adapter.id}-check-error`}
@@ -2000,7 +2036,8 @@ function adapterStatusDetail(
   readiness: ReturnType<typeof resolveExternalAgentReadiness>,
   visibleHealthError: string,
 ): AdapterStatusDetail | null {
-  if (readiness.kind === "ready" || readiness.kind === "sign_in") return null;
+  if (readiness.kind === "ready" || readiness.kind === "sign_in" || readiness.kind === "unverified")
+    return null;
 
   if (readiness.kind === "setup") {
     const detail = readiness.detail || readiness.setupHint;

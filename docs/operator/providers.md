@@ -20,11 +20,18 @@ Hecate uses a vendor-neutral provider layer at the runtime boundary. It treats O
 ## Providers vs. clients
 
 - **Clients** call Hecate. Codex, Claude Code, OpenAI SDKs, Anthropic SDKs, curl scripts, and internal tools are supported as long as they speak Hecate's OpenAI-compatible or Anthropic-compatible gateway endpoints.
-- **Connections** are upstream model backends Hecate calls. The gateway ships with a preset catalog of common cloud and local backends, and the operator adds them explicitly via the Connections view.
+- **Model providers** serve the models Hecate calls. For a Personal or project teammate, add a provider in **Connections** and choose a model with tool support.
+- **[External Agents](../runtime/external-agents.md#quick-start-from-the-operator-ui)** use their own credentials. You can start one without adding a model provider. In **Connections → External agents**, review the executable path and fingerprint before you approve an app. Then choose the agent and a folder in **Teammates → Conversations**.
+
+Hecate discovers installed agents without running them. Once it finds a local
+app, expand **Other supported agents** for installation help with missing
+apps. Use **Refresh** after installing one. **Check** is optional and may
+run the approved app in a temporary session without sending a prompt.
 
 ## Adding a provider
 
-The Connections view starts empty:
+On a fresh install, **Connections** can show External Agents before you've
+added a model provider.
 
 ![Empty Connections view — Add provider CTA](../screenshots/connections-empty.png)
 
@@ -62,9 +69,10 @@ doesn't establish which server owns the port. The signal is advisory:
 adding the provider still uses the configured endpoint URL, and routing health
 continues to come from the normal `/hecate/v1/providers/status` probes.
 
-After adding a provider, check **Readiness** and **Models**. Open its row to
-inspect the endpoint, credentials and diagnostics. There is no separate
-enable/disable toggle.
+After adding a provider, check **Readiness** and open its row to inspect
+**Models**, credentials and diagnostics. Look for **Tool support available**
+or **Tool support verified** on a model from a ready provider. In
+**Teammates**, select that provider and model to start a conversation.
 
 ![Connections view populated with three providers](../screenshots/connections.png)
 
@@ -98,9 +106,8 @@ The edit modal also shows live runtime status: health, route readiness, model co
 
 Some local and custom providers can report that a model exists without saying
 whether it accepts tool definitions. When a model is both route-ready and
-marked **Tools unknown**, its row in **Connections** offers **Verify tool
-support**. This is deliberately a Connections action, not something Hecate
-does while loading a page, refreshing the model list, or sending a Chat prompt.
+marked **Tool support unknown**, its row in **Connections** offers **Verify
+tool support**. This optional diagnostic runs only when you request it.
 
 The action sends one bounded, static request to that exact configured provider
 and model. It asks for one harmless forced function call and only observes

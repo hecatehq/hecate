@@ -43,99 +43,68 @@ test("empty state shows the placeholder and an Add provider CTA", async ({ page 
   await expect(page.getByRole("button", { name: /add provider/i }).first()).toBeVisible();
 });
 
-test("discovery refresh keeps a newly available external agent passive", async ({ page }) => {
-  let catalogReads = 0;
-  const checkedAdapterIDs: string[] = [];
-  const codex = MOCK_AGENT_ADAPTERS[0]!;
+test("passive discovery and app approval unlock folder selection without a check", async ({
+  page,
+}) => {
+  const appPath = "/Applications/Codex.app/Contents/Resources/codex";
+  let trust = mockExecutableTrust("codex", appPath, "unapproved");
+  const unexpectedPosts: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
-    if (request.method() === "POST" && path.startsWith("/hecate/v1/agent-adapters/")) {
-      checkedAdapterIDs.push(path.split("/")[4] ?? "");
-    }
-  });
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  await mockGatewayAPIs(page);
-  await page.unroute("/hecate/v1/agent-adapters*");
-  await page.route("/hecate/v1/agent-adapters*", async (route) => {
-    const request = route.request();
-    const path = new URL(request.url()).pathname;
-    if (request.method() === "GET" && path === "/hecate/v1/agent-adapters") {
-      catalogReads += 1;
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          object: "agent_adapters",
-          data: MOCK_AGENT_ADAPTERS.map((adapter) =>
-            adapter.id === "codex"
-              ? {
-                  ...adapter,
-                  available: true,
-                  status: "available",
-                  error: "",
-                  path: "/Applications/Codex.app/Contents/Resources/codex",
-                  executable_trust: mockExecutableTrust(
-                    "codex",
-                    "/Applications/Codex.app/Contents/Resources/codex",
-                    "unapproved",
-                  ),
-                }
-              : adapter,
-          ),
-        }),
-      });
-      return;
-    }
-    if (request.method() === "POST" && path.endsWith("/probe")) {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          object: "agent_adapter_probe",
-          data: {
-            adapter: {
-              ...codex,
-              available: true,
-              status: "available",
-              error: "",
-              path: "/Applications/Codex.app/Contents/Resources/codex",
-              executable_trust: mockExecutableTrust(
-                "codex",
-                "/Applications/Codex.app/Contents/Resources/codex",
-              ),
-            },
-            health: {
-              adapter_id: "codex",
-              status: "ready",
-              stage: "ready",
-              path: "/Applications/Codex.app/Contents/Resources/codex",
-              duration_ms: 10,
-            },
-          },
-        }),
-      });
-      return;
-    }
-    await route.fallback();
+    if (request.method() === "POST") unexpectedPosts.push(path);
   });
 
-  await page.goto("/");
-  await page.waitForSelector(".hecate-activitybar");
-  await page.locator(".hecate-activitybar [aria-label^='Connections']").click();
+  // Observe startup discovery too, since beforeEach already opened Connections.
+  await page.reload();
   await expectConnectionsWorkspace(page);
-
-  await expect(page.getByTestId("external-agents-adapter-codex")).toContainText(
-    "last discovered path /Applications/Codex.app/Contents/Resources/codex",
+  await expect(page.getByText("0 detected", { exact: true })).toBeVisible();
+  const missing = page.getByRole("link", { name: "Claude Code setup docs" });
+  await expect(missing).toBeVisible();
+  await page.route("/hecate/v1/agent-adapters", (route) =>
+    route.fulfill({
+      json: {
+        object: "agent_adapters",
+        data: MOCK_AGENT_ADAPTERS.map((adapter) =>
+          adapter.id === "codex"
+            ? {
+                ...adapter,
+                available: true,
+                status: "available",
+                error: "",
+                path: appPath,
+                executable_trust: trust,
+              }
+            : adapter,
+        ),
+      },
+    }),
   );
-  expect(checkedAdapterIDs).toEqual([]);
-  expect(catalogReads).toBeGreaterThanOrEqual(1);
+  await page.route("/hecate/v1/agent-adapters/codex/executable-trust", async (route) => {
+    expect(route.request().method()).toBe("PUT");
+    expect(route.request().postDataJSON()).toEqual({
+      expected_identity: trust.current.identity_token,
+    });
+    trust = mockExecutableTrust("codex", appPath);
+    await route.fulfill({ json: { object: "agent_adapter_executable_trust", data: trust } });
+  });
 
-  // Passive rediscovery must not start a short-lived ACP session. The operator
-  // explicitly approves the identity and chooses Check when execution is wanted.
-  const readsBeforeRefresh = catalogReads;
   await page.getByRole("button", { name: "Refresh external-agent discovery" }).click();
-  await expect.poll(() => catalogReads).toBeGreaterThan(readsBeforeRefresh);
-  expect(checkedAdapterIDs).toEqual([]);
+  const found = page.getByRole("group", { name: "Codex", exact: true });
+  await expect(page.getByText("1 detected", { exact: true })).toBeVisible();
+  await expect(found).toContainText(`last discovered path ${appPath}`);
+  await expect(found.getByRole("button", { name: /^Check for/ })).toBeDisabled();
+  await expect(missing).toBeHidden();
+  await page.getByText(/Other supported agents/).press("Enter");
+  await expect(missing).toBeVisible();
+  await expect(page.getByText(/Check is optional/)).toBeVisible();
+
+  await found.getByRole("button", { name: "Approve app for Codex" }).click();
+  await expect(found.getByRole("button", { name: /^Check for/ })).toBeEnabled();
+  await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
+  await page.getByRole("button", { name: /^Choose agent for new / }).click();
+  await page.getByRole("option", { name: /^Codex/ }).click();
+  await expect(page.getByRole("button", { name: "Choose folder for Codex" })).toBeEnabled();
+  expect(unexpectedPosts).toEqual([]);
 });
 
 test("readiness repair card opens a blocked provider from Connections", async ({ page }) => {

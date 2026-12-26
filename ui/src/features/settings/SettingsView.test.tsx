@@ -2037,6 +2037,59 @@ describe("Connections external-agent panel", () => {
       expect(screen.queryByText("Legacy agents")).toBeNull();
     });
 
+    it("keeps local setup visible when nothing is detected and after a repair link", async () => {
+      const missing = {
+        ...grok,
+        available: false,
+        status: "missing",
+        error: "command not found",
+        executable_trust: {
+          schema_version: "hecate.external-agent-executable.v1",
+          state: "unavailable",
+          reason: "executable_not_found",
+        },
+      };
+      const { state, actions } = setup({ agentAdapters: [missing] });
+      const { rerender } = render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
+      const row = await screen.findByRole("group", { name: grok.name });
+      expect(row).toHaveTextContent("grok login");
+      expect(screen.queryByText(/Other supported agents/)).toBeNull();
+
+      sessionStorage.setItem("hecate.connectionsFocus", "external-agents-adapter-grok_build");
+      const { state: updated } = setup({
+        agentAdapters: [missing, legacy],
+      });
+      rerender(withRuntimeConsole(<ConnectionsPanel />, { state: updated, actions }));
+      await waitFor(() => expect(screen.getByRole("group", { name: grok.name })).toHaveFocus());
+      expect(sessionStorage.getItem("hecate.connectionsFocus")).toBeNull();
+    });
+
+    it("keeps previous approvals and remote credential repairs visible alongside a detected app", async () => {
+      const { state, actions } = setup({
+        agentAdapters: [
+          grok,
+          { ...legacy, available: false, status: "missing", remote_credential_ok: false },
+          {
+            ...grok,
+            id: "claude_code",
+            name: "Claude Code",
+            available: false,
+            status: "missing",
+            executable_trust: {
+              schema_version: "hecate.external-agent-executable.v1",
+              state: "unavailable",
+              approved: currentExecutableIdentity,
+            },
+          },
+        ],
+      });
+      render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
+      expect(await screen.findByRole("group", { name: legacy.name })).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Revoke previous approval for Claude Code" }),
+      ).toBeVisible();
+    });
+
     it("only opens HTTPS setup docs on an explicit desktop click", async () => {
       Reflect.set(window, "__TAURI_INTERNALS__", {});
       const { state, actions, user } = setup({
