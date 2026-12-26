@@ -198,6 +198,43 @@ describe("TasksView recovery", () => {
     );
   }
 
+  function showOlderChatTask(sessionID: string) {
+    const source = { ...task, status: "failed", origin_kind: "chat", origin_id: "chat_1" };
+    vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [source] });
+    vi.mocked(getTask).mockResolvedValue({ object: "task", data: source });
+    vi.mocked(getTaskRuns).mockResolvedValue({ object: "list", data: [failed] });
+    const state = createRuntimeConsoleFixture({
+      session: localSession,
+      chatSessions: [
+        {
+          id: sessionID,
+          agent_id: "hecate",
+          workspace: "/managed/personal",
+          teammate: { id: "personal", name: "Hecate" },
+          title: "Personal",
+          status: "failed",
+          message_count: 2,
+          created_at: task.created_at,
+          updated_at: task.updated_at,
+        },
+      ],
+    });
+    render(withRuntimeConsole(<TasksView />, { state, actions: createRuntimeConsoleActions() }));
+  }
+
+  it("recognizes an older Personal task from its own conversation summary", async () => {
+    showOlderChatTask("chat_1");
+    expect(
+      await screen.findByText(/send a new message in the personal teammate conversation/i),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: /retry|resume/i })).toBeNull();
+  });
+
+  it("keeps ordinary chat recovery when only a different session has a teammate", async () => {
+    showOlderChatTask("different");
+    expect(await screen.findByRole("button", { name: "Resume in new Run" })).toBeVisible();
+  });
+
   it("reports a conflict without leaking the response or retrying", async () => {
     vi.mocked(retryTaskRun).mockRejectedValue(new ApiError("private response", 409));
     showRuns();

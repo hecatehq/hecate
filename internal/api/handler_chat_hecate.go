@@ -356,7 +356,9 @@ func (h *Handler) handleCreateHecateChatMessage(w http.ResponseWriter, r *http.R
 			// project's shared session never inherits a member's preset.
 			session.AgentPreset = projectTurn.Preset
 		}
-		runCtx = context.WithValue(runCtx, projectChatTurnKey{}, session.ID)
+	}
+	if session.Teammate != nil {
+		runCtx = context.WithValue(runCtx, teammateChatTurnKey{}, session.ID)
 	}
 	fresh := goal != nil || req.TeammateRecallToken != nil || (req.StartFresh != nil && *req.StartFresh)
 	if fresh && session.ProjectID == "" {

@@ -14,11 +14,12 @@ import (
 const PersonalTeammateID = types.PersonalTeammateID
 
 var (
-	ErrTeammateNotFound  = errors.New("teammate not found")
-	ErrTeammateRemoved   = errors.New("this teammate was removed from the directory; start a conversation with another teammate")
-	ErrTeammateTools     = errors.New("teammate conversations require tools; choose a tool-capable model and preset")
-	ErrTeammateWorkspace = errors.New("teammate conversations use their own persistent workspace")
-	errTeammateDirectory = errors.New("could not check the teammate directory")
+	ErrPersonalConversationTurnRequired = errors.New("send a new message in the personal conversation to continue in its managed workspace")
+	ErrTeammateNotFound                 = errors.New("teammate not found")
+	ErrTeammateRemoved                  = errors.New("this teammate was removed from the directory; start a conversation with another teammate")
+	ErrTeammateTools                    = errors.New("teammate conversations require tools; choose a tool-capable model and preset")
+	ErrTeammateWorkspace                = errors.New("teammate conversations use their own persistent workspace")
+	errTeammateDirectory                = errors.New("could not check the teammate directory")
 )
 
 // TeammateContact supplies a display name and an optional preset reference.

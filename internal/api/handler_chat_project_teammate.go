@@ -14,10 +14,6 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
-// Only a turn holding this conversation's exclusive Chat admission may
-// start a new attempt in its shared workspace. Existing runs have a run ID.
-type projectChatTurnKey struct{}
-
 func (req CreateChatMessageRequest) projectRecipient() chatapp.ProjectRecipient {
 	return chatapp.ProjectRecipient{
 		ID: req.TeammateID, ExpectedMembershipRevision: req.ExpectedMembershipRevision,

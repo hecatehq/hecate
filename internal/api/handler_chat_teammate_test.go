@@ -194,6 +194,90 @@ func TestChatTeammate_RenameKeepsSnapshotAndDeletionBlocksNewTurns(t *testing.T)
 	}
 }
 
+func TestChatTeammate_OnlyPersonalConversationCanStartBackingTaskAttempts(t *testing.T) {
+	for _, owner := range []string{"personal", "named"} {
+		t.Run(owner, func(t *testing.T) {
+			c, provider := newTeammateChatClient(t)
+			var created ChatSessionItem
+			if owner == "personal" {
+				created = mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath,
+					`{"teammate_id":"personal","provider":"openai","model":"gpt-4o-mini"}`).Data
+			} else {
+				_, created = createNamedTeammateChat(t, c)
+			}
+			path := teammateChatsPath + "/" + created.ID + "/messages"
+			first := mustRequestJSON[ChatSessionResponse](c, "POST", path, `{"content":"start"}`).Data
+			if first.Status != "completed" || first.TaskID == "" || first.LatestRunID == "" || first.Workspace == "" {
+				t.Fatalf("expected a completed chat-backed run: %+v", first)
+			}
+			task := "/hecate/v1/tasks/" + first.TaskID
+			run := task + "/runs/" + first.LatestRunID
+			if item := mustRequestJSON[TaskResponse](c, "GET", task, "").Data; !item.ConversationTurnRequired || item.Teammate != nil {
+				t.Fatal("expected a conversation-owned Task without personal attribution")
+			}
+			for _, attempt := range []struct{ path, body string }{
+				{run + "/continue", `{"prompt":"outside Chat"}`},
+				{run + "/retry", `{}`},
+				{run + "/retry-from-model-call", `{"model_call_index":1}`},
+				{task + "/start", `{}`},
+			} {
+				rec := c.mustRequestStatus(409, "POST", attempt.path, attempt.body)
+				if !strings.Contains(rec.Body.String(), "personal conversation") {
+					t.Fatalf("%s: expected guidance back to the conversation, got %s", attempt.path, rec.Body.String())
+				}
+			}
+			runs := mustRequestJSON[TaskRunsResponse](c, "GET", task+"/runs", "").Data
+			if len(runs) != 1 || runs[0].ID != first.LatestRunID || provider.CallCount() != 1 {
+				t.Fatalf("admitted work outside Chat: calls=%d runs=%+v", provider.CallCount(), runs)
+			}
+			next := mustRequestJSON[ChatSessionResponse](c, "POST", path, `{"content":"continue"}`).Data
+			if next.Status != "completed" || next.TaskID != first.TaskID || next.LatestRunID == first.LatestRunID ||
+				next.Workspace != first.Workspace || len(next.Messages) != 4 || provider.CallCount() != 2 {
+				t.Fatalf("failed to continue through the owning conversation: %+v", next)
+			}
+		})
+	}
+}
+
+func TestChatTeammate_OnlyPersonalConversationCanResumeFailedWork(t *testing.T) {
+	c, provider := newTeammateChatClient(t)
+	provider.err = errors.New("provider unavailable")
+	_, session := createNamedTeammateChat(t, c)
+	path := teammateChatsPath + "/" + session.ID + "/messages"
+	first := mustRequestJSON[ChatSessionResponse](c, "POST", path, `{"content":"start"}`).Data
+	if first.Status != "failed" || first.LatestRunID == "" {
+		t.Fatalf("expected a failed turn, got %+v", first)
+	}
+	task := "/hecate/v1/tasks/" + first.TaskID
+	rec := c.mustRequestStatus(409, "POST", task+"/runs/"+first.LatestRunID+"/resume", `{}`)
+	if !strings.Contains(rec.Body.String(), "personal conversation") {
+		t.Fatalf("expected guidance back to the conversation, got %s", rec.Body.String())
+	}
+	if runs := mustRequestJSON[TaskRunsResponse](c, "GET", task+"/runs", "").Data; len(runs) != 1 {
+		t.Fatalf("resumed outside Chat: %d attempts", len(runs))
+	}
+}
+
+func TestTaskItem_ConversationTurnRequired(t *testing.T) {
+	member := types.TaskTeammate{TeammateID: "member", MembershipRevision: "rev"}
+	for _, tc := range []struct {
+		name string
+		task types.Task
+		want bool
+	}{
+		{"personal", types.Task{OriginKind: "chat", PersonalTeammateID: "private-contact"}, true},
+		{"project", types.Task{OriginKind: "chat", ProjectID: "p", Teammate: member}, true},
+		{"legacy chat", types.Task{OriginKind: "chat"}, false},
+		{"assignment", types.Task{OriginKind: "project_work_item", ProjectID: "p", Teammate: member}, false},
+		{"responsibility", types.Task{ProjectID: "p", Teammate: member}, false},
+	} {
+		wire := projectJourneyJSON(t, renderTaskItem(tc.task))
+		if strings.Contains(wire, "private-contact") || strings.Contains(wire, `"conversation_turn_required":true`) != tc.want {
+			t.Errorf("%s: unexpected conversation ownership response: %s", tc.name, wire)
+		}
+	}
+}
+
 func TestChatTeammate_DeletionBlocksNewBackingTaskAttempts(t *testing.T) {
 	c, provider := newTeammateChatClient(t)
 	member, created := createNamedTeammateChat(t, c)
@@ -204,7 +288,10 @@ func TestChatTeammate_DeletionBlocksNewBackingTaskAttempts(t *testing.T) {
 	task := "/hecate/v1/tasks/" + sent.TaskID
 	run := task + "/runs/" + sent.LatestRunID
 	c.mustRequestStatus(200, "DELETE", teammatePath+"/"+member.ID, "")
-	c.mustRequestStatus(409, "POST", run+"/continue", `{"prompt":"new prompt outside chat"}`)
+	removed := c.mustRequestStatus(409, "POST", run+"/continue", `{"prompt":"new prompt outside chat"}`)
+	if !strings.Contains(removed.Body.String(), "removed from the directory") {
+		t.Fatalf("expected removed contact guidance, got %s", removed.Body.String())
+	}
 	c.mustRequestStatus(409, "POST", run+"/retry", `{}`)
 	c.mustRequestStatus(409, "POST", run+"/retry-from-model-call", `{"model_call_index":1}`)
 	c.mustRequestStatus(409, "POST", task+"/start", `{}`)

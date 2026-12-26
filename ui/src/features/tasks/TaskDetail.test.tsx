@@ -1967,6 +1967,24 @@ describe("TaskDetail Run model context viewer", () => {
     },
   );
 
+  it("returns a Personal teammate Task to its conversation without revealing an identity", () => {
+    setup({
+      task: makeTask({
+        origin_kind: "chat",
+        origin_id: "chat_personal",
+        conversation_turn_required: true,
+      }),
+      run: makeRun({ status: "failed", otel_status_message: "cost_ceiling_exceeded" }),
+      artifacts: [makeConvoArtifact()],
+    }).render();
+    expect(
+      screen.getByText(/send a new message in the personal teammate conversation/i),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: /Open source Chat/ })).toBeVisible();
+    expect(screen.getByText(/Run model context · 4 entries/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /retry|resume/i })).toBeNull();
+  });
+
   it("shows a retry control on each assistant model call for terminal Runs", async () => {
     const { render } = setup({
       artifacts: [makeConvoArtifact()],

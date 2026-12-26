@@ -585,6 +585,7 @@ type Props = {
   streamState: StreamState;
   busyAction: string;
   staleRecall?: boolean;
+  sourceIsTeammate?: boolean;
   notice: { tone: "success" | "error"; message: string } | null;
   onSelectRun: (runID: string) => void;
   onResolveApproval: (approval: TaskApprovalRecord, decision: "approve" | "reject") => void;
@@ -648,6 +649,7 @@ export function TaskDetail({
   streamState,
   busyAction,
   staleRecall = false,
+  sourceIsTeammate = false,
   notice,
   onSelectRun,
   onResolveApproval,
@@ -720,15 +722,21 @@ export function TaskDetail({
   const previewPatch = artifacts.find((a) => a.id === previewPatchID && a.kind === "patch") ?? null;
   const pendingApprovals = approvals.filter((a) => a.status === "pending");
   const taskHasRun = Boolean(task.latest_run_id || runs.length > 0);
-  const isProjectTeammateChat = Boolean(
-    task.origin_kind === "chat" && task.project_id?.trim() && task.teammate,
+  const conversationTurnRequired = Boolean(
+    task.conversation_turn_required ||
+    // Older Personal tasks predate private attribution. Only a positive
+    // match in the existing session list identifies their origin.
+    sourceIsTeammate ||
+    (task.origin_kind === "chat" && task.project_id?.trim() && task.teammate),
   );
-  const blockNewRun = isProjectTeammateChat || staleRecall;
+  const blockNewRun = conversationTurnRequired || staleRecall;
   const staleRecovery =
     task.origin_kind === "chat"
       ? "Open the source Chat and choose Start fresh before sending your next message."
       : "Create a new assignment in Projects and review the current lessons before starting.";
-  const teammateChatGuidance = "To continue, send a new message in the project conversation.";
+  const teammateChatGuidance = task.project_id
+    ? "To continue, send a new message in the project conversation."
+    : "To continue, send a new message in the personal teammate conversation.";
   const runIsTerminal =
     run?.status === "completed" || run?.status === "failed" || run?.status === "cancelled";
   const source = taskSource(task);
@@ -1145,7 +1153,7 @@ export function TaskDetail({
             Private lessons or the destination changed. This Task cannot continue. {staleRecovery}
           </p>
         )}
-        {isProjectTeammateChat && !staleRecall && runIsTerminal && (
+        {conversationTurnRequired && !staleRecall && runIsTerminal && (
           <p style={{ margin: "12px 16px", fontSize: 12, color: "var(--t1)" }}>
             {teammateChatGuidance}
           </p>
@@ -1182,7 +1190,7 @@ export function TaskDetail({
                 maxWidth: 460,
               }}
             >
-              {isProjectTeammateChat
+              {conversationTurnRequired
                 ? teammateChatGuidance
                 : task.origin_kind === "chat"
                   ? "This Task comes from a Chat and has no execution history yet. Start the first Run from the header."

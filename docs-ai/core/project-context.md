@@ -166,6 +166,10 @@ an old detached draft, stale session ID or retry to tools-enabled work.
 Resolve the reserved `personal` contact or a directory ID in `chatapp`. Freeze
 the identity and any selected policy on the session; recheck existence for new turns
 and backing Task attempts, but let already admitted runs finish.
+Require exclusive conversation admission for every new personal or project
+teammate Task attempt. Different Tasks can reuse the same files. Surface
+`conversation_turn_required` in Tasks, not the private contact ID; retain
+approval and cancellation controls on admitted Runs.
 Never put directory data into a prompt, select a roster role, link these
 sessions to a project, or reuse assignment bindings on their backing Tasks.
 Require tools and a persistent managed workspace per conversation. Do not
