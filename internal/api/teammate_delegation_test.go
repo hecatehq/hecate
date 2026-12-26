@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -98,6 +99,35 @@ func (f delegationFixture) payload(targets ...map[string]string) map[string]any 
 		"content": "Arrange a release review.", "client_request_id": "review",
 		"teammate_id": f.lead.TeammateID, "expected_membership_revision": f.lead.MembershipRevision,
 		"delegation_targets": targets,
+	}
+}
+
+type failWorkerAppend struct {
+	chat.Store
+	assistants int
+}
+
+func (s *failWorkerAppend) AppendMessage(ctx context.Context, id string, m chat.Message) (chat.Session, error) {
+	if m.Role == "assistant" {
+		s.assistants++
+		if s.assistants == 2 {
+			return chat.Session{}, errors.New("failed to persist worker row")
+		}
+	}
+	return s.Store.AppendMessage(ctx, id, m)
+}
+
+func TestTeammateDelegation_InterruptedBriefExcludedFromHistory(t *testing.T) {
+	f := newDelegationFixture(t, 0, func(h *Handler) { h.agentChat = &failWorkerAppend{Store: h.agentChat} })
+	f.mustRequestStatus(500, "POST", f.path+"/messages", projectJourneyJSON(t, f.payload(f.target)))
+	if f.provider.CallCount() != 1 {
+		t.Fatal("expected interruption after the first lead response")
+	}
+	other := addAssignmentTeammate(t, f.apiTestClient, "/hecate/v1/projects/"+f.projectID, "", "Apollo")
+	f.mustRequestStatus(200, "POST", f.path+"/messages", projectTeammateTurnBody(t, other, "New work", "follow-up"))
+	history := projectJourneyJSON(t, f.provider.LastRequest().Messages)
+	if !strings.Contains(history, "New work") || strings.Contains(history, "Check the proposed release.") || strings.Contains(history, "Arrange a release review.") {
+		t.Fatal("interrupted handoff was treated as a completed exchange")
 	}
 }
 

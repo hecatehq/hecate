@@ -102,6 +102,28 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 			t.Fatalf("privacy boundary lost on update or reload: %v", err)
 		}
 	})
+	t.Run(name+"/DelegationRequestRoundTrip", func(t *testing.T) {
+		t.Parallel()
+		store := factory(t)
+		ctx := t.Context()
+		s, err := store.Create(ctx, Session{ID: "delegation", AgentID: DefaultAgentID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.AppendMessage(ctx, s.ID, Message{ID: "lead", Role: "assistant", Status: "running"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.UpdateMessage(ctx, s.ID, "lead", func(m *Message) {
+			m.Status = "completed"
+			m.Context.DelegationRequested = true
+		}); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := store.Get(ctx, s.ID)
+		if err != nil || !ok || len(got.Messages) != 1 || !got.Messages[0].Context.DelegationRequested {
+			t.Fatalf("intermediate lead marker lost on update or reload: %v", err)
+		}
+	})
 	t.Run(name+"/MessageAttachmentsRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		runStoreMessageAttachmentsRoundTrip(t, factory(t))

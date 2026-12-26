@@ -374,6 +374,9 @@ type MCPApp struct {
 }
 
 type ContextPacket struct {
+	// DelegationRequested identifies an intermediate lead response even if
+	// the next assistant row could not be appended. Not part of the public packet.
+	DelegationRequested  bool            `json:"delegation_requested,omitempty"`
 	ID                   string          `json:"id,omitempty"`
 	Version              string          `json:"version,omitempty"`
 	ExecutionMode        string          `json:"execution_mode,omitempty"`
@@ -421,7 +424,8 @@ type ContextItem struct {
 }
 
 func (packet ContextPacket) Empty() bool {
-	return packet.Version == "" &&
+	return !packet.DelegationRequested &&
+		packet.Version == "" &&
 		packet.ExecutionMode == "" &&
 		packet.Provider == "" &&
 		packet.Model == "" &&
