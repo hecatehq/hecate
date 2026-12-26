@@ -222,6 +222,20 @@ func TestWorkspaceManager_InPlaceWithoutValidSourceFails(t *testing.T) {
 	}
 }
 
+func TestWorkspaceManager_TeammateReuseRejectsRedirectedRoot(t *testing.T) {
+	link := filepath.Join(t.TempDir(), "redirect")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	_, err := NewWorkspaceManager(t.TempDir()).Provision(t.Context(), types.Task{
+		ID: "task-next", OriginKind: "chat", PersonalTeammateID: "personal",
+		WorkspaceMode: "persistent", WorkspaceReuse: true, WorkingDirectory: link,
+	}, types.TaskRun{ID: "run-next"})
+	if err == nil || !strings.Contains(err.Error(), "moved") {
+		t.Fatalf("expected rejected workspace redirect, got %v", err)
+	}
+}
+
 func TestWorkspaceManager_ReusePreservesManagedWorkingTree(t *testing.T) {
 	source := t.TempDir()
 	if err := os.Mkdir(filepath.Join(source, ".git"), 0o755); err != nil {

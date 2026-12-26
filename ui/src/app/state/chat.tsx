@@ -78,6 +78,7 @@ export type PendingToolCall = {
 };
 
 export type ComposerDraftScope = {
+  workspaceOriginID?: string;
   projectID: string;
   agentID: string;
   agentPresetID: string;
@@ -100,6 +101,7 @@ export type RecoverableComposerDraft = {
 export type SavedComposerDraft = string | { content: string; recipient: ProjectChatRecipient };
 
 export function composerDraftScope({
+  workspaceOriginID,
   projectID = "",
   agentID = "hecate",
   agentPresetID = "",
@@ -114,6 +116,7 @@ export function composerDraftScope({
   const hecateOwned = normalizedAgentID === "hecate";
   return {
     projectID: projectID.trim(),
+    ...(workspaceOriginID ? { workspaceOriginID } : {}),
     agentID: normalizedAgentID,
     agentPresetID: hecateOwned ? agentPresetID.trim() : "",
     ...(hecateOwned && teammateID ? { teammateID, membershipRevision, executionRevision } : {}),
@@ -136,7 +139,8 @@ export function composerDraftScopesMatch(
     left.executionRevision === right.executionRevision &&
     left.provider === right.provider &&
     left.model === right.model &&
-    left.workspace === right.workspace
+    left.workspace === right.workspace &&
+    left.workspaceOriginID === right.workspaceOriginID
   );
 }
 

@@ -52,6 +52,10 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStorePersonalTeammate(t, factory(t))
 	})
+	t.Run(name+"/SharedTeammateWorkspace", func(t *testing.T) {
+		t.Parallel()
+		runStoreSharedTeammateWorkspace(t, factory(t))
+	})
 	t.Run(name+"/ProjectTeammate", func(t *testing.T) {
 		t.Parallel()
 		runStoreProjectTeammate(t, factory(t))

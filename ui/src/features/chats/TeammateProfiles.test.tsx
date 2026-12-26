@@ -45,6 +45,13 @@ const thread: ChatSessionSummaryRecord = {
   latest_run_id: "run",
 };
 
+const completed: ChatSessionSummaryRecord = {
+  ...thread,
+  status: "completed",
+  workspace_mode: "persistent",
+  workspace: "/managed/review",
+};
+
 function setup(projectID = "", sessions: ChatSessionSummaryRecord[] = [thread]) {
   const props = {
     projectID,
@@ -69,6 +76,92 @@ describe("TeammateProfiles", () => {
     vi.mocked(getTeammates).mockResolvedValue({ object: "teammates", data: [sam] });
     vi.mocked(getProjectRoster).mockResolvedValue({ object: "project_roster", data: [member] });
   });
+  it("offers only finished work for the current membership and binds the reviewed run", async () => {
+    const teammate = {
+      ...sam,
+      project_id: "proj",
+      membership_revision: "current",
+      workspace_origin_id: "original",
+      workspace_source_run_id: "previous",
+    };
+    const source = { ...completed, project_id: "proj", teammate };
+    const props = setup("proj", [
+      source,
+      { ...source, id: "busy", status: "running" },
+      { ...source, id: "no-run", latest_run_id: undefined },
+      { ...source, id: "former", teammate: { ...teammate, membership_revision: "former" } },
+      { ...source, id: "unmanaged", workspace_mode: "in_place" },
+      { ...completed, id: "private" },
+    ]);
+    fireEvent.click(await screen.findByRole("button", { name: "Profile for Sam" }));
+    const picker = screen.getByRole("combobox", { name: "Workspace" });
+    expect(picker).toHaveValue("");
+    expect(within(picker).getAllByRole("option")).toHaveLength(2);
+    fireEvent.change(picker, { target: { value: source.id } });
+    expect(picker).toHaveAccessibleDescription(
+      /Edits are shared.*Messages stay separate.*hand off/,
+    );
+    expect(picker).not.toHaveAccessibleDescription(/new Task/);
+    expect(props.onOpenSession).not.toHaveBeenCalled();
+    expect(props.onCreate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(props.onCreate).toHaveBeenCalledWith({
+      teammateID: sam.id,
+      expectedMembershipRevision: "current",
+      workspaceFrom: {
+        sessionID: source.id,
+        runID: source.latest_run_id,
+        originID: "original",
+        workspace: source.workspace,
+      },
+    });
+  });
+
+  it("explains the original personal thread’s context reset only when first sharing files", async () => {
+    setup("", [
+      completed,
+      { ...completed, id: "shared", teammate: { ...sam, workspace_origin_id: "shared" } },
+    ]);
+    fireEvent.click(await screen.findByRole("button", { name: "Profile for Sam" }));
+    const picker = screen.getByRole("combobox", { name: "Workspace" });
+    expect(picker).not.toHaveAccessibleDescription(/new Task/);
+    fireEvent.change(picker, { target: { value: completed.id } });
+    expect(picker).toHaveAccessibleDescription(
+      /original conversation starts a new Task.*transcript stays visible.*model history and lesson approvals/,
+    );
+    fireEvent.change(picker, { target: { value: "shared" } });
+    expect(picker).toHaveAccessibleDescription(/Edits are shared/);
+    expect(picker).not.toHaveAccessibleDescription(/new Task/);
+  });
+
+  it("blocks a refreshed source until explicitly reselected or reset", async () => {
+    const props = {
+      projectID: "",
+      workspace: "",
+      activeSessionID: "",
+      disabled: false,
+      onOpenSession: vi.fn(),
+      onCreate: vi.fn(),
+    };
+    const { rerender } = render(<TeammateProfiles {...props} sessions={[completed]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Profile for Sam" }));
+    const picker = screen.getByRole("combobox", { name: "Workspace" });
+    fireEvent.change(picker, { target: { value: completed.id } });
+    const launch = screen.getByRole("button", { name: "New conversation" });
+    rerender(
+      <TeammateProfiles {...props} sessions={[{ ...completed, latest_run_id: "changed" }]} />,
+    );
+    expect(launch).toBeDisabled();
+    expect(picker).toHaveAccessibleDescription(/Choose a workspace again/);
+    fireEvent.change(picker, { target: { value: completed.id } });
+    expect(launch).toBeEnabled();
+    rerender(<TeammateProfiles {...props} sessions={[]} />);
+    expect(launch).toBeDisabled();
+    fireEvent.change(picker, { target: { value: "" } });
+    fireEvent.click(launch);
+    expect(props.onCreate).toHaveBeenCalledWith({ teammateID: sam.id });
+  });
+
   it("offers roster setup only after confirming the selected project is empty", async () => {
     vi.mocked(getProjectRoster)
       .mockRejectedValueOnce(new Error("offline"))

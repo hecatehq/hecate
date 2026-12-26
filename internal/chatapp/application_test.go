@@ -1178,6 +1178,10 @@ type recordingTaskStore struct {
 	updates []types.Task
 }
 
+func (s *recordingTaskStore) GetRun(context.Context, string, string) (types.TaskRun, bool, error) {
+	return types.TaskRun{}, false, nil
+}
+
 func (s *recordingTaskStore) GetTask(_ context.Context, id string) (types.Task, bool, error) {
 	if s == nil {
 		return types.Task{}, false, nil

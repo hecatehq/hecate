@@ -74,14 +74,18 @@ type Session struct {
 // TeammateSnapshot preserves the initial contact on a session and the selected
 // project member on each turn. Historical attribution grants no permissions.
 type TeammateSnapshot struct {
-	AgentPresetID      string `json:"agent_preset_id,omitempty"`
-	AgentPresetName    string `json:"agent_preset_name,omitempty"`
-	ExecutionRevision  string `json:"execution_revision,omitempty"`
-	ID                 string `json:"id"`
-	Name               string `json:"name"`
-	ProjectID          string `json:"project_id,omitempty"`
-	RoleID             string `json:"role_id,omitempty"`
-	MembershipRevision string `json:"membership_revision,omitempty"`
+	// Only session bindings carry these. The first chat labels the shared
+	// workspace even if its transcript is deleted before its successors.
+	WorkspaceOriginID    string `json:"workspace_origin_id,omitempty"`
+	WorkspaceSourceRunID string `json:"workspace_source_run_id,omitempty"`
+	AgentPresetID        string `json:"agent_preset_id,omitempty"`
+	AgentPresetName      string `json:"agent_preset_name,omitempty"`
+	ExecutionRevision    string `json:"execution_revision,omitempty"`
+	ID                   string `json:"id"`
+	Name                 string `json:"name"`
+	ProjectID            string `json:"project_id,omitempty"`
+	RoleID               string `json:"role_id,omitempty"`
+	MembershipRevision   string `json:"membership_revision,omitempty"`
 }
 
 func (session Session) validateTeammate() error {
@@ -101,6 +105,12 @@ func (session Session) validateTeammate() error {
 	if err := session.Teammate.validate(session.ProjectID); err != nil {
 		return err
 	}
+	if t := session.Teammate; t.WorkspaceOriginID != "" || t.WorkspaceSourceRunID != "" {
+		if strings.TrimSpace(t.WorkspaceOriginID) == "" || strings.TrimSpace(session.Workspace) == "" ||
+			(t.WorkspaceOriginID == session.ID) != (t.WorkspaceSourceRunID == "") {
+			return fmt.Errorf("invalid shared teammate workspace")
+		}
+	}
 	// A personal conversation runs with its frozen preset, never a fallback
 	// policy. Project profiles instead belong to individual Task segments.
 	if t := session.Teammate; session.ProjectID == "" && t.AgentPresetID != "" {
@@ -116,7 +126,7 @@ func (session Session) validateMessageTeammate(teammate *TeammateSnapshot) error
 	if teammate == nil {
 		return nil
 	}
-	if session.Teammate == nil || session.ProjectID == "" {
+	if session.Teammate == nil || session.ProjectID == "" || teammate.WorkspaceOriginID != "" || teammate.WorkspaceSourceRunID != "" {
 		return fmt.Errorf("message teammate requires a project teammate chat")
 	}
 	return teammate.validate(session.ProjectID)
@@ -165,6 +175,9 @@ func (session *Session) applyUpdate(update func(*Session)) error {
 	}
 	if !session.Teammate.equal(next.Teammate) {
 		return fmt.Errorf("chat teammate cannot change")
+	}
+	if session.SharedWorkspace() && next.Workspace != session.Workspace {
+		return fmt.Errorf("shared teammate workspace cannot change")
 	}
 	if session.Teammate != nil && session.ProjectID != "" {
 		if len(next.Messages) != len(session.Messages) {
@@ -509,6 +522,7 @@ func (t Timing) Empty() bool {
 }
 
 type Store interface {
+	CreateWithWorkspace(ctx context.Context, session Session, sourceID string) (Session, error)
 	Backend() string
 	Create(ctx context.Context, session Session) (Session, error)
 	Get(ctx context.Context, id string) (Session, bool, error)
@@ -695,6 +709,14 @@ func (s *MemoryStore) Backend() string {
 }
 
 func (s *MemoryStore) Create(_ context.Context, session Session) (Session, error) {
+	return s.create(session, "")
+}
+
+func (s *MemoryStore) CreateWithWorkspace(_ context.Context, session Session, sourceID string) (Session, error) {
+	return s.create(session, sourceID)
+}
+
+func (s *MemoryStore) create(session Session, sourceID string) (Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if session.ID == "" {
@@ -717,6 +739,13 @@ func (s *MemoryStore) Create(_ context.Context, session Session) (Session, error
 	}
 	if prev, ok := s.sessions[session.ID]; ok && (prev.Teammate != nil || session.Teammate != nil) {
 		return Session{}, fmt.Errorf("cannot overwrite a chat with a teammate binding")
+	}
+	if sourceID != "" || session.SharedWorkspace() {
+		source := s.sessions[sourceID]
+		if err := source.shareWorkspaceWith(session); err != nil {
+			return Session{}, err
+		}
+		s.sessions[source.ID] = source
 	}
 	// Keep the in-memory backend's ownership boundary equivalent to the SQL
 	// backends. In particular, the frozen preset snapshot must not remain

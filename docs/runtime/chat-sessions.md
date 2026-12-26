@@ -46,6 +46,32 @@ Expand work history or private memory to review experience in the selected
 scope. Saving a lesson doesn't send a message or approve its use in a turn.
 Review recall separately in the composer.
 
+### Reuse files in a new conversation
+
+To pick up yesterday's draft without carrying over the discussion:
+
+1. In **Teammates → Profiles**, open the same teammate in the same project
+   (or **No project**).
+2. Under **Workspace**, select **Reuse files from…** and check the title and
+   time. The picker offers completed conversations started with that teammate
+   under the current membership. If the run changed, refresh and choose again.
+3. Check the work policy and choose **New conversation**. No work starts until
+   you send a message. Ask the teammate to read the file you want to continue.
+
+**Shared files** means live edits, not a copy. Edits and discards affect every
+linked conversation. Only one of them can work at a time. In a project, anyone
+you hand work to in those threads can see the files. Check for sensitive content
+before sharing. Choose **Fresh workspace** to keep files separate.
+
+The new thread starts without the old transcript, attachment list, lesson
+grants or approvals. The original transcript stays visible. When you first
+share a personal workspace, the original thread's next send starts a fresh
+Task without the previous model context. Review private lessons again or
+choose **Start fresh** if prompted. Shared files aren't automatically loaded
+as system instructions. Deleting a conversation doesn't unlink the others. Files live on
+the runtime host: durable session storage doesn't back up the directory. If it's
+missing, restore it or start fresh.
+
 ## Personal teammate conversations
 
 In **Teammates**, select **No project**. With no conversation selected,
@@ -66,9 +92,9 @@ checklist in `release.md`, then reopen that thread to revise it.
   the old policy, confirm **Use policy for draft** to keep its text and
   attachments with another policy. Existing conversations keep their frozen
   permissions.
-- The first message starts a native Hecate Task in an empty managed
+- By default, the first message starts a native Hecate Task in an empty managed
   workspace. You don't need to choose a folder. Later turns reuse that
-  workspace. A new conversation, even with the same person, starts fresh.
+  workspace. A new conversation starts fresh unless you choose to reuse files.
 - Tools stay on. The model can answer without calling a tool, but every
   turn runs under the usual sandbox and approvals. If the model doesn't
   support tools, choose another model. If providers disagree about tool
@@ -127,8 +153,8 @@ request. Edit the draft and send it as a normal turn.
 
 The conversation keeps one transcript and one managed workspace. Hecate makes
 a copy of the selected absolute project folder on first use, or starts empty if there's
-no root. Workspace review is available after the first task is linked. A
-different conversation has separate files, even for the same project.
+no root. Workspace review is available after the first task is linked, or
+immediately if you [reuse files](#reuse-files-in-a-new-conversation).
 
 Review the Chat profile in the **@** picker. Each turn uses the selected
 teammate's current instructions and permissions. For example, a read-only

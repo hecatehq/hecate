@@ -1408,12 +1408,19 @@ func collectChatWorkspaceFileInventory(ctx context.Context, fsys chatWorkspaceTr
 }
 
 func (h *Handler) chatWorkspaceLinkReady(ctx context.Context, w http.ResponseWriter, session chat.Session) bool {
+	if session.SharedWorkspace() {
+		root, err := workspacecoord.CanonicalWorkspace(session.Workspace)
+		if err != nil || root != session.Workspace {
+			WriteError(w, http.StatusConflict, errCodeConflict, "the shared workspace has moved or is unavailable")
+			return false
+		}
+	}
 	if !isHecateChatSession(session) || strings.TrimSpace(session.TaskID) != "" {
 		return true
 	}
 	// A project thread initially stores the source for the managed copy.
 	// Never expose that folder as the conversation's editable workspace.
-	if session.Teammate != nil && session.ProjectID != "" {
+	if session.Teammate != nil && session.ProjectID != "" && !session.SharedWorkspace() {
 		WriteError(w, http.StatusConflict, errCodeConflict, "send a message to provision this conversation's managed workspace first")
 		return false
 	}

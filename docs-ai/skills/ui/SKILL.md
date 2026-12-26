@@ -211,6 +211,12 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   From an empty picker or Profiles, use guarded project navigation to
   open the exact selected roster. Do not select a fallback project, add
   a member automatically or start a personal conversation.
+- Keep **Fresh workspace** the default. Profiles can explicitly link live
+  files from a completed conversation for the same starter and membership.
+  Bind the choice to the summary's exact source, latest Run, origin and path.
+  Send only the source and Run IDs in `workspace_from`, never the managed path.
+  Confirm origin, Run and workspace on the empty response before activating
+  a draft. Do not silently substitute a fresh workspace for a stale selection.
 - Refresh the scoped `teammate_activity` snapshot only while Profiles is
   visible. Match by ID and membership revision, ignore stale responses,
   and never infer idle from missing or incomplete data. Project goals

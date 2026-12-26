@@ -42,6 +42,7 @@ it("binds recoverable drafts to the exact teammate, membership, and execution re
     { teammateID: "other" },
     { membershipRevision: "new-member" },
     { executionRevision: "new-profile" },
+    { workspaceOriginID: "shared-files" },
   ]) {
     expect(composerDraftScopesMatch(owner, { ...owner, ...change })).toBe(false);
   }

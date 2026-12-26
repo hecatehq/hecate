@@ -926,7 +926,13 @@ type AgentAdapterSetupCommandStatusItem struct {
 	ExecutablePath string `json:"executable_path,omitempty"`
 }
 
+type ChatWorkspaceSource struct {
+	SessionID string `json:"session_id"`
+	RunID     string `json:"run_id"`
+}
+
 type CreateChatSessionRequest struct {
+	WorkspaceFrom              *ChatWorkspaceSource            `json:"workspace_from,omitempty"`
 	ExpectedExecutionRevision  *string                         `json:"expected_execution_revision,omitempty"`
 	ExpectedMembershipRevision *string                         `json:"expected_membership_revision,omitempty"`
 	TeammateID                 *string                         `json:"teammate_id,omitempty"`
@@ -1004,14 +1010,16 @@ type SetAgentChatSettingsRequest struct {
 }
 
 type ChatTeammateItem struct {
-	AgentPresetID      string `json:"agent_preset_id,omitempty"`
-	AgentPresetName    string `json:"agent_preset_name,omitempty"`
-	ExecutionRevision  string `json:"execution_revision,omitempty"`
-	ProjectID          string `json:"project_id,omitempty"`
-	RoleID             string `json:"role_id,omitempty"`
-	MembershipRevision string `json:"membership_revision,omitempty"`
-	ID                 string `json:"id"`
-	Name               string `json:"name"`
+	WorkspaceOriginID    string `json:"workspace_origin_id,omitempty"`
+	WorkspaceSourceRunID string `json:"workspace_source_run_id,omitempty"`
+	AgentPresetID        string `json:"agent_preset_id,omitempty"`
+	AgentPresetName      string `json:"agent_preset_name,omitempty"`
+	ExecutionRevision    string `json:"execution_revision,omitempty"`
+	ProjectID            string `json:"project_id,omitempty"`
+	RoleID               string `json:"role_id,omitempty"`
+	MembershipRevision   string `json:"membership_revision,omitempty"`
+	ID                   string `json:"id"`
+	Name                 string `json:"name"`
 }
 
 type ChatSessionSummaryItem struct {

@@ -92,6 +92,18 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 	projectID := strings.TrimSpace(req.ProjectID)
 	isExternalAgent := agentID != chat.DefaultAgentID
 	workspace := strings.TrimSpace(req.Workspace)
+	var workspaceFrom *chatapp.WorkspaceSource
+	if ref := req.WorkspaceFrom; ref != nil {
+		if req.TeammateID == nil || workspace != "" {
+			WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "workspace_from requires a teammate instead of a source folder")
+			return
+		}
+		workspaceFrom = &chatapp.WorkspaceSource{SessionID: ref.SessionID, RunID: ref.RunID}
+		if err := workspaceFrom.Validate(); err != nil {
+			writeChatAppError(w, err)
+			return
+		}
+	}
 	if req.TeammateID != nil || req.ExpectedMembershipRevision != nil || req.ExpectedExecutionRevision != nil {
 		selection := chatapp.ProjectRecipient{ID: req.TeammateID, ExpectedMembershipRevision: req.ExpectedMembershipRevision}
 		if err := chatapp.ValidateTeammateScope(isExternalAgent, projectID, workspace, selection); err != nil {
@@ -240,7 +252,23 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
+	if workspaceFrom != nil {
+		source := h.agentChatLive.snapshotLifecycle(workspaceFrom.SessionID)
+		defer source.release()
+		release, state := h.agentChatLive.beginExclusiveMutation(source)
+		if state != agentChatTurnAccepted {
+			WriteError(w, http.StatusConflict, errCodeConflict, "the source conversation is busy; wait for it to finish")
+			return
+		}
+		defer release()
+		if projectID != "" {
+			lock := h.projectMutationGate.rosterLock(projectID)
+			lock.RLock()
+			defer lock.RUnlock()
+		}
+	}
 	result, err := h.chatApplication().CreateSession(r.Context(), chatapp.CreateSessionCommand{
+		WorkspaceFrom:              workspaceFrom,
 		ResolveCapabilities:        h.resolveModelCapabilities,
 		ExpectedExecutionRevision:  req.ExpectedExecutionRevision,
 		ExpectedMembershipRevision: req.ExpectedMembershipRevision,
@@ -265,6 +293,13 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 		}
 		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
 		return
+	}
+	if workspaceFrom != nil && result.Session.WorkspaceOrigin() == workspaceFrom.SessionID {
+		// The source also became shared. A notification failure cannot
+		// roll back the committed link or justify retrying creation.
+		if source, found, err := h.agentChat.Get(r.Context(), workspaceFrom.SessionID); err == nil && found {
+			h.agentChatLive.publishSession(source)
+		}
 	}
 	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(result.Session, h.agentChatSnapshotConfig())})
 }

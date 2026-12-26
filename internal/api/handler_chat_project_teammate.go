@@ -80,6 +80,18 @@ func (h *Handler) teammateChatRestart(ctx context.Context, session chat.Session)
 	}
 	// A delegation grant and its coordination prompt end with the
 	// operator turn, even when the lead chose to work alone.
+	if session.SharedWorkspace() && session.WorkspaceOrigin() == session.ID {
+		// Once another conversation can edit the files, the old Task's
+		// workspace instructions are no longer trusted. Start a new segment
+		// with workspace prompt loading disabled, even for the original chat.
+		task, found, err := h.taskStore.GetTask(ctx, session.TaskID)
+		if err != nil || !found {
+			return false, chatapp.Conflict(chat.ErrWorkspaceSourceChanged)
+		}
+		if task.WorkspaceSystemPromptPolicy != types.WorkspaceSystemPromptExclude {
+			return true, nil
+		}
+	}
 	return interrupted || run.DelegationProviderInstance.Valid() || run.GoalProviderInstance.Valid(), nil
 }
 
@@ -94,7 +106,7 @@ func (h *Handler) prepareProjectChatTurn(ctx context.Context, session chat.Sessi
 	if err != nil {
 		return chatapp.ProjectTurn{}, nil, chatapp.Conflict(errors.New("project is being deleted"))
 	}
-	if session.TaskID == "" && session.Workspace != "" {
+	if session.TaskID == "" && session.Workspace != "" && !session.SharedWorkspace() {
 		err = h.projectConversationRoot(ctx, session.ProjectID, session.Workspace, true)
 	} else if ok, lookupErr := h.chatSessionProjectExists(ctx, session.ProjectID); lookupErr != nil {
 		err = errors.New("could not check the conversation's project")

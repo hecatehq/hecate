@@ -128,6 +128,9 @@ func (m *WorkspaceManager) planProvision(task types.Task, run types.TaskRun) (wo
 	// runtime-owned root while keeping the task's operator posture persistent
 	// or ephemeral rather than relabelling it as source-folder in_place.
 	if task.WorkspaceReuse {
+		if task.OriginKind == "chat" && (task.PersonalTeammateID != "" || task.Teammate.TeammateID != "") && source.path != task.WorkingDirectory {
+			return workspaceProvisionPlan{}, fmt.Errorf("the managed teammate workspace has moved")
+		}
 		if source.path == "" {
 			return workspaceProvisionPlan{}, fmt.Errorf("workspace reuse requires an absolute, existing working_directory or repo path")
 		}
