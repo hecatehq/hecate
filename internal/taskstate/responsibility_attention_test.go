@@ -8,15 +8,15 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
-func runStoreResponsibilityAttention(t *testing.T, store scheduleConformanceStore) {
+func runStoreResponsibilityUpdates(t *testing.T, store scheduleConformanceStore) {
 	ctx := t.Context()
-	reader := store.(ResponsibilityAttentionReader)
+	reader := store.(ResponsibilityUpdatesReader)
 	base := scheduleTestTime()
-	check := func(limit int, want ...ResponsibilityAttention) {
+	check := func(attentionLimit, reportLimit int, attention, reports []ResponsibilityUpdate) {
 		t.Helper()
-		got, err := reader.ListResponsibilityAttention(ctx, limit)
-		if err != nil || !slices.Equal(got, want) {
-			t.Fatalf("ListResponsibilityAttention(%d) = (%+v, %v), want %+v", limit, got, err, want)
+		got, err := reader.ListResponsibilityUpdates(ctx, attentionLimit, reportLimit)
+		if err != nil || !slices.Equal(got.Attention, attention) || !slices.Equal(got.Reports, reports) {
+			t.Fatalf("ListResponsibilityUpdates(%d, %d) = (%+v, %v), want attention %+v, reports %+v", attentionLimit, reportLimit, got, err, attention, reports)
 		}
 	}
 	claim := func(schedule TaskSchedule, occurrence string, next time.Time) {
@@ -78,9 +78,19 @@ func runStoreResponsibilityAttention(t *testing.T, store scheduleConformanceStor
 	}
 	second := base.Add(time.Second)
 	add("a", second, nil)
-	add("Z", second, func(*types.Task, *types.TaskRun) {})
+	add("Z", second, func(_ *types.Task, r *types.TaskRun) { r.StepCount, r.ArtifactCount = 9, 4 })
 	add("first", second.Add(time.Millisecond), func(*types.Task, *types.TaskRun) {})
 	add("fallback", time.Time{}, func(*types.Task, *types.TaskRun) {})
+	success := func(_ *types.Task, r *types.TaskRun) { r.Status = "completed" }
+	add("unfinished", time.Time{}, success)
+	add("invalid-count", second, func(_ *types.Task, r *types.TaskRun) {
+		r.Status, r.ArtifactCount = "completed", -1
+	})
+	add("empty", second, success)
+	add("daily", second, func(_ *types.Task, r *types.TaskRun) {
+		r.Status, r.StepCount, r.ArtifactCount = "completed", 8, 3
+	})
+	add("weekly", second.Add(time.Millisecond), success)
 	for id, change := range map[string]func(*types.Task, *types.TaskRun){
 		"manual": func(_ *types.Task, r *types.TaskRun) {
 			r.ScheduleID = ""
@@ -88,11 +98,15 @@ func runStoreResponsibilityAttention(t *testing.T, store scheduleConformanceStor
 			r.ScheduledFor = time.Time{}
 		},
 		"retry":         func(task *types.Task, _ *types.TaskRun) { task.LatestRunID = "other" },
-		"other-fire":    func(_ *types.Task, r *types.TaskRun) { r.ScheduleOccurrenceID = "other" },
+		"other-fire":    func(_ *types.Task, r *types.TaskRun) { r.ScheduleOccurrenceID = "other-" + r.ID },
+		"other-cron":    func(_ *types.Task, r *types.TaskRun) { r.ScheduleID = "other" },
 		"other-time":    func(_ *types.Task, r *types.TaskRun) { r.ScheduledFor = second },
 		"other-project": func(_ *types.Task, r *types.TaskRun) { r.ProjectID = "beta" },
 		"approval":      func(_ *types.Task, r *types.TaskRun) { r.Status = "awaiting_approval" },
-		"success":       func(_ *types.Task, r *types.TaskRun) { r.Status = "completed" },
+		"cancelled":     func(_ *types.Task, r *types.TaskRun) { r.Status = "cancelled" },
+		"active":        func(_ *types.Task, r *types.TaskRun) { r.Status = "running" },
+		"workflow":      func(_ *types.Task, r *types.TaskRun) { r.WorkflowVersion = "1" },
+		"assignment":    func(_ *types.Task, r *types.TaskRun) { r.AssignmentID = "work" },
 		"no-member":     func(task *types.Task, _ *types.TaskRun) { task.Teammate.MembershipRevision = " \t " },
 		"personal":      func(task *types.Task, _ *types.TaskRun) { task.Teammate.TeammateID = types.PersonalTeammateID },
 		"chat":          func(task *types.Task, _ *types.TaskRun) { task.OriginKind = "chat" },
@@ -100,9 +114,13 @@ func runStoreResponsibilityAttention(t *testing.T, store scheduleConformanceStor
 		"recall":        func(task *types.Task, _ *types.TaskRun) { task.TeammateRecall = &types.TeammateRecall{} },
 	} {
 		add(id, second.Add(time.Minute), change)
+		add("report-"+id, second.Add(time.Minute), func(task *types.Task, r *types.TaskRun) {
+			success(task, r)
+			change(task, r)
+		})
 	}
-	expected := func(id string, at time.Time) ResponsibilityAttention {
-		return ResponsibilityAttention{
+	expected := func(id string, at time.Time) ResponsibilityUpdate {
+		return ResponsibilityUpdate{
 			TaskID: id, Title: "Daily review", ProjectID: "alpha", TeammateID: "qa", TeammateName: "Ada",
 			OccurrenceID: "fire-" + id, Status: "run_failed", RunID: "run-" + id, UpdatedAt: at,
 		}
@@ -110,9 +128,16 @@ func runStoreResponsibilityAttention(t *testing.T, store scheduleConformanceStor
 	a := expected("a", second)
 	a.Status, a.RunID = "trigger_failed", ""
 	z, first, fallback := expected("Z", second), expected("first", second.Add(time.Millisecond)), expected("fallback", base)
-	check(0)
-	check(2, first, z)
-	check(100, first, z, a, fallback)
+	daily, empty, weekly := expected("daily", second), expected("empty", second), expected("weekly", second.Add(time.Millisecond))
+	daily.Status, empty.Status, weekly.Status = "completed", "completed", "completed"
+	daily.StepCount, daily.ArtifactCount = 8, 3
+	attention := []ResponsibilityUpdate{first, z, a, fallback}
+	reports := []ResponsibilityUpdate{weekly, daily, empty}
+	check(0, 0, nil, nil)
+	check(2, 0, attention[:2], nil)
+	check(0, 2, nil, reports[:2])
+	check(1, 2, attention[:1], reports[:2])
+	check(100, 100, attention, reports)
 	get := func(id string) TaskSchedule {
 		t.Helper()
 		s, ok, err := store.GetTaskScheduleByTask(ctx, id)
@@ -123,23 +148,32 @@ func runStoreResponsibilityAttention(t *testing.T, store scheduleConformanceStor
 	}
 	s := get("first")
 	claim(s, "newest", base.Add(2*time.Minute))
-	check(10, z, a, fallback)
+	check(10, 10, attention[1:], reports)
 	finish(s, TaskScheduleOccurrenceSkipped, "", base.Add(2*time.Minute))
-	check(10, z, a, fallback)
-	s = get("a")
-	s.Enabled = false
-	if _, ok, err := store.CompareAndSwapTaskSchedule(ctx, TaskScheduleCompareAndSwap{Schedule: s, ExpectedRevision: s.Revision}); err != nil || !ok {
-		t.Fatalf("pause: %v, %v", ok, err)
+	check(10, 10, attention[1:], reports)
+	s = get("weekly")
+	claim(s, "newest-weekly", base.Add(2*time.Minute))
+	check(10, 10, attention[1:], reports[1:])
+	finish(s, TaskScheduleOccurrenceSkipped, "", base.Add(2*time.Minute))
+	check(10, 10, attention[1:], reports[1:])
+	for _, id := range []string{"a", "daily"} {
+		s = get(id)
+		s.Enabled = false
+		if _, ok, err := store.CompareAndSwapTaskSchedule(ctx, TaskScheduleCompareAndSwap{Schedule: s, ExpectedRevision: s.Revision}); err != nil || !ok {
+			t.Fatalf("pause: %v, %v", ok, err)
+		}
 	}
-	check(10, z, fallback)
-	s = get("fallback")
-	s.Kind, s.CronExpression, s.RunAt = TaskScheduleKindOnce, "", s.NextRunAt
-	if _, ok, err := store.CompareAndSwapTaskSchedule(ctx, TaskScheduleCompareAndSwap{Schedule: s, ExpectedRevision: s.Revision}); err != nil || !ok {
-		t.Fatalf("switch to once: %v, %v", ok, err)
+	check(10, 10, []ResponsibilityUpdate{z, fallback}, reports[2:])
+	for _, id := range []string{"fallback", "empty"} {
+		s = get(id)
+		s.Kind, s.CronExpression, s.RunAt = TaskScheduleKindOnce, "", s.NextRunAt
+		if _, ok, err := store.CompareAndSwapTaskSchedule(ctx, TaskScheduleCompareAndSwap{Schedule: s, ExpectedRevision: s.Revision}); err != nil || !ok {
+			t.Fatalf("switch to once: %v, %v", ok, err)
+		}
 	}
-	check(10, z)
+	check(10, 10, []ResponsibilityUpdate{z}, nil)
 	s = get("Z")
 	claim(s, "malformed", base.Add(2*time.Minute))
 	finish(s, TaskScheduleOccurrenceFailed, "run-Z", base.Add(2*time.Minute))
-	check(10)
+	check(10, 10, nil, nil)
 }

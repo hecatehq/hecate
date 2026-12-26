@@ -103,6 +103,11 @@ or resolve from stale inbox state. Preserve draft and discard navigation guards.
 Keep approvals first, independent of the teammate inbox request and errors.
 Hiding applies only to the exact teammate event in the current tab. Navigate
 to the original Chat or Task; never start work from a notification.
+Keep completed responsibility reports out of the action count. Show only
+metadata in the inbox. Don't fall back to a different Run for stale report
+links. Render the unverified answer from the selected Task
+and Run's own final summary artifact; never substitute activity, conversation
+or tool output for a missing answer.
 
 Organize the UI around operator jobs, not components:
 

@@ -1,4 +1,4 @@
-// Package teammateinbox projects attention signals from their current owners.
+// Package teammateinbox projects attention signals and reports from their owners.
 // Reading the inbox must not reconcile, resume or acknowledge work.
 package teammateinbox
 
@@ -14,13 +14,14 @@ import (
 )
 
 const (
-	limit = 50
+	limit       = 50
+	reportLimit = 20
 	// Bound candidate reads even if every recent goal is still running.
 	goalWindow = 200
 )
 
 type Tasks interface {
-	taskstate.ResponsibilityAttentionReader
+	taskstate.ResponsibilityUpdatesReader
 	ActiveGoalSessions(context.Context, []string) (map[string]bool, error)
 }
 
@@ -29,6 +30,15 @@ type Item struct {
 	UpdatedAt                                           time.Time
 	SessionID, GoalID, TurnID                           string
 	TaskID, Title, OccurrenceID, RunID                  string
+}
+
+// Reports have their own budget: successful work must never displace a
+// request for attention or change the meaning of HasMore.
+type Snapshot struct {
+	Items           []Item
+	HasMore         bool
+	Reports         []taskstate.ResponsibilityUpdate
+	ReportsHaveMore bool
 }
 
 // Use the same typed goal reducer and live overlay as a conversation. A
@@ -48,10 +58,10 @@ func candidate(session chat.Session) (Item, bool) {
 		TeammateName: g.Teammate.Name, UpdatedAt: session.UpdatedAt.UTC(), SessionID: session.ID, GoalID: g.ID, TurnID: g.TurnID}, true
 }
 
-func List(ctx context.Context, chats chat.GoalInboxReader, tasks Tasks, overlay func(chat.Session) chat.Session) ([]Item, bool, error) {
+func List(ctx context.Context, chats chat.GoalInboxReader, tasks Tasks, overlay func(chat.Session) chat.Session) (Snapshot, error) {
 	sessions, err := chats.ListGoalInbox(ctx, goalWindow+1)
 	if err != nil {
-		return nil, false, err
+		return Snapshot{}, err
 	}
 	more := len(sessions) > goalWindow
 	var goals []Item
@@ -66,12 +76,12 @@ func List(ctx context.Context, chats chat.GoalInboxReader, tasks Tasks, overlay 
 	if len(ids) > 0 {
 		active, err = tasks.ActiveGoalSessions(ctx, ids)
 		if err != nil {
-			return nil, false, err
+			return Snapshot{}, err
 		}
 	}
-	failures, err := tasks.ListResponsibilityAttention(ctx, limit+1)
+	updates, err := tasks.ListResponsibilityUpdates(ctx, limit+1, reportLimit+1)
 	if err != nil {
-		return nil, false, err
+		return Snapshot{}, err
 	}
 	var items []Item
 	for _, c := range goals {
@@ -80,12 +90,17 @@ func List(ctx context.Context, chats chat.GoalInboxReader, tasks Tasks, overlay 
 		}
 		items = append(items, c)
 	}
-	for _, row := range failures {
+	for _, row := range updates.Attention {
 		items = append(items, Item{Source: "responsibility", Status: row.Status, ProjectID: row.ProjectID, TeammateID: row.TeammateID,
 			TeammateName: row.TeammateName, UpdatedAt: row.UpdatedAt.UTC(), TaskID: row.TaskID, Title: row.Title, OccurrenceID: row.OccurrenceID, RunID: row.RunID})
 	}
 	slices.SortFunc(items, func(a, b Item) int {
 		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(a.Source, b.Source), cmp.Compare(a.SessionID, b.SessionID), cmp.Compare(a.TaskID, b.TaskID))
 	})
-	return items[:min(len(items), limit)], more || len(items) > limit, nil
+	return Snapshot{
+		Items:           items[:min(len(items), limit)],
+		HasMore:         more || len(items) > limit,
+		Reports:         updates.Reports[:min(len(updates.Reports), reportLimit)],
+		ReportsHaveMore: len(updates.Reports) > reportLimit,
+	}, nil
 }

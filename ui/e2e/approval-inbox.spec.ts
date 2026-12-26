@@ -60,7 +60,7 @@ async function setupGoal(page: Page) {
   );
   await page.goto("/tasks");
   const trigger = page.getByRole("button", { name: "Waiting for you · 1" });
-  const dialog = page.getByRole("dialog", { name: "Waiting for you" });
+  const dialog = page.getByRole("dialog", { name: "Inbox" });
   const openGoal = dialog.getByRole("button", {
     name: /^Athena · Goal needs input · E2E workspace · Chat/,
   });
@@ -181,6 +181,127 @@ for (const run of [false, true]) {
     await expect(page).toHaveURL(run ? /task=scheduled&run=r1/ : /task=scheduled$/);
   });
 }
+
+test("open a proactive report on a phone, even when a newer run exists by the time it opens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  const task = {
+    id: "scheduled",
+    title: "Check builds",
+    status: "completed",
+    latest_run_id: "newer",
+    project_id: "proj_e2e",
+    execution_kind: "agent_loop",
+    teammate: { teammate_id: "tm", name: "Athena", membership_revision: "rev", role_id: "qa" },
+  };
+  const run = {
+    id: "run-1",
+    status: "completed",
+    task_id: task.id,
+    project_id: task.project_id,
+    number: 1,
+    model_call_count: 1,
+    schedule_id: "schedule",
+    schedule_occurrence_id: "occ",
+    scheduled_for: "2026-03-16T12:00:00Z",
+    artifact_count: 1,
+  };
+  const artifact = {
+    id: "answer",
+    task_id: task.id,
+    run_id: run.id,
+    kind: "summary",
+    name: "agent-final-answer.txt",
+    storage_kind: "inline",
+    mime_type: "text/plain",
+    status: "ready",
+    content_text: "Two builds need investigation.",
+  };
+  const writes: string[] = [];
+  const reads: string[] = [];
+  await page.route(/\/hecate\/v1\/task(s|-schedules)\b/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() !== "GET") writes.push(path);
+    if (path.endsWith("/artifacts")) reads.push(path);
+    if (path.endsWith("/stream")) {
+      const event = { data: { run, terminal: true, sequence: 1, activity: [], artifacts: [] } };
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: `data: ${JSON.stringify(event)}\n\n`,
+      });
+    }
+    const data = path.endsWith("/tasks")
+      ? [task]
+      : path.endsWith("/scheduled")
+        ? task
+        : path.endsWith("/runs")
+          ? [{ ...run, id: "newer", number: 2, schedule_occurrence_id: "next" }, run]
+          : path.endsWith("/run-1/artifacts")
+            ? [artifact]
+            : [];
+    return route.fulfill({ json: { object: "list", data } });
+  });
+  await page.route("/hecate/v1/teammate-inbox", (route) =>
+    route.fulfill({
+      json: {
+        object: "teammate_inbox",
+        data: [],
+        has_more: false,
+        reports_have_more: false,
+        reports: [
+          {
+            source: "responsibility",
+            task_id: task.id,
+            title: task.title,
+            project_id: task.project_id,
+            teammate_id: task.teammate.teammate_id,
+            teammate_name: task.teammate.name,
+            occurrence_id: run.schedule_occurrence_id,
+            run_id: run.id,
+            status: "completed",
+            updated_at: new Date().toISOString(),
+            step_count: 2,
+            artifact_count: 1,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Reports · 1" }).click();
+  const dialog = page.getByRole("dialog", { name: "Inbox" });
+  const link = dialog.getByRole("button", { name: /^Athena · Check builds/ });
+  await expect(link).toBeVisible();
+  await expect(dialog).not.toContainText(artifact.content_text);
+  expect(reads).toEqual([]);
+  const stream = page.waitForResponse(/\/run-1\/stream\?/);
+  await link.click();
+  await stream;
+  await expect(page).toHaveURL(/task=scheduled&run=run-1/);
+  await expect(page.getByRole("region", { name: "Teammate report" })).toContainText(
+    artifact.content_text,
+  );
+  await expect(page.getByRole("heading", { name: "Teammate report" })).toBeFocused();
+  expect(reads).toEqual(["/hecate/v1/tasks/scheduled/runs/run-1/artifacts"]);
+  await page.getByRole("button", { name: "Back to tasks" }).click();
+  await expect(page.getByRole("region", { name: "Teammate report" })).toBeHidden();
+  await page.getByRole("button", { name: "Reports · 1" }).click();
+  await link.click();
+  await expect(page.getByRole("heading", { name: "Teammate report" })).toBeFocused();
+  // A stale event can't substitute a different run, even if the Task still exists.
+  await page.route("/hecate/v1/tasks/scheduled/runs", (route) =>
+    route.fulfill({
+      json: { object: "list", data: [{ ...run, id: "newer", schedule_occurrence_id: "next" }] },
+    }),
+  );
+  await page.getByRole("button", { name: "Reports · 1" }).click();
+  await link.click();
+  await expect(page.getByText(/This teammate report is no longer available/)).toBeVisible();
+  await expect(page.getByText(artifact.content_text)).toHaveCount(0);
+  expect(reads.some((path) => path.includes("/newer/"))).toBe(false);
+  expect(writes).toEqual([]);
+});
 
 test("review a native decision from the global inbox", async ({ page }) => {
   const task = {

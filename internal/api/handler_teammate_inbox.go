@@ -26,10 +26,18 @@ type teammateInboxItem struct {
 	RunID        string    `json:"run_id,omitempty"`
 }
 
+type teammateInboxReport struct {
+	teammateInboxItem
+	StepCount     int `json:"step_count"`
+	ArtifactCount int `json:"artifact_count"`
+}
+
 type teammateInboxResponse struct {
-	Object  string              `json:"object"`
-	Data    []teammateInboxItem `json:"data"`
-	HasMore bool                `json:"has_more"`
+	Object          string                `json:"object"`
+	Data            []teammateInboxItem   `json:"data"`
+	HasMore         bool                  `json:"has_more"`
+	Reports         []teammateInboxReport `json:"reports"`
+	ReportsHaveMore bool                  `json:"reports_have_more"`
 }
 
 func (h *Handler) HandleTeammateInbox(w http.ResponseWriter, r *http.Request) {
@@ -44,13 +52,13 @@ func (h *Handler) HandleTeammateInbox(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusServiceUnavailable, errCodeGatewayError, "Teammate inbox unavailable.")
 		return
 	}
-	rows, more, err := teammateinbox.List(ctx, chats, tasks, h.agentChatLive.overlayGoal)
+	inbox, err := teammateinbox.List(ctx, chats, tasks, h.agentChatLive.overlayGoal)
 	if err != nil {
 		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, "Could not load teammate inbox.")
 		return
 	}
-	items := make([]teammateInboxItem, 0, len(rows))
-	for _, row := range rows {
+	items := make([]teammateInboxItem, 0, len(inbox.Items))
+	for _, row := range inbox.Items {
 		items = append(items, teammateInboxItem{
 			Source: row.Source, Status: row.Status, ProjectID: row.ProjectID,
 			TeammateID: row.TeammateID, TeammateName: row.TeammateName, UpdatedAt: row.UpdatedAt,
@@ -58,5 +66,19 @@ func (h *Handler) HandleTeammateInbox(w http.ResponseWriter, r *http.Request) {
 			TaskID: row.TaskID, Title: row.Title, OccurrenceID: row.OccurrenceID, RunID: row.RunID,
 		})
 	}
-	WriteJSON(w, http.StatusOK, teammateInboxResponse{Object: "teammate_inbox", Data: items, HasMore: more})
+	reports := make([]teammateInboxReport, 0, len(inbox.Reports))
+	for _, row := range inbox.Reports {
+		reports = append(reports, teammateInboxReport{
+			teammateInboxItem: teammateInboxItem{
+				Source: "responsibility", Status: row.Status, ProjectID: row.ProjectID,
+				TeammateID: row.TeammateID, TeammateName: row.TeammateName, UpdatedAt: row.UpdatedAt.UTC(),
+				TaskID: row.TaskID, Title: row.Title, OccurrenceID: row.OccurrenceID, RunID: row.RunID,
+			},
+			StepCount: row.StepCount, ArtifactCount: row.ArtifactCount,
+		})
+	}
+	WriteJSON(w, http.StatusOK, teammateInboxResponse{
+		Object: "teammate_inbox", Data: items, HasMore: inbox.HasMore,
+		Reports: reports, ReportsHaveMore: inbox.ReportsHaveMore,
+	})
 }

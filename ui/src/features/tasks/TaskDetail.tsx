@@ -35,6 +35,7 @@ import { TranscriptActivityTimeline } from "../transcript/TranscriptActivityTime
 import { TranscriptMarkdown } from "../transcript/TranscriptMarkdown";
 
 import { RunSummary } from "./RunSummary";
+import { TeammateReport } from "./TeammateReport";
 import { AgentConversationView } from "./TaskAgentConversation";
 import { TaskRunRecovery } from "./TaskRunRecovery";
 import {
@@ -572,7 +573,7 @@ type Props = {
   selectedRunID: string;
   events: TaskRunEventRecord[];
   steps: TaskStepRecord[];
-  artifacts: TaskArtifactRecord[];
+  artifacts: TaskArtifactRecord[] | null;
   activity: TaskActivityRecord[];
   approvals: TaskApprovalRecord[];
   // streamModelCallCosts holds per-model-call LLM spend pushed by the SSE stream
@@ -638,7 +639,7 @@ export function TaskDetail({
   selectedRunID,
   events,
   steps,
-  artifacts,
+  artifacts: loadedArtifacts,
   activity,
   approvals,
   streamModelCallCosts,
@@ -675,10 +676,14 @@ export function TaskDetail({
 }: Props) {
   const termRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const reportRef = useRef<HTMLHeadingElement>(null);
   const stepButtons = useRef(new Map<string, HTMLButtonElement>());
   const [runPickerOpen, setRunPickerOpen] = useState(false);
   const [expandedStepID, setExpandedStepID] = useState<string>("");
   const [previewPatchID, setPreviewPatchID] = useState<string>("");
+  const artifacts = loadedArtifacts ?? [];
+  const detailRun =
+    run && run.task_id === task.id && run.id === selectedRunID && !taskDetailLoadError ? run : null;
   const stdoutArtifact = artifacts.find((a) => a.kind === "stdout") ?? null;
   const stderrArtifact = artifacts.find((a) => a.kind === "stderr") ?? null;
   const conversationArtifact = artifacts.find((a) => a.kind === "agent_conversation") ?? null;
@@ -763,7 +768,10 @@ export function TaskDetail({
 
   useEffect(() => {
     if (!focusRequestNonce || focusRequestNonce < 1 || !titleRef.current) return;
-    titleRef.current.focus({ preventScroll: true });
+    if (reportRef.current) {
+      reportRef.current.focus({ preventScroll: true });
+      reportRef.current.scrollIntoView?.({ block: "start" });
+    } else titleRef.current.focus({ preventScroll: true });
     onFocusRequestHandled?.(focusRequestNonce);
   }, [focusRequestNonce, onFocusRequestHandled]);
 
@@ -1181,6 +1189,15 @@ export function TaskDetail({
             </p>
           </div>
         )}
+        {detailRun && (
+          <TeammateReport
+            key={detailRun.id}
+            task={task}
+            run={detailRun}
+            artifacts={loadedArtifacts}
+            headingRef={reportRef}
+          />
+        )}
         {run && (
           <div
             style={{
@@ -1428,23 +1445,19 @@ export function TaskDetail({
           </div>
         )}
 
-        {run &&
-          run.task_id === task.id &&
-          run.id === selectedRunID &&
-          !taskDetailLoadError &&
-          !effectiveWorkflowMode && (
-            <RunSummary
-              run={run}
-              steps={steps}
-              artifacts={artifacts}
-              onInspect={(step) => {
-                setExpandedStepID(hasStepDetail(step) ? step.id : "");
-                const target = stepButtons.current.get(step.id);
-                target?.focus();
-                target?.scrollIntoView?.({ block: "center" });
-              }}
-            />
-          )}
+        {detailRun && !effectiveWorkflowMode && (
+          <RunSummary
+            run={detailRun}
+            steps={steps}
+            artifacts={artifacts}
+            onInspect={(step) => {
+              setExpandedStepID(hasStepDetail(step) ? step.id : "");
+              const target = stepButtons.current.get(step.id);
+              target?.focus();
+              target?.scrollIntoView?.({ block: "center" });
+            }}
+          />
+        )}
         {visibleEvents.length > 0 && (
           <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
             <div className="kicker" style={{ marginBottom: 8 }}>

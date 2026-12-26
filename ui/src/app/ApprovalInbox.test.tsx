@@ -35,6 +35,14 @@ const responsibility = {
   title: "Test changes",
   status: "trigger_failed",
 } as const;
+const report = {
+  ...responsibility,
+  status: "completed",
+  run_id: "run-1",
+  step_count: 3,
+  artifact_count: 1,
+} as const;
+const withReport = { ...teammateInbox, reports: [report], reports_have_more: false };
 const snapshot: PendingApprovalsResponse = {
   object: "pending_approvals",
   data: [
@@ -84,6 +92,71 @@ it.each(["Task · shell command", "Test agent · file write"])(
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   },
 );
+it("keeps reports below pending work and out of its count", async () => {
+  fetchTeammates.mockResolvedValue({ ...withReport, data: [goal] });
+  const { user, onReview } = setup();
+  await user.click(await screen.findByRole("button", { name: "Waiting for you · 3" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const reports = await dialog.findByRole("region", { name: "Reports" });
+  expect(dialog.getAllByRole("region").map((el) => el.getAttribute("aria-label"))).toEqual([
+    "Approvals",
+    "Teammates",
+    "Reports",
+  ]);
+  await user.click(
+    within(reports).getByRole("button", {
+      name: /^Athena · Test changes · My project · 3 steps · 1 artifact ·/,
+    }),
+  );
+  expect(onReview).toHaveBeenCalledWith(report);
+});
+
+it("hides one report without muting the next occurrence or claiming it needs action", async () => {
+  fetchApprovals.mockResolvedValue({ ...snapshot, data: [] });
+  fetchTeammates.mockResolvedValue(withReport);
+  const { user, onReview } = setup();
+  const trigger = await screen.findByRole("button", { name: "Reports · 1" });
+  expect(trigger).toHaveAttribute("data-waiting", "false");
+  await user.click(trigger);
+  await user.click(await screen.findByRole("button", { name: /Hide for this session/ }));
+  expect(trigger).toHaveTextContent(/^Inbox$/);
+  expect(screen.getByRole("button", { name: /Show hidden/ })).toHaveFocus();
+  const next = {
+    ...report,
+    occurrence_id: "next",
+    run_id: "run-2",
+    step_count: 1,
+    artifact_count: 0,
+  };
+  fetchTeammates.mockResolvedValue({ ...withReport, reports: [next] });
+  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  await user.click(await screen.findByRole("button", { name: /^Athena .*1 step · 0 artifacts/ }));
+  expect(onReview).toHaveBeenCalledWith(next);
+});
+
+it.each(
+  [
+    [null],
+    [{ ...report, run_id: "" }],
+    [{ ...report, status: "failed" }],
+    [{ ...report, step_count: -1 }],
+    [{ ...report, artifact_count: 1.5 }],
+    [{ ...report, title: {} }],
+    Array.from({ length: 21 }, () => report),
+  ].map((rows) => ({ rows })),
+)("keeps alerts and approvals usable if reports are malformed ($#)", async ({ rows }) => {
+  fetchTeammates.mockResolvedValue({
+    ...withReport,
+    data: [goal],
+    reports: rows,
+  } as TeammateInboxResponse);
+  const { user } = setup();
+  await user.click(await screen.findByRole("button", { name: "Waiting for you · 3 · partial" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load reports");
+  expect(screen.getByRole("button", { name: /^Athena · Goal needs input/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /Task · shell command/ })).toBeEnabled();
+});
+
 it("distinguishes an unavailable feed from an empty inbox and restores focus", async () => {
   fetchApprovals.mockRejectedValue(new Error("private diagnostic"));
   const { user } = setup();
