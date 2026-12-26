@@ -116,6 +116,12 @@ use the reviewed Chat profile for a new conversation. Keep the quote out
 of create requests, detached drafts and recovery. Seed only a confirmed,
 still-current conversation with an untouched composer; never auto-send.
 
+Automatic report reviews belong to the recipient Task's Schedule. Filter
+the picker to current peers with enabled cron or failure-triggered work,
+show the reviewer policy, route, ceiling and excerpt disclosure, and reset
+consent on source changes. Keep pause and removal available without a
+successful picker load. Inbox stays read-only.
+
 Organize the UI around operator jobs, not components:
 
 - Understand local runtime readiness and current configuration.

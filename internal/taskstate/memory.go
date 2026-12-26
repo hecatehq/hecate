@@ -157,15 +157,10 @@ func (s *MemoryStore) DeleteTask(_ context.Context, id string) error {
 			delete(s.artifacts, k)
 		}
 	}
+	s.pauseEventTriggersLocked(id, false)
 	for scheduleID, schedule := range s.schedules {
 		if schedule.TaskID == id {
 			s.deleteTaskScheduleLocked(scheduleID)
-		} else if schedule.SourceTaskID == id && schedule.Enabled {
-			schedule.Enabled, schedule.PendingRunID, schedule.NextRunAt = false, "", time.Time{}
-			schedule.Revision++
-			schedule.UpdatedAt = time.Now().UTC()
-			s.schedules[scheduleID] = schedule
-			s.skipEventClaimsLocked(schedule)
 		}
 	}
 	for key, occurrence := range s.occurrences {
@@ -690,6 +685,8 @@ func (s *MemoryStore) ApplyRunTerminalTransition(_ context.Context, tr TerminalR
 		s.storeRunLocked(run)
 		if run.Status == "failed" {
 			s.signalFailureLocked(storedTask, run.ID, finishedAt)
+		} else if run.Status == "completed" && run.ScheduleID != "" && storedTask.IsTeammateResponsibility() {
+			s.signalReportLocked(storedTask, run, finishedAt)
 		}
 	}
 	if tr.ApprovalResolution != nil {

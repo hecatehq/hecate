@@ -241,7 +241,7 @@ func hydrateConversation(spec ExecutionSpec) ([]types.Message, *types.Message) {
 	if spec.InputMessage != nil {
 		messages = append(messages, *spec.InputMessage)
 	} else {
-		messages = append(messages, types.Message{Role: "user", Content: spec.Task.Prompt})
+		messages = append(messages, types.Message{Role: "user", Content: scheduledReviewPrompt(spec.Task, spec.Run)})
 	}
 	return messages, nil
 }

@@ -828,6 +828,14 @@ promoted to the system prompt. The source must still resolve to the saved
 canonical path, outside the managed workspace tree and its ancestors. No
 selected source means an empty workspace, never the runtime's current directory.
 
+For an [automatic report review](../operator/projects.md#automatic-report-reviews),
+admission freezes the bounded final-answer excerpt on the reviewer's Run,
+not the Task. A fresh conversation quotes it as untrusted evidence in the
+user message, never in the system prompt. Recovery uses the frozen input
+or the existing conversation without appending it twice. Same-input retries
+and resumes retain the original excerpt, not the schedule receipt. Other
+scheduled runs do not inherit the excerpt.
+
 ## Task Run activity in the UI
 
 Task Detail renders the run's normalized activity array as the primary

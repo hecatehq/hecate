@@ -7,6 +7,7 @@ import {
   ApiError,
   createTeammateResponsibility,
   deleteTaskSchedule,
+  getProjectRoster,
   getTask,
   getTasks,
   getTaskScheduleOccurrences,
@@ -21,6 +22,7 @@ import { ProjectRecurringWork } from "./ProjectRecurringWork";
 vi.mock("../../lib/api", async (original) => ({
   ...(await original<typeof import("../../lib/api")>()),
   createTeammateResponsibility: vi.fn(),
+  getProjectRoster: vi.fn(),
   getTeammateResponsibilities: vi.fn(),
   getTask: vi.fn(),
   getTasks: vi.fn(),
@@ -215,11 +217,91 @@ describe("Recurring teammate work", () => {
     await screen.findByText(/Last occurrence/);
     vi.mocked(getTasks).mockRejectedValueOnce(new Error("down"));
     await user.click(button("Edit schedule"));
-    await screen.findByText(/Failed Task build · Run failed-build/);
+    await screen.findByText(/Source Task build · Run failed-build/);
     await screen.findByText(/Could not load project Tasks/);
     expect(button("Save schedule")).toBeDisabled();
     await user.click(screen.getByLabelText(/Schedule enabled/));
     expect(button("Save schedule")).toBeEnabled();
+  });
+
+  it("requires explicit consent for another current member's active recurring reports and always allows pause", async () => {
+    const reviewer = { ...task, report_trigger_reviewer: true, budget_micros_usd: 250000 };
+    vi.mocked(getTeammateResponsibilities).mockResolvedValueOnce({
+      object: "teammate_responsibilities",
+      data: [reviewer],
+      has_more: false,
+    });
+    vi.mocked(getTask).mockResolvedValueOnce({ object: "task", data: reviewer });
+    const sender = { ...member, teammate_id: "hermes", membership_revision: "m2" };
+    vi.mocked(getProjectRoster).mockResolvedValue({
+      object: "project_roster",
+      data: [member, sender],
+    });
+    const source = {
+      ...task,
+      id: "check",
+      title: "Check changes",
+      report_trigger_candidate: true,
+      teammate: { teammate_id: "hermes", role_id: "", membership_revision: "m2", name: "Hermes" },
+    };
+    vi.mocked(getTasks).mockResolvedValueOnce({
+      object: "tasks",
+      data: [
+        source,
+        { ...source, id: "more" },
+        { ...source, id: "paused" },
+        { ...source, id: "review" },
+        { ...source, id: "stale", teammate: { ...source.teammate, membership_revision: "m1" } },
+        { ...source, id: "same", teammate: task.teammate },
+        { ...source, id: "foreign", project_id: "other" },
+      ],
+    });
+    const save = {
+      kind: "teammate_report",
+      source_task_id: "check",
+      timezone: "UTC",
+      enabled: true,
+    } as const;
+    vi.mocked(upsertTaskSchedule).mockResolvedValueOnce({
+      object: "task_schedule",
+      data: { ...schedule, ...save, cron_expression: undefined, next_run_at: undefined },
+    });
+    const { user } = setup();
+    await user.click(await screen.findByRole("button", { name: "Review Look for regressions" }));
+    await user.click(await screen.findByRole("button", { name: "Set schedule" }));
+    vi.mocked(getTaskSchedules).mockResolvedValueOnce({
+      object: "task_schedules",
+      data: [
+        { ...schedule, task_id: "check" },
+        { ...schedule, task_id: "more", kind: "task_failed" },
+        { ...schedule, task_id: "paused", enabled: false },
+        { ...schedule, task_id: "review", kind: "teammate_report" },
+        { ...schedule, task_id: "stale" },
+      ],
+    });
+    await user.click(screen.getByLabelText("When a teammate reports"));
+    await screen.findByRole("option", { name: "Hermes · Check changes · check" });
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(screen.getByText(/1,600 characters/)).toBeVisible();
+    expect(screen.getByText(/Ceiling per run: \$0.250000/)).toBeVisible();
+    const select = screen.getByLabelText("Review reports from");
+    const confirm = screen.getByLabelText(/Share future excerpts/);
+    expect(confirm).toBeDisabled();
+    await user.selectOptions(select, "more");
+    await user.click(confirm);
+    await user.selectOptions(select, "check");
+    expect(confirm).not.toBeChecked();
+    expect(button("Save schedule")).toBeDisabled();
+    await user.click(confirm);
+    await user.click(button("Save schedule"));
+    expect(upsertTaskSchedule).toHaveBeenCalledWith(task.id, save);
+    await screen.findByText("Automatic report review");
+    vi.mocked(getTasks).mockRejectedValueOnce(new Error("down"));
+    await user.click(button("Edit schedule"));
+    await screen.findByText(/Could not load project Tasks/);
+    await user.click(screen.getByLabelText(/Schedule enabled/));
+    await user.click(button("Save schedule"));
+    expect(upsertTaskSchedule).toHaveBeenLastCalledWith(task.id, { ...save, enabled: false });
   });
 
   it("creates an unscheduled Task, reviews the returned policy and retries only a rejected schedule", async () => {

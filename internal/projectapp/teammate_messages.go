@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/hecatehq/hecate/internal/projectruntime"
 	"github.com/hecatehq/hecate/internal/taskstate"
@@ -157,32 +156,11 @@ func (b Mailbox) review(ctx context.Context, m projectruntime.TeammateMessage) (
 		a.MimeType != "text/plain" || a.StorageKind != "inline" || a.Status != "ready" {
 		return zero, ErrMessageUnavailable
 	}
-	excerpt, short := messageExcerpt(a.ContentText)
+	excerpt, short := taskstate.TeammateReportExcerpt(a.ContentText)
 	if excerpt == "" {
 		return zero, ErrMessageUnavailable
 	}
 	m.Digest = shareDigest("teammate-message-v1", from.ProjectID, from.TeammateID, from.RoleID, from.MembershipRevision, to.TeammateID,
 		to.RoleID, to.MembershipRevision, t.ID, run.ID, a.ID, a.ContentText, excerpt, short)
 	return MessageReview{Reference: m, Excerpt: excerpt, Truncated: short}, nil
-}
-
-// Keep the preview inert, with all line separators visible for quoting.
-func messageExcerpt(answer string) (string, bool) {
-	const limit = 1600
-	text := strings.TrimSpace(strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u2028", "\n", "\u2029", "\n").Replace(answer))
-	var out strings.Builder
-	lines, n := 1, 0
-	for _, r := range text {
-		if n == limit || (r == '\n' && lines == 16) {
-			return out.String(), true
-		}
-		if r == '\n' {
-			lines++
-		} else if r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
-			r = unicode.ReplacementChar
-		}
-		out.WriteRune(r)
-		n++
-	}
-	return out.String(), false
 }

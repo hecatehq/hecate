@@ -351,7 +351,7 @@ export type CreateTaskPayload = {
 };
 
 export type UpsertTaskSchedulePayload = {
-  kind: "once" | "cron" | "task_failed";
+  kind: "once" | "cron" | "task_failed" | "teammate_report";
   source_task_id?: string;
   timezone: string;
   enabled: boolean;
@@ -1877,6 +1877,7 @@ export async function getTask(taskID: string): Promise<TaskResponse> {
 export async function getTaskSchedules(taskIDs: string[]): Promise<TaskSchedulesResponse> {
   const params = new URLSearchParams();
   taskIDs.forEach((taskID) => params.append("task_id", taskID));
+  if (taskIDs.length > 100) params.set("limit", "200");
   return fetchJSON<TaskSchedulesResponse>(`${HECATE_API}/task-schedules?${params.toString()}`);
 }
 

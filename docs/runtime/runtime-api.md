@@ -563,8 +563,17 @@ kinds are:
   `source_task_id` for one different Task in the same project. Conversations,
   Tasks with private recall and other teammate responsibilities cannot be
   watched. Eligible project Task items expose `failure_trigger_source: true`;
-  admission rechecks eligibility. No `run_at` or `cron_expression`; the response uses UTC. Other
-  schedule kinds reject nonempty `source_task_id`.
+  admission rechecks eligibility.
+- `teammate_report` — only on a separate project teammate responsibility
+  with a positive `budget_micros_usd`, a frozen read-only tools policy and
+  no network, browser or MCP access. Requires `source_task_id` for another
+  member's enabled `cron` or `task_failed` responsibility in the same project.
+  Task fields `report_trigger_candidate` and `report_trigger_reviewer` indicate
+  static eligibility, not permission to start. Enabling and each start
+  recheck both original memberships.
+
+Event schedules reject `run_at` and `cron_expression` and use UTC. Timed
+schedules reject nonempty `source_task_id`.
 
 `timezone` must be an IANA name such as `Europe/Madrid` or `UTC`; the
 process-local pseudo-zone `Local` is rejected. Cron evaluation follows that
@@ -613,14 +622,36 @@ on enrollment or re-enable. Each claimed occurrence records `source_task_id`
 and `source_run_id` for inspection, not model input. The reacting Task
 retains its own frozen prompt, workspace policy and permissions. Pausing
 or changing the subscription clears pending failures and skips unstarted
-event claims. Switching to a failure trigger also skips unstarted timer
-claims. Deleting the source Task pauses its watchers.
+event claims. Switching schedule kinds also skips unstarted claims, including
+switching between one-off and recurring timers. Deleting the source Task
+pauses its watchers.
+
+Automatic review example (PUT on the reviewer's Task):
+
+```json
+{
+  "kind": "teammate_report",
+  "source_task_id": "task_athena_build_check",
+  "enabled": true
+}
+```
+
+Enabling authorizes future disclosure of up to 16 lines or 1,600 characters
+of each new successful scheduled final answer to the reviewer's model.
+Pending and claimed references follow the same coalescing, pause, deletion
+and no-backfill rules as failures. A manual start, retry, one-off or review
+cannot publish a signal. If the source Schedule is paused, deleted or made
+ineligible, dependent review schedules are paused too. No source Run output
+is included in the schedule or occurrence response. An unavailable or
+ambiguous final answer fails that occurrence without creating a Run.
+The one-Run limit applies per claimed occurrence per reviewer Task; separate
+enabled subscriptions to the same source each authorize a separate review.
 
 An occurrence is durable trigger history with `id`, `task_id`, `schedule_id`,
 `scheduled_for`, `status`, `claimed_at`, and optional `run_id`, `error`, and
 `completed_at`. Status is `claimed`, `started`, `skipped`, or `failed`.
 `started` links to the ordinary Run created for that occurrence. `skipped`
-means another Run for the Task was already active or the failure subscription
+means another Run for the Task was already active or the trigger
 changed before admission; Hecate does not queue a
 backlog behind it. `failed` means the trigger was claimed but Hecate could not
 start the Run.

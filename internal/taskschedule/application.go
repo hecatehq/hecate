@@ -30,7 +30,7 @@ const maxScheduleUpdateAttempts = 8
 
 // TeammateAdmission pins the reviewed membership through the schedule write.
 // It grants no future run authority: the runner checks each occurrence anew.
-type TeammateAdmission func(context.Context, types.Task) (context.Context, func(), error)
+type TeammateAdmission func(ctx context.Context, task types.Task, reportSource *types.Task) (context.Context, func(), error)
 
 type Application struct {
 	store         taskstate.ScheduleStore
@@ -96,12 +96,19 @@ func (app *Application) Upsert(ctx context.Context, cmd UpsertCommand) (taskstat
 	if cmd.Enabled && task.TeammateRecall != nil {
 		return taskstate.TaskSchedule{}, apperrors.Validation(ErrPrivateRecallCannotBeScheduled)
 	}
+	var reportSource *types.Task
+	if cmd.Enabled && strings.TrimSpace(cmd.Kind) == taskstate.TaskScheduleKindTeammateReport {
+		reportSource, err = app.reportSource(ctx, task, strings.TrimSpace(cmd.SourceTaskID))
+		if err != nil {
+			return taskstate.TaskSchedule{}, err
+		}
+	}
 	if cmd.Enabled && task.Teammate != (types.TaskTeammate{}) {
 		if app.beginTeammate == nil {
 			return taskstate.TaskSchedule{}, ErrTeammateAdmissionUnavailable
 		}
 		var release func()
-		ctx, release, err = app.beginTeammate(ctx, task)
+		ctx, release, err = app.beginTeammate(ctx, task, reportSource)
 		if err != nil {
 			return taskstate.TaskSchedule{}, err
 		}
@@ -141,14 +148,20 @@ func (app *Application) Upsert(ctx context.Context, cmd UpsertCommand) (taskstat
 			}
 			return taskstate.TaskSchedule{}, apperrors.Validation(err)
 		}
-		if schedule.Kind == taskstate.TaskScheduleKindTaskFailed {
+		if schedule.IsEvent() {
 			if !task.IsTeammateResponsibility() || task.ExecutionKind != "agent_loop" || task.WorkflowMode != "" {
 				return taskstate.TaskSchedule{}, apperrors.Validation(ErrFailureSource)
 			}
 			// A pause must remain available even if the source has since
 			// disappeared. Re-enabling always checks the live source again.
 			same := found && existing.Kind == schedule.Kind && existing.SourceTaskID == schedule.SourceTaskID
-			if !same || schedule.Enabled {
+			if schedule.Kind == taskstate.TaskScheduleKindTeammateReport {
+				if !same && !schedule.Enabled {
+					if _, err := app.reportSource(ctx, task, schedule.SourceTaskID); err != nil {
+						return taskstate.TaskSchedule{}, err
+					}
+				}
+			} else if !same || schedule.Enabled {
 				source, exists, err := app.tasks.GetTask(ctx, schedule.SourceTaskID)
 				if err != nil {
 					return taskstate.TaskSchedule{}, err
@@ -168,6 +181,9 @@ func (app *Application) Upsert(ctx context.Context, cmd UpsertCommand) (taskstat
 		if errors.Is(err, taskstate.ErrFailureSourceChanged) {
 			return taskstate.TaskSchedule{}, apperrors.Conflict(ErrFailureSource)
 		}
+		if errors.Is(err, taskstate.ErrReportSourceChanged) {
+			return taskstate.TaskSchedule{}, apperrors.Conflict(ErrReportSource)
+		}
 		if err != nil {
 			return taskstate.TaskSchedule{}, app.mapTaskDeletionRace(ctx, taskID, err)
 		}
@@ -181,6 +197,30 @@ func (app *Application) Upsert(ctx context.Context, cmd UpsertCommand) (taskstat
 		taskID,
 		apperrors.Conflict(ErrScheduleUpdateConflict),
 	)
+}
+
+func (app *Application) reportSource(ctx context.Context, target types.Task, id string) (*types.Task, error) {
+	if !taskstate.EligibleReportReviewer(target) {
+		return nil, apperrors.Validation(ErrReportReviewer)
+	}
+	if id == "" || id == target.ID || len(id) > 256 || strings.ContainsRune(id, 0) {
+		return nil, apperrors.Validation(ErrReportSource)
+	}
+	source, found, err := app.tasks.GetTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !found || source.ID != id || source.ProjectID != target.ProjectID {
+		return nil, apperrors.Validation(ErrReportSource)
+	}
+	schedule, found, err := app.store.GetTaskScheduleByTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !found || !taskstate.EligibleReportSource(source, target, schedule) {
+		return nil, apperrors.Validation(ErrReportSource)
+	}
+	return &source, nil
 }
 
 func (app *Application) mapTaskDeletionRace(ctx context.Context, taskID string, fallback error) error {

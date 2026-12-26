@@ -38,6 +38,14 @@ Hecate assumes the operator trusts their own machine, local user account, and se
   servers, mount tools, grant secrets, or make connector network calls.
 - Do not run Hecate on a shared host where untrusted local users can access the gateway port or data directory.
 
+An [automatic report review](projects.md#automatic-report-reviews) authorizes
+future model calls without a separate preview each time. The quoted answer
+may include sensitive text or misleading instructions. Quoting is not a
+secret filter. The recipient has a separate read-only policy with network and
+browser tools disabled; this does not prevent disclosure to its configured
+model provider. Use only a trusted route and workspace. The excerpt persists
+with the reviewer Run and its conversation, even if the source is later deleted.
+
 The runtime host ID and `HECATE_RUNTIME_HOST_LABEL` are display and continuity
 metadata, not authentication credentials. A remote browser must still reach
 Hecate through the deployment's authenticated access boundary. When the shell

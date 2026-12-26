@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hecatehq/hecate/internal/projectruntime"
+	"github.com/hecatehq/hecate/internal/taskruncoord"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
@@ -21,6 +22,7 @@ var (
 // write access to coordination, execution, or policy.
 type Roster struct {
 	Store      projectruntime.TeammateStore
+	Gate       *taskruncoord.Gate
 	HasProject func(context.Context, string) (bool, error)
 	HasRole    func(context.Context, string, string) (bool, error)
 }
@@ -90,6 +92,25 @@ func (r Roster) Set(ctx context.Context, member projectruntime.RosterMember) (pr
 		}
 		if !found {
 			return projectruntime.RosterMember{}, ErrRosterRole
+		}
+	}
+	// The caller holds the project roster write lock, as for removal.
+	// A role change replaces the membership revision. Wait for any starts
+	// already admitted under that revision (including as report sender)
+	// to publish or abort. Admission validates against storage directly:
+	// once counted it must not need to acquire the roster lock.
+	members, err := r.Store.ListRoster(ctx, member.ProjectID)
+	if err != nil {
+		return projectruntime.RosterMember{}, err
+	}
+	for _, current := range members {
+		if current.TeammateID == strings.TrimSpace(member.TeammateID) && current.RoleID != member.RoleID {
+			fence, err := r.Gate.CloseMembership(ctx, current.MembershipRevision)
+			if err != nil {
+				return projectruntime.RosterMember{}, err
+			}
+			defer fence.Release()
+			break
 		}
 	}
 	return r.Store.UpsertRosterMember(ctx, member)

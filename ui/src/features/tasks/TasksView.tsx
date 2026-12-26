@@ -316,6 +316,7 @@ export function TasksView({
   const taskLoadGenerationRef = useRef(0);
   const recoveryGenerationRef = useRef(0);
   const scheduleMutationGenerationRef = useRef(0);
+  const scheduleLoadGenerationRef = useRef(0);
   const scheduleHistoryGenerationRef = useRef(0);
   const selectedTaskRunRef = useRef<TaskSelection>({ taskID: "", runID: "" });
   const taskIndexHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -445,6 +446,22 @@ export function TasksView({
     [loadRunDetail, resetRunDetail, selectTaskRun],
   );
 
+  const loadVisibleSchedules = useCallback(async (taskIDs: string[]) => {
+    const generation = ++scheduleLoadGenerationRef.current;
+    setScheduleLoadState("loading");
+    setScheduleLoadError("");
+    try {
+      const rows = taskIDs.length ? (await getTaskSchedules(taskIDs)).data : [];
+      if (generation !== scheduleLoadGenerationRef.current) return;
+      setSchedules(rows ?? []);
+      setScheduleLoadState("loaded");
+    } catch (error) {
+      if (generation !== scheduleLoadGenerationRef.current) return;
+      setScheduleLoadState("error");
+      setScheduleLoadError(error instanceof Error ? error.message : "unknown error");
+    }
+  }, []);
+
   const loadTasks = useCallback(
     async (
       preferredTaskID = "",
@@ -454,6 +471,7 @@ export function TasksView({
       report?: TaskFocusRequest["report"],
     ): Promise<TaskSelection | null> => {
       const loadGeneration = ++taskLoadGenerationRef.current;
+      scheduleLoadGenerationRef.current++;
       // single-user: always authenticated
       setLoading(true);
       setScheduleLoadState("loading");
@@ -489,11 +507,7 @@ export function TasksView({
         if (selectedTaskRunRef.current.taskID !== nextTaskID) {
           selectTaskRun(nextTaskID, "");
         }
-        const scheduleRequest =
-          visibleTaskIDs.length > 0
-            ? getTaskSchedules(visibleTaskIDs)
-            : Promise.resolve({ object: "task_schedules", data: [] as TaskScheduleRecord[] });
-        if (visibleTaskIDs.length === 0) setScheduleLoadState("loaded");
+        const scheduleRequest = loadVisibleSchedules(visibleTaskIDs);
         const detailRequest = nextTaskID
           ? loadTaskDetail(nextTaskID, preferredRunID, loadGeneration, report)
           : Promise.resolve("");
@@ -502,23 +516,8 @@ export function TasksView({
           setApprovals([]);
           selectTaskRun("", "");
         }
-        const [scheduleResult, detailResult] = await Promise.allSettled([
-          scheduleRequest,
-          detailRequest,
-        ]);
+        const [, detailResult] = await Promise.allSettled([scheduleRequest, detailRequest]);
         if (taskLoadGenerationRef.current !== loadGeneration) return null;
-        if (scheduleResult.status === "fulfilled") {
-          setSchedules(scheduleResult.value.data ?? []);
-          setScheduleLoadState("loaded");
-          setScheduleLoadError("");
-        } else {
-          setScheduleLoadState("error");
-          setScheduleLoadError(
-            scheduleResult.reason instanceof Error
-              ? scheduleResult.reason.message
-              : "unknown error",
-          );
-        }
         if (detailResult.status === "rejected") {
           if (report) throw detailResult.reason;
           setTaskDetailLoadError(
@@ -548,7 +547,7 @@ export function TasksView({
         if (taskLoadGenerationRef.current === loadGeneration) setLoading(false);
       }
     },
-    [activeProjectID, loadTaskDetail, selectTaskRun],
+    [activeProjectID, loadTaskDetail, loadVisibleSchedules, selectTaskRun],
   );
 
   useEffect(() => {
@@ -1144,6 +1143,14 @@ export function TasksView({
     }
   }
 
+  // An upstream edit can pause multiple subscriptions, including a review
+  // whose intermediate failure responder isn't in the visible Task list.
+  function refreshSubscriptions(visibleTasks: TaskRecord[]) {
+    if (schedules.some((s) => s.enabled && s.source_task_id)) {
+      void loadVisibleSchedules(visibleTasks.map((task) => task.id));
+    }
+  }
+
   async function handleDeleteTask(taskID: string): Promise<boolean> {
     setDeletingTaskID(taskID);
     setBusyAction("delete:" + taskID);
@@ -1152,6 +1159,7 @@ export function TasksView({
       const nextTasks = tasks.filter((t) => t.id !== taskID);
       setTasks(nextTasks);
       setSchedules((current) => current.filter((schedule) => schedule.task_id !== taskID));
+      refreshSubscriptions(nextTasks);
       if (selectedTaskID === taskID) {
         const next = nextTasks[0]?.id ?? "";
         selectTaskRun(next, "");
@@ -1267,6 +1275,9 @@ export function TasksView({
         response.data,
         ...current.filter((schedule) => schedule.task_id !== taskID),
       ]);
+      if (!payload.enabled || payload.kind === "once" || payload.kind === "teammate_report") {
+        refreshSubscriptions(tasks);
+      }
       const selectionIsCurrent = selectedTaskRunRef.current.taskID === taskID;
       if (selectionIsCurrent) {
         setNotice({
@@ -1300,6 +1311,7 @@ export function TasksView({
       await deleteTaskSchedule(taskID);
       if (scheduleMutationGenerationRef.current !== mutationGeneration) return false;
       setSchedules((current) => current.filter((schedule) => schedule.task_id !== taskID));
+      refreshSubscriptions(tasks);
       const selectionIsCurrent = selectedTaskRunRef.current.taskID === taskID;
       if (selectionIsCurrent) {
         setScheduleOccurrences([]);

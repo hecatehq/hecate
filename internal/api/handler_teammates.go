@@ -228,6 +228,7 @@ func (h *Handler) HandleDeleteTeammate(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) projectRoster() projectapp.Roster {
 	return projectapp.Roster{
 		Store: h.projectRuntime,
+		Gate:  h.taskRunOriginGate(),
 		HasProject: func(ctx context.Context, id string) (bool, error) {
 			if h.requiresEmbeddedCairnlineProjectReads() {
 				_, found, err := (cairnlineProjectLookup{handler: h}).Get(ctx, id)

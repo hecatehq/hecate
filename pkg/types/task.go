@@ -484,6 +484,12 @@ type TaskRun struct {
 	ScheduleID           string
 	ScheduleOccurrenceID string
 	ScheduledFor         time.Time
+	// Private to this occurrence. The frozen kind keeps an in-flight review
+	// from becoming a report source if its Task is rescheduled. Only a
+	// reviewer receives a bounded excerpt; neither field is a Task default.
+	ScheduleKind    string `json:",omitempty"`
+	ReviewExcerpt   string `json:",omitempty"`
+	ReviewTruncated bool   `json:",omitempty"`
 }
 
 type TaskStep struct {

@@ -28,23 +28,49 @@ func (s *SQLiteStore) CompareAndSwapTaskSchedule(ctx context.Context, mutation T
 	defer func() { _ = tx.Rollback() }()
 	// Serialize enrollment with deletion and the source's terminal commit.
 	// An event arriving after enrollment will see the subscription.
-	if schedule.Kind == TaskScheduleKindTaskFailed && schedule.Enabled {
-		source, err := s.getTaskForRunStartTx(ctx, tx, schedule.SourceTaskID)
+	if schedule.IsEvent() && schedule.Enabled {
+		// Opposing review edits must lock their two Tasks in the same order.
+		first, second := schedule.SourceTaskID, schedule.TaskID
+		if first > second {
+			first, second = second, first
+		}
+		source, err := s.getTaskForRunStartTx(ctx, tx, first)
 		if errors.Is(err, ErrTaskNotFound) {
+			if schedule.Kind == TaskScheduleKindTeammateReport {
+				return TaskSchedule{}, false, ErrReportSourceChanged
+			}
 			return TaskSchedule{}, false, ErrFailureSourceChanged
 		}
 		if err != nil {
 			return TaskSchedule{}, false, err
 		}
-		target, err := s.getTaskForRunStartTx(ctx, tx, schedule.TaskID)
+		target, err := s.getTaskForRunStartTx(ctx, tx, second)
+		if errors.Is(err, ErrTaskNotFound) {
+			if schedule.Kind == TaskScheduleKindTeammateReport {
+				return TaskSchedule{}, false, ErrReportSourceChanged
+			}
+			return TaskSchedule{}, false, ErrFailureSourceChanged
+		}
 		if err != nil {
 			return TaskSchedule{}, false, err
 		}
-		if !failureSubscriptionMatches(schedule, source, target) {
+		if first != schedule.SourceTaskID {
+			source, target = target, source
+		}
+		if schedule.Kind == TaskScheduleKindTeammateReport {
+			sender, found, err := s.getTaskSchedule(ctx, tx, "task_id = ?", source.ID, true)
+			if err != nil {
+				return TaskSchedule{}, false, err
+			}
+			if !found || !EligibleReportReviewer(target) || !EligibleReportSource(source, target, sender) {
+				return TaskSchedule{}, false, ErrReportSourceChanged
+			}
+		} else if !failureSubscriptionMatches(schedule, source, target) {
 			return TaskSchedule{}, false, ErrFailureSourceChanged
 		}
 	}
 	var row *sql.Row
+	retireClaims := schedule.IsEvent()
 	if mutation.ExpectedRevision == 0 {
 		row = tx.QueryRowContext(ctx, fmt.Sprintf(`
 			INSERT INTO %s (
@@ -68,6 +94,13 @@ func (s *SQLiteStore) CompareAndSwapTaskSchedule(ctx context.Context, mutation T
 			schedule.SourceTaskID,
 		)
 	} else {
+		if !retireClaims {
+			old, found, err := s.getTaskSchedule(ctx, tx, "task_id = ?", schedule.TaskID, true)
+			if err != nil {
+				return TaskSchedule{}, false, err
+			}
+			retireClaims = found && old.Kind != schedule.Kind
+		}
 		row = tx.QueryRowContext(ctx, fmt.Sprintf(`
 			UPDATE %s
 			SET kind = ?, cron_expression = ?, timezone = ?, run_at = ?, enabled = ?,
@@ -91,8 +124,15 @@ func (s *SQLiteStore) CompareAndSwapTaskSchedule(ctx context.Context, mutation T
 	stored, err := scanTaskSchedule(row)
 	if err == nil {
 		if mutation.ExpectedRevision > 0 {
-			if err := s.skipEventClaimsTx(ctx, tx, stored.ID, stored.Kind, schedule.UpdatedAt); err != nil {
-				return TaskSchedule{}, false, err
+			if retireClaims {
+				if err := s.skipClaimsTx(ctx, tx, stored.ID, schedule.UpdatedAt); err != nil {
+					return TaskSchedule{}, false, err
+				}
+			}
+			if !stored.CanSendReport() {
+				if err := s.pauseEventTriggersTx(ctx, tx, stored.TaskID, true); err != nil {
+					return TaskSchedule{}, false, err
+				}
 			}
 		}
 		if err := tx.Commit(); err != nil {
@@ -194,7 +234,11 @@ func (s *SQLiteStore) DeleteTaskSchedule(ctx context.Context, id string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, _, err := s.getTaskSchedule(ctx, tx, "id = ?", id, true); err != nil {
+	schedule, found, err := s.getTaskSchedule(ctx, tx, "id = ?", id, true)
+	if err != nil || !found {
+		return err
+	}
+	if err := s.pauseEventTriggersTx(ctx, tx, schedule.TaskID, true); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE schedule_id = ?`, s.occurrencesTable), id); err != nil {
@@ -259,7 +303,7 @@ func (s *SQLiteStore) ClaimTaskScheduleOccurrence(ctx context.Context, claim Tas
 	if !found || schedule.Revision != claim.ExpectedScheduleRevision || !schedule.Enabled || !schedule.NextRunAt.Equal(claim.ScheduledFor) {
 		return TaskScheduleOccurrence{}, false, nil
 	}
-	event := schedule.Kind == TaskScheduleKindTaskFailed
+	event := schedule.IsEvent()
 	if event {
 		if schedule.PendingRunID == "" || !claim.NextRunAt.IsZero() {
 			return TaskScheduleOccurrence{}, false, ErrFailureSourceChanged

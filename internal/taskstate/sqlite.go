@@ -212,11 +212,11 @@ func (s *SQLiteStore) DeleteTask(ctx context.Context, id string) error {
 			return ErrActiveRun
 		}
 	}
-	if err := s.pauseFailureTriggersTx(ctx, tx, id); err != nil {
-		return err
-	}
 	// Match a subscription edit's Schedule-before-Occurrence lock order.
 	if _, _, err := s.getTaskSchedule(ctx, tx, "task_id = ?", id, true); err != nil {
+		return err
+	}
+	if err := s.pauseEventTriggersTx(ctx, tx, id, false); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`
@@ -858,6 +858,10 @@ func (s *SQLiteStore) ApplyRunTerminalTransition(ctx context.Context, tr Termina
 		}
 		if !terminalReplay && run.Status == "failed" {
 			if err := s.signalFailureTx(ctx, tx, storedTask, run.ID, finishedAt); err != nil {
+				return TerminalRunTransitionResult{}, err
+			}
+		} else if !terminalReplay && run.Status == "completed" && run.ScheduleID != "" && storedTask.IsTeammateResponsibility() {
+			if err := s.signalReportTx(ctx, tx, storedTask, run, finishedAt); err != nil {
 				return TerminalRunTransitionResult{}, err
 			}
 		}
