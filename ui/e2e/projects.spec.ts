@@ -1,4 +1,5 @@
 import type { Page, Route } from "@playwright/test";
+import type { TaskScheduleRecord } from "../src/types/task";
 import type { ProjectRosterMemberRecord, TeammateRecord } from "../src/types/teammate";
 import {
   expect,
@@ -120,6 +121,142 @@ test("Project roster reuses one identity with independent responsibilities", asy
     },
   ]);
   expect(state.assignments).toHaveLength(0);
+});
+
+test("Project roster reviews a recurring Task before scheduling and pausing it", async ({
+  page,
+}) => {
+  const state = await mockProjectJourneyAPIs(page);
+  const { project } = seedNavigationProject(state);
+  state.teammates = [{ id: "tm", name: "Athena", created_at: NOW, updated_at: NOW }];
+  state.members = [
+    { project_id: project.id, teammate_id: "tm", membership_revision: "m7", updated_at: NOW },
+  ];
+  const task = {
+    id: "task_r",
+    title: "Morning review",
+    prompt: "Summarize risks",
+    project_id: project.id,
+    status: "not_started",
+    execution_kind: "agent_loop",
+    workspace_mode: "ephemeral",
+    teammate: { teammate_id: "tm", name: "Athena", membership_revision: "m7", role_id: "" },
+    agent_preset_id: "review",
+    agent_preset_tools_enabled: true,
+    sandbox_read_only: true,
+    agent_preset_approval_policy: "require",
+  };
+  const creates: unknown[] = [];
+  const updates: { enabled: boolean }[] = [];
+  await page.route(/\/hecate\/v1\/agent-presets(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        object: "agent_presets",
+        data: [
+          {
+            id: "review",
+            name: "Reviewer",
+            tools_enabled: true,
+            surface: "hecate_task",
+            writes_allowed: false,
+            network_allowed: false,
+            approval_policy: "require",
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    `/hecate/v1/projects/${project.id}/roster/tm/responsibilities**`,
+    async (route) => {
+      if (route.request().method() === "POST") {
+        creates.push(route.request().postDataJSON());
+        await route.fulfill({ status: 201, json: { object: "task", data: task } });
+        return;
+      }
+      expect(new URL(route.request().url()).searchParams.get("expected_membership_revision")).toBe(
+        "m7",
+      );
+      await route.fulfill({
+        json: {
+          object: "teammate_responsibilities",
+          data: creates.length ? [{ id: task.id, title: task.title, status: task.status }] : [],
+          has_more: false,
+        },
+      });
+    },
+  );
+  let schedule: TaskScheduleRecord | undefined;
+  await page.route(/\/hecate\/v1\/task-schedules\?task_id=task_r$/, (route) =>
+    route.fulfill({ json: { object: "task_schedules", data: schedule ? [schedule] : [] } }),
+  );
+  await page.route("/hecate/v1/tasks/task_r/schedule/occurrences**", (route) =>
+    route.fulfill({ json: { object: "task_schedule_occurrences", data: [] } }),
+  );
+  await page.route("/hecate/v1/tasks/task_r/schedule", async (route) => {
+    expect(route.request().method()).toBe("PUT");
+    const body = route.request().postDataJSON();
+    updates.push(body);
+    schedule = {
+      ...body,
+      id: "sched",
+      task_id: task.id,
+      created_at: NOW,
+      updated_at: NOW,
+      next_run_at: body.enabled ? "2099-01-02T09:00:00Z" : undefined,
+    };
+    await route.fulfill({ json: { object: "task_schedule", data: schedule } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/projects?project=${project.id}`);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Project roster").click();
+  await button("Recurring work for Athena").press("Enter");
+  await expect(button("New recurring work")).toBeEnabled();
+  await button("New recurring work").press("Enter");
+  await expect(page.getByLabel("Task title")).toBeFocused();
+  await page.getByLabel("Task title").fill(task.title);
+  await page.getByLabel("Instructions for each run").fill(task.prompt);
+  await page.getByRole("combobox", { name: "Work policy", exact: true }).selectOption("review");
+  expect(
+    await page.locator(".dialog-body").evaluate((body) => body.scrollWidth <= body.clientWidth),
+  ).toBe(true);
+  await button("Create Task for review").press("Enter");
+  await expect(page.getByText("Not scheduled", { exact: true })).toBeVisible();
+  expect(creates).toEqual([
+    {
+      title: task.title,
+      prompt: task.prompt,
+      agent_preset_id: "review",
+      expected_membership_revision: "m7",
+    },
+  ]);
+  expect(updates).toEqual([]);
+  await button("Set schedule").press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByLabel("Cron expression")).toBeFocused();
+  await button("Daily at 09:00").press("Enter");
+  await page.getByLabel("Timezone", { exact: true }).fill("UTC");
+  await button("Save schedule").press("Enter");
+  await expect(page.getByText(/Next · .*UTC/)).toBeVisible();
+  await button("Edit schedule").press("Enter");
+  await page.getByLabel(/Schedule enabled/).uncheck();
+  await button("Save schedule").press("Enter");
+  await expect(page.getByText("Schedule paused")).toBeVisible();
+  expect(updates).toEqual(
+    [true, false].map((enabled) => ({
+      enabled,
+      kind: "cron",
+      timezone: "UTC",
+      cron_expression: "0 9 * * *",
+    })),
+  );
+  await page.keyboard.press("Escape");
+  await expect(button("Review Morning review")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button("Recurring work for Athena")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button("Project roster")).toBeFocused();
 });
 
 test("Project roster reviews observed package choices before saving and sharing a lesson", async ({

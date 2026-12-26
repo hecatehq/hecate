@@ -13,6 +13,12 @@ import (
 
 func addProjectChatMember(t *testing.T, api, project, name string) (string, string) {
 	t.Helper()
+	id, revision := addProjectRosterMember(t, api, project, name)
+	return id, fmt.Sprintf(`"teammate_id":%q,"expected_membership_revision":%q`, id, revision)
+}
+
+func addProjectRosterMember(t *testing.T, api, project, name string) (string, string) {
+	t.Helper()
 	id := postJSONDecodeStatus[struct{ Data struct{ ID string } }](t, api+"/teammates", fmt.Sprintf(`{"name":%q}`, name), http.StatusCreated).Data.ID
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, api+"/projects/"+project+"/roster/"+id, strings.NewReader("{}"))
 	if err != nil {
@@ -32,7 +38,7 @@ func addProjectChatMember(t *testing.T, api, project, name string) (string, stri
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&roster) != nil || roster.Data.Revision == "" {
 		t.Fatal("roster membership missing")
 	}
-	return id, fmt.Sprintf(`"teammate_id":%q,"expected_membership_revision":%q`, id, roster.Data.Revision)
+	return id, roster.Data.Revision
 }
 
 func TestTeammateDelegationSQLite(t *testing.T) {

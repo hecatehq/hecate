@@ -256,6 +256,48 @@ use Hecate's [storage backend](deployment.md#storage-backend). With
 `HECATE_BACKEND=memory`, they reset on restart even though the project and its
 responsibilities persist in Cairnline.
 
+### Recurring work
+
+Use a **Background goal** to advance one objective in a conversation.
+Use **Recurring work** to repeat the same instructions on a clock, starting
+fresh each time. This is a Hecate Task, separate from a portable project
+responsibility (role). A teammate doesn't need a role to own one.
+
+1. Open the project roster. Next to a teammate, choose **Recurring work**
+   → **New recurring work**. Name the Task and give standalone instructions,
+   for example: “Read RELEASE.md and flag unchecked items. List the blockers
+   in your final answer. Don't change files.”
+2. Select a tools-enabled Task Work policy, such as **Review QA**. For this
+   example, choose a copy of the active folder containing RELEASE.md.
+   Otherwise each run starts with an empty workspace. The teammate's Chat
+   profile, conversation, private lessons and other members' access do not
+   carry over.
+3. Create the Task. Nothing starts yet. Review the saved instructions,
+   permissions, requested model, folder and cost ceiling. Then set a
+   [Schedule](../runtime/runtime-api.md#schedule-fields-and-endpoints).
+   For weekdays at 09:00 in Madrid, use `0 9 * * 1-5` and `Europe/Madrid`.
+4. Return here for the next trigger and recent occurrences. Choose **Open
+   Task** to inspect runs, handle approvals or read the result. Pause to
+   stop new triggers without interrupting an active run. Deleting the
+   Schedule removes its trigger history, not the Task or its runs.
+
+Only select small, trusted folders. Each scheduled run copies the current files,
+including ignored and untracked files that may contain secrets. It excludes
+`.git` metadata and doesn't run in place. Copies can accumulate on the
+runtime host. Each new occurrence can incur model costs; a ceiling applies
+to each fresh run, not to the total over time. Raising the Task ceiling on
+resume also affects future runs.
+
+Keep the runtime running for timely starts. Missed times coalesce into one
+occurrence on restart. If the previous run is active, including waiting for
+approval, Hecate skips the next occurrence. Use SQLite or Postgres to keep
+work across restarts.
+
+If a trigger fails, check that the original folder is still active and
+available and the teammate's membership hasn't changed. Removing and
+re-adding someone doesn't reactivate old work. Pause or delete the old
+Schedule from **Tasks**, then set up new work for the current member.
+
 ## Work Flow
 
 For each work item:

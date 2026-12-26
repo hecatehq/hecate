@@ -53,9 +53,10 @@ func (h *Handler) taskscheduleApplication() *taskschedule.Application {
 	}
 	scheduleStore, _ := h.taskStore.(taskstate.ScheduleStore)
 	return taskschedule.New(taskschedule.Options{
-		Store:       scheduleStore,
-		Tasks:       h.taskStore,
-		IDGenerator: newOpaqueTaskResourceID,
+		Store:         scheduleStore,
+		Tasks:         h.taskStore,
+		IDGenerator:   newOpaqueTaskResourceID,
+		BeginTeammate: h.beginTaskScheduleTeammate,
 	})
 }
 
@@ -81,12 +82,19 @@ func (h *Handler) taskRunOriginGate() *taskruncoord.Gate {
 // attempts always recheck durable membership independently.
 type rosterAdmissionReleaseKey struct{}
 
+func (h *Handler) validateResponsibilitySource(ctx context.Context, task types.Task) error {
+	return taskapp.CheckResponsibilitySource(ctx, h.taskProjectStore(), task)
+}
+
 func (h *Handler) validateTaskTeammate(ctx context.Context, task types.Task, runID string) error {
 	if release, ok := ctx.Value(rosterAdmissionReleaseKey{}).(func()); ok {
 		defer release()
 	}
 	err := h.projectWorkApplication().CheckTaskTeammate(ctx, task, runID)
-	if errors.Is(err, projectworkapp.ErrTeammateChanged) {
+	if err == nil && runID == "" && task.IsTeammateResponsibility() {
+		err = h.validateResponsibilitySource(ctx, task)
+	}
+	if errors.Is(err, projectworkapp.ErrTeammateChanged) || errors.Is(err, taskapp.ErrResponsibilitySource) {
 		return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, err)
 	}
 	return err

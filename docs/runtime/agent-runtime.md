@@ -809,6 +809,15 @@ Every run has a workspace — a directory the sandbox locks tools to. Two modes:
 
 The new-task UI exposes `in_place` as a "Run directly in this workspace" checkbox under WORKSPACE.
 
+Each [scheduled teammate run](../operator/projects.md#recurring-work)
+starts in a fresh managed workspace. A manual Resume or Continue can reuse
+the previous run's workspace. Hecate copies an explicitly selected active
+project folder as files, even for a Git repository; it skips all `.git`
+entries and does not run checkout filters. Repository instructions aren't
+promoted to the system prompt. The source must still resolve to the saved
+canonical path, outside the managed workspace tree and its ancestors. No
+selected source means an empty workspace, never the runtime's current directory.
+
 ## Task Run activity in the UI
 
 Task Detail renders the run's normalized activity array as the primary

@@ -121,7 +121,16 @@ func (s *SQLiteStore) ListTasks(ctx context.Context, filter TaskFilter) ([]types
 		args = append(args, filter.Status)
 		where = append(where, "status = ?")
 	}
-	if filter.ProjectID != nil {
+	order := "updated_at DESC"
+	if owner := filter.Responsibility; owner != nil {
+		if !filter.validResponsibilityScope() {
+			return nil, nil
+		}
+		criteria, ordering := s.responsibilityQuery()
+		where = append(where, criteria)
+		args = append(args, *filter.ProjectID, owner.TeammateID, owner.RoleID, owner.MembershipRevision)
+		order = ordering
+	} else if filter.ProjectID != nil {
 		if *filter.ProjectID == "" {
 			where = append(where, s.projectIDWhereEmpty())
 		} else {
@@ -138,9 +147,9 @@ func (s *SQLiteStore) ListTasks(ctx context.Context, filter TaskFilter) ([]types
 		SELECT payload
 		FROM %s
 		WHERE %s
-		ORDER BY updated_at DESC
+		ORDER BY %s
 		%s
-	`, s.tasksTable, strings.Join(where, " AND "), limitSQL), args...)
+	`, s.tasksTable, strings.Join(where, " AND "), order, limitSQL), args...)
 	if err != nil {
 		return nil, err
 	}

@@ -49,7 +49,7 @@ type managedWorkspaceProvision struct {
 
 func NewWorkspaceManager(root string) *WorkspaceManager {
 	if strings.TrimSpace(root) == "" {
-		root = filepath.Join(os.TempDir(), "hecate-workspaces")
+		root = workspacecoord.DefaultManagedRoot()
 	}
 	root = filepath.Clean(root)
 	if abs, err := filepath.Abs(root); err == nil {
@@ -105,20 +105,22 @@ func (m *WorkspaceManager) planProvision(task types.Task, run types.TaskRun) (wo
 		return workspaceProvisionPlan{}, fmt.Errorf("workspace manager is not configured")
 	}
 	source := workspaceSource(task)
-	if taskworkflow.IsQAExecution(task, run) {
-		// QA snapshots source files as inert evidence. Git worktree metadata can
+	if task.IsTeammateResponsibility() && (task.WorkspaceReuse || task.WorkspaceMode != "ephemeral" || task.Repo != "" || source.path != task.WorkingDirectory) {
+		return workspaceProvisionPlan{}, fmt.Errorf("recurring work requires the original source and a fresh isolated workspace")
+	}
+	if taskworkflow.IsQAExecution(task, run) || task.IsTeammateResponsibility() {
+		// Snapshot source files as inert evidence. Git worktree metadata can
 		// point outside the copied tree (linked worktrees use a .git file) and
 		// would expose later source index/object changes to the QA run. Exclude
 		// every .git entry while copying, including nested repository metadata.
 		source.excludeGitMetadata = true
-	}
-	if taskworkflow.IsQAExecution(task, run) && source.kind == "git" {
-		// QA v0 treats repository files as evidence, not executable setup.
 		// A local `git clone` still performs a checkout and can consult a
 		// trusted-host global filter command, so snapshot the already-local
 		// source through the safe directory copier without launching Git before
 		// the agent dispatcher starts.
-		source.kind = "directory"
+		if source.kind == "git" {
+			source.kind = "directory"
+		}
 	}
 	// A new task segment may intentionally reuse a workspace that Hecate
 	// already provisioned for this chat. Re-provisioning a Git source with
@@ -148,6 +150,9 @@ func (m *WorkspaceManager) planProvision(task types.Task, run types.TaskRun) (wo
 	root, workspacePath, relativePath, err := m.plannedWorkspacePath(task.ID, run.ID)
 	if err != nil {
 		return workspaceProvisionPlan{}, err
+	}
+	if task.IsTeammateResponsibility() && source.path != "" && workspacecoord.CanonicalKeysOverlap(root, source.path) {
+		return workspaceProvisionPlan{}, fmt.Errorf("recurring work source overlaps the managed workspace directory")
 	}
 	return workspaceProvisionPlan{
 		workspacePath: workspacePath,

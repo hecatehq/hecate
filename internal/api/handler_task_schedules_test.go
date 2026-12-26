@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hecatehq/hecate/internal/taskapp"
+	"github.com/hecatehq/hecate/internal/taskschedule"
 	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/pkg/types"
 )
@@ -309,6 +311,99 @@ func TestTaskScheduleAPIRejectsChatOwnedTask(t *testing.T) {
 	}
 	if _, found, err := store.GetTaskScheduleByTask(t.Context(), "task_chat_owned"); err != nil || found {
 		t.Fatalf("GetTaskScheduleByTask() = found %v error %v, want no persisted Schedule", found, err)
+	}
+}
+
+const (
+	enableCron = `{"kind":"cron","cron_expression":"0 9 * * *","timezone":"UTC","enabled":true}`
+	pauseCron  = `{"kind":"cron","cron_expression":"0 9 * * *","timezone":"UTC","enabled":false}`
+)
+
+func TestTaskScheduleAPI_DepartingMemberCanOnlyPauseOrDelete(t *testing.T) {
+	t.Parallel()
+
+	h, c, member, link := newRosterRemovalTest(t)
+	run := seedRosterRun(t, h, member, "proj_start", "finishing", "running")
+	path := "/hecate/v1/tasks/" + run.TaskID + "/schedule"
+	c.mustRequestStatus(200, "PUT", path, enableCron)
+	token := reviewRosterRemoval(t, c, link, rosterRemovalBody(t, member, "", ""), run)
+	c.mustRequestStatus(202, "DELETE", link, rosterRemovalBody(t, member, "finish", token))
+	c.mustRequestStatus(409, "PUT", path, enableCron)
+	c.mustRequestStatus(200, "PUT", path, pauseCron)
+	c.mustRequestStatus(409, "PUT", path, enableCron)
+	if got := mustRequestJSON[TaskScheduleResponse](c, "GET", path, "").Data; got.Enabled || got.NextRunAt != "" {
+		t.Fatalf("rejected update unpaused the schedule: %+v", got)
+	}
+	c.mustRequestStatus(204, "DELETE", path, "")
+	requireRosterRunStatus(t, h, run, "running")
+}
+
+func TestTaskScheduleAPI_StaleMembershipBlocksDispatchAndReenable(t *testing.T) {
+	t.Parallel()
+
+	h, c, member, link := newRosterRemovalTest(t)
+	task, err := h.taskStore.CreateTask(t.Context(), types.Task{
+		ID: "named", ProjectID: "proj_start", Teammate: types.TaskTeammate(member),
+		WorkspaceMode: "ephemeral", WorkspaceSystemPromptPolicy: types.WorkspaceSystemPromptExclude,
+		ExecutionKind: "agent_loop", Status: types.TaskStatusNotStarted,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/hecate/v1/tasks/" + task.ID + "/schedule"
+	created := mustRequestJSON[TaskScheduleResponse](c, "PUT", path, enableCron).Data
+	due, err := time.Parse(time.RFC3339Nano, created.NextRunAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.mustRequestStatus(200, "DELETE", link, "")
+	c.mustRequestStatus(200, "PUT", link, `{"role_id":"role_backend"}`)
+	manager := taskschedule.NewManager(taskschedule.ManagerOptions{
+		Store: h.taskStore.(taskstate.ScheduleStore), Tasks: h.taskStore, Starter: h.taskApplication(),
+	})
+	if err := manager.RunOnce(t.Context(), due); err != nil {
+		t.Fatal(err)
+	}
+	history := mustRequestJSON[TaskScheduleOccurrencesResponse](c, "GET", path+"/occurrences", "").Data
+	if len(history) != 1 || history[0].Status != taskstate.TaskScheduleOccurrenceFailed ||
+		history[0].RunID != "" || history[0].Error != taskapp.ErrOriginUnavailable.Error() {
+		t.Fatalf("expected a failed occurrence after rejoining: %+v", history)
+	}
+	if runs, err := h.taskStore.ListRuns(t.Context(), task.ID); err != nil || len(runs) != 0 {
+		t.Fatalf("stale dispatch created a run: count=%d, err=%v", len(runs), err)
+	}
+	c.mustRequestStatus(200, "PUT", path, pauseCron)
+	c.mustRequestStatus(409, "PUT", path, enableCron)
+}
+
+func TestTaskScheduleAPI_RejectsUnlinkedSourceAndPrivateRecall(t *testing.T) {
+	t.Parallel()
+
+	h, c, member, _ := newRosterRemovalTest(t)
+	for _, tc := range []struct {
+		id     string
+		recall *types.TeammateRecall
+		status int
+		want   error
+	}{
+		{"unlinked", nil, http.StatusConflict, taskapp.ErrResponsibilitySource},
+		{"recall", &types.TeammateRecall{Digest: "private-digest"}, http.StatusBadRequest, taskschedule.ErrPrivateRecallCannotBeScheduled},
+	} {
+		task, err := h.taskStore.CreateTask(t.Context(), types.Task{
+			ID: tc.id, ProjectID: "proj_start", Teammate: types.TaskTeammate(member),
+			WorkspaceMode: "ephemeral", WorkspaceSystemPromptPolicy: types.WorkspaceSystemPromptExclude,
+			WorkingDirectory: t.TempDir(), TeammateRecall: tc.recall,
+			ExecutionKind: "agent_loop", Status: types.TaskStatusNotStarted,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := "/hecate/v1/tasks/" + task.ID + "/schedule"
+		got := c.mustRequestStatus(tc.status, "PUT", path, enableCron).Body.String()
+		if !strings.Contains(got, tc.want.Error()) || strings.Contains(got, task.WorkingDirectory) || strings.Contains(got, "private-digest") {
+			t.Fatalf("unsafe or unexpected %s denial: %s", tc.id, got)
+		}
+		c.mustRequestStatus(404, "GET", path, "")
 	}
 }
 

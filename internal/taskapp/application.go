@@ -238,6 +238,11 @@ func New(opts Options) *Application {
 }
 
 func (app *Application) CreateTask(ctx context.Context, cmd CreateCommand) (types.Task, error) {
+	return app.createTask(ctx, cmd, types.TaskTeammate{})
+}
+
+// Only CreateResponsibility can bind a standalone Task to a roster member.
+func (app *Application) createTask(ctx context.Context, cmd CreateCommand, owner types.TaskTeammate) (types.Task, error) {
 	if app == nil || app.store == nil {
 		return types.Task{}, ErrStoreNotConfigured
 	}
@@ -250,7 +255,17 @@ func (app *Application) CreateTask(ctx context.Context, cmd CreateCommand) (type
 	if err != nil {
 		return types.Task{}, err
 	}
+	sourceRoot := cmd.WorkingDirectory
 	applyExecutionProfileDefaults(&cmd)
+	responsibility := owner.TeammateID != ""
+	if responsibility {
+		if resolvedPreset == nil || !resolvedPreset.ToolsEnabled {
+			return types.Task{}, Validation(errors.New("select a tools-enabled Task work policy"))
+		}
+		// Profile defaults such as "." are not a reviewed project source.
+		cmd.WorkingDirectory = ""
+		cmd.SandboxAllowedRoot = ""
+	}
 	if len(cmd.WorkspaceSkills) > 0 && strings.TrimSpace(cmd.ExecutionKind) == "" {
 		cmd.ExecutionKind = "agent_loop"
 	}
@@ -308,8 +323,9 @@ func (app *Application) CreateTask(ctx context.Context, cmd CreateCommand) (type
 		cmd.SystemPrompt = taskworkflow.AppendQASystemPrompt(cmd.SystemPrompt)
 	}
 	workspaceSystemPromptPolicy := ""
-	if taskworkflow.IsQA(workflowMode) {
-		// Repository guidance is evidence for QA, not privileged instruction.
+	if taskworkflow.IsQA(workflowMode) || responsibility {
+		// Unattended work must not promote changing repository files to
+		// privileged instructions. Repository guidance is evidence for QA.
 		// Keep CLAUDE.md/AGENTS.md out of the system-prompt compatibility layer;
 		// the QA contract itself is appended above and runtime validation repeats
 		// this constraint for persisted rows.
@@ -334,10 +350,16 @@ func (app *Application) CreateTask(ctx context.Context, cmd CreateCommand) (type
 		if app.projects == nil {
 			return types.Task{}, ErrProjectStoreNotConfigured
 		}
-		if _, ok, err := app.projects.Get(ctx, projectID); err != nil {
+		if project, ok, err := app.projects.Get(ctx, projectID); err != nil {
 			return types.Task{}, err
 		} else if !ok {
 			return types.Task{}, ErrProjectNotFound
+		} else if responsibility && sourceRoot != "" {
+			source, err := responsibilitySource(project, sourceRoot, true)
+			if err != nil {
+				return types.Task{}, Validation(err)
+			}
+			cmd.WorkingDirectory = source
 		}
 	}
 
@@ -347,6 +369,7 @@ func (app *Application) CreateTask(ctx context.Context, cmd CreateCommand) (type
 		Title:                       title,
 		Prompt:                      prompt,
 		ProjectID:                   projectID,
+		Teammate:                    owner,
 		AgentPresetID:               strings.TrimSpace(cmd.AgentPresetID),
 		SystemPrompt:                strings.TrimSpace(cmd.SystemPrompt),
 		WorkspaceSkills:             skills,

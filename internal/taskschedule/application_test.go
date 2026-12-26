@@ -160,6 +160,58 @@ func TestApplicationUpsertRejectsUnknownTaskAndInvalidSpec(t *testing.T) {
 	}
 }
 
+func TestApplicationUpsertRefusesUnsafeEnableButAllowsPauseAndDelete(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		task types.Task
+		want error
+	}{
+		{
+			name: "private recall without named attribution",
+			task: types.Task{ID: "private", TeammateRecall: &types.TeammateRecall{Digest: "private"}},
+			want: ErrPrivateRecallCannotBeScheduled,
+		},
+		{
+			name: "no membership validator",
+			task: types.Task{ID: "named", ProjectID: "proj", Teammate: types.TaskTeammate{TeammateID: "athena"}},
+			want: ErrTeammateAdmissionUnavailable,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := taskstate.NewMemoryStore()
+			ctx := t.Context()
+			if _, err := store.CreateTask(ctx, tc.task); err != nil {
+				t.Fatal(err)
+			}
+			app := New(Options{Store: store, Tasks: store})
+			cmd := UpsertCommand{
+				TaskID: tc.task.ID, Kind: taskstate.TaskScheduleKindCron, CronExpression: "0 9 * * *",
+				Timezone: "UTC", Enabled: true,
+			}
+			if _, err := app.Upsert(ctx, cmd); !errors.Is(err, tc.want) {
+				t.Fatalf("enable: got %v, want %v", err, tc.want)
+			}
+			if _, err := app.GetForTask(ctx, cmd.TaskID); !errors.Is(err, ErrScheduleNotFound) {
+				t.Fatalf("rejected schedule persisted: %v", err)
+			}
+			cmd.Enabled = false
+			paused, err := app.Upsert(ctx, cmd)
+			if err != nil || paused.Enabled || !paused.NextRunAt.IsZero() {
+				t.Fatalf("pause: %+v, %v", paused, err)
+			}
+			cmd.Enabled = true
+			if _, err := app.Upsert(ctx, cmd); !errors.Is(err, tc.want) {
+				t.Fatalf("re-enable: got %v, want %v", err, tc.want)
+			}
+			if err := app.DeleteForTask(ctx, cmd.TaskID); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestApplicationUpsertRejectsChatOwnedTask(t *testing.T) {
 	t.Parallel()
 

@@ -186,17 +186,17 @@ export function ModelPicker({
       return;
     }
     if (event.key === "Enter") {
+      // Even an empty search result belongs to this picker, not an
+      // enclosing form's implicit submit action.
+      event.preventDefault();
+      event.stopPropagation();
       if (includeAll && filter.trim() === "") {
-        event.preventDefault();
-        event.stopPropagation();
         onChange(allValue);
         closeMenu();
         return;
       }
       const firstEnabled = filtered.find((model) => !model.disabledReason);
       if (!firstEnabled) return;
-      event.preventDefault();
-      event.stopPropagation();
       selectModel(firstEnabled);
     }
   }
@@ -204,6 +204,7 @@ export function ModelPicker({
   function onMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       closeMenu();
       return;
     }

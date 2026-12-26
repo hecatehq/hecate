@@ -39,6 +39,10 @@ var taskAppErrorMappings = []appErrorMapping{
 }
 
 func writeTaskAppError(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, taskapp.ErrResponsibilitySource) && !taskapp.IsValidationError(err) {
+		WriteError(w, http.StatusConflict, errCodeConflict, taskapp.ErrResponsibilitySource.Error())
+		return true
+	}
 	if errors.Is(err, types.ErrTeammateRecallStale) {
 		writeRecallConflict(w)
 		return true
@@ -52,9 +56,9 @@ func writeTaskAppError(w http.ResponseWriter, err error) bool {
 		return true
 	}
 	if errors.Is(err, projectworkapp.ErrTeammateChanged) {
-		const message = "The original teammate's project responsibility changed. Start a new assignment to choose a teammate."
+		const message = "The original teammate's project responsibility changed. Start a new assignment or set up new recurring work from the roster."
 		WriteErrorDetails(w, http.StatusConflict, errCodeConflict, message, ErrorDetails{
-			UserMessage: message, OperatorAction: "Create a new assignment with a current roster member or no teammate.",
+			UserMessage: message, OperatorAction: "Check the current roster. Pause any old schedule in Tasks.",
 		})
 		return true
 	}

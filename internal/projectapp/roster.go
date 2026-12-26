@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hecatehq/hecate/internal/projectruntime"
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 var (
@@ -54,6 +55,27 @@ func (r Roster) List(ctx context.Context, projectID string) ([]projectruntime.Ro
 		return nil, err
 	}
 	return r.Store.ListRoster(ctx, projectID)
+}
+
+// ResponsibilityOwner resolves an explicit current membership, not a role
+// default or a Chat profile. A member can own work without a project role.
+func (r Roster) ResponsibilityOwner(ctx context.Context, scope ExperienceScope) (types.TaskTeammate, error) {
+	var zero types.TaskTeammate
+	if scope.ProjectID == "" {
+		return zero, projectruntime.ErrInvalid
+	}
+	member, err := r.ResolveExperience(ctx, scope)
+	if err != nil {
+		return zero, err
+	}
+	t, found, err := r.Store.GetTeammate(ctx, member.TeammateID)
+	if err != nil {
+		return zero, err
+	}
+	if !found || t.ID != member.TeammateID {
+		return zero, projectruntime.ErrRosterChanged
+	}
+	return types.TaskTeammate{TeammateID: t.ID, Name: t.Name, MembershipRevision: member.MembershipRevision, RoleID: member.RoleID}, nil
 }
 
 func (r Roster) Set(ctx context.Context, member projectruntime.RosterMember) (projectruntime.RosterMember, error) {
