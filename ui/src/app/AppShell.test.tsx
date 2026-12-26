@@ -2296,7 +2296,7 @@ describe("ConsoleShell navigation", () => {
     );
 
     expect(screen.queryByText("Recovered chat")).toBeNull();
-    expect(await screen.findByText("No unprojected chats yet")).toBeInTheDocument();
+    expect(await screen.findByText("No conversations outside projects yet")).toBeInTheDocument();
   });
 
   it("renames projects from the chat sidebar", () => {
@@ -2506,7 +2506,7 @@ describe("ConsoleShell navigation", () => {
 
     await waitFor(() => expect(deleteChatSession).toHaveBeenCalledWith("chat_1"));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete chat" })).toBeNull());
-    expect(screen.getByRole("textbox", { name: "Search chats" })).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Search conversations" })).toHaveFocus();
   });
 
   it("keeps a failed chat deletion open and allows a successful retry", async () => {
@@ -2551,7 +2551,7 @@ describe("ConsoleShell navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Delete chat$/i }));
     await waitFor(() => expect(deleteChatSession).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete chat" })).toBeNull());
-    expect(screen.getByRole("textbox", { name: "Search chats" })).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Search conversations" })).toHaveFocus();
   });
 
   it("keeps a pending chat deletion modal non-dismissible and prevents repeat confirmation", async () => {
@@ -2612,7 +2612,7 @@ describe("ConsoleShell navigation", () => {
       finishDelete?.(true);
     });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete chat" })).toBeNull());
-    expect(screen.getByRole("textbox", { name: "Search chats" })).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Search conversations" })).toHaveFocus();
   });
 });
 

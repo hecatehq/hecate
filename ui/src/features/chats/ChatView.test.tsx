@@ -7655,14 +7655,14 @@ describe("ChatView teammates sidebar", () => {
     return date.toISOString();
   }
 
-  it("shows 'No chats yet' when chatSessions is empty", () => {
+  it("shows 'No conversations yet' when chatSessions is empty", () => {
     const { state, actions } = setup({
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
       chatSessions: [],
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    expect(screen.getByText(/No chats yet/i)).toBeTruthy();
+    expect(screen.getByText(/No conversations yet/i)).toBeTruthy();
   });
 
   it("renders one row per chat with title", () => {
@@ -7743,7 +7743,7 @@ describe("ChatView teammates sidebar", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Search chats"), "anthropic");
+    await user.type(screen.getByLabelText("Search conversations"), "anthropic");
     expect(screen.getByText("Budget check")).toBeTruthy();
     expect(screen.queryByText("Release notes cleanup")).toBeNull();
   });
@@ -7772,7 +7772,7 @@ describe("ChatView teammates sidebar", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Search chats"), "failed");
+    await user.type(screen.getByLabelText("Search conversations"), "failed");
     expect(screen.getByText("Cursor repro")).toBeTruthy();
     expect(screen.queryByText("Codex refactor")).toBeNull();
   });
@@ -11968,7 +11968,7 @@ describe("ChatView session focus", () => {
       ]),
     });
     const view = render(withRuntimeConsole(<ChatView />, { state, actions }));
-    const searchInput = screen.getByRole("textbox", { name: "Search chats" });
+    const searchInput = screen.getByRole("textbox", { name: "Search conversations" });
     searchInput.focus();
 
     view.rerender(
@@ -11998,7 +11998,7 @@ describe("ChatView session focus", () => {
     const user = userEvent.setup();
     const { rerender } = render(withRuntimeConsole(<ChatView />, { state, actions }));
     // Move focus elsewhere to detect the jump.
-    const searchInput = screen.getByRole("textbox", { name: "Search chats" });
+    const searchInput = screen.getByRole("textbox", { name: "Search conversations" });
     searchInput.focus();
     expect(document.activeElement).toBe(searchInput);
     // Click the chat row — the only user-driven chat switch.
@@ -12023,7 +12023,7 @@ describe("ChatView session focus", () => {
       activeChatSessionID: "",
     });
     const { rerender } = render(withRuntimeConsole(<ChatView />, { state, actions }));
-    const searchInput = screen.getByRole("textbox", { name: "Search chats" });
+    const searchInput = screen.getByRole("textbox", { name: "Search conversations" });
     searchInput.focus();
     const next = { ...state, activeChatSessionID: "s1" };
     rerender(withRuntimeConsole(<ChatView />, { state: next, actions }));
@@ -12069,7 +12069,7 @@ describe("ChatView history pagination", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    await user.type(screen.getByRole("textbox", { name: "Search chats" }), "older match");
+    await user.type(screen.getByRole("textbox", { name: "Search conversations" }), "older match");
     expect(screen.queryByRole("button", { name: "Search earlier chats" })).toBeNull();
     expect(loadMoreChatSessions).not.toHaveBeenCalled();
   });
