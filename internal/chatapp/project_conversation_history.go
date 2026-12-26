@@ -33,7 +33,8 @@ scan:
 		// Delegation has one user row and several attributed assistant
 		// rows. Only the final lead answer belongs in future handoffs,
 		// never intermediate requests, colleague reports or partial work.
-		complete := reply.Status == "completed"
+		// The next row may be missing after a restart or failed append.
+		complete := reply.Status == "completed" && !reply.Context.DelegationRequested
 		for i > 0 && session.Messages[i-1].Role == "assistant" && session.Messages[i-1].TurnID == reply.TurnID {
 			i--
 			part := session.Messages[i]

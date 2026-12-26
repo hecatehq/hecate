@@ -1051,6 +1051,7 @@ func (h *Handler) waitForHecateAgentRun(ctx context.Context, taskID, runID, sess
 					chatcontext.TaskRunRefs(taskID, run.ID, ""),
 				))
 				message.Status = agentChatStatusFromTaskRun(run.Status)
+				message.Context.DelegationRequested = run.DelegationRequest.TeammateID != ""
 				updateLessonDelivery(&message.Context, run)
 				if liveContent != "" {
 					message.Content = liveContent
@@ -1255,6 +1256,7 @@ func (h *Handler) finishHecateAgentMessage(ctx context.Context, sessionID, messa
 			updateLessonDelivery(&message.Context, types.TaskRun{Status: status})
 		}
 		if run != nil {
+			message.Context.DelegationRequested = run.DelegationRequest.TeammateID != ""
 			updateLessonDelivery(&message.Context, *run)
 			message.RunID = run.ID
 			message.RequestID = firstNonEmpty(run.RequestID, message.RequestID)
