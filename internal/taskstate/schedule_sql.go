@@ -91,7 +91,7 @@ func (s *SQLiteStore) CompareAndSwapTaskSchedule(ctx context.Context, mutation T
 	stored, err := scanTaskSchedule(row)
 	if err == nil {
 		if mutation.ExpectedRevision > 0 {
-			if err := s.skipEventClaimsTx(ctx, tx, stored.ID, schedule.UpdatedAt); err != nil {
+			if err := s.skipEventClaimsTx(ctx, tx, stored.ID, stored.Kind, schedule.UpdatedAt); err != nil {
 				return TaskSchedule{}, false, err
 			}
 		}

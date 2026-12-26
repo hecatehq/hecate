@@ -165,7 +165,7 @@ func (s *MemoryStore) DeleteTask(_ context.Context, id string) error {
 			schedule.Revision++
 			schedule.UpdatedAt = time.Now().UTC()
 			s.schedules[scheduleID] = schedule
-			s.skipEventClaimsLocked(scheduleID, schedule.UpdatedAt)
+			s.skipEventClaimsLocked(schedule)
 		}
 	}
 	for key, occurrence := range s.occurrences {

@@ -53,7 +53,8 @@ func (s *MemoryStore) ListResponsibilityUpdates(ctx context.Context, attentionLi
 			return ResponsibilityUpdates{}, err
 		}
 		task := s.tasks[o.TaskID]
-		if s.schedules[o.ScheduleID].TaskID != o.TaskID || task.ID != o.TaskID || !isNativeResponsibility(&task) {
+		schedule := s.schedules[o.ScheduleID]
+		if schedule.TaskID != o.TaskID || schedule.SourceTaskID != o.SourceTaskID || task.ID != o.TaskID || !isNativeResponsibility(&task) {
 			continue
 		}
 		item := ResponsibilityUpdate{TaskID: task.ID, Title: task.Title, ProjectID: task.ProjectID, OccurrenceID: o.ID, RunID: o.RunID}
@@ -101,7 +102,7 @@ func (s *SQLiteStore) ListResponsibilityUpdates(ctx context.Context, attentionLi
 		JOIN (SELECT id, payload FROM %[3]s WHERE %[6]s) t ON t.id = s.task_id
 		JOIN %[4]s o ON o.id = (
 			SELECT id FROM %[4]s WHERE schedule_id = s.id ORDER BY scheduled_for DESC LIMIT 1
-		) AND o.task_id = s.task_id
+		) AND o.task_id = s.task_id AND o.source_task_id = s.source_task_id
 		LEFT JOIN %[5]s r ON r.id = o.run_id AND r.task_id = t.id
 		WHERE s.enabled AND s.kind IN ('cron', 'task_failed')
 		  AND t.payload%[1]s ->> 'ProjectID' IS NOT NULL

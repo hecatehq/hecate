@@ -22,13 +22,7 @@ export function useFailureSources(projectID: string | undefined) {
       .then(({ data }) => {
         if (!current) return;
         const tasks = data
-          .filter(
-            (task) =>
-              task.id &&
-              task.project_id === projectID &&
-              task.origin_kind !== "chat" &&
-              (!task.teammate?.teammate_id || task.assignment_id || task.work_item_id),
-          )
+          .filter((task) => task.id && task.project_id === projectID && task.failure_trigger_source)
           .map(({ id, title }) => ({ id, title }));
         setSources({ projectID, tasks });
       })

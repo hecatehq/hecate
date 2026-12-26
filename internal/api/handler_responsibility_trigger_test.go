@@ -20,6 +20,8 @@ func TestResponsibilityFailureTrigger(t *testing.T) {
 	subscription := `{"kind":"task_failed","source_task_id":"build","enabled":true}`
 	for _, source := range []types.Task{
 		{ID: "build", ProjectID: target.ProjectID, Prompt: "private build prompt"},
+		{ID: "lint", ProjectID: target.ProjectID},
+		{ID: "recall", ProjectID: target.ProjectID, AssignmentID: "assignment", TeammateRecall: &types.TeammateRecall{}},
 		{ID: "other", ProjectID: "other-project"},
 		{ID: "chat", ProjectID: target.ProjectID, OriginKind: "chat"},
 		{ID: "watcher", ProjectID: target.ProjectID, ExecutionKind: "agent_loop", Teammate: types.TaskTeammate(member)},
@@ -28,7 +30,18 @@ func TestResponsibilityFailureTrigger(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, rejected := range []string{target.ID, "watcher", "chat", "other", "missing", ""} {
+	list := mustRequestJSON[TasksResponse](c, "GET", "/hecate/v1/tasks?project_id="+target.ProjectID, "")
+	seen := map[string]bool{}
+	for _, item := range list.Data {
+		seen[item.ID] = true
+		if item.FailureTriggerSource != (item.ID == "build" || item.ID == "lint") {
+			t.Fatalf("unexpected failure trigger eligibility for Task %q", item.ID)
+		}
+	}
+	if !seen["build"] || !seen["recall"] {
+		t.Fatalf("missing trigger candidates %v", seen)
+	}
+	for _, rejected := range []string{target.ID, "watcher", "chat", "recall", "other", "missing", ""} {
 		c.mustRequestStatus(400, "PUT", path, strings.Replace(subscription, "build", rejected, 1))
 	}
 	c.mustRequestStatus(400, "PUT", "/hecate/v1/tasks/other/schedule", subscription)
@@ -87,6 +100,12 @@ func TestResponsibilityFailureTrigger(t *testing.T) {
 	if len(inbox.Reports) != 1 || inbox.Reports[0].RunID != run.ID {
 		t.Fatalf("missing report: %+v", inbox)
 	}
+	c.mustRequestStatus(200, "PUT", path, strings.Replace(subscription, "build", "lint", 1))
+	inbox = mustRequestJSON[teammateInboxResponse](c, "GET", "/hecate/v1/teammate-inbox", "")
+	if len(inbox.Reports) != 0 {
+		t.Fatalf("report from prior subscription leaked to current one: %+v", inbox)
+	}
+	c.mustRequestStatus(200, "PUT", path, subscription)
 	when = when.Add(3 * time.Minute)
 	fail("after-removal")
 	c.mustRequestStatus(200, "DELETE", link, "")

@@ -150,14 +150,21 @@ describe("Recurring teammate work", () => {
       data: [task],
       has_more: false,
     });
-    const source = { ...task, id: "build", title: "Check builds", teammate: undefined };
+    const source = {
+      ...task,
+      id: "build",
+      title: "Check builds",
+      teammate: undefined,
+      failure_trigger_source: true,
+    };
     vi.mocked(getTasks).mockResolvedValueOnce({
       object: "tasks",
       data: [
         task,
         source,
         { ...source, id: "foreign", project_id: "second" },
-        { ...source, id: "chat", origin_kind: "chat" },
+        { ...task, id: "chat", origin_kind: "chat" },
+        { ...task, id: "private", assignment_id: "assignment" },
       ],
     });
     vi.mocked(upsertTaskSchedule).mockResolvedValueOnce({

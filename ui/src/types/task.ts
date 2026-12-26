@@ -1,4 +1,5 @@
 export type TaskRecord = {
+  failure_trigger_source?: boolean;
   workspace_skills?: import("./workspace-skill").WorkspaceSkillInfo[];
   id: string;
   title: string;

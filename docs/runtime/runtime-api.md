@@ -562,7 +562,8 @@ kinds are:
 - `task_failed` — only on a standalone teammate responsibility. Requires
   `source_task_id` for one different Task in the same project. Conversations,
   Tasks with private recall and other teammate responsibilities cannot be
-  watched. No `run_at` or `cron_expression`; the response uses UTC. Other
+  watched. Eligible project Task items expose `failure_trigger_source: true`;
+  admission rechecks eligibility. No `run_at` or `cron_expression`; the response uses UTC. Other
   schedule kinds reject nonempty `source_task_id`.
 
 `timezone` must be an IANA name such as `Europe/Madrid` or `UTC`; the
@@ -612,7 +613,8 @@ on enrollment or re-enable. Each claimed occurrence records `source_task_id`
 and `source_run_id` for inspection, not model input. The reacting Task
 retains its own frozen prompt, workspace policy and permissions. Pausing
 or changing the subscription clears pending failures and skips unstarted
-event claims. Deleting the source Task also pauses its watchers.
+event claims. Switching to a failure trigger also skips unstarted timer
+claims. Deleting the source Task pauses its watchers.
 
 An occurrence is durable trigger history with `id`, `task_id`, `schedule_id`,
 `scheduled_for`, `status`, `claimed_at`, and optional `run_id`, `error`, and

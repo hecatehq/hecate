@@ -172,6 +172,35 @@ func runStoreResponsibilityUpdates(t *testing.T, store scheduleConformanceStore)
 		}
 	}
 	check(10, 10, []ResponsibilityUpdate{z}, nil)
+	if _, err := store.CreateTask(ctx, types.Task{ID: "build", ProjectID: "alpha"}); err != nil {
+		t.Fatal(err)
+	}
+	// A new subscription retains cron history, but that history does not
+	// describe the new trigger's current state.
+	for _, id := range []string{"a", "daily"} {
+		s = get(id)
+		s.Enabled, s.Kind, s.CronExpression, s.NextRunAt = true, TaskScheduleKindTaskFailed, "", time.Time{}
+		s.SourceTaskID = "build"
+		if _, ok, err := store.CompareAndSwapTaskSchedule(ctx, TaskScheduleCompareAndSwap{Schedule: s, ExpectedRevision: s.Revision}); err != nil || !ok {
+			t.Fatalf("switch to failure trigger: %v, %v", ok, err)
+		}
+	}
+	check(10, 10, []ResponsibilityUpdate{z}, nil)
+	s = get("daily")
+	s.Kind, s.CronExpression, s.NextRunAt, s.SourceTaskID = TaskScheduleKindCron, "* * * * *", base.Add(2*time.Minute), ""
+	if _, ok, err := store.CompareAndSwapTaskSchedule(ctx, TaskScheduleCompareAndSwap{Schedule: s, ExpectedRevision: s.Revision}); err != nil || !ok {
+		t.Fatalf("restore cron: %v, %v", ok, err)
+	}
+	claim(get("daily"), "interrupted", base.Add(3*time.Minute))
+	s = get("daily")
+	s.Kind, s.CronExpression, s.NextRunAt, s.SourceTaskID = TaskScheduleKindTaskFailed, "", time.Time{}, "build"
+	if _, ok, err := store.CompareAndSwapTaskSchedule(ctx, TaskScheduleCompareAndSwap{Schedule: s, ExpectedRevision: s.Revision}); err != nil || !ok {
+		t.Fatalf("replace interrupted cron: %v, %v", ok, err)
+	}
+	occurrences, err := store.ListTaskScheduleOccurrences(ctx, TaskScheduleOccurrenceFilter{ScheduleID: s.ID})
+	if err != nil || len(occurrences) != 2 || occurrences[0].ID != "interrupted" || occurrences[0].Status != TaskScheduleOccurrenceSkipped {
+		t.Fatalf("timed claim was not retired on enrollment: %+v, %v", occurrences, err)
+	}
 	s = get("Z")
 	claim(s, "malformed", base.Add(2*time.Minute))
 	finish(s, TaskScheduleOccurrenceFailed, "run-Z", base.Add(2*time.Minute))
