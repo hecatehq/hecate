@@ -47,8 +47,8 @@ github.com/hecatehq/cairnline v0.1.0-alpha.6.0.20260719233717-aecf5281e3dd h1:XO
 github.com/hecatehq/cairnline v0.1.0-alpha.6.0.20260719233717-aecf5281e3dd/go.mod h1:T7z7YVObPItUVbNv7LXSkabHpkLIdkonJaOFOwwcXEc=
 github.com/hecatehq/claude-code-acp-adapter v0.3.2 h1:6T8aUFT8Tq+oawHy6c86MxKe1mE5cRv82UKuOO8VpYk=
 github.com/hecatehq/claude-code-acp-adapter v0.3.2/go.mod h1:xj8CVAk0olMjVp96Lk4XTbwA11UW0jdpvsST4t7BroA=
-github.com/hecatehq/codex-acp-adapter v0.2.2 h1:gr3saNxpNnvl1m/x2V7nxLgK+d4BBZAhFIjXcfvU0u4=
-github.com/hecatehq/codex-acp-adapter v0.2.2/go.mod h1:s2FunZxU6FFSvRylE0meoNo3irj3P3xCCr9QeELLUn8=
+github.com/hecatehq/codex-acp-adapter v0.2.3 h1:PMJJsV9/eCO3xgyer4Vo3dOuoESYNFlUa2t3fWuxZZw=
+github.com/hecatehq/codex-acp-adapter v0.2.3/go.mod h1:XM6VSZGSQs1Sm149sQK51mMqBZTmmZLESMiVJ/4K3x4=
 github.com/inconshreveable/mousetrap v1.1.0 h1:wN+x4NVGpMsO7ErUn/mUI3vEoE6Jt13X2s0bqwp9tc8=
 github.com/inconshreveable/mousetrap v1.1.0/go.mod h1:vpF70FUmC8bwa3OWnCshd2FqLfsEA9PFc4w1p2J65bw=
 github.com/jackc/pgpassfile v1.0.0 h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=
