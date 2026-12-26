@@ -43,6 +43,26 @@ describe("isExternalAgentChoice", () => {
 });
 
 describe("resolveExternalAgentReadiness", () => {
+  it("uses the CLI identity and its own sign-in without requiring a probe", () => {
+    const gemini = adapter({ id: "gemini_cli", name: "Gemini CLI", command: "gemini" });
+    expect(isExternalAgentChoice(gemini)).toBe(true);
+    expect(resolveExternalAgentReadiness(gemini, null)).toMatchObject({
+      kind: "unverified",
+      launchBlocked: false,
+      loginCommand: "gemini",
+      setupHint: expect.stringContaining("--acp"),
+    });
+    const repair = resolveExternalAgentReadiness(gemini, {
+      adapter_id: gemini.id,
+      status: "auth_required",
+      stage: "new_session",
+      duration_ms: 100,
+    });
+    expect(repair.kind).toBe("sign_in");
+    expect(repair.signInHint).toContain("GEMINI_API_KEY");
+    expect(repair.signInHint).not.toContain("PROVIDER_GEMINI_API_KEY");
+  });
+
   it("keeps explicit auth state authoritative over a ready ACP diagnostic", () => {
     const readiness = resolveExternalAgentReadiness(
       adapter({ auth_status: "unauthenticated", auth_error: "old auth error" }),
