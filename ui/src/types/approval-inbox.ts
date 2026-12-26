@@ -47,10 +47,24 @@ export type TeammateReport = ResponsibilityUpdate & {
   artifact_count: number;
 };
 
+export type TeammateReview = TeammateUpdate & {
+  task_id: string;
+  source_task_id: string;
+  source_run_id: string;
+} & (
+    | { status: "not_started"; run_id?: never }
+    | {
+        status: "queued" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled";
+        run_id: string;
+      }
+  );
+
 export type TeammateInboxResponse = {
   object: "teammate_inbox";
   data: TeammateInboxItem[];
   has_more: boolean;
   reports?: TeammateReport[];
   reports_have_more?: boolean;
+  reviews?: TeammateReview[];
+  reviews_have_more?: boolean;
 };

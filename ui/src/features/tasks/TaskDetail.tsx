@@ -37,6 +37,7 @@ import { TranscriptMarkdown } from "../transcript/TranscriptMarkdown";
 import { RunSummary } from "./RunSummary";
 import { TeammateReport } from "./TeammateReport";
 import { TeammateMessageSender } from "./TeammateMessageSender";
+import type { TeammateReview } from "../../types/approval-inbox";
 import type { ReportFollowUpTarget } from "./ReportFollowUp";
 import { AgentConversationView } from "./TaskAgentConversation";
 import { TaskRunRecovery } from "./TaskRunRecovery";
@@ -619,6 +620,7 @@ type Props = {
   onRetryFromModelCall: (modelCall: number, reason: string) => void;
   onOpenChat?: (sessionID: string, messageID?: string) => void;
   reportTarget?: ReportFollowUpTarget;
+  onOpenReview?: (review: TeammateReview) => void;
   onOpenTaskList?: () => void;
   onFocusRequestHandled?: (nonce: number) => void;
   // onResumeRaisingCeiling raises the task's per-task cost ceiling
@@ -676,6 +678,7 @@ export function TaskDetail({
   onRetryFromModelCall,
   onOpenChat,
   reportTarget,
+  onOpenReview,
   onOpenTaskList,
   onFocusRequestHandled,
   onResumeRaisingCeiling,
@@ -756,6 +759,7 @@ export function TaskDetail({
   const runIsTerminal =
     run?.status === "completed" || run?.status === "failed" || run?.status === "cancelled";
   const source = taskSource(task);
+  const canSchedule = source.kind !== "chat" && source.kind !== "teammate_review";
   const sourceChat = taskChatSourceRef(task, run);
   const requestedAutoProvider = run?.provider?.toLowerCase() === "auto";
   const resolvedProviderID = run?.provider && !requestedAutoProvider ? run.provider : "";
@@ -990,7 +994,7 @@ export function TaskDetail({
         {run && (run.total_cost_micros_usd || run.prior_cost_micros_usd) ? (
           <RunCostBadge run={run} />
         ) : null}
-        {task.origin_kind !== "chat" && onSaveSchedule && onDeleteSchedule && (
+        {canSchedule && onSaveSchedule && onDeleteSchedule && (
           <TaskScheduleControl
             key={task.id}
             responsibility={
@@ -1121,7 +1125,7 @@ export function TaskDetail({
         </div>
       )}
 
-      {task.origin_kind !== "chat" && scheduleLoadState === "error" && (
+      {canSchedule && scheduleLoadState === "error" && (
         <div
           role="alert"
           aria-live="assertive"
@@ -1222,11 +1226,13 @@ export function TaskDetail({
             >
               {conversationTurnRequired
                 ? teammateChatGuidance
-                : task.origin_kind === "chat"
-                  ? "This Task comes from a Chat and has no execution history yet. Start the first Run from the header."
-                  : schedule
-                    ? "This Task has a Schedule but has not started a Run yet. You can inspect the Schedule or start the first Run from the header."
-                    : "This Task is not running and has no execution history. Add a Schedule or start the first Run from the header."}
+                : source.kind === "teammate_review"
+                  ? "This one-time review did not start. Start the first Run from the header."
+                  : task.origin_kind === "chat"
+                    ? "This Task comes from a Chat and has no execution history yet. Start the first Run from the header."
+                    : schedule
+                      ? "This Task has a Schedule but has not started a Run yet. You can inspect the Schedule or start the first Run from the header."
+                      : "This Task is not running and has no execution history. Add a Schedule or start the first Run from the header."}
             </p>
           </div>
         )}
@@ -1331,6 +1337,7 @@ export function TaskDetail({
                     task={task}
                     run={detailRun}
                     projectID={reportTarget.project.id}
+                    onOpenReview={onOpenReview}
                   />
                 )}
               </div>

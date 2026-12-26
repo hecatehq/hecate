@@ -32,6 +32,7 @@ export type TaskRecord = {
   agent_preset_browser_allowed_origins?: string[];
   origin_kind?: string;
   origin_id?: string;
+  review_source_task_id?: string;
   conversation_turn_required?: boolean;
   shell_command?: string;
   git_command?: string;

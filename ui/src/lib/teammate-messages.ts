@@ -1,3 +1,4 @@
+import type { TeammateReview } from "../types/approval-inbox";
 import type {
   MailboxAddress,
   TeammateMessage,
@@ -97,6 +98,54 @@ export async function deliverTeammateMessage(
   if (object !== "teammate_message") throw new Error("Unknown delivery");
   check(to, data, source);
   checkReceipt(data);
+}
+
+export function validTeammateReview(item: TeammateReview): boolean {
+  return (
+    !!item &&
+    [
+      item.task_id,
+      item.project_id,
+      item.teammate_id,
+      item.source_task_id,
+      item.source_run_id,
+    ].every(validID) &&
+    item.task_id !== item.source_task_id &&
+    item.teammate_id !== "personal" &&
+    typeof item.teammate_name === "string" &&
+    !!item.teammate_name.trim() &&
+    typeof item.updated_at === "string" &&
+    Number.isFinite(Date.parse(item.updated_at)) &&
+    (item.status === "not_started"
+      ? item.run_id === undefined
+      : ["queued", "running", "awaiting_approval", "completed", "failed", "cancelled"].includes(
+          item.status,
+        ) &&
+        validID(item.run_id) &&
+        item.run_id !== item.source_run_id)
+  );
+}
+
+export async function requestTeammateReview(
+  to: MailboxAddress,
+  source: TeammateMessageSource,
+  digest: string,
+  route: { requested_model: string; requested_provider?: string; budget_micros_usd: number },
+) {
+  const { object, data } = await fetchJSON<{ object: "teammate_review"; data: TeammateReview }>(
+    url(to, "/review"),
+    { method: "POST", body: { ...source, preview_digest: digest, ...route } },
+  );
+  if (
+    object !== "teammate_review" ||
+    !validTeammateReview(data) ||
+    data.project_id !== to.project_id ||
+    data.teammate_id !== to.recipient_id ||
+    data.source_task_id !== source.task_id ||
+    data.source_run_id !== source.run_id
+  )
+    throw new Error("Unconfirmed review");
+  return data;
 }
 
 export async function listTeammateMessages(to: MailboxAddress, signal: AbortSignal) {

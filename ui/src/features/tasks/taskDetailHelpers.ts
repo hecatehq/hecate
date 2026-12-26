@@ -72,8 +72,8 @@ export function taskBadgeProps(
 }
 
 export type TaskSource = {
-  kind: "standalone" | "chat" | "project_assignment";
-  label: "Standalone" | "From chat" | "Project assignment";
+  kind: "standalone" | "chat" | "project_assignment" | "teammate_review";
+  label: "Standalone" | "From chat" | "Project assignment" | "Teammate review";
   title: string;
 };
 
@@ -81,6 +81,13 @@ export function taskSource(task: TaskRecord): TaskSource {
   const originKind = (task.origin_kind ?? "").trim();
   const originID = (task.origin_id ?? "").trim();
   const assignmentID = (task.assignment_id ?? "").trim();
+  if (originKind === "teammate_review") {
+    return {
+      kind: "teammate_review",
+      label: "Teammate review",
+      title: "One-time review of another teammate’s answer",
+    };
+  }
   if (originKind === "chat") {
     return {
       kind: "chat",

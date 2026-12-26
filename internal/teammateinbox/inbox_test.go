@@ -24,6 +24,10 @@ func (s *sources) ListGoalInbox(_ context.Context, n int) ([]chat.Session, error
 	return s.sessions[:min(n, len(s.sessions))], s.chatErr
 }
 
+func (s *sources) ListTeammateReviews(context.Context, int) ([]taskstate.TeammateReviewStatus, error) {
+	return nil, nil
+}
+
 func (s *sources) ListResponsibilityUpdates(_ context.Context, n, reports int) (taskstate.ResponsibilityUpdates, error) {
 	return taskstate.ResponsibilityUpdates{
 		Attention: s.failures[:min(n, len(s.failures))],
