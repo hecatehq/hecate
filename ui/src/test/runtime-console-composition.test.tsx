@@ -3905,6 +3905,57 @@ describe("useRuntimeConsole", () => {
     expect(result.current.state.message).toBe("Private draft");
   });
 
+  it("keeps a model-only roster handoff on Auto without a teammate profile", async () => {
+    const project = { id: "project", name: "Team", roots: [], created_at: "", updated_at: "" };
+    window.localStorage.setItem("hecate.project", project.id);
+    const session = {
+      id: "handoff",
+      title: "Assignment",
+      agent_id: "hecate",
+      project_id: project.id,
+      workspace_mode: "persistent",
+      provider: "",
+      model: "assignment-model",
+      teammate: { id: "sam", name: "Sam", project_id: project.id, membership_revision: "member-a" },
+    };
+    fetchMock.mockImplementation(
+      defaultBackendMock({
+        "/hecate/v1/projects": () => jsonResponse({ object: "projects", data: [project] }),
+        "/v1/models": () =>
+          jsonResponse({
+            object: "list",
+            data: [
+              {
+                id: "ambient",
+                owned_by: "openai",
+                metadata: { provider: "openai", default: true },
+              },
+              { id: session.model, owned_by: "ollama", metadata: { provider: "ollama" } },
+            ],
+          }),
+        "/hecate/v1/chat/sessions": (init) =>
+          init?.method === "POST"
+            ? jsonResponse({ object: "chat_session", data: session })
+            : jsonResponse({ object: "chat_sessions", data: [] }),
+      }),
+    );
+    const { result } = renderRuntimeConsoleHook({ projects: [project] });
+    await waitFor(() => expect(result.current.state.loading).toBe(false));
+    await act(async () =>
+      result.current.actions.createChatSession({
+        teammateID: "sam",
+        projectID: project.id,
+        expectedMembershipRevision: "member-a",
+        provider: "",
+        model: session.model,
+        draft: "Check this assignment",
+      }),
+    );
+    expect(result.current.state.activeChatSessionID).toBe(session.id);
+    expect(result.current.state.providerFilter).toBe("auto");
+    expect(result.current.state.model).toBe(session.model);
+  });
+
   it.each([
     ["personal", "policy-a", "ollama"],
     ["project", "policy-a", ""],

@@ -115,15 +115,21 @@ export function buildSyntheticChatResult(
   };
 }
 
-// A model-only teammate profile can intentionally start on Auto. Keep
-// its route (even if stale) visible until the operator changes it.
+// Both a project handoff and a teammate profile can supply just a model.
+// Use the same rule when opening a session and when refreshing defaults.
+export function hasPinnedTeammateRoute(session: ChatSessionRecord | null): boolean {
+  return Boolean(session?.teammate && (session.teammate.execution_revision || session.project_id));
+}
+
+// Keep a saved route (even if stale) visible until the operator changes it.
 export function retainsTeammateRoute(
   session: ChatSessionRecord | null,
   provider: string,
   model: string,
   configuredProviders: ConfiguredStateResponse["data"]["providers"] = [],
 ) {
-  if (!session?.teammate?.execution_revision || !model || model !== session.model) return false;
+  if (!session || !hasPinnedTeammateRoute(session) || !model || model !== session.model)
+    return false;
   const saved = session.provider || "auto";
   if (provider === saved) return true;
   if (provider === "auto" || saved === "auto") return false;

@@ -50,6 +50,7 @@ import {
   buildSyntheticChatResult,
   defaultModelForProvider,
   deriveChatSessionTitle,
+  hasPinnedTeammateRoute,
   isModelValidForProvider,
   renderChatSessionSummary,
 } from "../../runtimeConsoleChatHelpers";
@@ -1823,8 +1824,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const selection = deriveHecateChatSelectionFromSession(session);
     // A project handoff or a profile can specify only half of a route.
     // Never pair it with the other half from a previous conversation.
-    const pinnedRoute =
-      session?.teammate && (session.teammate.execution_revision || session.project_id);
+    const pinnedRoute = hasPinnedTeammateRoute(session);
     if (selection.provider || (pinnedRoute && selection.model)) {
       setProviderFilter((selection.provider || "auto") as ProviderFilter);
     }
