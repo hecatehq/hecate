@@ -74,6 +74,7 @@ type Props = {
   onClose?: () => void;
   closeButtonRef?: Ref<HTMLButtonElement>;
   onOpenAgentSetup: (adapterID: string) => void;
+  onOpenProjectRoster?: (projectID: string) => void;
   onOpenTask?: (taskID: string, runID?: string) => void;
   onMemoryChange?: (target: import("../../types/teammate").TeammateOutcomeTarget) => void;
 };
@@ -87,6 +88,7 @@ export function ChatSidebar({
   onClose,
   closeButtonRef,
   onOpenAgentSetup,
+  onOpenProjectRoster,
   onOpenTask,
   onMemoryChange,
 }: Props) {
@@ -471,6 +473,7 @@ export function ChatSidebar({
                     workspace={selectedProjectWorkspace}
                     disabled={createDisabled || !activeProject}
                     onCreate={startTeammate}
+                    onOpenProjectRoster={onOpenProjectRoster}
                     renderTrigger={newChatButton}
                   />
                 ) : (
@@ -610,6 +613,7 @@ export function ChatSidebar({
                 if (await onSelectSession(id)) setProfiles(false);
               }}
               onOpenTask={onOpenTask}
+              onOpenProjectRoster={onOpenProjectRoster}
               onMemoryChange={onMemoryChange}
             />
           )
@@ -625,6 +629,7 @@ export function ChatSidebar({
                     personalPolicy={selectedHecatePreset}
                     disabled={createDisabled || Boolean(projects.activeProjectID && !activeProject)}
                     onCreate={startTeammate}
+                    onOpenProjectRoster={onOpenProjectRoster}
                   />
                 ) : (
                   <EntityIndexGroupLabel>{group.label}</EntityIndexGroupLabel>

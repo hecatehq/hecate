@@ -435,6 +435,18 @@ test("New in an empty project never falls back to personal or unowned chat", asy
   await expect(page.getByRole("button", { name: "New Hecate chat", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Personal teammate", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Not on roster" })).toHaveCount(0);
+  const setup = page.getByRole("button", { name: "Open project roster" });
+  await expect(setup).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(setup).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/projects\?project=proj_e2e&roster=1$/);
+  const roster = page.getByRole("dialog", { name: "Project roster" });
+  await expect(roster.getByRole("button", { name: "Add teammate" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(roster).toHaveCount(0);
+  await expect(page).toHaveURL(/\/projects\?project=proj_e2e$/);
+  await expect(page.getByRole("button", { name: "Project roster" })).toBeFocused();
   expect(creates).toEqual([]);
 });
 

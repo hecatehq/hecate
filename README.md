@@ -345,6 +345,7 @@ lesson](docs/runtime/chat-sessions.md#sharing-a-project-lesson), choose
 without deleting your lesson.
 
 For a shared thread, select a project in **Teammates**, then **Project teammates → New**.
+If it's empty, choose **Open project roster** and add a teammate first.
 Choose someone on the roster. Use the **@** picker to hand the next turn to a
 different teammate. They get the same managed files and recent non-private exchanges,
 with a separate task you can inspect. [Project conversations](docs/runtime/chat-sessions.md#project-teammate-conversations).

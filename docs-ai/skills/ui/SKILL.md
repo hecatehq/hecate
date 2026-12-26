@@ -208,6 +208,9 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   Match project conversations by starter ID, project and membership
   revision. Invalidate affected recall previews on memory changes without
   clearing unrelated drafts. Keep project membership edits in Projects.
+  From an empty picker or Profiles, use guarded project navigation to
+  open the exact selected roster. Do not select a fallback project, add
+  a member automatically or start a personal conversation.
 - Refresh the scoped `teammate_activity` snapshot only while Profiles is
   visible. Match by ID and membership revision, ignore stale responses,
   and never infer idle from missing or incomplete data. Project goals

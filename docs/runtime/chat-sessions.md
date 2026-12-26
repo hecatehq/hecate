@@ -93,7 +93,9 @@ workspace. The console adds the quoted excerpt to the composer only after
 the runtime confirms the recipient. No report text is sent in the create
 request. Edit the draft and send it as a normal turn.
 
-1. Select a project in **Teammates**. Under **Project teammates**, choose **New**
+1. Select a project in **Teammates**. For an empty roster, choose
+   **Open project roster** to [add someone](../operator/projects.md#teammates-and-project-rosters)
+   and then return to **Teammates**. Under **Project teammates**, choose **New**
    and pick a [roster member](../operator/projects.md#teammates-and-project-rosters).
    No responsibility is required. Check the source folder shown in the picker.
 2. Choose a tool-capable model and send the first message. For example, ask

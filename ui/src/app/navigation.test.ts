@@ -160,6 +160,25 @@ describe("native navigation clicks", () => {
 });
 
 describe("project navigation URLs", () => {
+  it("only keeps roster intent on an exact project overview", () => {
+    const url = projectNavigationURL("/teammates?chat=previous", {
+      projectID: "project/A",
+      roster: true,
+    });
+    expect(url).toBe("/projects?project=project%2FA&roster=1");
+    expect(parseNavigationURL(url).project).toEqual({
+      projectID: "project/A",
+      view: "overview",
+      workItemID: null,
+      roster: true,
+    });
+    expect(workspaceNavigationURL(url, "chats")).toBe("/teammates");
+    expect(projectNavigationURL(url, { projectID: "other" })).toBe("/projects?project=other");
+    expect(parseNavigationURL("/projects?roster=1").canonicalURL).toBe("/projects");
+    expect(parseNavigationURL(url + "&work=task").project).not.toHaveProperty("roster");
+    expect(parseNavigationURL(url + "&view=memory").project).not.toHaveProperty("roster");
+  });
+
   it("parses an exact project work-item destination", () => {
     expect(parseNavigationURL("/projects?project=proj_1&view=work&work=work_1")).toEqual({
       workspace: "projects",

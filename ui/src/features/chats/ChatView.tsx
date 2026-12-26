@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ProjectNavigationDestination } from "../../app/navigation";
 import { useApprovals } from "../../app/state/approvals";
 import { useChat } from "../../app/state/chat";
 import { pendingChatAttachmentKind } from "../../app/state/_shared";
@@ -100,7 +101,10 @@ export type ChatFocusRequest = {
 type Props = {
   focusMessageID?: string | null;
   focusRequest?: ChatFocusRequest | null;
-  onNavigate?: (workspace: "connections" | "tasks" | "overview" | "settings" | "projects") => void;
+  onNavigate?: (
+    workspace: "connections" | "tasks" | "overview" | "settings" | "projects",
+    project?: ProjectNavigationDestination,
+  ) => void;
   onOpenTask?: (taskID: string, runID?: string) => void;
   onOpenTrace?: (requestID: string) => void;
   onMessageFocusUnavailable?: (sessionID: string, messageID: string) => void;
@@ -1539,6 +1543,12 @@ export function ChatView({
       {sidebarOpen && (
         <ChatSidebar
           isAgentChat={isAgentChat}
+          onOpenProjectRoster={
+            onNavigate &&
+            ((projectID) => {
+              if (canOpenProject()) onNavigate("projects", { projectID, roster: true });
+            })
+          }
           onOpenTask={onOpenTask ? openTaskFromChat : undefined}
           onMemoryChange={(target) => {
             setProfileMemoryChange(target);

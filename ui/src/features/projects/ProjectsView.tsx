@@ -295,7 +295,12 @@ function passiveRefreshFailureMessage({
 
 function projectNavigationStateKey(navigation: ProjectNavigationState | null | undefined): string {
   return navigation
-    ? JSON.stringify([navigation.projectID, navigation.view, navigation.workItemID])
+    ? JSON.stringify([
+        navigation.projectID,
+        navigation.view,
+        navigation.workItemID,
+        navigation.roster,
+      ])
     : "";
 }
 
@@ -380,7 +385,15 @@ export function ProjectsView({
   const [createWorktreePending, setCreateWorktreePending] = useState(false);
   const [createWorktreeError, setCreateWorktreeError] = useState("");
   const [rolesModalIntent, setRolesModalIntent] = useState<RolesModalIntent | null>(null);
-  const [rosterOpen, setRosterOpen] = useState(false);
+  const rosterButtonRef = useRef<HTMLButtonElement>(null);
+  const [localRosterOpen, setRosterOpen] = useState(false);
+  const routedRosterOpen = Boolean(
+    navigation?.roster &&
+    navigation.projectID &&
+    navigation.projectID === projects.activeProjectID &&
+    projects.state.loaded,
+  );
+  const rosterOpen = localRosterOpen || routedRosterOpen;
   const [rolesPending, setRolesPending] = useState(false);
   const [rolesError, setRolesError] = useState("");
   const [newWorkModalOpen, setNewWorkModalOpen] = useState(false);
@@ -665,6 +678,11 @@ export function ProjectsView({
   const roster = useProjectRoster(
     rosterOpen || newAssignmentModalOpen ? selectedProject?.id : undefined,
   );
+
+  function closeRoster() {
+    setRosterOpen(false);
+    if (routedRosterOpen) onNavigate?.({ projectID: navigation?.projectID }, "replace");
+  }
 
   useEffect(() => {
     setProjectIndexOpen(!selectedProjectID);
@@ -1732,6 +1750,7 @@ export function ProjectsView({
     navigation?.projectID,
     navigation?.view,
     navigation?.workItemID,
+    navigation?.roster,
     navigationProjectName,
     navigationWorkItemTitle,
     navigationWorkItemKnownMissing,
@@ -3839,6 +3858,7 @@ export function ProjectsView({
 
       <div className="projects-cockpit-main" style={projectMainStyle}>
         <ProjectHeader
+          rosterButtonRef={rosterButtonRef}
           onManageRoster={() => setRosterOpen(true)}
           attentionItems={projectHealth?.attention ?? []}
           omittedAttentionCount={projectHealth?.summary?.omitted_attention_count ?? 0}
@@ -4150,13 +4170,14 @@ export function ProjectsView({
         {selectedProject && rosterOpen && (
           <ProjectRosterModal
             key={selectedProject.id}
+            returnFocusRef={rosterButtonRef}
             projectName={selectedProject.name}
             roots={selectedProject.roots}
             providerOptions={providerOptions}
             onOpenTask={
               onOpenTask &&
               ((taskID) => {
-                setRosterOpen(false);
+                closeRoster();
                 onOpenTask(taskID);
               })
             }
@@ -4164,7 +4185,7 @@ export function ProjectsView({
             agentPresetsError={agentPresetsError}
             roles={loadedProjectID === selectedProject.id ? roles : []}
             roster={roster}
-            onClose={() => setRosterOpen(false)}
+            onClose={closeRoster}
           />
         )}
 
@@ -4614,6 +4635,7 @@ function ProjectHeader({
   memoryCandidates,
   project,
   refreshPending,
+  rosterButtonRef,
   settingsButtonRef,
   settingsOpen,
   onAttentionBucket,
@@ -4640,6 +4662,7 @@ function ProjectHeader({
   memoryCandidates: ProjectMemoryCandidateRecord[];
   project: ProjectRecord | null;
   refreshPending: boolean;
+  rosterButtonRef: RefObject<HTMLButtonElement | null>;
   settingsButtonRef: RefObject<HTMLButtonElement | null>;
   settingsOpen: boolean;
   onAttentionBucket: (bucket: ProjectActivityBucketKey) => void;
@@ -4719,6 +4742,7 @@ function ProjectHeader({
             triggerStyle={projectHeaderActionButtonStyle}
           />
           <button
+            ref={rosterButtonRef}
             className="btn btn-ghost btn-sm"
             type="button"
             aria-label="Project roster"

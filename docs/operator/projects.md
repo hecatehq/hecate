@@ -169,7 +169,10 @@ helps, their Task appears under their own activity. The goal stays with
 its owner, including while a helper waits for approval.
 
 Use **Projects → Project roster** to manage membership, responsibilities
-and removal. To add someone:
+and removal. If a selected project has no teammates, choose **Open project
+roster** in **Teammates → Profiles** or the new conversation picker.
+This opens the roster for that project without adding anyone or starting
+a conversation. To add someone:
 
 1. Choose **Add teammate**. Pick an existing teammate or **Create new
    teammate** and enter a name and optional description.

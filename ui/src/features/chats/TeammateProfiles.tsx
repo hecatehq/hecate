@@ -7,6 +7,7 @@ import type { TeammateOutcomeTarget } from "../../types/teammate";
 import { EntityIndexList, EntityIndexState } from "../shared/EntityWorkspace";
 import { TeammateExperience } from "../shared/TeammateWorkHistory";
 import { Icon, Icons, Modal } from "../shared/ui";
+import { EmptyProjectRoster } from "./ChatTeammatePicker";
 import { TeammateCurrentWork } from "./TeammateCurrentWork";
 import { TeammateEditor } from "./TeammateEditor";
 import { activityLabels, useTeammateActivity } from "./useTeammateActivity";
@@ -23,6 +24,7 @@ type Props = {
   onCreate: (selection: NewTeammateChat) => void;
   onOpenSession: (id: string) => Promise<void>;
   onOpenTask?: (id: string, runID?: string) => void;
+  onOpenProjectRoster?: (projectID: string) => void;
   onMemoryChange?: (target: TeammateOutcomeTarget) => void;
 };
 
@@ -201,9 +203,15 @@ export function TeammateProfiles(props: Props) {
         ) : (
           !visible.length && (
             <EntityIndexState>
-              {choices.length
-                ? "No matching profiles"
-                : "Add teammates in Projects → Project roster."}
+              {projectID && !choices.length ? (
+                <EmptyProjectRoster
+                  projectID={projectID}
+                  disabled={disabled}
+                  onOpenProjectRoster={props.onOpenProjectRoster}
+                />
+              ) : (
+                "No matching profiles"
+              )}
             </EntityIndexState>
           )
         )}

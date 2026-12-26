@@ -857,6 +857,41 @@ describe("ChatView input", () => {
     expect(screen.getByRole("textbox", { name: "Message" })).toBeTruthy();
   });
 
+  it.each([false, true])(
+    "guards empty roster navigation with an attachment draft: %s",
+    async (pending) => {
+      const user = userEvent.setup();
+      const onNavigate = vi.fn();
+      const createChatSession = vi.fn();
+      const project = linkedProjectFixture();
+      vi.mocked(getProjectRoster).mockResolvedValue({ object: "project_roster", data: [] });
+      vi.mocked(getTeammates).mockResolvedValue({ object: "teammates", data: [] });
+      const fixture = setup(
+        {
+          activeProjectID: project.id,
+          projects: [project],
+          pendingChatAttachments: pending
+            ? [{ id: "draft", file: new File(["image"], "map.png", { type: "image/png" }) }]
+            : [],
+        },
+        { createChatSession },
+      );
+      render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, fixture));
+      await user.click(screen.getByRole("button", { name: "New project teammate conversation" }));
+      const button = await screen.findByRole("button", { name: "Open project roster" });
+      await user.tab();
+      expect(button).toHaveFocus();
+      await user.keyboard("{Enter}");
+      if (pending) expect(onNavigate).not.toHaveBeenCalled();
+      else
+        expect(onNavigate).toHaveBeenCalledWith("projects", {
+          projectID: project.id,
+          roster: true,
+        });
+      expect(createChatSession).not.toHaveBeenCalled();
+    },
+  );
+
   it("offers only current project members and creates a native conversation using the chosen revision", async () => {
     const createChatSession = vi.fn(async () => undefined);
     const project = linkedProjectFixture();
