@@ -38,6 +38,7 @@ type Props = {
   onOpenProviders: () => void;
   onUseSuggestedModel: (model: string) => void;
   onChooseWorkspace: () => void;
+  onOpenProject: () => void;
   onOpenAgentSetup: () => void;
   onQuickAddLocalProviders: (providers: LocalProviderDiscoveryRecord[]) => void;
   onRefreshQuickLocalProviders: () => void;
@@ -76,6 +77,7 @@ export function ChatEmptyState({
   onOpenProviders,
   onUseSuggestedModel,
   onChooseWorkspace,
+  onOpenProject,
   onOpenAgentSetup,
   onQuickAddLocalProviders,
   onRefreshQuickLocalProviders,
@@ -169,6 +171,9 @@ export function ChatEmptyState({
         return;
       case "choose_workspace":
         onChooseWorkspace();
+        return;
+      case "open_project":
+        onOpenProject();
         return;
       case "open_agent_setup":
         onOpenAgentSetup();

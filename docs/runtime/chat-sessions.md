@@ -544,7 +544,16 @@ When a project is selected in the Teammates sidebar, new Hecate and External Age
 chat sessions are created with that `project_id`, and the chat list shows only
 chats for the active project. When an open chat is linked to a project, the chat
 header exposes a compact project shortcut that selects that project and opens
-the Projects workspace. Project-linked Hecate Chat also exposes a compact
+the Projects workspace.
+
+An External Agent started from the Teammates sidebar uses the selected
+project's default folder. If the project has none, choose **Open project**
+and use **Project settings → Add folder → Save settings**. To work outside
+the project, select **No project** and choose a folder. An existing agent
+session keeps its own workspace when you return to it. Native teammates
+can start in an empty managed workspace.
+
+Project-linked Hecate Chat also exposes a compact
 composer action that deterministically drafts a Project Assistant proposal from
 the current message and hands it to the Projects review surface. The same path
 is available as the Hecate-owned `/proposal <request>` chat command for
@@ -554,6 +563,7 @@ selecting one only inserts the command scaffold, and submitting it drafts from
 the text after the command. That handoff is proposal data only; it does not send
 a chat message, create project records, call the model-backed draft path, or
 apply the proposal.
+
 When tools are on, project-linked Hecate Chat can also let the model call the
 Hecate-owned `draft_project_proposal` tool from ordinary natural-language
 planning intent. That produces a `project_assistant_proposal` task artifact on

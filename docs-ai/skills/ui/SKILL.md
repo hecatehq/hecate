@@ -599,6 +599,10 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   `ui/src/lib/chat-setup-readiness.ts`. Keep the empty state, composer notice,
   and disabled-send copy aligned there instead of adding one-off branches to
   `ChatView`.
+- New External Agent sessions in a project use its default folder. For a
+  missing project or folder, offer project setup or an explicit **No project**
+  switch. Never fall back to the last folder. Preserve existing sessions'
+  workspaces and allow native teammates in projects without a folder.
 - Projects UI keeps top-level data loading, selected-project orchestration, and
   mutation dispatch in `ProjectsView`; do not add large rendering branches back
   to that parent. Project selection and persisted right-panel width live in
