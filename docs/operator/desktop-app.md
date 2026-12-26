@@ -171,7 +171,7 @@ What works:
   the phone. The runtime status identifies the laptop being supervised.
 - The desktop companion is a single-user personal runtime: authenticated
   remote sessions may launch External Agents with the Codex, Claude Code,
-  Grok Build, or legacy Cursor Agent login already configured for this operating
+  Grok Build, Gemini CLI, or legacy Cursor Agent login already configured for this operating
   system account. Credentials and login files stay on the computer and are
   never copied to the phone, but remotely supervised work can use the associated
   account or subscription. Turn Remote access off when you do not want

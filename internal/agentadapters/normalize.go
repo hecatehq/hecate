@@ -54,8 +54,13 @@ func DescribeTurnFailure(adapterName string, err error) (string, agentcontrols.F
 	// Command bridges also use -32000 for generic prompt failures. Require
 	// the ACP auth response, not just its number or a substring of its data.
 	var rpcErr *acp.RequestError
-	if errors.As(err, &rpcErr) && rpcErr.Code == -32000 && rpcErr.Message == "Authentication required" {
-		return adapterName + " requires sign-in. Check the agent's credentials in Connections, separate from Hecate's model provider keys.", agentcontrols.FailureAuthRequired
+	if errors.As(err, &rpcErr) && rpcErr.Code == -32000 {
+		if adapterName == "Gemini CLI" && rpcErr.Message == "Gemini API key is missing or not configured." {
+			return geminiSignInHint, agentcontrols.FailureAuthRequired
+		}
+		if rpcErr.Message == "Authentication required" {
+			return adapterName + " requires sign-in. Check the agent's credentials in Connections, separate from Hecate's model provider keys.", agentcontrols.FailureAuthRequired
+		}
 	}
 	return normalizeOtherError(adapterName, err), ""
 }

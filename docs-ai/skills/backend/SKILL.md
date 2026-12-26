@@ -457,9 +457,14 @@ Chat sessions separate ownership from turn execution:
 1. `agent_id="hecate"` owns built-in Hecate Chat sessions. Each turn chooses
    `execution_mode="hecate_task"`. `tools_enabled=false` records a plain
    gateway/router call; `tools_enabled=true` records a task-backed tools turn.
-2. `agent_id` values such as `codex`, `claude_code`, or `grok_build` own
+2. `agent_id` values such as `codex`, `claude_code`, `gemini_cli`, or `grok_build` own
    External Agent sessions. Their turns use `execution_mode="external_agent"`
    and point at one supervised adapter session.
+
+Keep `gemini_cli` on native ACP with the normal executable permit and
+permission coordinator. Never reuse `gemini` gateway credentials or treat
+a profile directory, GUI installation or optional probe as launch authority.
+Only forward `GEMINI_API_KEY` as its provider-specific environment variable.
 
 Keep `grok_build` and legacy `cursor_agent` separate across saved sessions,
 credential modes, launch arguments and executable approvals. Catalog `alias_of`

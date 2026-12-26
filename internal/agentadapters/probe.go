@@ -215,10 +215,7 @@ func Probe(ctx context.Context, adapterID string) (res ProbeResult) {
 	err = embeddedACPExecutableTrustError(adapter, err)
 	if err != nil {
 		res.Stderr = strings.TrimSpace(peer.Stderr())
-		res.Status, res.Hint = classifyAdapterError(err.Error(), res.Stderr)
-		if adapterID == "claude_code" && claudeCodeErrorNeedsAdapterVisibleAuth(err.Error(), res.Stderr) {
-			res.Hint = adapterSignInHint(adapter)
-		}
+		res.Status, res.Hint = adapterProbeFailure(adapter, err.Error(), res.Stderr)
 		res.Error = err.Error()
 		res.Cause = err
 		res.DurationMS = elapsedMS(start)
@@ -236,10 +233,7 @@ func Probe(ctx context.Context, adapterID string) (res ProbeResult) {
 	err = embeddedACPExecutableTrustError(adapter, err)
 	if err != nil {
 		res.Stderr = strings.TrimSpace(peer.Stderr())
-		res.Status, res.Hint = classifyAdapterError(err.Error(), res.Stderr)
-		if adapterID == "claude_code" && claudeCodeErrorNeedsAdapterVisibleAuth(err.Error(), res.Stderr) {
-			res.Hint = adapterSignInHint(adapter)
-		}
+		res.Status, res.Hint = adapterProbeFailure(adapter, err.Error(), res.Stderr)
 		res.Error = err.Error()
 		res.Cause = err
 		res.DurationMS = elapsedMS(start)
@@ -317,6 +311,15 @@ func ApplyProbeCapabilities(status Status, result ProbeResult) Status {
 	status.SupportsAuthenticate = result.SupportsAuthenticate
 	status.SupportsLogout = result.SupportsLogout
 	return status
+}
+
+func adapterProbeFailure(adapter Adapter, errText, stderr string) (string, string) {
+	status, hint := classifyAdapterError(errText, stderr)
+	if (adapter.ID == "gemini_cli" && status == ProbeStatusAuthRequired) ||
+		(adapter.ID == "claude_code" && claudeCodeErrorNeedsAdapterVisibleAuth(errText, stderr)) {
+		hint = adapterSignInHint(adapter)
+	}
+	return status, hint
 }
 
 func claudeCodeErrorNeedsAdapterVisibleAuth(errText, stderr string) bool {

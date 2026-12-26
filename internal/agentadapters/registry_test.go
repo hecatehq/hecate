@@ -18,8 +18,8 @@ func TestBuiltInsIncludeInitialExternalAgents(t *testing.T) {
 	t.Parallel()
 
 	items := BuiltIns()
-	if len(items) != 4 {
-		t.Fatalf("built-in adapter count = %d, want 4", len(items))
+	if len(items) != 5 {
+		t.Fatalf("built-in adapter count = %d, want 5", len(items))
 	}
 
 	found := map[string]Adapter{}
@@ -79,6 +79,10 @@ func TestBuiltInsIncludeInitialExternalAgents(t *testing.T) {
 		CapabilityAuthenticate:     CapabilityStatusSupported,
 		CapabilityLogout:           CapabilityStatusSupported,
 	})
+	if got := found["gemini_cli"]; got.Command != "gemini" || got.Embedded || got.Kind != DriverKindACP ||
+		got.NativeSessionScope != NativeSessionScopeDurable || strings.Join(got.Args, " ") != "--acp --approval-mode default" {
+		t.Fatalf("gemini_cli adapter = %#v", got)
+	}
 	if got := found["cursor_agent"]; got.Command != "cursor-agent" || got.Kind != DriverKindACP || got.CostMode != "external" {
 		t.Fatalf("cursor_agent adapter = %#v", got)
 	}
@@ -137,6 +141,7 @@ func TestBuiltInsIncludeInitialExternalAgents(t *testing.T) {
 	}{
 		{id: "codex", envKeys: []string{"OPENAI_API_KEY", "CODEX_API_KEY"}},
 		{id: "claude_code", envKeys: []string{"ANTHROPIC_API_KEY"}},
+		{id: "gemini_cli", envKeys: []string{"GEMINI_API_KEY"}},
 		{id: "cursor_agent", envKeys: []string{"CURSOR_API_KEY"}},
 		{id: "grok_build", envKeys: []string{"XAI_API_KEY", "PROVIDER_XAI_API_KEY"}},
 	} {

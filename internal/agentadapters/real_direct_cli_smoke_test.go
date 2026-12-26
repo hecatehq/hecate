@@ -40,6 +40,37 @@ func TestGrokBuildACPHandshake(t *testing.T) {
 	t.Log("ACP initialized; session/new succeeded (no prompt sent)")
 }
 
+// The operator opts into the gemini on PATH. The approval is confined to
+// this test process and the CLI sees a disposable profile with no key.
+func TestGeminiCLIACPHandshake(t *testing.T) {
+	if os.Getenv("HECATE_GEMINI_ACP_HANDSHAKE") != "1" {
+		t.Skip("set HECATE_GEMINI_ACP_HANDSHAKE=1 with Gemini CLI on PATH")
+	}
+	home := isolatedAuthHome(t)
+	for _, key := range []string{"USERPROFILE", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"} {
+		t.Setenv(key, home)
+	}
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv(adapterDevOverrideEnv, "")
+	t.Setenv(adapterDiscoveryOverrideEnv, "")
+	const id = "gemini_cli"
+	trust := NewExecutableTrustManager("test", NewMemoryExecutableTrustStore())
+	ctx := WithExecutableTrust(t.Context(), trust, id)
+	status := trust.InspectAdapter(ctx, id)
+	if status.Current == nil || status.State != ExecutableTrustStateUnapproved {
+		t.Fatal("Gemini CLI was not discovered")
+	}
+	if _, err := trust.Approve(ctx, id, status.Current.IdentityToken, "test"); err != nil {
+		t.Fatal(err)
+	}
+	probe := Probe(ctx, id)
+	if !probe.CapabilitiesKnown || !probe.SupportsLoadSession || probe.SupportsAuthenticate ||
+		probe.Status != ProbeStatusAuthRequired || probe.Stage != ProbeStageNewSession || probe.Hint != geminiSignInHint {
+		t.Fatalf("unexpected Gemini handshake: status=%s stage=%s load=%t", probe.Status, probe.Stage, probe.SupportsLoadSession)
+	}
+	t.Log("Gemini CLI initialized, advertised session/load and requested authentication without a prompt")
+}
+
 // This opt-in smoke reaches both Hecate's built-in adapters and direct ACP modes
 // through vendor CLIs. The default suite stays hermetic; run it only with
 // disposable prompts and operator-owned authentication because turns consume quota.
@@ -56,6 +87,7 @@ func TestRealACPCLIsSmoke(t *testing.T) {
 		"claude_code":  {token: "HECATE_CLAUDE_EMBEDDED_OK", fileToken: "HECATE_CLAUDE_FILE_OK"},
 		"cursor_agent": {token: "HECATE_CURSOR_ACP_OK", fileToken: "HECATE_CURSOR_FILE_OK"},
 		"grok_build":   {token: "HECATE_GROK_ACP_OK", fileToken: "HECATE_GROK_FILE_OK"},
+		"gemini_cli":   {token: "HECATE_GEMINI_ACP_OK", fileToken: "HECATE_GEMINI_FILE_OK"},
 	}
 	requested := strings.TrimSpace(os.Getenv("HECATE_ACP_REAL_ADAPTERS"))
 	if requested == "" {

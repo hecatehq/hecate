@@ -907,8 +907,8 @@ scheduler before draining the runner so no new Run can enter a stopped queue.
 
 The orchestrator does **not** own OpenAI/Anthropic request routing for normal
 chat traffic, and it does not own external-agent adapter runtimes such as Codex,
-Claude Code, or Grok Build. Those external adapters are supervised by Agent
-Chat and run as their own processes in the selected workspace. Task-runtime
+Claude Code, Gemini CLI, or Grok Build. The External Agent supervisor manages
+the embedded adapters and direct ACP peers in the selected workspace. Task-runtime
 `agent_loop` work is the path that uses the orchestrator, task approvals,
 workspace manager, and sandbox boundary described here.
 

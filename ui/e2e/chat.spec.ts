@@ -4593,28 +4593,32 @@ async function openExternalAgentReadinessFixture(page: Page, fixture: ExternalAd
   await expect(page.getByText(fixture.name).first()).toBeVisible();
 }
 
-test("failed agent sign-in opens the matching Connections row without launching anything", async ({
-  page,
-}) => {
-  const mutations: string[] = [];
-  page.on("request", (request) => {
-    const path = new URL(request.url()).pathname;
-    if (request.method() === "POST" && /^\/hecate\/v1\/(agent-adapters|chat)\//.test(path)) {
-      mutations.push(path);
-    }
-  });
-  await openExternalAgentReadinessFixture(page, {
+for (const fixture of [
+  {
     id: "cursor_agent",
     alias_of: "grok_build",
     name: "Cursor Agent (legacy)",
     command: "cursor-agent",
-    failedSignIn: true,
+  },
+  { id: "gemini_cli", name: "Gemini CLI", command: "gemini" },
+]) {
+  test(`failed ${fixture.name} sign-in opens the matching Connections row without launching anything`, async ({
+    page,
+  }) => {
+    const mutations: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "POST" && /^\/hecate\/v1\/(agent-adapters|chat)\//.test(path)) {
+        mutations.push(path);
+      }
+    });
+    await openExternalAgentReadinessFixture(page, { ...fixture, failedSignIn: true });
+    const button = page.getByRole("button", { name: `Open ${fixture.name} sign-in settings` });
+    await button.press("Enter");
+    await expect(page.getByTestId(`external-agents-adapter-${fixture.id}`)).toBeVisible();
+    expect(mutations).toEqual([]);
   });
-  const button = page.getByRole("button", { name: "Open Cursor Agent (legacy) sign-in settings" });
-  await button.press("Enter");
-  await expect(page.getByTestId("external-agents-adapter-cursor_agent")).toBeVisible();
-  expect(mutations).toEqual([]);
-});
+}
 
 async function openClaudeExternalAgent(page: Page, fixture: ClaudeAdapterFixture = {}) {
   const adapter = {

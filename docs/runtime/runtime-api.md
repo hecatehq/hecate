@@ -2014,6 +2014,12 @@ absent from both `PATH` and the recognized locations or its launcher form was
 rejected. A measurement failure instead appears as
 `executable_trust.state="unavailable"` on an otherwise discovered row.
 
+The [Gemini CLI](external-agents.md#gemini-cli) adapter uses `id="gemini_cli"`,
+`kind="acp"`, `command="gemini"` and `args=["--acp","--approval-mode","default"]`.
+It runs a direct peer. Its credential mode uses `GEMINI_API_KEY` for hosted
+runtimes. Keep `gemini` as the separate gateway provider ID. Neither its
+settings nor a provider health check establish CLI readiness.
+
 For [Grok Build and legacy Cursor Agent](external-agents.md#grok-build-and-legacy-cursor-agent),
 `grok_build` is the primary catalog entry. If both launchers resolve to the
 same Grok executable (not just a shared shim), the legacy `cursor_agent` entry includes
@@ -5440,7 +5446,7 @@ model request.
 For `driver_kind="external_agent"`, starting prepares a supervised External
 Agent chat session without sending the assignment prompt. The resolved Agent
 Preset must name an `external_agent_kind` such as `codex`, `claude_code`,
-`grok_build`, or legacy `cursor_agent`; preset `external_agent_options` may set
+`grok_build`, `gemini_cli`, or legacy `cursor_agent`; preset `external_agent_options` may set
 Hecate-owned launch controls for that adapter. Hecate validates the project
 workspace root, creates and prepares the chat session through the External Agent
 supervisor, stores a project assignment context packet on the assignment, and
@@ -5804,7 +5810,7 @@ chooses the chat owner:
   RTK command-output compaction with `rtk_enabled=true`; shell and git tool
   calls then launch as `rtk sh -lc <command>` while keeping Hecate approvals,
   policy validation, sandboxing, limits, and timeouts in place.
-- `agent_id="codex"`, `"claude_code"`, `"grok_build"`, `"cursor_agent"` (legacy), or another
+- `agent_id="codex"`, `"claude_code"`, `"grok_build"`, `"gemini_cli"`, `"cursor_agent"` (legacy), or another
   registered adapter id — the external adapter owns the native session while
   Hecate supervises lifecycle, transcript, diagnostics, and external-agent
   approvals. Turns use `execution_mode="external_agent"`.
@@ -5979,7 +5985,7 @@ Creates a chat session. `agent_id` chooses the session owner:
   (`tools_enabled=true` for tool-backed runs, `tools_enabled=false` for
   direct model chat).
 - Any registered external-agent id, such as `codex`, `claude_code`,
-  `grok_build`, or legacy `cursor_agent`, creates an External Agent chat and requires
+  `grok_build`, `gemini_cli`, or legacy `cursor_agent`, creates an External Agent chat and requires
   `workspace`.
 
 To start a [personal teammate conversation](chat-sessions.md#personal-teammate-conversations),

@@ -1046,6 +1046,8 @@ function externalAgentSetupAction(
 
 function externalAgentDisplayName(agentID: string): string {
   switch (agentID) {
+    case "gemini_cli":
+      return "Gemini CLI";
     case "claude_code":
       return "Claude Code";
     case "codex":
