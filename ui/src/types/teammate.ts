@@ -115,7 +115,7 @@ export type ChatTeammateSelection = { start_fresh?: boolean } & (
     }
   | {
       goal: ChatGoalRequest;
-      delegation_targets?: never;
+      delegation_targets?: ChatDelegationTarget[];
       teammate_recall_token?: never;
       expected_recall_task_id?: never;
     }

@@ -198,6 +198,25 @@ func runStoreGoalInbox(t *testing.T, store Store) {
 	if got := list(1); len(got) != 1 || got[0].ID != "review" || len(got[0].Messages) != 1 || got[0].Messages[0].TurnID != replacement.TurnID {
 		t.Fatalf("acceptance suppressed a later goal: %+v", got)
 	}
+
+	// Sparse projections keep enough to identify the helper without
+	// disclosing the brief, answer or unrelated context.
+	request := step
+	request.Context = ContextPacket{GoalOutcome: GoalOutcomeDelegated, GoalDelegateID: initial.ID}
+	pending.Teammate, pending.TaskID, pending.RunID = &initial, "helper", "helper-run"
+	pending.CreatedAt = at(900000)
+	create("delegated", root, launch, request, pending)
+	wantHelper := []Message{root, launch, request, pending}
+	if got := list(1); len(got) != 1 || !reflect.DeepEqual(got[0].Messages, wantHelper) {
+		t.Fatalf("wrong helper metadata: %+v", got)
+	}
+	if n, err := ReconcileInterruptedTurns(ctx, store, at(950000)); err != nil || n == 0 {
+		t.Fatalf("reconcile helper: %d, %v", n, err)
+	}
+	wantHelper[3].Status, wantHelper[3].Context.GoalOutcome, wantHelper[3].CompletedAt = "cancelled", "interrupted", at(950000)
+	if got, err := projectReader.ListProjectGoals(ctx, "project", 1); err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Messages, wantHelper) {
+		t.Fatalf("lost helper on restart: %+v, %v", got, err)
+	}
 }
 
 func TestSQLiteGoalInboxMigrationAndPlan(t *testing.T) {

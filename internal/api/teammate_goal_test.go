@@ -411,7 +411,7 @@ func TestTeammateGoal_AdmissionIsExplicitAndUnambiguous(t *testing.T) {
 	for field, value := range map[string]any{
 		"client_request_id": "", "content": strings.Repeat("界", 2731),
 		"teammate_recall_token": "unreviewed", "attachment_ids": []string{"unknown"}, "tools_enabled": false,
-		"delegation_targets": []map[string]string{f.target}, "mcp_servers": []map[string]string{{"name": "custom", "command": "example"}},
+		"delegation_targets": []map[string]string{f.target, f.target}, "mcp_servers": []map[string]string{{"name": "custom", "command": "example"}},
 	} {
 		bad := start()
 		bad[field] = value

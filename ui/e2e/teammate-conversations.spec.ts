@@ -581,12 +581,32 @@ test("start a background goal, reopen it and explicitly continue after a blocker
     });
   });
   await page.getByRole("button", { name: "Background goal" }).click();
+  await page.getByText("Goal helpers", { exact: true }).press("Enter");
+  const helper = page.getByRole("checkbox", { name: /Hermes.*Release review.*Read-only/ });
+  await expect(helper).not.toBeChecked();
+  await helper.press("Space");
+  await expect(
+    page.getByText(/returns to verify and report within the 3-task limit/),
+  ).toBeVisible();
+  await expect(page.getByText("Goal helpers: Hermes")).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 600 });
+  const composer = page.locator("form.chat-composer");
+  await expect(composer).toHaveCSS("overflow-y", "auto");
+  await expect(composer).toBeInViewport({ ratio: 0.99 });
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await message.fill(objective);
   await page.getByRole("button", { name: "Start goal" }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByText(/Goal · @Athena · Working/)).toBeVisible();
   expect(requests[0]).toMatchObject({
     goal: { action: "start" },
+    delegation_targets: [
+      {
+        teammate_id: "tm_Hermes",
+        expected_membership_revision: "rev_Hermes",
+        expected_execution_revision: "policy-review",
+      },
+    ],
     client_request_id: expect.any(String),
     teammate_id: members[0].id,
     content: objective,
@@ -598,6 +618,7 @@ test("start a background goal, reopen it and explicitly continue after a blocker
   await expect(page.getByText(/Which version/)).toBeVisible();
   expect(requests).toHaveLength(1);
   await page.getByRole("button", { name: "Continue this goal" }).click();
+  await expect(page.getByText("Goal helpers", { exact: true })).toBeVisible();
   await message.fill("Use version 2");
   await page.getByRole("button", { name: "Continue goal" }).click();
   await expect(page.getByText(/Goal · @Athena · Ready for review · 2 tasks/)).toBeVisible();
@@ -608,6 +629,7 @@ test("start a background goal, reopen it and explicitly continue after a blocker
     content: "Use version 2",
   });
   expect(requests[1].client_request_id).not.toBe(requests[0].client_request_id);
+  expect(requests[1]).not.toHaveProperty("delegation_targets");
 });
 
 test("delegate to one reviewed project member for only the next message", async ({ page }) => {

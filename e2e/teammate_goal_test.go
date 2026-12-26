@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -57,6 +58,7 @@ func postGoalDecision(t *testing.T, path, body string, status int) goalChatRespo
 // must survive, but the old request must not relaunch the blocked work.
 func TestTeammateGoalSQLiteRestart(t *testing.T) {
 	var calls atomic.Int32
+	var helper atomic.Value
 	upstream, captured := scriptedTaskUpstream(t, func(index int) e2eBrowserCall {
 		calls.Add(1)
 		switch index {
@@ -71,6 +73,14 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 		case 4:
 			return e2eBrowserCall{"report_goal_progress", `{"status":"completed","report":"Plan verified."}`}
 		case 5:
+			return e2eBrowserCall{"delegate_to_teammate", fmt.Sprintf(`{"teammate_id":%q,"brief":"Draft upgrade notes in AGENTS.md."}`, helper.Load())}
+		case 6:
+			return e2eBrowserCall{"file_write", `{"path":"AGENTS.md","content":"helper-proof-938"}`}
+		case 7:
+			return e2eBrowserCall{} // Helper's final answer.
+		case 8:
+			return e2eBrowserCall{"read_file", `{"path":"AGENTS.md"}`}
+		case 9:
 			return e2eBrowserCall{"report_goal_progress", `{"status":"completed","report":"Upgrade notes verified."}`}
 		}
 		return e2eBrowserCall{}
@@ -101,7 +111,7 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 			time.Sleep(25 * time.Millisecond)
 		}
 	}
-	var member, body, session string
+	var member, target, body, session string
 	var blocked goalChatResponse
 	checkInbox := func(t *testing.T, api string, expected goalChatResponse) {
 		t.Helper()
@@ -123,6 +133,9 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 		api := start(t)
 		project := postJSONDecodeStatus[e2eProjectResponse](t, api+"/projects", `{"name":"Release"}`, http.StatusCreated).Data.ID
 		_, member = addProjectChatMember(t, api, project, "Athena")
+		id, recipient := addProjectChatMember(t, api, project, "Hermes")
+		helper.Store(id)
+		target = recipient
 		session = postJSONDecode[e2eChatSessionResponse](t, api+"/chat/sessions", fmt.Sprintf(`{"agent_id":"hecate","provider":"fake","model":%q,"project_id":%q,%s}`, agentLoopE2EModel, project, member)).Data.ID
 		path := api + "/chat/sessions/" + session
 		body = `{"content":"Draft the release plan and confirm it with me.","client_request_id":"launch","goal":{"action":"start"},` + member + `}`
@@ -151,9 +164,21 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 		if done.Data.Goal.ID != blocked.Data.Goal.ID || done.Data.Goal.Steps != 3 || done.Data.Workspace != blocked.Data.Workspace || !requestHasToolResult(captured.lastBody(), "call-read_file", "goal-proof-327") {
 			t.Fatalf("goal did not verify original file after restart: %+v", done.Data.Goal)
 		}
-		feedback := fmt.Sprintf(`{"content":"Check upgrade notes too.","client_request_id":"revise","goal":{"action":"continue","goal_id":%q,"expected_turn_id":%q},%s}`, done.Data.Goal.ID, done.Data.Goal.TurnID, member)
+		feedback := fmt.Sprintf(`{"content":"Add and check upgrade notes too.","client_request_id":"revise","goal":{"action":"continue","goal_id":%q,"expected_turn_id":%q},"delegation_targets":[{%s}],%s}`, done.Data.Goal.ID, done.Data.Goal.TurnID, target, member)
 		postGoalDecision(t, path+"/messages", feedback, http.StatusAccepted)
 		latest := wait(t, path, "review")
+		checkInbox(t, api, latest)
+		if latest.Data.Goal.Steps != 6 || latest.Data.Goal.Report != "Upgrade notes verified." || latest.Data.Workspace != done.Data.Workspace ||
+			!requestHasToolResult(captured.lastBody(), "call-read_file", "helper-proof-938") {
+			t.Fatalf("owner did not verify helper's work: %+v", latest.Data.Goal)
+		}
+		messages, _ := captured.lastBody()["messages"].([]any)
+		for _, raw := range messages {
+			m, _ := raw.(map[string]any)
+			if m["role"] != "tool" && strings.Contains(fmt.Sprint(m["content"]), "helper-proof-938") {
+				t.Fatal("a helper's workspace edit became instructions for the returning owner")
+			}
+		}
 		decision := fmt.Sprintf(`{"goal_id":%q,"expected_turn_id":%q}`, latest.Data.Goal.ID, latest.Data.Goal.TurnID)
 		accepted = postGoalDecision(t, path+"/goal/accept", decision, http.StatusOK)
 		history := accepted.Data.Reviews
@@ -168,7 +193,7 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 		api := start(t)
 		saved := getJSON[goalChatResponse](t, api+"/chat/sessions/"+session)
 		inbox := getJSON[struct{ Data []any }](t, api+"/teammate-inbox")
-		if !reflect.DeepEqual(saved.Data, accepted.Data) || len(inbox.Data) != 0 || calls.Load() != 6 {
+		if !reflect.DeepEqual(saved.Data, accepted.Data) || len(inbox.Data) != 0 || calls.Load() != 10 {
 			t.Fatal("restart changed the review, restored an alert or launched more work")
 		}
 	})

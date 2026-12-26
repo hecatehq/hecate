@@ -111,11 +111,12 @@ func project(projectID string, members []projectruntime.RosterMember, runs []tas
 	live := make(map[goalKey]string)
 	for _, run := range runs {
 		key := owner{run.TeammateID, run.MembershipRevision, run.RoleID}
-		p := byOwner[key]
-		if p == nil || run.ProjectID != projectID {
+		if run.ProjectID != projectID {
 			continue
 		}
-		p.observe(run.Status)
+		if p := byOwner[key]; p != nil {
+			p.observe(run.Status)
+		}
 		if run.Goal && run.SessionID != "" && run.TurnID != "" {
 			k := goalKey{run.SessionID, run.TurnID, key}
 			if priority[run.Status] > priority[live[k]] {
@@ -137,7 +138,10 @@ func project(projectID string, members []projectruntime.RosterMember, runs []tas
 			continue
 		}
 		status := g.Status
-		if current := live[goalKey{s.ID, g.TurnID, key}]; current != "" && (status == "interrupted" || status == "running" || status == "awaiting_approval") {
+		// A colleague's approval still blocks the owner's goal, even if
+		// that colleague has since left the roster. Never reassign the Run.
+		actor := owner{g.StepTeammate.ID, g.StepTeammate.MembershipRevision, g.StepTeammate.RoleID}
+		if current := live[goalKey{s.ID, g.TurnID, actor}]; current != "" && (status == "interrupted" || status == "running" || status == "awaiting_approval") {
 			status = current
 		}
 		if status == "cancelled" || status == "accepted" {

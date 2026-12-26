@@ -23,6 +23,46 @@ func goalCall(status string) types.ToolCall {
 	return agentLoopToolCall("report", AgentToolReportGoalProgress, `{"status":"`+status+`","report":"private evidence"}`)
 }
 
+func TestGoalCollaborationBindings(t *testing.T) {
+	lead := goalSpec(t)
+	lead.Run.GoalRole = types.GoalRoleLead
+	lead.Run.DelegationTargets = [2]string{"apollo"}
+	helper := goalSpec(t)
+	helper.Run.GoalRole = types.GoalRoleHelper
+	for _, spec := range []ExecutionSpec{lead, helper} {
+		if err := bindTeammateRoute(&spec); err != nil || spec.ChatRequirements.ProviderInstance != spec.Run.GoalProviderInstance ||
+			!spec.ChatRequirements.NoProviderFailover || !spec.ChatRequirements.ExactProvider {
+			t.Fatalf("unpinned %s: %v", spec.Run.GoalRole, err)
+		}
+		for _, call := range []types.ToolCall{delegationCall(), goalCall("completed")} {
+			err := validateRunToolCallBatch(spec, []types.ToolCall{call})
+			if (err == nil) != (spec.Run.GoalRole == types.GoalRoleLead) {
+				t.Fatalf("unexpected %s authority for %s: %v", spec.Run.GoalRole, call.Function.Name, err)
+			}
+		}
+	}
+	if validateRunToolCallBatch(lead, []types.ToolCall{delegationCall(), goalCall("completed")}) == nil {
+		t.Fatal("accepted simultaneous delegation and goal report")
+	}
+	for name, mutate := range map[string]func(*types.TaskRun){
+		"missing grant":       func(r *types.TaskRun) { r.DelegationTargets = [2]string{} },
+		"self":                func(r *types.TaskRun) { r.DelegationTargets[0] = lead.Task.Teammate.TeammateID },
+		"helper with targets": func(r *types.TaskRun) { r.GoalRole = types.GoalRoleHelper },
+		"unknown role":        func(r *types.TaskRun) { r.GoalRole = "other" },
+		"no pin":              func(r *types.TaskRun) { r.GoalProviderInstance = types.ProviderInstanceIdentity{} },
+		"two pins":            func(r *types.TaskRun) { r.DelegationProviderInstance = r.GoalProviderInstance },
+		"retry":               func(r *types.TaskRun) { r.Number++ },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := lead
+			mutate(&s.Run)
+			if bindTeammateRoute(&s) == nil || goalProgressAvailable(s.Task, s.Run) || delegationAvailable(s.Task, s.Run) {
+				t.Fatal("accepted inconsistent goal role")
+			}
+		})
+	}
+}
+
 func TestAgentLoop_GoalReportOnlyCommitsWithCompletedRun(t *testing.T) {
 	for _, status := range []string{"continue", "blocked", "completed"} {
 		t.Run(status, func(t *testing.T) {

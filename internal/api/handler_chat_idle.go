@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/hecatehq/hecate/internal/chat"
@@ -128,8 +129,12 @@ func (h *Handler) annotateChatIdleTimeout(ctx context.Context, sessionID string,
 		if message.Role != "assistant" {
 			continue
 		}
-		// Expiring an idle session cannot retract a stored checkpoint.
-		if message.Context.GoalOutcome != "" {
+		// Helper answers and failed steps have no checkpoint of their own.
+		// Expiring a session must not turn a failed or interrupted launch
+		// into a cancellation, which would also remove it from the inbox.
+		if message.Context.GoalOutcome != "" || slices.ContainsFunc(session.Messages[:i], func(m chat.Message) bool {
+			return m.Role == "user" && m.TurnID == message.TurnID && m.Context.GoalID != ""
+		}) {
 			return
 		}
 		_, _ = h.agentChat.UpdateMessage(ctx, session.ID, message.ID, func(item *chat.Message) {

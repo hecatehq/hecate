@@ -45,6 +45,9 @@ The call ends the lead's Run with a proposal. Only the live Chat coordinator
 can act on it, after the executor exits. It starts a fresh Task for the
 recipient, then a fresh lead Task with a bounded excerpt of the final answer.
 Model-generated text is untrusted context, not a permission grant.
+On an automatic handoff, including the return to the lead, Hecate excludes
+the mutable workspace `AGENTS.md` / `CLAUDE.md` system prompt layer. Teammates
+can still read the files as data under their own permissions.
 All participants are pinned to one provider instance and model, with no
 provider failover. Each Task retains its normal execution limits.
 
@@ -52,11 +55,17 @@ For a [background goal](chat-sessions.md#background-goals), only the selected
 owner receives `report_goal_progress`. A single call must give `status`
 (`continue`, `blocked`, `completed`) and a nonblank `report` of at most
 2,048 UTF-8 bytes. The call ends the current Run. Normal approval gates
-apply. Only a successful typed `continue` can advance the live coordinator,
+apply. A successful typed `continue` can advance the live coordinator,
 up to three Tasks per launch. Each step pins the original provider instance
-and rechecks the owner and work policy. Model routing policy still applies.
-An interrupted tool report, ordinary model text, a retry or a persisted
-report cannot launch more work.
+and rechecks the participant's work policy. Model routing policy still applies.
+
+When the operator selects goal helpers, the first owner Task can call
+`delegate_to_teammate` **instead of** reporting. This spends the remaining
+steps on one helper Task and a final owner Task. The helper has neither
+coordination tool. Only the live coordinator can return a successful helper's
+bounded final answer to the owner, as untrusted context. If the owner
+reports instead, the option to delegate expires. No interrupted tool call,
+retry, transcript or model prose grants authority to delegate or continue.
 
 **Invariant: one chat, many segments, one active task-backed loop.** A single
 Hecate Chat session can carry an arbitrary history of segments — alternating

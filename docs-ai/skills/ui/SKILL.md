@@ -202,6 +202,9 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   not a turn; never replace a newer transcript or overwrite the draft.
   Request changes prepares an explicit continuation for the original
   membership. Do not offer continuation on accepted goals.
+  Bind optional goal helpers to one reviewed launch with the owner's
+  route and the roster revisions. Clear on send or cancel, invalidate
+  stale choices and never queue or restore them from regular delegation.
   Match project conversations by starter ID, project and membership
   revision. Invalidate affected recall previews on memory changes without
   clearing unrelated drafts. Keep project membership edits in Projects.

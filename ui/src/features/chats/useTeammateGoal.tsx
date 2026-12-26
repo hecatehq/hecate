@@ -7,8 +7,9 @@ import {
   projectGoalBlock,
 } from "../../lib/project-chat-recipient";
 import type { ChatGoalRecord, ChatSessionRecord } from "../../types/chat";
-import type { ChatGoalRequest } from "../../types/teammate";
+import type { ChatDelegationTarget, ChatGoalRequest } from "../../types/teammate";
 import type { useProjectRecipient } from "./ProjectRecipientPicker";
+import { DelegationPicker, delegationRoster } from "./useTeammateDelegation";
 
 type Props = {
   session?: ChatSessionRecord;
@@ -42,6 +43,7 @@ export function useTeammateGoal({
   detailsRef,
 }: Props) {
   const goal = session?.goal;
+  const roster = delegationRoster(recipient);
   const owner = recipient?.selected;
   const [acceptance, setAcceptance] = useState<{ turn: string; pending: boolean }>();
   const reviewing = goal?.status === "review";
@@ -60,6 +62,7 @@ export function useTeammateGoal({
           session.task_id,
           session.latest_run_id,
           recipient.address,
+          roster.revisions,
           provider,
           model,
           fresh,
@@ -72,6 +75,7 @@ export function useTeammateGoal({
     sessionID: string;
     key: string;
     request: ChatGoalRequest;
+    targets: ChatDelegationTarget[];
   }>();
   useLayoutEffect(() => {
     setChoice((current) => {
@@ -95,7 +99,7 @@ export function useTeammateGoal({
   const canContinue = Boolean(goal && goalOwnerMatches(goal, recipient?.address ?? null));
   function choose(request: ChatGoalRequest) {
     if (!session || !key) return;
-    setChoice({ sessionID: session.id, key, request });
+    setChoice({ sessionID: session.id, key, request, targets: [] });
     focusMessage();
   }
   async function acceptReview() {
@@ -221,11 +225,20 @@ export function useTeammateGoal({
           <GoalActions goal={goal} reason={reason} canContinue={canContinue} choose={choose} />
         )
       )}
+      {selected && valid && (
+        <DelegationPicker
+          goal
+          roster={roster}
+          targets={selected.targets}
+          onChange={(targets) => setChoice({ ...selected, targets })}
+        />
+      )}
     </div>
   );
   return {
     controls,
     request: selected?.request,
+    targets: valid && selected?.targets.length ? selected.targets : undefined,
     label: selected ? label : undefined,
     blocked: Boolean(pending || (selected && (!valid || limitExceeded))),
     clear,

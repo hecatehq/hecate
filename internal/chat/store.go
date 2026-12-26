@@ -376,12 +376,17 @@ type MCPApp struct {
 	Error         string          `json:"error,omitempty"`
 }
 
+// GoalOutcomeDelegated records a settled handoff request, not permission to
+// run the colleague after a restart.
+const GoalOutcomeDelegated = "delegated"
+
 type ContextPacket struct {
 	// Internal transcript links, not instructions or execution grants. The
 	// goal ID points at the original user turn. Only a settled assistant
 	// response carries a checkpoint outcome.
-	GoalID      string `json:"goal_id,omitempty"`
-	GoalOutcome string `json:"goal_outcome,omitempty"`
+	GoalID         string `json:"goal_id,omitempty"`
+	GoalOutcome    string `json:"goal_outcome,omitempty"`
+	GoalDelegateID string `json:"goal_delegate_id,omitempty"`
 	// Review decisions belong to the transcript, not the execution prompt.
 	// Acceptance marks the reviewed assistant report; a change request
 	// references that report's turn from the next operator launch.
@@ -437,7 +442,7 @@ type ContextItem struct {
 }
 
 func (packet ContextPacket) Empty() bool {
-	return packet.GoalID == "" && packet.GoalOutcome == "" &&
+	return packet.GoalID == "" && packet.GoalOutcome == "" && packet.GoalDelegateID == "" &&
 		packet.GoalAcceptedAt == "" && packet.GoalReviewTurnID == "" && !packet.DelegationRequested &&
 		packet.Version == "" &&
 		packet.ExecutionMode == "" &&

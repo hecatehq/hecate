@@ -24,20 +24,20 @@ func TestGoalContinuationUsesOnlyReviewedContext(t *testing.T) {
 	rejoined := owner
 	rejoined.MembershipRevision = "member-v2"
 	for _, recipient := range []*chat.TeammateSnapshot{&other, &rejoined} {
-		if _, err := PrepareGoal(s, ProjectTurn{Recipient: recipient}, cmd, "next", "Proceed"); err == nil {
+		if _, err := PrepareGoal(s, ProjectTurn{Recipient: recipient}, cmd, "next", "Proceed", nil); err == nil {
 			t.Fatal("goal transferred to another membership")
 		}
 	}
 	reviewed := owner
 	reviewed.ExecutionRevision = "policy-v2"
-	g, err := PrepareGoal(s, ProjectTurn{Recipient: &reviewed}, cmd, "next", "Proceed")
+	g, err := PrepareGoal(s, ProjectTurn{Recipient: &reviewed}, cmd, "next", "Proceed", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if g.ReviewTurnID != "" {
 		t.Fatal("answering a blocker is not a request for changes")
 	}
-	if prompt := g.Prompt(); g.Owner() != reviewed || !strings.Contains(prompt, "Original objective") || !strings.Contains(prompt, "Need approval") || !strings.Contains(prompt, "Proceed") || strings.Contains(prompt, "Private") {
+	if prompt := g.Prompt(); g.owner != reviewed || !strings.Contains(prompt, "Original objective") || !strings.Contains(prompt, "Need approval") || !strings.Contains(prompt, "Proceed") || strings.Contains(prompt, "Private") {
 		t.Fatal("continuation did not isolate goal context under the reviewed profile")
 	}
 	if strings.Contains((ProjectTurn{Recipient: &other}).Prompt(s, "next", true), "Original objective") {

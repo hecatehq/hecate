@@ -36,8 +36,8 @@ func bindTeammateRoute(spec *ExecutionSpec) error {
 	}
 	var pin types.ProviderInstanceIdentity
 	switch {
-	case run.GoalProviderInstance != (types.ProviderInstanceIdentity{}):
-		if !goalProgressAvailable(spec.Task, run) {
+	case run.GoalProviderInstance != (types.ProviderInstanceIdentity{}) || run.GoalRole != "":
+		if !goalLeg(spec.Task, run) {
 			return errors.New("invalid project teammate goal binding")
 		}
 		pin = run.GoalProviderInstance

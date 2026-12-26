@@ -164,7 +164,9 @@ over running work. Missing or incomplete data doesn't mean someone is idle.
 Choose **New conversation** or reopen a listed thread. A project profile
 lists conversations started with that teammate during the current membership.
 It also shows [background goals](../runtime/chat-sessions.md#background-goals)
-they own, even in threads started with someone else.
+they own, even in threads started with someone else. If another teammate
+helps, their Task appears under their own activity. The goal stays with
+its owner, including while a helper waits for approval.
 
 Use **Projects → Project roster** to manage membership, responsibilities
 and removal. To add someone:

@@ -270,15 +270,19 @@ sequenceDiagram
     participant Store as Transcript
     participant Worker as Live goal coordinator
     participant Runner as Task runner
-    UI->>Chat: Start or continue with expected goal and owner revisions
+    UI->>Chat: Start or continue with goal, owner and optional helper revisions
     Chat->>Store: Commit user row, goal link and idempotency key
     Chat->>Worker: Transfer registered turn and lifecycle lease
     Chat-->>UI: 202 with goal snapshot
     loop At most three Tasks per launch
         Worker->>Runner: Start a fresh Task under reviewed policy
-        Runner-->>Worker: Run status, approvals and typed progress
+        Runner-->>Worker: Run status, approvals and result
         Worker->>Store: Settle attributed assistant row
-        alt Completed continue report and steps remain
+        alt First owner Task requested an approved helper
+            Worker->>Runner: Drain and recheck roster and route before helper Task
+        else Helper completed with a final answer
+            Worker->>Runner: Drain and recheck before final owner Task
+        else Owner reported continue and steps remain
             Worker->>Runner: Drain executor and verify next admission
         else Blocker, review, limit, failure or Stop
             Worker-->>UI: Publish settled conversation
@@ -301,7 +305,7 @@ sequenceDiagram
 ```
 
 Chat owns the launch; the runner owns each Task. Only the live coordinator
-may act on a typed progress result. Task approval recovery cannot restart
+may act on a typed progress or delegation result. Task approval recovery cannot restart
 the coordinator. Shutdown cancels and drains registered background workers.
 On restart an unfinished launch needs a new, explicit operator decision.
 The same transcript stores checkpoints and ownership; there is no separate

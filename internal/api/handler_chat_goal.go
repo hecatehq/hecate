@@ -2,14 +2,12 @@ package api
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net/http"
 	"strings"
 
 	"github.com/hecatehq/hecate/internal/chat"
 	"github.com/hecatehq/hecate/internal/chatapp"
-	"github.com/hecatehq/hecate/pkg/types"
 )
 
 type ChatGoalRequest struct {
@@ -89,24 +87,11 @@ func (h *Handler) HandleAcceptChatGoal(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(result.Session, h.agentChatSnapshotConfig())})
 }
 
-func (h *Handler) prepareGoal(ctx context.Context, session *chat.Session, turn chatapp.ProjectTurn, request ChatGoalRequest, turnID, content string) (*chatapp.GoalLaunch, types.ProviderInstanceIdentity, error) {
-	route, err := h.recallRoute(ctx, session.Provider, session.Model)
-	if err != nil {
-		return nil, types.ProviderInstanceIdentity{}, chatapp.Validation(errors.New("choose an explicit provider and model for a background goal"))
-	}
-	launch, err := chatapp.PrepareGoal(*session, turn, chatapp.GoalCommand(request), turnID, content)
-	if err != nil {
-		return nil, types.ProviderInstanceIdentity{}, err
-	}
-	session.Provider = route.Provider
-	return launch, route.Instance, nil
-}
-
 // No HTTP objects, client contexts or reserved request leases cross into
 // the worker. Shutdown and destructive operations drain the registered turn.
-func (h *Handler) runBackgroundGoal(ctx context.Context, exec hecateChatExecution, first hecateChatSegment, goal *chatapp.GoalLaunch) {
+func (h *Handler) runBackgroundGoal(ctx context.Context, exec hecateChatExecution, first hecateChatSegment, goal *chatapp.GoalLaunch, operatorPrompt string) {
 	id := first.cmd.Session.ID
-	updated, err := h.runChatSteps(ctx, exec, first, nil, goal, "")
+	updated, err := h.runChatSteps(ctx, exec, first, nil, goal, operatorPrompt)
 	h.agentChatLive.setGoal(id, "")
 	if err != nil {
 		// The message write may have succeeded. Publish only what is
@@ -133,17 +118,8 @@ func (h *Handler) runChatSteps(ctx context.Context, exec hecateChatExecution, se
 		}
 		var next hecateChatSegment
 		var more bool
-		if run.Status == "completed" {
-			switch {
-			case g != nil:
-				if run.ID != updated.LatestRunID || run.TaskID != updated.TaskID || run.GoalProviderInstance != segment.cmd.GoalProviderInstance || run.Number != 1 {
-					err = chatapp.ErrGoalChanged
-				} else if g.Next(run.GoalProgress) {
-					next, more, err = h.nextChatStep(ctx, segment, updated, run, g.Owner(), nil, g, "")
-				}
-			case d != nil:
-				next, more, err = h.nextDelegation(ctx, d, segment, updated, run, operatorPrompt)
-			}
+		if run.Status == "completed" && (g != nil || d != nil) {
+			next, more, err = h.nextCoordinatedStep(ctx, d, g, segment, updated, run, operatorPrompt)
 		}
 		if err != nil {
 			updated = h.stopChatSteps(ctx, updated, segment.assistantID, ctx.Err() != nil, g != nil)
