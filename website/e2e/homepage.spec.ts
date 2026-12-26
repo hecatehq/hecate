@@ -92,7 +92,14 @@ test("describes release destinations and platform readiness truthfully", async (
   await expect(platformLinks.nth(2)).toContainText("Windows");
   await expect(platformLinks.nth(2)).toContainText("experimental");
   await expect(page.getByText("External Agents remain trusted subprocesses.")).toBeVisible();
-  await expect(page.locator(".surfaces")).toContainText("Codex · Claude Code · Grok Build");
+  await expect(page.locator(".surfaces")).toContainText(
+    "Codex · Claude Code · Grok Build · Gemini CLI",
+  );
+  const workflow = page.locator("#operator-loop");
+  await expect(workflow).toContainText("model with tool support");
+  await expect(workflow).toContainText("Personal teammate");
+  await expect(workflow).toContainText("project roster");
+  await expect(workflow).not.toContainText("Start a Hecate Chat");
   await expect(page.locator("#acp")).toContainText("Existing Cursor Agent installations");
   await expect(
     page.getByText("Embedded Cairnline owns portable project identity", { exact: false }),

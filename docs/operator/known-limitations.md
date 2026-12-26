@@ -223,10 +223,12 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   broad tool marketplaces remain out of scope for the current alpha. Design
   notes live in `docs/design/proposals/plugin-architecture.md`.
 
-## Hecate Chat
+## Teammate conversations and existing chats
 
-- Hecate Chat can mix tools-off direct model turns and tools-on task-backed
-  turns in one transcript. Message-level runtime snapshots are
+- New native conversations in **Teammates** run as Tasks in a managed
+  workspace. Choose the Personal teammate or a named contact outside a
+  project, or a roster member inside one. Existing non-teammate Hecate sessions
+  can mix direct model turns and task-backed turns. Message-level runtime snapshots are
   persisted so old turns keep their original provider/model/task context even
   when the header selection changes later.
 - Only one task-backed segment can be active in a Hecate Chat session at a time.
@@ -250,13 +252,11 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   yet quiesce every background writer. Stop the runtime before following the
   deployment-specific data-directory reset procedure; restart a memory-backed
   runtime to clear its state.
-- Tools-on Hecate Chat needs a model known to support tools
-  (`tool_calling="basic"` or `parallel`). If the selected model is unknown or
-  explicitly does not support tools, the operator UI keeps the transcript
-  usable by sending the next prompt as a direct model turn and showing a
-  capability repair hint. Ollama models can be enriched from their native
-  capability metadata; generic OpenAI-compatible local models often remain
-  `unknown` until the provider reports richer metadata.
+- A teammate requires a tool-capable model (`tool_calling="basic"` or
+  `parallel`). If tool support is unknown, choose a supported model or
+  [verify the model in Connections](providers.md#verify-model-tool-support). Verification sends a
+  request that may incur a charge. Only non-teammate Hecate sessions can fall
+  back to a direct model turn.
 - File attachments are available for Hecate-owned turns with tools on or
   off, and for External Agent turns. Native Chat accepts UTF-8 text/code files
   (5 MiB each, 12 MiB total per message) and
@@ -320,13 +320,14 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   files, and arbitrary project source documents is still beta-hardening work.
   Tools-on chat still uses the selected workspace with the current chat runtime
   posture.
-- Tasks remains canonical for full run history, retry/resume, artifacts, and
-  patch review. The conversation shows key run activity and approval
-  controls, but it is not a replacement for every Task Detail inspection flow.
+- Open **Tasks** for full run history, artifacts, and patch review. To retry
+  or continue a teammate's work, send a new message in the original conversation.
+  Task-level retry and resume are disabled for these runs because several Tasks
+  can share the same files.
 
 ## External Agents
 
-- Codex, Claude Code, Grok Build, and legacy Cursor Agent run as trusted local subprocesses in the
+- Codex, Claude Code, Grok Build, Gemini CLI, and legacy Cursor Agent run as trusted local subprocesses in the
   selected workspace. Hecate supervises lifecycle, approvals, timeouts,
   diagnostics, and Git diff capture, but it does not sandbox those agents or
   own their internal runtime loops.

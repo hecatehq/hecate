@@ -15,12 +15,12 @@ const operatorSteps = [
   {
     number: "01",
     title: "Configure",
-    body: "Connect model providers and choose the workspace. Agent Presets shape model routing, instructions, and Hecate-owned execution posture; External Agent presets select the agent and its launch options.",
+    body: "Connect a model with tool support for your teammates. To work with an installed coding agent, review and approve its executable in Connections and choose a folder.",
   },
   {
     number: "02",
     title: "Launch",
-    body: "Start a Hecate Chat, queue a durable Hecate-native Task, or open a supervised External Agent session through ACP.",
+    body: "Message your Personal teammate or pick someone from a project roster. Hecate manages the workspace for you. You can also queue a Task or start an External Agent session.",
   },
   {
     number: "03",
@@ -36,7 +36,7 @@ const operatorSteps = [
 
 const surfaces = [
   ["Hecate-native Tasks", "Durable agent_loop Runs with policy and evidence"],
-  ["External Agents", "Codex · Claude Code · Grok Build"],
+  ["External Agents", "Codex · Claude Code · Grok Build · Gemini CLI"],
   ["ACP clients", "Use Hecate's native runtime through hecate acp serve"],
 ];
 
@@ -133,9 +133,8 @@ const downloadRows = [
             <span class="hero__claim">Run agents. Keep control.</span>
           </h1>
           <p class="lede">
-            Connect models and coding agents, launch work with an explicit workspace and
-            runtime posture, review approvals and diffs, and trace what happened—from one
-            operator console.
+            Work with a teammate or an installed coding agent. Review approvals and file
+            changes, then reopen the conversation to pick up where you left off.
           </p>
 
           <div class="hero__actions">
@@ -171,7 +170,7 @@ const downloadRows = [
             ))}
           </ul>
           <p class="section-note">
-            External Agent CLIs are installed separately. Their vendor accounts, billing,
+            On desktop, install External Agent CLIs separately. Their vendor accounts, billing,
             and internal runtime stay with them.
           </p>
         </div>
@@ -210,7 +209,7 @@ const downloadRows = [
               decoding="async"
             />
           </div>
-          <figcaption>Chat, Task Run, trace, and workspace changes stay connected.</figcaption>
+          <figcaption>Review file changes alongside the conversation and its Task Run.</figcaption>
         </figure>
         <div class="visual-band__copy">
           <p class="eyebrow">Change review</p>
@@ -237,7 +236,7 @@ const downloadRows = [
             <p class="direction">Agents → Hecate</p>
             <h3>Supervise external agents.</h3>
             <p>
-              Connect Codex, Claude Code, or Grok Build through ACP. Existing Cursor Agent
+              Connect Codex, Claude Code, Grok Build, or Gemini CLI through ACP. Existing Cursor Agent
               installations are still supported. Hecate supervises sessions, permissions,
               diagnostics, and Git diffs while each agent keeps its own account and runtime.
             </p>
@@ -280,14 +279,14 @@ const downloadRows = [
           <div class="product-frame">
             <img
               src="/product/approval-required.png"
-              alt="A Hecate Task Run waiting for approval before writing a file"
+              alt="An External Agent waiting for approval to edit the API guide"
               width="1280"
               height="800"
               loading="lazy"
               decoding="async"
             />
           </div>
-          <figcaption>A native file-write approval blocks the Task Run before execution.</figcaption>
+          <figcaption>Review the External Agent’s request before it writes the file.</figcaption>
         </figure>
       </section>
 

@@ -655,7 +655,7 @@ diagnostics may also execute the installed app. **Check again** repeats that
 bounded session check after an operator repairs an install or signs in. The
 same check is available through the API:
 
-![Connections — external app identity approval, explicit checks, and action grants](../screenshots/connections-external-agents.png)
+![Connections showing approved agents and a Gemini CLI launcher awaiting approval](../screenshots/connections-external-agents.png)
 
 ```sh
 curl -X POST http://127.0.0.1:8765/hecate/v1/agent-adapters/codex/probe | jq
@@ -1084,7 +1084,7 @@ When a chat session is prepared or a turn runs, Hecate stores the same
 This keeps transcript/project views explainable after restart even if no recent
 check result is available.
 
-![Chats workspace with an external-agent file-write approval waiting for operator review](../screenshots/chat-agent-approval.png)
+![Teammates workspace with an External Agent file write awaiting review](../screenshots/chat-agent-approval.png)
 
 ![Agent approval modal with ACP options, scope choices, and audit note](../screenshots/chat-agent-approval-modal.png)
 

@@ -541,15 +541,35 @@ the default verification ladder.
 
 ## Capturing documentation screenshots
 
-```bash
-just screenshots
-```
+For a Teammates-only refresh, use an isolated Vite server with
+`VITE_DISABLE_API_PROXY=1`, Chromium at 1280 × 800 in dark mode, and
+[`mockGatewayAPIs`](../../ui/e2e/fixtures.ts). Block unhandled API and external
+requests. Use sample paths, never real operator profiles. Two examples differ
+from the full capture script:
 
-That's the whole command. The target resets dev state, builds the binary if needed, boots the gateway in the background, waits for `/healthz`, walks the operator UI through every documented surface (seeding chat sessions / a task via the public API), snapshots each route, optimizes the PNGs in parallel, and shuts the gateway down. End-to-end: ~13 seconds on a warm machine.
+- For the workspace diff, use a Personal teammate session with a persistent
+  workspace and one tools-on turn. Keep the mixed direct and task-backed
+  example for existing sessions in `chat.png`.
+- In Connections, use `mockExecutableTrust` for approved agents and an
+  unapproved Gemini CLI with launcher-only coverage. Leave the approval
+  pending. Check that the warning and **Approve app** are both visible.
+
+Stage images separately and inspect them before replacing files. Mirror
+`chat-workspace-diff.png` and `chat-agent-approval.png` in
+`website/public/product/` as `chat-workspace-diff.png` and
+`approval-required.png` respectively.
+
+Use the full capture only with disposable dev data. **It stops processes on
+port 8765 and resets dev state.** It also seeds the gateway and can send a
+model request. To skip the optional Ollama request, run
+
+```bash
+HECATE_SKIP_OLLAMA=1 just screenshots
+```
 
 Optional inputs:
 
-- **Ollama on `:11434`** with `ollama pull llama3.1:8b` — optionally seeds one real trace row for the Observability screenshot. The primary Chats screenshots are fixture-backed and remain populated without Ollama. Set `HECATE_SKIP_OLLAMA=1` to skip the live request explicitly.
+- **Ollama on `:11434`** with `ollama pull llama3.1:8b` can seed one real trace for the Observability screenshot. The conversation fixtures work without Ollama.
 - **A PNG optimizer on `PATH`** — the script auto-detects in preference order `pngquant` > `oxipng` > `magick`. Without one, captures are 3× larger. Recommended: `brew install pngquant` — lossy palette quantization with Floyd-Steinberg dithering, perceptually indistinguishable from the source on UI screenshots. `HECATE_SKIP_OPTIMIZE=1` skips the optimize pass entirely.
 
 Outputs land in `docs/screenshots/`.
