@@ -1,81 +1,16 @@
 package api
 
 import (
-	"errors"
-	"net/http/httptest"
+	"context"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/hecatehq/hecate/internal/projectwork"
-	"github.com/hecatehq/hecate/internal/taskruncoord"
 	"github.com/hecatehq/hecate/internal/taskschedule"
 	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/pkg/types"
 )
-
-func TestScheduledTeammateReportRoleChangeWaitsForAdmission(t *testing.T) {
-	t.Parallel()
-	h, server := newProjectWorkTestServer()
-	seedProjectWorkAssignmentStartTest(t, h, projectWorkAssignmentStartSeed{Workspace: t.TempDir(), Driver: projectwork.AssignmentDriverHecateTask})
-	c := newAPITestClient(t, server)
-	m := addAssignmentTeammate(t, c, teammateTestProject, "", "Athena")
-	gate := h.taskRunOriginGate()
-	path := removalRoster + "/" + m.TeammateID
-	created := mustRequestJSONStatus[TaskResponse](c, 201, "POST", path+"/responsibilities", projectJourneyJSON(t, map[string]any{
-		"expected_membership_revision": m.MembershipRevision, "title": m.Name,
-		"prompt": "Report on release", "agent_preset_id": "review_qa", "budget_micros_usd": 50000,
-	})).Data
-	sender, found, err := h.taskStore.GetTask(t.Context(), created.ID)
-	if !found || err != nil {
-		t.Fatal("sender unavailable", err)
-	}
-	lease, err := gate.BeginTask(t.Context(), sender, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lease.Release()
-	// A no-op keeps this revision and does not wait for an admission.
-	c.mustRequestStatus(200, "PUT", path, `{}`)
-	req := httptest.NewRequest("PUT", path, strings.NewReader(`{"role_id":"role_backend"}`))
-	done := make(chan int, 1)
-	go func() {
-		rec := httptest.NewRecorder()
-		server.ServeHTTP(rec, req)
-		done <- rec.Code
-	}()
-	deadline := time.After(5 * time.Second)
-	for {
-		select {
-		case <-deadline:
-			t.Fatal("role change never fenced the old membership")
-		case status := <-done:
-			t.Fatalf("role changed before admission finished: HTTP %d", status)
-		case <-time.After(time.Millisecond):
-		}
-		probe, err := gate.BeginTask(t.Context(), sender, "")
-		if errors.Is(err, taskruncoord.ErrOriginRunAdmissionClosed) {
-			break
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		probe.Release()
-	}
-	lease.Release()
-	select {
-	case status := <-done:
-		if status != 200 {
-			t.Fatalf("role change returned HTTP %d", status)
-		}
-	case <-deadline:
-		t.Fatal("role change did not finish")
-	}
-	if probe, err := gate.BeginTask(t.Context(), sender, ""); !errors.Is(err, taskruncoord.ErrOriginUnavailable) {
-		probe.Release()
-		t.Fatalf("stale sender after role change: %v", err)
-	}
-}
 
 func TestScheduledTeammateReport(t *testing.T) {
 	t.Parallel()
@@ -123,6 +58,24 @@ func TestScheduledTeammateReport(t *testing.T) {
 	c.mustRequestStatus(400, "PUT", path(target.ID), subscribe(target.ID))
 	c.mustRequestStatus(400, "PUT", path(target.ID), strings.TrimSuffix(subscribe(source.ID), "}")+`,"cron_expression":"* * * * *"}`)
 	c.mustRequestStatus(200, "PUT", path(target.ID), subscribe(source.ID))
+	h.taskRunOriginGate().SetTeammateValidator(func(ctx context.Context, task types.Task, runID string) error {
+		err := h.validateTaskTeammate(ctx, task, runID)
+		if runID == "" {
+			// Project deletion owns the outer gate, while role deletion and
+			// reassignment own this roster's write lock. Validate both after
+			// the usual membership check has returned.
+			lease, _ := ctx.Value(projectMutationLeaseContextKey{}).(*projectMutationLease)
+			if lease == nil || !lease.active.Load() || !lease.containsAll([]string{task.ProjectID}) {
+				t.Error("scheduled admission did not pin the project")
+			}
+			lock := h.projectMutationGate.rosterLock(task.ProjectID)
+			if lock.TryLock() {
+				lock.Unlock()
+				t.Error("a roster writer could replace membership during scheduled admission")
+			}
+		}
+		return err
+	})
 	c.mustRequestStatus(400, "PUT", path(source.ID), subscribe(target.ID))
 	due, err := time.Parse(time.RFC3339Nano, cron.NextRunAt)
 	if err != nil {

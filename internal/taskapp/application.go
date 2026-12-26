@@ -105,6 +105,8 @@ type Application struct {
 	idgen         func(string) string
 	now           func() time.Time
 	originRunGate *taskruncoord.Gate
+
+	beginScheduledResponsibility func(context.Context, string) (context.Context, func(), error)
 }
 
 type Options struct {
@@ -117,6 +119,9 @@ type Options struct {
 	IDGenerator   func(string) string
 	Now           func() time.Time
 	OriginRunGate *taskruncoord.Gate
+
+	// Pins project and roster until a scheduled teammate Run is published.
+	BeginScheduledResponsibility func(context.Context, string) (context.Context, func(), error)
 }
 
 type CreateCommand struct {
@@ -224,6 +229,8 @@ func New(opts Options) *Application {
 		idgen:         opts.IDGenerator,
 		now:           opts.Now,
 		originRunGate: opts.OriginRunGate,
+
+		beginScheduledResponsibility: opts.BeginScheduledResponsibility,
 	}
 	if app.originRunGate == nil {
 		app.originRunGate = taskruncoord.NewOriginGate()
@@ -654,6 +661,20 @@ func (app *Application) StartScheduledTask(ctx context.Context, task types.Task,
 		return nil, ErrRunnerNotConfigured
 	}
 	scheduledFor := cmd.ScheduledFor.UTC()
+	// Acquire the project and roster read leases before either membership
+	// lease, through publication. Removal, role reassignment/deletion and
+	// project deletion must never invalidate a sender during provisioning.
+	if task.IsTeammateResponsibility() {
+		if app.beginScheduledResponsibility == nil {
+			return nil, ErrOriginValidationFailed
+		}
+		mutationCtx, release, err := app.beginScheduledResponsibility(ctx, task.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		ctx = mutationCtx
+	}
 	result, err := runner.StartScheduledTask(ctx, task, app.idgen, orchestrator.ScheduledTaskStart{
 		ScheduleID: scheduleID, ScheduleOccurrenceID: occurrenceID,
 		ScheduledFor: scheduledFor, ClaimOwner: claimOwner,

@@ -320,6 +320,10 @@ export function TasksView({
   const scheduleHistoryGenerationRef = useRef(0);
   const selectedTaskRunRef = useRef<TaskSelection>({ taskID: "", runID: "" });
   const taskIndexHeadingRef = useRef<HTMLHeadingElement>(null);
+  const visibleTasksRef = useRef(tasks);
+  useLayoutEffect(() => {
+    visibleTasksRef.current = tasks;
+  }, [tasks]);
 
   // Leaving Tasks or addressing a different Task must not let a late
   // recovery response navigate the operator back into the old view.
@@ -1156,7 +1160,8 @@ export function TasksView({
     setBusyAction("delete:" + taskID);
     try {
       await deleteTask(taskID);
-      const nextTasks = tasks.filter((t) => t.id !== taskID);
+      if (!visibleTasksRef.current.some((t) => t.id === taskID)) return true;
+      const nextTasks = visibleTasksRef.current.filter((t) => t.id !== taskID);
       setTasks(nextTasks);
       setSchedules((current) => current.filter((schedule) => schedule.task_id !== taskID));
       refreshSubscriptions(nextTasks);
@@ -1271,12 +1276,13 @@ export function TasksView({
     try {
       const response = await upsertTaskSchedule(taskID, payload);
       if (scheduleMutationGenerationRef.current !== mutationGeneration) return false;
+      if (!visibleTasksRef.current.some((t) => t.id === taskID)) return false;
       setSchedules((current) => [
         response.data,
         ...current.filter((schedule) => schedule.task_id !== taskID),
       ]);
       if (!payload.enabled || payload.kind === "once" || payload.kind === "teammate_report") {
-        refreshSubscriptions(tasks);
+        refreshSubscriptions(visibleTasksRef.current);
       }
       const selectionIsCurrent = selectedTaskRunRef.current.taskID === taskID;
       if (selectionIsCurrent) {
@@ -1310,8 +1316,9 @@ export function TasksView({
     try {
       await deleteTaskSchedule(taskID);
       if (scheduleMutationGenerationRef.current !== mutationGeneration) return false;
+      if (!visibleTasksRef.current.some((t) => t.id === taskID)) return false;
       setSchedules((current) => current.filter((schedule) => schedule.task_id !== taskID));
-      refreshSubscriptions(tasks);
+      refreshSubscriptions(visibleTasksRef.current);
       const selectionIsCurrent = selectedTaskRunRef.current.taskID === taskID;
       if (selectionIsCurrent) {
         setScheduleOccurrences([]);
