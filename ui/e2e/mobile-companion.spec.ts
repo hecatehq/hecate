@@ -43,7 +43,7 @@ test("runs and continues a rootless chat in the mobile companion console", async
   await page.waitForSelector(".hecate-activitybar");
 
   const navigation = page.getByRole("navigation", { name: "Workspace navigation" });
-  for (const label of ["Chats", "Projects", "Tasks"]) {
+  for (const label of ["Teammates", "Projects", "Tasks"]) {
     await expect(navigation.getByRole("link", { name: label })).toBeVisible();
   }
   await expect(page.getByRole("link", { name: "Switch Hecate instance" })).toHaveAttribute(
@@ -108,7 +108,9 @@ test("runs and continues a rootless chat in the mobile companion console", async
   await expect(page).toHaveURL(new RegExp(`chat=${selectedSession}`));
 
   await page.reload();
-  await page.waitForSelector(".hecate-activitybar");
+  await expect(page.getByText("hello from iPhone", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/teammates\\?chat=${selectedSession}$`));
+  await page.getByRole("button", { name: "Open teammates sidebar" }).click();
   await page.getByRole("link", { name: /Chat Hecate chat, Personal teammate/ }).click();
   await expect(page.getByText("hello from iPhone", { exact: true })).toBeVisible();
   await expect(page.getByText("Agent response to: hello from iPhone")).toBeVisible();

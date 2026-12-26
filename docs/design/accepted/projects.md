@@ -309,7 +309,7 @@ inject file contents.
 
 The Projects UI should stay lightweight but operational:
 
-- Show project identity in the Chats sidebar and Chat settings when present.
+- Show project identity in the Teammates sidebar and Chat settings when present.
 - Group chat history by selected project, while keeping **No project** valid.
 - Let “New Hecate chat” and External Agent chats attach to the selected project.
 - Show project identity in Task detail once task linkage exists.
@@ -461,13 +461,16 @@ Each top-level workspace has one canonical browser path:
 
 | Workspace     | Path             |
 | ------------- | ---------------- |
-| Chats         | `/chats`         |
+| Teammates     | `/teammates`     |
 | Projects      | `/projects`      |
 | Tasks         | `/tasks`         |
 | Connections   | `/connections`   |
 | Observability | `/observability` |
 | Usage         | `/usage`         |
 | Settings      | `/settings`      |
+
+Older `/chats` links normalize to `/teammates`, preserving conversation and
+message targets. The internal workspace key remains `chats`.
 
 Projects adds presentation intent to `/projects` without making the URL a
 project store. `/projects?project=<id>` opens Overview. Supporting views add

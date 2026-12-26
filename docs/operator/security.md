@@ -241,7 +241,7 @@ Every execution surface is gated: **Check**, version/auth/help/model
 diagnostics, authenticate/logout, direct ACP session startup, and provider CLI
 processes launched by embedded adapters—including a launch deferred until the
 first prompt. Hecate measures again immediately before process start and blocks
-an unapproved or changed identity. Opening Chats or Connections never starts a
+an unapproved or changed identity. Opening Teammates or Connections never starts a
 discovered app. Revocation blocks later launches, but it does not promise to
 terminate a direct ACP process that was already running; close or stop that
 session separately when immediate cessation matters. Authenticated remote

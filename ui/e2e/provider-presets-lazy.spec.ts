@@ -8,7 +8,7 @@ import { expect, test } from "./fixtures";
 // network round-trip on every cold boot.
 
 test.describe("Provider presets lazy-fetch", () => {
-  test("does not fetch /providers/presets during boot on the default Chats workspace", async ({
+  test("does not fetch /providers/presets during boot on the default Teammates workspace", async ({
     page,
   }) => {
     let count = 0;
@@ -23,8 +23,8 @@ test.describe("Provider presets lazy-fetch", () => {
 
     await page.goto("/");
     await page.waitForSelector(".hecate-activitybar");
-    // Default workspace is Chats; assert we landed there.
-    await page.waitForSelector(".hecate-activitybar [aria-label^='Chats']");
+    // Default workspace is Teammates; assert we landed there.
+    await page.waitForSelector(".hecate-activitybar [aria-label^='Teammates']");
 
     // Give Wave 2 time to settle so any stale boot-time call would
     // have fired by now.

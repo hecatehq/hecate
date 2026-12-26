@@ -4,18 +4,19 @@ Hecate's `agent_loop` execution kind runs an LLM-driven loop: the model picks to
 
 For the high-level execution flow that wraps it (queue, lease, sandbox, events), see [`architecture.md`](../contributor/architecture.md#task-runtime-flow). For the API endpoints that drive it, see [`runtime-api.md`](runtime-api.md).
 
-`agent_loop` is also the runtime behind **Hecate Chat** when tools are on. In
-that mode Chats creates a visible task with `execution_profile=chat_agent` and
+`agent_loop` is also the runtime behind **Hecate Chat** when tools are on.
+Hecate creates a visible task with `execution_profile=chat_agent` and
 `origin_kind=chat`; the first tools-on user message starts the task, and
 follow-up tools-on messages continue the latest terminal Task Run instead of
-creating a new task per message. Turning tools off switches the same transcript
+creating a new task per message. Teammate conversations always use tools.
+In existing non-teammate chats, turning tools off switches the same transcript
 back to direct model chat. Turning tools on again after a direct model segment
-starts a fresh task-backed segment in that transcript. Tasks remains canonical
-for approvals, events, artifacts, retry/resume, and patch review; Chats is the
-conversational entry point with compact activity, task/trace links, and inline
+starts a fresh task-backed segment in that transcript. **Tasks** remains canonical
+for approvals, events, artifacts, retry/resume, and patch review. Open
+**Teammates → Conversations** for compact activity, task/trace links and inline
 approval actions. When the selected provider supports streaming, the agent loop
 streams assistant text into the conversation artifact during the model call so
-Chats can show the answer before the Task Run reaches a terminal state.
+the conversation can show the answer before the Task Run reaches a terminal state.
 Providers without streaming fall back to the normal non-streaming chat call.
 
 When a Hecate Chat session is linked to a project, Hecate keeps the Chat UI
@@ -33,7 +34,7 @@ For task-backed project-linked Hecate Chat, the agent tool catalog also includes
 `draft_project_proposal`. That tool can create a
 `project_assistant_proposal` task artifact containing reviewable proposal JSON
 for the linked project. It does not apply the proposal or mutate project work;
-Chats can open the artifact in Projects, where the normal Project Assistant
+you can open the artifact from the conversation in Projects, where the normal Project Assistant
 review/apply boundary still applies.
 
 A [delegated project turn](chat-sessions.md#delegating-a-project-turn)
@@ -829,7 +830,7 @@ artifacts, and terminal run state.
 The shared renderer intentionally separates signal from bookkeeping. High-level
 activity stays visible in chronological order; raw task artifacts and internal
 markers are grouped under **Details**. Task Detail opens that activity section
-by default because it is a run-inspection view. Chats keeps it quieter so the
+by default because it is a run-inspection view. Hecate Chat keeps it quieter so the
 conversation remains the primary surface. Task Detail may additionally expose a
 per-row **Advanced** disclosure with raw activity metadata for debugging:
 activity id/type/status, step/artifact/approval ids, tool kind, path, timestamp,

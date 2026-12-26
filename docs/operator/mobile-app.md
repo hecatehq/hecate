@@ -32,7 +32,7 @@ The native shell can:
 - ask Cloud for a short-lived, single-use browser bootstrap; and
 - navigate the app WebView through that bootstrap to the selected Hecate UI,
   where a persistent **Instances** action returns to the chooser. Runtime roots
-  open on Chats; the phone bar keeps Chats, Projects, and Tasks primary while
+  open on Teammates; the phone bar keeps Teammates, Projects, and Tasks primary while
   Connections, Observability, Usage, Settings, and theme live under **More**.
 
 The iOS and Android shells never bundle or start the Go sidecar. Desktop-only

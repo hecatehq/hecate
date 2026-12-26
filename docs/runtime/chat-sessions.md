@@ -2,7 +2,7 @@
 
 All chat persistence in Hecate today goes through chat sessions under
 `/hecate/v1/chat/sessions`. The same store backs two session-owner categories
-in the Chats workspace: Hecate-owned chats and supervised External Agent
+in the Teammates workspace: Hecate-owned chats and supervised External Agent
 sessions (Codex, Claude Code, Cursor Agent). Hecate-owned chats can contain
 direct-model turns and task-backed tools-on turns with a backing `agent_loop` task — see
 [agent-runtime.md](agent-runtime.md) for the runtime.
@@ -14,9 +14,36 @@ where `run_id` identifies the backing Task Run. Direct-model and External Agent
 turns do not have a Task Run and therefore do not use `run_id`. Consumers must
 not infer a Turn identity from `run_id` when `turn_id` is absent.
 
+## Teammate profiles
+
+Open **Teammates** at `/teammates`. Existing links such as
+`/chats?chat=…&message=…` still work. **Conversations** opens by default
+and includes existing Hecate and External Agent sessions. Switch to
+**Profiles** to find someone without leaving your current conversation.
+
+- **No project** shows the built-in Personal teammate and the runtime's
+  named teammates. Use **New teammate** to create one, or open a named
+  profile and choose **Edit teammate**. Changes apply across the directory,
+  not just to one project. They don't rewrite existing conversation snapshots.
+  If a save can't be confirmed, close the form and check the refreshed list
+  before trying again.
+- **Inside a project**, Profiles shows the current roster. Manage membership
+  and responsibilities in [Projects](../operator/projects.md#teammates-and-project-rosters).
+  Expand **Current work** to check recurring responsibilities and active
+  assignments among the latest 30 project tasks. Open a task for its full details.
+- Check the work policy and workspace before choosing **New conversation**.
+  To continue instead, choose a conversation in the profile. The list uses
+  already loaded summaries. In a project it shows threads started with this
+  teammate under the current membership, not every thread they joined.
+
+Opening a profile doesn't start work or read conversation transcripts.
+Expand work history or private memory to review experience in the selected
+scope. Saving a lesson doesn't send a message or approve its use in a turn.
+Review recall separately in the composer.
+
 ## Personal teammate conversations
 
-In **Chats**, select **No project**. With no conversation selected,
+In **Teammates**, select **No project**. With no conversation selected,
 send your first message to start with the **Personal teammate**. The main
 **New** action starts a fresh personal conversation. Both paths use the
 selected tools-enabled Work policy. Use **New** beside **Teammates** to
@@ -59,7 +86,7 @@ recipient for you. When a project action prepares a new chat draft, pick
 a current teammate first. Review the draft, route and recipient before
 sending. Existing conversation links still open the original conversation.
 
-1. Select a project in **Chats**. Under **Project teammates**, choose **New**
+1. Select a project in **Teammates**. Under **Project teammates**, choose **New**
    and pick a [roster member](../operator/projects.md#teammates-and-project-rosters).
    No responsibility is required. Check the source folder shown in the picker.
 2. Choose a tool-capable model and send the first message. For example, ask
@@ -392,7 +419,7 @@ Queued messages cannot opt into a task's private selection.
 
 ## Other Chat sessions
 
-The Chats workspace has one shell and an agent picker. **Hecate** starts
+The Teammates workspace has one shell and an agent picker. **Hecate** starts
 teammate conversations. Existing ordinary sessions and those created by API
 clients without a teammate keep the tools toggle and direct-model behavior.
 Codex, Claude Code, Cursor Agent, and Grok Build entries in the same picker
@@ -408,7 +435,7 @@ their adapter owns its native session and configuration.
 
 Chats may also belong to a **Project**. Projects are optional durable identities
 for a work area, not only a codebase; **No project** remains a valid chat scope.
-When a project is selected in the Chats sidebar, new Hecate and External Agent
+When a project is selected in the Teammates sidebar, new Hecate and External Agent
 chat sessions are created with that `project_id`, and the chat list shows only
 chats for the active project. When an open chat is linked to a project, the chat
 header exposes a compact project shortcut that selects that project and opens
@@ -490,7 +517,7 @@ Tool support is a separate model capability. When a ready configured model is
 still `tool_calling="unknown"`, choose another model for teammate work.
 Only non-teammate sessions can fall back to direct model chat. You can use
 **Connections → Verify tool support** to make one explicit, bounded test of
-that exact provider/model; Chats never starts that potentially billable request
+that exact provider/model; Hecate never starts that potentially billable request
 while loading, refreshing, or sending a prompt. The test does not receive chat
 content or a workspace and does not execute a tool. A supported result makes
 only that unknown model eligible for task-backed tools; a known provider/catalog
@@ -1438,7 +1465,7 @@ instead of split across two execution-mode values:
   observes the live stream and polls the authoritative session concurrently; if
   terminal proof is unavailable, the item remains `reconcile_required` and later
   queued work does not drain.
-  Chats projects the backing Task Run activity into the transcript, links each
+  Hecate projects the backing Task Run activity into the transcript, links each
   assistant turn back to its backing Task/Run, and can approve/reject pending
   task approvals inline. Low-level artifacts stay under transcript **Details**,
   while Tasks remains the canonical Run/artifact view. On refresh, the UI
@@ -1451,7 +1478,7 @@ instead of split across two execution-mode values:
   If the project-linked agent loop drafts a Project Assistant proposal, the
   transcript shows a `Project Assistant proposal` activity with proposal
   title/action-count metadata and a **Review in Projects** action. The linked
-  artifact is the handoff; Chats does not create a second Project Assistant chat
+  artifact is the handoff; Hecate does not create a second Project Assistant chat
   thread.
   Deleting a Hecate Chat cancels any non-terminal backing Task Run before the
   transcript is removed; the backing Task record remains in Tasks for audit and
@@ -1488,9 +1515,9 @@ behavior is in [External Agents](external-agents.md).
 
 Hecate uses one compact activity vocabulary across Hecate Chat transcripts and
 Task Detail. This is deliberate: an operator should see the same story whether
-they stay in Chats or open the canonical Task/Run view.
+they stay in Teammates or open the canonical Task/Run view.
 
-Chat titles are operator metadata and can be renamed from the Chats sidebar.
+Chat titles are operator metadata and can be renamed from the Teammates sidebar.
 Renaming works the same way for Hecate Chat, direct model turns, and External
 Agent sessions: it only changes the visible session title, not the transcript,
 workspace, runtime segment, provider/model snapshot, or agent-owned native
@@ -1506,7 +1533,7 @@ The shared renderer keeps the high-signal path visible:
 - terminal outcome
 
 Lower-level task artifacts, raw output markers, and internal bookkeeping are
-grouped under **Details**. Chats keeps those details collapsed by default so the
+grouped under **Details**. Hecate keeps those details collapsed by default so the
 conversation stays readable; Task Detail opens the activity section by default
 because that view is already a run-inspection surface. Task Detail can also
 show a per-row **Advanced** disclosure with raw activity metadata such as
@@ -1531,7 +1558,7 @@ read. The count and **Next unreviewed** follow the current search, skip
 metadata-only entries, and count staged and working-tree previews separately.
 The next preview opens with keyboard focus, wrapping to the first unchecked
 match. Marks stay in memory while the chat and workspace remain selected,
-including when you close and reopen the panel. Reloading or leaving Chats
+including when you close and reopen the panel. Reloading or leaving Teammates
 clears them. On refresh, a changed preview loses its mark and shows **Changed
 since review**. Removed or unavailable previews lose their marks too. These
 checks do not approve changes, affect Git, or authorize discard.
@@ -1607,7 +1634,7 @@ for the same tool step, including an explicit empty-stream note when stderr was
 captured but contained no bytes. Artifacts from other steps are intentionally
 not linked into that row, so a failed command cannot appear to have output from
 an unrelated tool call.
-When a tool row fails, Chats may show its own **Advanced** disclosure with
+When a tool row fails, Hecate may show its own **Advanced** disclosure with
 capped previews of the backing Task's non-empty stdout/stderr artifacts plus an
 **Open task output** escape hatch for the full capture. Empty streams stay
 hidden there; open the Task view when you need to confirm whether stderr was

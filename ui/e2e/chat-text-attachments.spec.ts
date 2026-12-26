@@ -61,7 +61,7 @@ async function openNonvisionChat(page: Page, toolsEnabled: boolean) {
       { exact: true },
     ),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Files" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Files", exact: true })).toHaveAttribute(
     "title",
     toolsEnabled
       ? /private files are read or searched on demand/

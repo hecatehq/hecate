@@ -688,6 +688,7 @@ test("New Hecate chat uses a managed personal teammate even with tools off and n
 test("a first-time model choice can start a personal draft without a folder", async ({ page }) => {
   const posts = observeSessionPosts(page);
   await page.goto("/chats");
+  await expect(page).toHaveURL(/\/teammates$/);
   await expect(page.getByRole("button", { name: /model picker/i })).toBeVisible();
   await chooseComposerModel(page, "claude-opus-4-7");
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Check this first");
@@ -1302,12 +1303,12 @@ test("existing chat system prompt editor opens and closes", async ({ page }) => 
 async function startPendingPhoneDraft(page: Page) {
   await openPersonalDraft(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Close chats sidebar" }).click();
+  await page.getByRole("button", { name: "Close teammates sidebar" }).click();
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill("Start a personal conversation");
-  const backToChats = page.getByRole("button", { name: "Back to chats" });
+  const backToChats = page.getByRole("button", { name: "Back to teammates" });
   await backToChats.click();
-  const closeChats = page.getByRole("button", { name: "Close chats sidebar" });
+  const closeChats = page.getByRole("button", { name: "Close teammates sidebar" });
   await expect(closeChats).toBeFocused();
   await closeChats.click();
   await expect(backToChats).toBeFocused();
@@ -1328,7 +1329,7 @@ async function startPendingPhoneDraft(page: Page) {
   await create;
   await expect(composer).not.toBeEditable();
   await backToChats.click();
-  await expect(page.getByRole("complementary", { name: "Chats" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Teammates" })).toBeVisible();
   await expect(closeChats).toBeFocused();
   await closeChats.click();
   await expect(backToChats).toBeFocused();
@@ -1340,7 +1341,7 @@ test("returns to the chat list without losing a pending phone draft", async ({ p
 
   releaseCreate();
   await expect(page.getByRole("button", { name: "Chat settings" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open chats sidebar" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Open teammates sidebar" })).toBeFocused();
   await expect(page.getByText("Agent response to: Start a personal conversation")).toBeVisible();
 });
 
@@ -1351,7 +1352,7 @@ test("does not steal focus after leaving pending phone draft navigation", async 
 
   releaseCreate();
   await expect(page.getByRole("button", { name: "Chat settings" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open chats sidebar" })).not.toBeFocused();
+  await expect(page.getByRole("button", { name: "Open teammates sidebar" })).not.toBeFocused();
 });
 
 test("uses a full-width replacement panel and phone-sized chat controls", async ({ page }) => {
@@ -1363,17 +1364,17 @@ test("uses a full-width replacement panel and phone-sized chat controls", async 
   const sendButton = page.getByRole("button", { name: "Send message" });
   await composer.fill("Keep this phone draft");
 
-  const openChatsButton = page.getByRole("button", { name: "Open chats sidebar" });
+  const openChatsButton = page.getByRole("button", { name: "Open teammates sidebar" });
   await expect(openChatsButton).toBeVisible();
   await openChatsButton.click();
-  const chatSidebar = page.getByRole("complementary", { name: "Chats" });
+  const chatSidebar = page.getByRole("complementary", { name: "Teammates" });
   await expect(chatSidebar).toBeVisible();
   await expect(page.locator(".entity-detail-pane")).toHaveCSS("display", "none");
-  const closeChatsButton = page.getByRole("button", { name: "Close chats sidebar" });
+  const closeChatsButton = page.getByRole("button", { name: "Close teammates sidebar" });
   await expect(closeChatsButton).toBeFocused();
   await closeChatsButton.click();
   await expect(chatSidebar).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Open chats sidebar" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Open teammates sidebar" })).toBeFocused();
   await expect(composer).toHaveValue("Keep this phone draft");
 
   await expect(composer).toHaveCSS("font-size", "16px");
@@ -2649,10 +2650,10 @@ test("Hecate Chat preserves exact Task Run and source Turn navigation", async ({
   const sourceLink = page.getByRole("link", { name: "Open source Chat Turn" });
   await expect(sourceLink).toHaveAttribute(
     "href",
-    "/chats?chat=chat-hecate-e2e&message=msg-assistant-e2e",
+    "/teammates?chat=chat-hecate-e2e&message=msg-assistant-e2e",
   );
   await sourceLink.click();
-  await expect(page).toHaveURL(/\/chats\?chat=chat-hecate-e2e&message=msg-assistant-e2e$/);
+  await expect(page).toHaveURL(/\/teammates\?chat=chat-hecate-e2e&message=msg-assistant-e2e$/);
   await expect(page.getByText("Command output:")).toBeVisible();
   await expect(page.locator("#msg-assistant-e2e")).toBeFocused();
 

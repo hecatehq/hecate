@@ -477,6 +477,143 @@ textarea {
   min-width: 0;
 }
 
+.teammate-sections,
+.teammate-profile-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 8px;
+}
+
+.teammate-sections button {
+  flex: 1 0 auto;
+  font: inherit;
+  font-size: 12px;
+  color: var(--t2);
+  background: transparent;
+  min-height: 30px;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.teammate-sections button[aria-pressed="true"] {
+  background: var(--teal-bg);
+  color: var(--teal);
+}
+
+.teammate-sections button:hover:not([aria-pressed="true"]),
+.teammate-row:hover:not(:disabled) {
+  background: var(--bg3);
+  color: var(--t0);
+}
+
+.teammate-profile-controls .input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.teammate-list-note,
+.teammate-add.btn {
+  margin: 4px 8px 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.teammate-row,
+.teammate-identity,
+.teammate-thread {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.teammate-row {
+  width: 100%;
+  padding: 10px;
+  background: none;
+  color: var(--t1);
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.teammate-row-label {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.teammate-row-label > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.teammate-row-label small {
+  color: var(--t2);
+  font-size: 11px;
+}
+
+.teammate-mark {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--teal);
+  background: var(--teal-bg);
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+.teammate-identity .teammate-mark {
+  width: 44px;
+  height: 44px;
+}
+.teammate-profile {
+  display: grid;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--t1);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.teammate-profile section {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.teammate-profile section + section {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+.teammate-profile h3,
+.teammate-profile h4,
+.teammate-profile p {
+  margin: 0;
+}
+.teammate-profile h3 {
+  font-size: 18px;
+  color: var(--t0);
+}
+.teammate-profile h4 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--t0);
+}
+.teammate-identity div > span {
+  color: var(--t2);
+  font-size: 12px;
+}
+.teammate-thread .teammate-row {
+  padding: 5px 0;
+}
+
 .chat-sidebar-close {
   display: none;
 }

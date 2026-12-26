@@ -135,7 +135,12 @@ stale-sidecar, and pre-readiness requests fail closed.
 
 ```mermaid
 flowchart LR
-    Picker["Chats · No project"] --> App["chatapp"]
+    UI["Teammates · /teammates"] --> Picker["Conversations · No project"]
+    Picker --> App["chatapp"]
+    UI -->|on demand| Operator["Operator · Profiles"]
+    Operator -->|same guarded start| Picker
+    Operator -->|identity| Directory
+    Operator -->|expand history| Outcomes
     App -->|personal| Builtin["Built-in Hecate"]
     App -->|named ID| Directory["projectruntime directory"]
     Directory -->|optional preset ID| Policy["Chat Work policy"]
@@ -149,7 +154,7 @@ flowchart LR
     Run -->|attempt metadata| History["Task state"]
     History -->|first attempts only| Outcomes["Scoped work history"]
     Composer["Operator · teammate composer"] -->|private request| Editor["Notebook editor"]
-    Operator["Operator · profile"] --> Editor
+    Operator --> Editor
     Editor -->|preview / confirm| Lessons["projectapp · scope and version"]
     Lessons -->|read or compare-and-set| Notebook["projectruntime · private notebook"]
     Composer -->|separate route and selection review| Review["projectapp · bounded recall"]

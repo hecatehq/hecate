@@ -162,7 +162,7 @@ function TaskStartState({
             ? "Hecate could not confirm the current Task list. Retry before creating work so existing Tasks are not mistaken for an empty workspace."
             : loading
               ? "Checking the task runtime for recent work."
-              : "Tasks are durable units of work. Each start, continuation, retry, or resume creates a Run. Create standalone shell, Git, file, or agent-loop work here, or inspect work started from Chats and Projects."}
+              : "Tasks are durable units of work. Each start, continuation, retry, or resume creates a Run. Create standalone shell, Git, file, or agent-loop work here, or inspect work started from Teammates and Projects."}
         </div>
         {unavailable && (
           <div

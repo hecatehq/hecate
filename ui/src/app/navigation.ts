@@ -1,7 +1,7 @@
 import type { WorkspaceID } from "./AppShell";
 
 export const WORKSPACE_PATHS: Record<WorkspaceID, string> = {
-  chats: "/chats",
+  chats: "/teammates",
   projects: "/projects",
   tasks: "/tasks",
   connections: "/connections",
@@ -77,6 +77,8 @@ const PROJECT_QUERY_VIEWS = new Set<ProjectNavigationView>([
 const WORKSPACE_BY_PATH = new Map<string, WorkspaceID>(
   Object.entries(WORKSPACE_PATHS).map(([workspace, path]) => [path, workspace as WorkspaceID]),
 );
+// Bookmarks and older clients can still link directly to a conversation.
+WORKSPACE_BY_PATH.set("/chats", "chats");
 
 export function parseNavigationURL(input: NavigationURLInput): ParsedNavigationURL {
   const current = toURL(input);

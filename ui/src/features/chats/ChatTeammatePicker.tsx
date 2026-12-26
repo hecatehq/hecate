@@ -1,14 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
-import { getTeammates } from "../../lib/api";
-import { personalTeammateLabel, teammateLabels } from "../../lib/teammate-labels";
-import { teammatePermissions, teammateProfile } from "../../lib/teammate-profile";
 import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { NewTeammateChat } from "../../types/chat";
-import type { TeammateRecord } from "../../types/teammate";
 import { EntityIndexGroupLabel } from "../shared/EntityWorkspace";
 import { Icon, Icons } from "../shared/ui";
-import { useChatTeammates } from "./useChatTeammates";
+import { newTeammateChat, useTeammateDirectory } from "./useChatTeammates";
 
 export type PickerTrigger = {
   ref: Ref<HTMLButtonElement>;
@@ -119,46 +115,12 @@ export function TeammateChoices({
   personalPolicy?: AgentPresetRecord;
   onPick: (selection: NewTeammateChat) => void;
 }) {
-  const project = useChatTeammates(projectID);
-  const [directory, setDirectory] = useState<TeammateRecord[] | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (projectID) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    getTeammates(signal)
-      .then(({ data }) => {
-        if (!signal.aborted) setDirectory(data.filter((item) => item.id !== "personal"));
-      })
-      .catch(() => {
-        if (!signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [projectID, refresh]);
-  const labels = teammateLabels(directory ?? [], personalTeammateLabel);
-  const available: (ReturnType<typeof teammateProfile> & {
-    value: string;
-    label: string;
-    revision?: string;
-  })[] = projectID
-    ? project.choices
-    : [
-        {
-          value: "personal",
-          label: personalTeammateLabel,
-          disabled: false,
-          detail: personalPolicy
-            ? `Work policy: ${personalPolicy.name || personalPolicy.id} · ${teammatePermissions(personalPolicy)}`
-            : "",
-        },
-        ...(directory ?? []).map((item) => ({
-          value: item.id,
-          label: labels.get(item.id)!,
-          ...teammateProfile(item),
-        })),
-      ];
-  const loadFailed = projectID ? project.failed : failed;
+  const {
+    choices: available,
+    failed: loadFailed,
+    loading,
+    refresh,
+  } = useTeammateDirectory(projectID, personalPolicy);
   return (
     <div
       style={{ display: "grid", gap: 2, padding: "0 8px 8px", fontSize: 11, color: "var(--t3)" }}
@@ -182,28 +144,15 @@ export function TeammateChoices({
             : "This chat keeps the profile it starts with."}
         </span>
       )}
-      {available.map(
-        ({
-          value: id,
-          label,
-          revision,
-          disabled: unavailable,
-          detail,
-          expectedExecutionRevision,
-          preset,
-        }) => (
+      {available.map((choice) => {
+        const { value: id, label, disabled: unavailable, detail, preset } = choice;
+        return (
           <button
             key={id}
             className="btn btn-ghost btn-sm"
             type="button"
             disabled={disabled || unavailable}
-            onClick={() =>
-              onPick({
-                teammateID: id,
-                ...(revision ? { expectedMembershipRevision: revision } : {}),
-                ...(preset ? { expectedExecutionRevision, teammatePreset: preset } : {}),
-              })
-            }
+            onClick={() => onPick(newTeammateChat(choice))}
             style={{ minWidth: 0, display: "grid", gap: 2, textAlign: "left" }}
             title={label}
           >
@@ -230,13 +179,13 @@ export function TeammateChoices({
               </span>
             )}
           </button>
-        ),
-      )}
+        );
+      })}
       {loadFailed ? (
         <span role="status">Could not load teammates.</span>
-      ) : (projectID ? project.loading : !directory) ? (
+      ) : loading ? (
         <span role="status">Loading teammates…</span>
-      ) : (projectID ? !available.length : !directory?.length) ? (
+      ) : (projectID ? !available.length : available.length === 1) ? (
         <span>
           {projectID ? "Add a teammate to this project’s roster first." : "No other teammates yet."}
         </span>
@@ -246,14 +195,7 @@ export function TeammateChoices({
           type="button"
           className="btn btn-ghost btn-sm"
           disabled={disabled}
-          onClick={() => {
-            if (projectID) project.refresh();
-            else {
-              setFailed(false);
-              setDirectory(null);
-              setRefresh((n) => n + 1);
-            }
-          }}
+          onClick={refresh}
         >
           <Icon d={Icons.refresh} size={12} /> Refresh teammates
         </button>

@@ -448,22 +448,22 @@ chat or names the next repair, while the provider rows carry the full
 credential, discovery, health, routing, and model-count details. The summary can
 offer safe first-step actions such as **Add provider**, **Open provider**, or
 **Refresh providers**; deeper edits still happen in the provider detail panel.
-Chats and Projects link back to Connections rather than duplicating
+Teammates and Projects link back to Connections rather than duplicating
 provider-editing controls, except for safe one-click repairs such as accepting a
 backend-suggested model or refreshing provider readiness. Project assignment
 preflight may also point at Project Settings, Roles, or Agent Presets when the
 bad provider/model choice came from project-local defaults.
 
-The Chats workspace consumes the same readiness model at composition time. A
+The Teammates workspace uses the same readiness checks as you compose a message. A
 provider can be configured and healthy while the selected model is still not
 routable, usually because discovery reports a different local model set or a
 cloud account does not expose that model. `/v1/models` includes
-`metadata.readiness` on each discovered provider/model row so Chats can block
+`metadata.readiness` on each discovered provider/model row so the composer can block
 before sending when a discovered model is still not usable because credentials,
-health, or routing are blocked. In that case Chats shows the selected model,
+health, or routing are blocked. In that case the composer shows the selected model,
 provider route, backend readiness message, and next steps, and links the
 operator back to Connections for the full checklist. If the backend supplies a
-suggested replacement model, Chats can offer it as a one-click repair and
+suggested replacement model, the composer can offer it as a one-click repair and
 switch to the suggested provider/model pair explicitly. It should not silently
 widen a stale route to a hidden provider fallback. The same contract applies in
 the empty-chat state: compact readiness copy must still show the

@@ -53,7 +53,7 @@ import {
 } from "./observability/styles";
 
 type Props = {
-  // Optional escape hatch the empty-state "Open Chats" button uses.
+  // Optional escape hatch the empty-state "Open Teammates" button uses.
   // AppShell wires it to onSelectWorkspace; in tests it's omitted and
   // the button no-ops.
   onNavigate?: (
@@ -909,7 +909,7 @@ export function ObservabilityView({ onNavigate, focusRequest }: Props) {
               style={{ marginTop: 16, display: "flex", alignItems: "center", gap: 4 }}
               onClick={() => onNavigate?.("chats")}
             >
-              <Icon d={Icons.chat} size={13} /> Open Chats
+              <Icon d={Icons.users} size={13} /> Open Teammates
             </button>
           </div>
         ) : (

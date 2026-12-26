@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -163,6 +164,7 @@ type MessageCommandSuggestion = {
 
 export type ChatComposerProps = {
   teammateLabel?: string;
+  profileMemoryChange?: TeammateOutcomeTarget;
   linkedProjectName?: string;
   onMemoryConfirming?: () => void;
   // Active chat shape (derived in ChatView and threaded through here).
@@ -416,6 +418,23 @@ export function ChatComposer(props: ChatComposerProps) {
       },
     },
   });
+  // An approved personal lesson can be reused by its owner in a project;
+  // sharing or retirement can change any recipient's preview in that project.
+  const lastChange = useRef(props.profileMemoryChange);
+  useLayoutEffect(() => {
+    const change = props.profileMemoryChange;
+    if (lastChange.current === change) return;
+    lastChange.current = change;
+    if (
+      change &&
+      target &&
+      (change.scope === "personal"
+        ? change.teammate_id === target.teammate_id
+        : change.project_id === target.project_id)
+    ) {
+      recall.clearPreview();
+    }
+  }, [props.profileMemoryChange, recall, target]);
   const pendingRecall =
     chat.state.chatTurnHasRecall && chat.state.chatTurnSessionID === activeSessionID;
   const recallBlocksQueue = Boolean(

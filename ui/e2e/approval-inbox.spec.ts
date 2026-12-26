@@ -86,7 +86,7 @@ test("open a teammate request in its exact goal, keep the same chat and avoid se
     await trigger.click();
     await expect(dialog).not.toContainText(session.goal.report);
     await openGoal.click();
-    await expect(page).toHaveURL(/chats\?chat=goal-chat/);
+    await expect(page).toHaveURL(/teammates\?chat=goal-chat/);
     await expect(summary).toBeFocused();
     await expect(page.getByText(session.goal.report)).toBeVisible();
     await summary.click();
@@ -111,7 +111,7 @@ test("review the current goal from the phone chat sidebar and settings", async (
     await summary.click();
   }
   await reviewGoal();
-  for (const name of ["Open chats sidebar", "Chat settings"]) {
+  for (const name of ["Open teammates sidebar", "Chat settings"]) {
     await page.getByRole("button", { name }).click();
     await expect(summary).toBeHidden();
     await reviewGoal();
@@ -289,7 +289,7 @@ test("reviewing an external permission opens its Chat and preserves the active s
       .getByRole("dialog")
       .getByRole("button", { name: /session-1/ })
       .click();
-    await expect(page).toHaveURL(/chats\?chat=session-1/);
+    await expect(page).toHaveURL(/teammates\?chat=session-1/);
     await expect(page.getByTestId("agent-approval-banner-review")).toBeVisible();
   }
 });

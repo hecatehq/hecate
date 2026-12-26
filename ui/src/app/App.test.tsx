@@ -10,24 +10,24 @@ import {
 
 describe("navigation state ownership", () => {
   it("keeps a revision when history returns to the same URL before an intermediate render", () => {
-    const initial = { url: "/chats?chat=chat_a", revision: 0 };
-    const selected = advanceNavigationState(initial, "/chats?chat=chat_b");
-    const returned = advanceNavigationState(selected, "/chats?chat=chat_a");
+    const initial = { url: "/teammates?chat=chat_a", revision: 0 };
+    const selected = advanceNavigationState(initial, "/teammates?chat=chat_b");
+    const returned = advanceNavigationState(selected, "/teammates?chat=chat_a");
 
     expect(returned).toEqual({ url: initial.url, revision: 2 });
     expect(returned).not.toEqual(initial);
   });
 
   it("updates destinations within one workspace urgently and lazy workspace changes as transitions", () => {
-    expect(navigationStateUpdateMode("/chats?chat=chat_a", "/chats?chat=chat_b", "chats")).toBe(
+    expect(navigationStateUpdateMode("/teammates?chat=chat_a", "/chats?chat=chat_b", "chats")).toBe(
       "urgent",
     );
     expect(
-      navigationStateUpdateMode("/projects?project=proj_a", "/chats?chat=chat_a", "projects"),
+      navigationStateUpdateMode("/projects?project=proj_a", "/teammates?chat=chat_a", "projects"),
     ).toBe("transition");
   });
 
-  it("opens Chats from the mobile runtime root without overriding explicit deep links", () => {
+  it("opens Teammates from the mobile runtime root without overriding explicit deep links", () => {
     expect(resolveRequestedWorkspace(null, "settings", true)).toBe("chats");
     expect(resolveRequestedWorkspace("tasks", "settings", true)).toBe("tasks");
     expect(resolveRequestedWorkspace(null, "settings", false)).toBe("settings");

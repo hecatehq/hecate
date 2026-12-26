@@ -23,6 +23,7 @@ import { chromium, type Page, type Route } from "@playwright/test";
 import { mkdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { WORKSPACE_PATHS } from "../ui/src/app/navigation";
 
 const BASE_URL = process.env.HECATE_URL ?? "http://127.0.0.1:8765";
 const HECATE_API = `${BASE_URL}/hecate/v1`;
@@ -37,21 +38,9 @@ const VIEWPORT = { width: 1280, height: 800 };
 const THEME_KEY = "hecate.theme";
 const WORKSPACE_KEY = "hecate.workspace";
 
-// URL path is the authoritative workspace selector (see ui/src/app/navigation.ts).
-// localStorage only records the last preferred workspace when the path is silent.
-const WORKSPACE_PATHS = {
-  chats: "/chats",
-  projects: "/projects",
-  tasks: "/tasks",
-  connections: "/connections",
-  overview: "/observability",
-  usage: "/usage",
-  settings: "/settings",
-} as const;
-
 type CaptureWorkspaceID = keyof typeof WORKSPACE_PATHS;
 
-async function clearAndNavigate(page: Page, path = "/chats") {
+async function clearAndNavigate(page: Page, path = WORKSPACE_PATHS.chats) {
   await page.context().clearCookies();
   await page.goto(BASE_URL);
   await page.evaluate((themeKey) => {
