@@ -6,12 +6,8 @@ the local runtime: agents, workspaces, provider credentials, and subprocesses
 continue to run on a hosted Hecate runtime or a computer where Hecate desktop
 is running with Remote access enabled. Its main window may be visible or hidden
 in the system tray. The phone selects one of those Hecate instances and opens
-its chats, projects, tasks, approvals, and live activity.
-
-The product model is deliberately chat-first: the phone chooses **where a chat
-runs**, then uses that runtime's normal Hecate UI. Selecting a desktop instance
-creates and controls sessions on that Mac. Selecting a hosted instance creates
-and controls remote sessions. The phone itself does not run agents.
+its Teammates workspace, projects, tasks, approvals, and live activity.
+The selected runtime stores conversation history and manages the workspace.
 
 ## Current slice
 
@@ -40,15 +36,16 @@ plugins, menus, updater behavior, workspace launchers, and process controls are
 compiled out of mobile builds. Once connected, Hecate's existing remote route
 policy keeps local-only operations unavailable.
 
-## Starting chats
+## Starting a conversation
 
-A Hecate project is optional. Direct Hecate chats can start without a folder
-when Tools are off. Coding agents such as Codex, Claude Code, and Grok Build need a real folder on the selected runtime because the agent may
-read or edit files there; Hecate chats with Tools enabled need one for the same
-reason.
+In **Teammates**, choose **No project** to message your Personal teammate or
+select a project and choose a roster member. You need a model with tool
+support. Hecate manages the workspace on the selected runtime. Reopen the
+conversation there to continue with the same files.
 
-On mobile, the new-chat action opens a runtime-folder picker when a folder is
-required. The picker offers project roots and recent in-place session folders,
+An External Agent uses its own credentials and needs a folder it can read or
+edit. On mobile, the folder picker offers project roots and recent in-place
+session folders,
 and also accepts an absolute path that already exists on the selected Mac or
 hosted runtime. It does not open the iPhone document picker because the agent
 runs on the selected Hecate instance, not on the phone.
