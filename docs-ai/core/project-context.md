@@ -172,6 +172,15 @@ or execution revision starts a separate Task with bounded completed exchanges as
 untrusted user context, never system instructions or private tool logs.
 Keep this runtime attribution and transcript out of Cairnline.
 
+Project delegation is opt-in for one live text turn. Preserve the explicit
+lead and allowlist, membership and policy checks, provider generation pin,
+three-request cap, sequential drain, approval gates and cancellation fence.
+Only a completed, typed native tool proposal can advance the live coordinator.
+Do not infer work from text or restore authority from a queue or retry.
+Give every participant a fresh Task. Bind assistant rows to their own runs;
+keep the single original user link. Forward only bounded untrusted final
+reports, never command output, raw history or private lesson grants.
+
 Work history is a read-only baseline, not verified evidence. Derive a
 bounded first-run sample from task state only for explicitly attributed
 native work. Keep personal contact IDs distinct from project membership.

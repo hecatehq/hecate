@@ -406,6 +406,16 @@ type e2eBrowserCall struct{ name, arguments string }
 
 func fakeChatBrowserUpstream(t *testing.T, calls []e2eBrowserCall) (string, *capturedRequests) {
 	t.Helper()
+	return scriptedTaskUpstream(t, func(index int) e2eBrowserCall {
+		if index < len(calls) {
+			return calls[index]
+		}
+		return e2eBrowserCall{}
+	})
+}
+
+func scriptedTaskUpstream(t *testing.T, next func(int) e2eBrowserCall) (string, *capturedRequests) {
+	t.Helper()
 	captured := &capturedRequests{}
 	var chatCalls atomic.Int32
 	mux := http.NewServeMux()
@@ -423,8 +433,8 @@ func fakeChatBrowserUpstream(t *testing.T, calls []e2eBrowserCall) (string, *cap
 		call := e2eBrowserCall{}
 		if requestAdvertisedTool(body, "hecate_capability_probe") {
 			call = e2eBrowserCall{"hecate_capability_probe", `{}`}
-		} else if index := int(chatCalls.Add(1)) - 1; index < len(calls) && requestAdvertisedTool(body, calls[index].name) {
-			call = calls[index]
+		} else if requested := next(int(chatCalls.Add(1)) - 1); requestAdvertisedTool(body, requested.name) {
+			call = requested
 		}
 		if streamed, _ := body["stream"].(bool); streamed {
 			w.Header().Set("Content-Type", "text/event-stream")

@@ -949,14 +949,21 @@ type CreateChatSessionRequest struct {
 	MCPServers []MCPServerConfigItem `json:"mcp_servers,omitempty"`
 }
 
-type CreateChatMessageRequest struct {
-	ExpectedRecallTaskID       *string `json:"expected_recall_task_id,omitempty"`
-	TeammateRecallToken        *string `json:"teammate_recall_token,omitempty"`
-	StartFresh                 *bool   `json:"start_fresh,omitempty"`
+type ChatDelegationTarget struct {
+	TeammateID                 string  `json:"teammate_id"`
+	ExpectedMembershipRevision string  `json:"expected_membership_revision"`
 	ExpectedExecutionRevision  *string `json:"expected_execution_revision,omitempty"`
-	TeammateID                 *string `json:"teammate_id,omitempty"`
-	ExpectedMembershipRevision *string `json:"expected_membership_revision,omitempty"`
-	Content                    string  `json:"content"`
+}
+
+type CreateChatMessageRequest struct {
+	DelegationTargets          []ChatDelegationTarget `json:"delegation_targets,omitempty"`
+	ExpectedRecallTaskID       *string                `json:"expected_recall_task_id,omitempty"`
+	TeammateRecallToken        *string                `json:"teammate_recall_token,omitempty"`
+	StartFresh                 *bool                  `json:"start_fresh,omitempty"`
+	ExpectedExecutionRevision  *string                `json:"expected_execution_revision,omitempty"`
+	TeammateID                 *string                `json:"teammate_id,omitempty"`
+	ExpectedMembershipRevision *string                `json:"expected_membership_revision,omitempty"`
+	Content                    string                 `json:"content"`
 	// ClientRequestID is an optional session-scoped idempotency key. Browser
 	// queued turns persist their queue item id here and reuse it for retries.
 	ClientRequestID string `json:"client_request_id,omitempty"`

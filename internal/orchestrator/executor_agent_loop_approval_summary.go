@@ -73,6 +73,12 @@ func buildApprovalActionSummary(calls []types.ToolCall) ([]string, bool) {
 func summarizeApprovalToolCall(call types.ToolCall) (string, bool) {
 	raw := call.Function.Arguments
 	switch call.Function.Name {
+	case AgentToolDelegateToTeammate:
+		args, ok := delegationArgs(raw)
+		if !ok || !safeApprovalAtom(args.TeammateID, false) {
+			return "delegate_to_teammate details unavailable", false
+		}
+		return fmt.Sprintf("delegate_to_teammate teammate=%s brief_bytes=%d", args.TeammateID, len(args.Brief)), false
 	case "shell_exec":
 		var args shellExecArgs
 		if !decodeApprovalArgs(raw, &args, "command", "working_directory") || args.Command == "" || !safeApprovalPath(args.WorkingDirectory, true) {

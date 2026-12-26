@@ -66,10 +66,14 @@ import {
   projectDefaultChatWorkspaceMode,
   projectDefaultWorkspace,
 } from "../../../lib/project-workspace";
-import { resolveProjectChatRecipient } from "../../../lib/project-chat-recipient";
+import {
+  maxDelegationTargets,
+  projectDelegationBlock,
+  resolveProjectChatRecipient,
+} from "../../../lib/project-chat-recipient";
 import { taskUsesLessons } from "../../../lib/teammate-recall";
 import { teammateMemoryRequest } from "../../../lib/teammate-memory-request";
-import type { ChatRecallSelection } from "../../../types/teammate";
+import type { ChatTeammateSelection } from "../../../types/teammate";
 import {
   toChatMessageViewModel,
   toChatSegmentViewModel,
@@ -639,7 +643,7 @@ type ChatActionsReturn = {
   reconcileQueuedChatMessage: (id: string) => Promise<boolean>;
   submitChat: (
     event: SyntheticEvent<HTMLFormElement>,
-    recall?: ChatRecallSelection,
+    selection?: ChatTeammateSelection,
   ) => Promise<void>;
   steerActiveRun: (taskID: string, runID: string) => Promise<boolean>;
   cancelAgentChat: () => Promise<void>;
@@ -1474,9 +1478,12 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     return mcpServerFormEntriesToPayload(agentMCPServers, { includeApprovalPolicy: false });
   }
 
-  async function submitChat(event: SyntheticEvent<HTMLFormElement>, recall?: ChatRecallSelection) {
+  async function submitChat(
+    event: SyntheticEvent<HTMLFormElement>,
+    selection?: ChatTeammateSelection,
+  ) {
     event.preventDefault();
-    await submitAgentChat(undefined, recall);
+    await submitAgentChat(undefined, selection);
   }
 
   async function steerActiveRun(taskID: string, runID: string): Promise<boolean> {
@@ -1949,7 +1956,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     }
   }
 
-  async function submitAgentChat(queued?: QueuedChatMessage, recall?: ChatRecallSelection) {
+  async function submitAgentChat(queued?: QueuedChatMessage, selection?: ChatTeammateSelection) {
     // A preparatory create owns its detached draft while the session id is
     // unknown. Keyboard/programmatic submits must not race a second create.
     if (!queued && isChatCreationActive() && !activeChatSessionID) return;
@@ -2042,6 +2049,52 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           });
     const turnExecutionMode = requestedExecutionMode;
     const isDirectModelTurn = !isExternalAgent && !turnToolsEnabled;
+    const targets = selection?.delegation_targets;
+    if (targets) {
+      // Check again before claiming a draft: a late busy signal must never
+      // convert this one-turn grant into a queued or single-recipient send.
+      const lead = resolveProjectChatRecipient(activeChatSession, chat.state.projectChatRecipient);
+      if (
+        queued ||
+        isExternalAgent ||
+        isDirectModelTurn ||
+        !lead ||
+        !activeChatSession ||
+        activeChatSession.id !== activeChatSessionID ||
+        chatLoading ||
+        isChatTurnActive() ||
+        chatSessionIsBusy(activeChatSession) ||
+        targets.length === 0 ||
+        targets.length > maxDelegationTargets ||
+        new Set(targets.map((target) => target.teammate_id)).size !== targets.length ||
+        targets.some(
+          (target) =>
+            !target.teammate_id ||
+            target.teammate_id === lead.teammateID ||
+            !target.expected_membership_revision,
+        )
+      ) {
+        setChatErrorState(
+          new Error(
+            "Delegation requires an idle project conversation and a current team. Review your selection.",
+          ),
+        );
+        return;
+      }
+      const blocked = projectDelegationBlock(
+        activeChatSession,
+        turnProviderFilter,
+        turnModel,
+        !selection.start_fresh &&
+          (taskUsesLessons(activeChatSession) ||
+            chat.state.chatErrorCode === "teammate.recall_stale"),
+        attachmentDrafts.length > 0,
+      );
+      if (blocked) {
+        setChatErrorState(new Error(blocked));
+        return;
+      }
+    }
     const turnAgentID = queued?.agent_id ?? agentAdapterID;
     const detachedSubmitScope = composerDraftScope({
       projectID: activeProjectID,
@@ -2136,7 +2189,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     ) {
       claimCurrentSubmit();
       if (
-        recall ||
+        selection ||
         taskUsesLessons(activeChatSession) ||
         (chat.state.chatTurnHasRecall && chat.state.chatTurnSessionID === activeChatSessionID) ||
         chat.state.chatErrorCode === "teammate.recall_stale"
@@ -2209,7 +2262,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const turnGeneration = beginChatTurn(
       activeChatSessionID,
       isExternalAgent ? "external_agent" : isDirectModelTurn ? "direct_model" : "hecate_task",
-      Boolean(recall),
+      Boolean(selection && !targets),
     );
     if (turnGeneration === null) {
       if (implicitCreateIntent !== null) finishChatSessionCreate(implicitCreateIntent);
@@ -2852,7 +2905,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       messagePostStarted = true;
       const updated = await createChatMessageRequest(sessionID, {
         content: pendingContent,
-        ...(!queued && !isExternalAgent && sessionForSubmit?.teammate ? recall : undefined),
+        ...(!queued && !isExternalAgent && sessionForSubmit?.teammate ? selection : undefined),
         ...(projectThread
           ? { teammate_id: recipientID, expected_membership_revision: revision }
           : {}),

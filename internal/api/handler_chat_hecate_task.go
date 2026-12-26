@@ -33,17 +33,19 @@ type hecateAgentTaskOrchestrator struct {
 }
 
 type hecateAgentTaskRunCommand struct {
-	TeammateRecall          *types.TeammateRecall
-	Teammate                types.TaskTeammate
-	Session                 chat.Session
-	Prompt                  string
-	InputRef                string
-	InputProviderInstance   types.ProviderInstanceIdentity
-	ToolCallingVerification types.ToolCallingVerificationFence
-	SystemPrompt            string
-	ForceNewTask            bool
-	MCPServers              []types.MCPServerConfig
-	ContextPacket           chat.ContextPacket
+	DelegationTargets          [2]string
+	DelegationProviderInstance types.ProviderInstanceIdentity
+	TeammateRecall             *types.TeammateRecall
+	Teammate                   types.TaskTeammate
+	Session                    chat.Session
+	Prompt                     string
+	InputRef                   string
+	InputProviderInstance      types.ProviderInstanceIdentity
+	ToolCallingVerification    types.ToolCallingVerificationFence
+	SystemPrompt               string
+	ForceNewTask               bool
+	MCPServers                 []types.MCPServerConfig
+	ContextPacket              chat.ContextPacket
 }
 
 func (h *Handler) hecateAgentTaskOrchestrator() hecateAgentTaskOrchestrator {
@@ -148,6 +150,8 @@ func (o hecateAgentTaskOrchestrator) startNewTask(ctx context.Context, cmd hecat
 		return types.Task{}, types.TaskRun{}, err
 	}
 	result, err := o.runner.StartTaskWithRunInitializer(ctx, task, o.resourceID, func(run *types.TaskRun) {
+		run.DelegationTargets = cmd.DelegationTargets
+		run.DelegationProviderInstance = cmd.DelegationProviderInstance
 		run.InputRef = strings.TrimSpace(cmd.InputRef)
 		run.ToolCallingVerification = cmd.ToolCallingVerification
 		run.InputProviderDispatchRecorded = false

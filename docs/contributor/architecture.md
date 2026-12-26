@@ -213,6 +213,34 @@ The first recipient can supply routing defaults at creation. Each turn
 resolves its own recipient's policy, never changing the shared model or
 storing recipient grants as the session's Work policy.
 
+### Delegated project turns
+
+```mermaid
+sequenceDiagram
+    participant UI as Operator
+    participant Chat as Live project conversation
+    participant Lead as Lead Task
+    participant Peer as Colleague Task
+    UI->>Chat: Select lead, eligible colleagues and route for this message
+    Chat->>Lead: Start with current request and scoped tool
+    loop At most three sequential requests
+        Lead-->>Chat: Completed run with typed delegation request
+        Chat->>Chat: Drain executor and verify roster, profiles and route
+        Chat->>Peer: Fresh Task, own policy, shared managed files
+        Peer-->>Chat: Completed final answer
+        Chat->>Chat: Drain and recheck before returning control
+        Chat->>Lead: Fresh Task with bounded reports as untrusted context
+    end
+    Lead-->>UI: Final answer in the same turn
+```
+
+Only the live coordinator can advance a delegation. An approval resumes
+the current Run, not the team. No executor runs another executor or holds
+the roster lease during inference. A restart cannot reconstruct authority
+from an old tool request. The session follows each Task atomically without
+rewriting the original user's link. Each subsequent human turn starts a
+new segment after delegation. Cairnline receives no assignments or grants.
+
 ### Project learning
 
 ```mermaid

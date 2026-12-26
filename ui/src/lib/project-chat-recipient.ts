@@ -1,5 +1,25 @@
 import type { ChatSessionRecord, ProjectChatRecipient } from "../types/chat";
 
+export const maxDelegationTargets = 2;
+
+export function projectDelegationBlock(
+  session: ChatSessionRecord,
+  provider: string,
+  model: string,
+  privateLessons: boolean,
+  attachments: boolean,
+): string {
+  if (session.workspace_mode !== "persistent" && session.workspace_mode !== "ephemeral")
+    return "Start a project conversation with an isolated workspace to delegate.";
+  if (session.agent_preset || session.mcp_servers?.length)
+    return "Start a project conversation without a fixed policy or MCP servers to delegate.";
+  if ([provider, model].some((value) => !value?.trim() || value.trim().toLowerCase() === "auto"))
+    return "Choose a specific provider and model to delegate.";
+  if (privateLessons) return "Delegate without private lessons. Start fresh if lessons are active.";
+  if (attachments) return "Remove attachments to delegate this message.";
+  return "";
+}
+
 // Only an operator choice or a committed turn can change the recipient.
 // Refreshing either revision here would silently accept a changed membership
 // or a different work policy, including one with broader permissions.

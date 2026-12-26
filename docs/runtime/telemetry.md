@@ -503,6 +503,12 @@ Hecate Chat turn can therefore carry both `hecate.chat.turn.id` and the backing
 Task's `hecate.task.id` / `hecate.run.id`; direct-model and External Agent turns
 do not synthesize Task Run attributes.
 
+Delegated project work has one operator turn ID with separate assistant
+messages, Task IDs and Run IDs. Chat activity and timing events cover each
+participant. Group by turn ID for the operator request and by Run ID for
+execution. The delegation tool proposal event records the length of the
+brief, not its contents.
+
 External-agent approval metrics:
 
 | Metric                                        | Type            | Labels                                                                | Meaning                                                                                                                                                                                                                                     |

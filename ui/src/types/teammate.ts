@@ -48,11 +48,25 @@ export type AssignmentTeammateSelection = AssignmentTeammateRecord & {
   teammate_recall_token?: string;
 };
 
-export type ChatRecallSelection = {
-  teammate_recall_token?: string;
-  start_fresh?: boolean;
-  expected_recall_task_id?: string;
+export type ChatDelegationTarget = {
+  teammate_id: string;
+  expected_membership_revision: string;
+  expected_execution_revision?: string;
 };
+
+// These choices are only valid on the live message. Never save them in a draft or queue.
+export type ChatTeammateSelection = { start_fresh?: boolean } & (
+  | {
+      teammate_recall_token?: string;
+      expected_recall_task_id?: string;
+      delegation_targets?: never;
+    }
+  | {
+      delegation_targets: ChatDelegationTarget[];
+      teammate_recall_token?: never;
+      expected_recall_task_id?: never;
+    }
+);
 
 export type TeammateOutcomeTarget = { teammate_id: string } & (
   | { scope: "personal"; project_id?: never; membership_revision?: never }

@@ -73,7 +73,7 @@ func (h *Handler) HandleChatSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	data := make([]ChatSessionSummaryItem, 0, len(result.Sessions))
 	for _, item := range result.Sessions {
-		data = append(data, renderChatSessionSummary(item))
+		data = append(data, renderChatSessionSummary(h.liveChatSession(item)))
 	}
 	WriteJSON(w, http.StatusOK, ChatSessionsResponse{Object: "chat_sessions", Data: data})
 }
@@ -350,6 +350,16 @@ func (h *Handler) handleAgentChatAvailableCommandsUpdate(update agentadapters.Av
 	}
 }
 
+// Each participant has its own terminal task. Keep the enclosing turn
+// live across handoffs on both reconnects and the stream. Never persist
+// this projection: a restarted process cannot continue a delegation.
+func (h *Handler) liveChatSession(session chat.Session) chat.Session {
+	if isTerminalAgentChatStatus(session.Status) && h.agentChatLive != nil && h.agentChatLive.delegating(session.ID) {
+		session.Status = "running"
+	}
+	return session
+}
+
 func (h *Handler) HandleChatSession(w http.ResponseWriter, r *http.Request) {
 	result, err := h.chatApplication().GetSession(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -359,7 +369,7 @@ func (h *Handler) HandleChatSession(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
 		return
 	}
-	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(result.Session, h.agentChatSnapshotConfig())})
+	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(h.liveChatSession(result.Session), h.agentChatSnapshotConfig())})
 }
 
 func (h *Handler) HandleUpdateChatSession(w http.ResponseWriter, r *http.Request) {
@@ -439,6 +449,7 @@ func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request
 
 	writeSSEHeaders(w)
 	snapshotConfig := h.agentChatSnapshotConfig()
+	session = h.liveChatSession(session)
 	projector := newAgentChatStreamProjector(session, snapshotConfig)
 	if observedLiveTurn {
 		projector.observeTurn()
@@ -486,6 +497,7 @@ func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request
 			})
 			return AgentChatLiveEvent{}, false
 		}
+		authoritative = h.liveChatSession(authoritative)
 		reconciled := ChatSessionResponse{
 			Object: "chat_session",
 			Data:   renderChatSession(authoritative, snapshotConfig),
@@ -730,6 +742,12 @@ func (h *Handler) HandleCancelChatSession(w http.ResponseWriter, r *http.Request
 		// status update below can no longer target the next recipient.
 		closure := h.agentChatLive.closeSessionLifecycle(session.ID)
 		defer closure.release()
+		// Freeze handoff admission, then wait for any already-starting
+		// delegate to link before looking up the run to cancel.
+		if !closure.waitForOperations(r.Context()) {
+			writeChatSessionStopping(w)
+			return
+		}
 	}
 	if run, found, err := h.cancelHecateChatTaskRun(r.Context(), session); err != nil {
 		WriteError(w, http.StatusConflict, errCodeConflict, err.Error())
@@ -1160,6 +1178,12 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 	if !decodeChatSubmission(w, r, &req) {
 		return
 	}
+	if len(req.DelegationTargets) > 0 && (session.Teammate == nil || session.ProjectID == "" || !isHecateChatSession(session) ||
+		req.TeammateRecallToken != nil || req.ExpectedRecallTaskID != nil || len(req.AttachmentIDs) > 0 || len(req.MCPServers) > 0 ||
+		(req.ToolsEnabled != nil && !*req.ToolsEnabled) || !session.AgentPreset.Empty()) {
+		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "delegation requires a tools-enabled project teammate message without private lessons, attachments, session presets or MCP servers")
+		return
+	}
 	if (req.TeammateRecallToken != nil || req.StartFresh != nil || req.ExpectedRecallTaskID != nil) && (session.Teammate == nil || !isHecateChatSession(session)) {
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "private lessons and fresh starts require a native teammate conversation")
 		return
@@ -1213,7 +1237,7 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 			}
 			WriteJSON(w, http.StatusOK, ChatSessionResponse{
 				Object:         "chat_session",
-				Data:           renderChatSession(session, h.agentChatSnapshotConfig()),
+				Data:           renderChatSession(h.liveChatSession(session), h.agentChatSnapshotConfig()),
 				MessageRequest: requestGuard.responseMetadata(true, requestResult.CommittedMessageID),
 			})
 			return

@@ -13,7 +13,8 @@ import (
 // changing how existing clients' extra fields (e.g. preset snapshots) are ignored.
 func decodeChatSubmission(w http.ResponseWriter, r *http.Request, dst any) bool {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxInferenceRequestBodyBytes))
-	if err == nil && validSelectionKeys(body) && json.Unmarshal(body, dst) == nil {
+	_, message := dst.(*CreateChatMessageRequest)
+	if err == nil && validChatSelections(body, message) && json.Unmarshal(body, dst) == nil {
 		return true
 	}
 	WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "expected one chat request object with valid, unique routing fields")
@@ -21,6 +22,10 @@ func decodeChatSubmission(w http.ResponseWriter, r *http.Request, dst any) bool 
 }
 
 func validSelectionKeys(body json.RawMessage) bool {
+	return validChatSelections(body, false)
+}
+
+func validChatSelections(body json.RawMessage, allowDelegation bool) bool {
 	d := json.NewDecoder(bytes.NewReader(body))
 	if start, err := d.Token(); err != nil || start != json.Delim('{') {
 		return false
@@ -36,7 +41,7 @@ func validSelectionKeys(body json.RawMessage) bool {
 		if d.Decode(&value) != nil {
 			return false
 		}
-		for _, field := range []string{"teammate_id", "expected_membership_revision", "expected_execution_revision", "project_id", "agent_preset_id", "teammate_recall_token", "start_fresh", "expected_recall_task_id"} {
+		for _, field := range []string{"teammate_id", "expected_membership_revision", "expected_execution_revision", "project_id", "agent_preset_id", "teammate_recall_token", "start_fresh", "expected_recall_task_id", "delegation_targets"} {
 			if !strings.EqualFold(name, field) {
 				continue
 			}
@@ -44,6 +49,20 @@ func validSelectionKeys(body json.RawMessage) bool {
 				return false
 			}
 			seen[field] = true
+			if field == "delegation_targets" {
+				var targets []json.RawMessage
+				if !allowDelegation || json.Unmarshal(value, &targets) != nil || len(targets) < 1 || len(targets) > 2 {
+					return false
+				}
+				for _, target := range targets {
+					var selection ChatDelegationTarget
+					decoder := json.NewDecoder(bytes.NewReader(target))
+					decoder.DisallowUnknownFields()
+					if decoder.Decode(&selection) != nil || !validSelectionKeys(target) {
+						return false
+					}
+				}
+			}
 		}
 	}
 	return true

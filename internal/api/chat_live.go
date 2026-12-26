@@ -136,8 +136,9 @@ const (
 )
 
 type agentChatTurnControl struct {
-	cancel context.CancelFunc
-	done   chan struct{}
+	delegating bool
+	cancel     context.CancelFunc
+	done       chan struct{}
 	// reason records the trigger for a runtime-controlled cancel
 	// (operator Stop/close/delete or handler shutdown). The handler reads
 	// this when the turn terminates so the cancellation counter can label
@@ -607,6 +608,28 @@ func (l *agentChatLive) clearTurn(sessionID string) {
 	}
 	l.reapLifecycleLocked(sessionID, l.lifecycles[sessionID])
 	l.mu.Unlock()
+}
+
+func (l *agentChatLive) delegationMayStart(snapshot agentChatLifecycleSnapshot) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, current := l.snapshotCurrentLocked(snapshot)
+	return current && !l.turnAdmissionClosed
+}
+
+func (l *agentChatLive) setDelegating(sessionID string, active bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if turn := l.activeTurns[sessionID]; turn != nil {
+		turn.delegating = active
+	}
+}
+
+func (l *agentChatLive) delegating(sessionID string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	turn := l.activeTurns[sessionID]
+	return turn != nil && turn.delegating
 }
 
 func (l *agentChatLive) hasTurn(sessionID string) bool {

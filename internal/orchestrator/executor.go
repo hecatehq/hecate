@@ -173,6 +173,7 @@ type ResumeCheckpoint struct {
 }
 
 type ExecutionResult struct {
+	delegationRequest types.TeammateDelegationRequest
 	Status            string
 	Steps             []types.TaskStep
 	Artifacts         []types.TaskArtifact

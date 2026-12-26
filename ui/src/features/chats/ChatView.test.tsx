@@ -1004,6 +1004,195 @@ describe("ChatView input", () => {
     },
   );
 
+  it("delegates one live turn to a reviewed profile and shows the worker and lead separately", async () => {
+    const { state, initial, next } = projectTeammateFixture();
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: [
+        { id: initial.id, name: initial.name, created_at: "", updated_at: "" },
+        directoryContact(next, "reviewed"),
+      ],
+    });
+    const shared = { turn_id: "one", turn_kind: "hecate_task", status: "completed" };
+    const updated = {
+      ...state.activeChatSession,
+      messages: [
+        { ...shared, id: "request", role: "user", teammate: initial, content: state.message },
+        {
+          ...shared,
+          id: "lead",
+          role: "assistant",
+          teammate: initial,
+          content: "Requesting review",
+        },
+        {
+          ...shared,
+          id: "worker",
+          role: "assistant",
+          teammate: next,
+          content: "Checked the files",
+        },
+        { ...shared, id: "return", role: "assistant", teammate: initial, content: "Ready to ship" },
+      ],
+    };
+    vi.mocked(createChatMessage).mockResolvedValue({ object: "chat_session", data: updated });
+    const user = userEvent.setup();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "openai" }),
+      ),
+    );
+    await user.click(await screen.findByText("Delegate this turn"));
+    const worker = screen.getByRole("checkbox", { name: /Jordan.*Review.*Read-only/ });
+    expect(worker).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /Avery/ })).toBeNull();
+    await user.click(worker);
+    await user.click(screen.getByText("Delegate this turn: Jordan"));
+    expect(JSON.stringify(localStorage)).not.toContain("delegation_targets");
+    const send = screen.getByRole("button", { name: "Send message" });
+    await user.click(send);
+    const transcript = within(screen.getByLabelText("Chat transcript"));
+    expect(await transcript.findByText("Ready to ship")).toBeVisible();
+    expect(transcript.getByText("Checked the files")).toBeVisible();
+    expect(transcript.getByText("Requesting review")).toBeVisible();
+    expect(transcript.getByText("Jordan")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Project recipient: @Avery" })).toBeEnabled();
+    expect(vi.mocked(createChatMessage).mock.calls[0][1]).toMatchObject({
+      teammate_id: initial.id,
+      expected_membership_revision: initial.membership_revision,
+      delegation_targets: [
+        {
+          teammate_id: next.id,
+          expected_membership_revision: next.membership_revision,
+          expected_execution_revision: "reviewed",
+        },
+      ],
+    });
+    await user.type(screen.getByRole("textbox", { name: "Message" }), "Thanks");
+    await user.click(send);
+    await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(createChatMessage).mock.calls[1][1]).not.toHaveProperty("delegation_targets");
+  });
+
+  it("clears delegation after a roster refresh or lead change and limits the team to two", async () => {
+    const { state, initial, next, roster } = projectTeammateFixture();
+    const extra = [
+      { id: "tm_c", name: "Pax" },
+      { id: "tm_d", name: "Sam" },
+    ];
+    roster.data.push(
+      ...extra.map(({ id }) => ({
+        ...roster.data[0],
+        teammate_id: id,
+        membership_revision: id + "-rev",
+      })),
+    );
+    vi.mocked(getTeammates).mockResolvedValue({
+      object: "teammates",
+      data: [initial, next, ...extra].map(({ id, name }) => ({
+        id,
+        name,
+        created_at: "",
+        updated_at: "",
+      })),
+    });
+    const user = userEvent.setup();
+    const submitChat = vi.fn();
+    render(
+      withRuntimeConsole(
+        <ChatView />,
+        setup({ ...state, providerFilter: "openai" }, { submitChat }),
+      ),
+    );
+    await user.click(await screen.findByText("Delegate this turn"));
+    const choice = (name: string) =>
+      screen.getByRole("checkbox", { name: name + " · Default permissions" });
+    await user.click(choice("Jordan"));
+    await user.click(choice("Pax"));
+    expect(choice("Sam")).toBeDisabled();
+    roster.data[1].membership_revision = "rejoined";
+    await user.click(screen.getByRole("button", { name: "Refresh project roster" }));
+    await user.click(await screen.findByText("Delegate this turn"));
+    expect(choice("Jordan")).not.toBeChecked();
+    expect(choice("Pax")).not.toBeChecked();
+    await user.click(choice("Pax"));
+    await user.click(screen.getByRole("button", { name: "Project recipient: @Avery" }));
+    await user.click(await screen.findByRole("option", { name: "Jordan" }));
+    expect(choice("Pax")).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Send message" }));
+    expect(submitChat).toHaveBeenCalledExactlyOnceWith(expect.anything());
+  });
+
+  it("keeps a delegated send out of a busy queue even when submitted outside the composer", async () => {
+    const { state, next } = projectTeammateFixture();
+    state.activeChatSession.status = "running";
+    state.activeChatSession.task_id = "task_1";
+    state.activeChatSession.latest_run_id = "run_1";
+    function TryDelegate() {
+      const { submitChat } = useChatActions({ chatTarget: "agent", setNoticeMessage: vi.fn() });
+      return (
+        <form
+          onSubmit={(event) =>
+            void submitChat(event, {
+              delegation_targets: [
+                { teammate_id: next.id, expected_membership_revision: next.membership_revision },
+              ],
+            })
+          }
+        >
+          <button type="submit">Try delegation</button>
+        </form>
+      );
+    }
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+          <TryDelegate />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "openai" }),
+      ),
+    );
+    await screen.findByRole("button", { name: "Project recipient: @Avery" });
+    expect(screen.queryByText("Delegate this turn")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Try delegation" }));
+    expect(await screen.findByText(/Delegation requires an idle/)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(state.message);
+    expect(screen.queryByLabelText("Queued messages")).toBeNull();
+    expect(createChatMessage).not.toHaveBeenCalled();
+  });
+
+  it("requires renewed delegation after a rejected send", async () => {
+    const { state } = projectTeammateFixture();
+    vi.mocked(createChatMessage).mockRejectedValue(new ApiError("Changed", 409));
+    const user = userEvent.setup();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, providerFilter: "openai" }),
+      ),
+    );
+    await user.click(await screen.findByText("Delegate this turn"));
+    await user.click(screen.getByRole("checkbox", { name: /Jordan/ }));
+    const send = screen.getByRole("button", { name: "Send message" });
+    await user.click(send);
+    await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(state.message);
+    expect(screen.getByText("Delegate this turn")).toBeVisible();
+    await user.click(send);
+    await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(createChatMessage).mock.calls;
+    expect(first[1]).toMatchObject({
+      delegation_targets: [{ teammate_id: "tm_b", expected_membership_revision: "v2" }],
+    });
+    expect(second[1]).not.toHaveProperty("delegation_targets");
+  });
+
   it("shows a fixed project chat policy and disables incompatible teammate profiles", async () => {
     const { state, initial, next } = projectTeammateFixture();
     state.activeChatSession.agent_preset = { ...reviewProfile, name: "Fixed review" };
@@ -1022,6 +1211,9 @@ describe("ChatView input", () => {
       "true",
     );
     await user.keyboard("{Escape}");
+    await user.click(screen.getByText("Delegate this turn"));
+    expect(screen.getByText(/without a fixed policy or MCP servers/)).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: /Jordan/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Chat settings" }));
     const settings = within(screen.getByRole("complementary", { name: "Chat settings panel" }));
@@ -1950,8 +2142,12 @@ describe("ChatView input", () => {
       ),
     );
     const user = userEvent.setup();
+    await user.click(await screen.findByText("Delegate this turn"));
+    await user.click(screen.getByRole("checkbox", { name: /Jordan/ }));
     await user.click(await screen.findByRole("button", { name: "Preview private lessons" }));
     await user.click(await screen.findByRole("checkbox", { name: "Use these lessons" }));
+    expect(screen.queryByRole("checkbox", { name: /Jordan/ })).toBeNull();
+    expect(screen.getByText(/Delegate without private lessons/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Project recipient: @Avery" }));
     await user.click(screen.getByRole("option", { name: "Jordan" }));
     expect(screen.queryByText("Avery only")).toBeNull();
@@ -2026,6 +2222,10 @@ describe("ChatView input", () => {
       expect(followUp).not.toHaveProperty("start_fresh");
       expect(followUp).not.toHaveProperty("teammate_recall_token");
       await user.click(screen.getByRole("button", { name: "Start fresh" }));
+      if (scope === "project") {
+        await user.click(screen.getByText("Delegate this turn"));
+        await user.click(screen.getByRole("checkbox", { name: /Jordan/ }));
+      }
       async function sendFresh(index: number) {
         await user.click(screen.getByRole("button", { name: "Send message" }));
         await waitFor(() => expect(createChatMessage).toHaveBeenCalledTimes(index + 1));
@@ -2033,6 +2233,11 @@ describe("ChatView input", () => {
         expect(payload).toMatchObject({ start_fresh: true, content: state.message });
         expect(payload).not.toHaveProperty("expected_recall_task_id");
         expect(payload).not.toHaveProperty("teammate_recall_token");
+        expect(typeof payload === "object" && payload.delegation_targets).toEqual(
+          scope === "project" && index === 1
+            ? [{ teammate_id: "tm_b", expected_membership_revision: "v2" }]
+            : undefined,
+        );
       }
       await sendFresh(1);
       if (scope === "project") {
@@ -2113,6 +2318,7 @@ describe("ChatView input", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     expect(screen.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
+    expect(screen.queryByText("Delegate this turn")).toBeNull();
     expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /workspace|folder/i })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Chat settings" }));

@@ -343,6 +343,12 @@ Choose someone on the roster. Use the **@** picker to hand the next turn to a
 different teammate. They get the same managed files and recent non-private exchanges,
 with a separate task you can inspect. [Project conversations](docs/runtime/chat-sessions.md#project-teammate-conversations).
 
+Want the lead to coordinate the work? Choose a provider and model, open
+**Delegate this turn**, then select up to two colleagues. Ask Athena to
+have Hermes implement a change, Apollo review it, and report back.
+[Delegation](docs/runtime/chat-sessions.md#delegating-a-project-turn)
+stays within that message and uses each teammate's own permissions.
+
 ### Chat with or without tools
 
 Hecate Chat keeps direct model turns and tools-on task-backed turns in one

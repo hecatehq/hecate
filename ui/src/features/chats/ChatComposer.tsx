@@ -45,6 +45,7 @@ import {
 } from "./ChatAgentControls";
 import { ChatDictationControl } from "./ChatDictationControl";
 import { ProjectRecipientPicker, useProjectRecipient } from "./ProjectRecipientPicker";
+import { useTeammateDelegation } from "./useTeammateDelegation";
 import { ChatNoticeInline } from "./ChatNotice";
 import {
   appendPreparedChatFiles,
@@ -419,6 +420,25 @@ export function ChatComposer(props: ChatComposerProps) {
     queueingMessage &&
     (activeRecall || pendingRecall || staleRecall || recall.token || recall.fresh),
   );
+  const delegation = useTeammateDelegation({
+    recipient,
+    session: target?.scope === "project" ? (activeChatSession ?? undefined) : undefined,
+    provider: providerFilter,
+    model,
+    fresh: recall.fresh,
+    privateLessons: Boolean(recall.token || (!recall.fresh && (activeRecall || staleRecall))),
+    attachments: chat.state.pendingChatAttachments.length > 0,
+    unavailable: Boolean(
+      agentBusy ||
+      queueingMessage ||
+      attachmentTurnInFlight ||
+      pendingRecall ||
+      memory.request ||
+      memory.reviewing ||
+      composerRouteControlsDisabled ||
+      chat.state.chatOwnershipMutationInFlight,
+    ),
+  });
   const sendDisabled =
     setupSendDisabled ||
     Boolean(recipient && !recipient.selected) ||
@@ -930,6 +950,7 @@ export function ChatComposer(props: ChatComposerProps) {
     ) {
       e.preventDefault();
       attachmentSelectionGenerationRef.current += 1;
+      delegation.clear();
       void handleHecateMessageCommand(hecateCommand);
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
@@ -943,7 +964,13 @@ export function ChatComposer(props: ChatComposerProps) {
       return;
     }
     attachmentSelectionGenerationRef.current += 1;
-    if (recall.token || recall.fresh) {
+    if (delegation.targets.length) {
+      void chatActions.submitChat(e, {
+        delegation_targets: delegation.targets,
+        ...(recall.fresh ? { start_fresh: true } : {}),
+      });
+      delegation.clear();
+    } else if (recall.token || recall.fresh) {
       void chatActions.submitChat(e, {
         ...(recall.token ? { teammate_recall_token: recall.token } : {}),
         ...(recall.fresh ? { start_fresh: true } : {}),
@@ -1210,6 +1237,7 @@ export function ChatComposer(props: ChatComposerProps) {
               />
             </>
           )}
+          {delegation.controls}
           {recall.controls}
         </fieldset>
       )}

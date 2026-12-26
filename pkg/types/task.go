@@ -350,6 +350,13 @@ const (
 	TeammateAttemptFollowup  = "followup"
 )
 
+// TeammateDelegationRequest is a proposal from a completed lead run, never
+// authority to start work. Only its live Chat owner can act on the request.
+type TeammateDelegationRequest struct {
+	TeammateID string `json:"teammate_id"`
+	Brief      string `json:"brief"`
+}
+
 type TaskRun struct {
 	ID     string
 	TaskID string
@@ -383,6 +390,13 @@ type TaskRun struct {
 	TeammateAttempt  string           `json:",omitempty"`
 	TeammateDelivery TeammateDelivery `json:",omitzero"`
 	TeammateTokens   int64            `json:",omitempty"`
+	// Private to this run. Do not copy delegation into a new attempt,
+	// continuation or public run projection.
+	DelegationTargets [2]string                 `json:",omitzero"`
+	DelegationRequest TeammateDelegationRequest `json:",omitzero"`
+	// Pins each leg of the same Chat turn, including work delegated to a
+	// teammate without permission to request further delegation.
+	DelegationProviderInstance ProviderInstanceIdentity `json:",omitzero"`
 	// PriorCostMicrosUSD is the cumulative LLM spend of every prior
 	// run in this run's resume chain (excluding this run itself).
 	// Fresh runs are zero; resumed/retry-from-model-call runs inherit the
