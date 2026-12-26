@@ -75,6 +75,9 @@ checklist in `release.md`, then reopen that thread to revise it.
   not rewrite history. Deleting their directory entry blocks new messages
   and task retries without deleting the transcript or interrupting an
   admitted turn. If you delete the backing Task, start a new conversation.
+- To continue, use **Open source Chat** in Tasks and send a new message.
+  Task-level retry and resume are unavailable because older Tasks can share
+  the same files. You can still stop a Run or decide a pending approval.
 - If the teammate has a Chat profile, Hecate saves its [Work policy](#agent-presets-in-hecate-chat)
   when the conversation starts, before the first message. Editing, replacing
   or deleting the policy later won't change that thread. Start a new one

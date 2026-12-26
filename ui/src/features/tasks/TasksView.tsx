@@ -1500,6 +1500,12 @@ export function TasksView({
       {selectedTask ? (
         <TaskDetail
           task={selectedTask}
+          sourceIsTeammate={
+            selectedTask.origin_kind === "chat" &&
+            chat.state.chatSessions.some(
+              (session) => session.id === selectedTask.origin_id && session.teammate,
+            )
+          }
           focusRequestNonce={
             focusIntent?.taskID === selectedTaskID &&
             (!focusIntent.report || focusIntent.nonce === readyReportNonce) &&

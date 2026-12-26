@@ -148,7 +148,8 @@ flowchart LR
     App -->|freeze contact and optional policy| Session["chat.Session"]
     Session -->|tools required| Task["Chat-origin Task"]
     Task -->|new attempt| Gate["taskruncoord origin check"]
-    Gate -->|check session and teammate| App
+    Gate -->|require owning turn and check contact| App
+    Gate -->|direct Task attempt| Blocked["409 · return to conversation"]
     Gate -->|admitted| Run["Supervised run"]
     Run --> Workspace["Persistent conversation workspace"]
     Run -->|attempt metadata| History["Task state"]
@@ -178,8 +179,9 @@ The identity is an attribution snapshot, not an instruction or grant.
 Only a separate tools-enabled Chat preset can supply a teammate's policy.
 The session keeps the selected snapshot even if the preset changes later.
 The first turn provisions an empty workspace. Follow-ups use the ordinary
-managed Chat workspace and task lifecycle. New attempts, including direct
-Task continuations, recheck the directory; an existing run may finish.
+managed Chat workspace and task lifecycle. Only an admitted turn in this
+conversation may start a new attempt. The origin gate rechecks the directory;
+an existing run may finish or receive an approval decision.
 This path uses neither project membership nor Cairnline coordination.
 
 ## Project teammate conversations

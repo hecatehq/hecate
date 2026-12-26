@@ -47,6 +47,10 @@ func writeTaskAppError(w http.ResponseWriter, err error) bool {
 		writeRecallConflict(w)
 		return true
 	}
+	if errors.Is(err, chatapp.ErrPersonalConversationTurnRequired) {
+		WriteError(w, http.StatusConflict, errCodeConflict, chatapp.ErrPersonalConversationTurnRequired.Error())
+		return true
+	}
 	if errors.Is(err, chatapp.ErrProjectConversationTurnRequired) {
 		WriteError(w, http.StatusConflict, errCodeConflict, chatapp.ErrProjectConversationTurnRequired.Error())
 		return true

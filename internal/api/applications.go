@@ -100,6 +100,10 @@ func (h *Handler) validateTaskTeammate(ctx context.Context, task types.Task, run
 	return err
 }
 
+// Only a turn holding this teammate conversation's exclusive admission may
+// start a new attempt in its workspace. Existing runs have a run ID.
+type teammateChatTurnKey struct{}
+
 func (h *Handler) validateTaskRunOrigin(ctx context.Context, origin taskruncoord.Origin, runID string) error {
 	if origin.Kind != "chat" {
 		return nil
@@ -115,14 +119,20 @@ func (h *Handler) validateTaskRunOrigin(ctx context.Context, origin taskruncoord
 		return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, chatapp.ErrSessionNotFound)
 	}
 	if runID == "" && session.Teammate != nil {
-		if session.ProjectID != "" && ctx.Value(projectChatTurnKey{}) != session.ID {
-			return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, chatapp.ErrProjectConversationTurnRequired)
-		}
 		err := h.chatApplication().CheckSessionTeammate(ctx, session)
 		if errors.Is(err, chatapp.ErrTeammateRemoved) {
 			return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, err)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		if ctx.Value(teammateChatTurnKey{}) != session.ID {
+			reason := chatapp.ErrPersonalConversationTurnRequired
+			if session.ProjectID != "" {
+				reason = chatapp.ErrProjectConversationTurnRequired
+			}
+			return fmt.Errorf("%w: %w", taskruncoord.ErrOriginNotFound, reason)
+		}
 	}
 	return nil
 }

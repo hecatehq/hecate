@@ -405,6 +405,15 @@ approval resolution return `409 invalid_request` without creating or requeueing
 a run when deletion owns that origin or the durable chat owner is already
 missing. The retained Task and earlier run history remain readable.
 
+Tasks backing personal and project teammate conversations return
+`conversation_turn_required: true`. Start new attempts by sending a message
+in the owning conversation. Direct Task start, retry, resume, continue and
+retry-from-model-call return `409` instead of starting another writer in
+the same managed workspace. Stop and approval decisions for an admitted Run
+remain available. The flag does not disclose a private teammate identifier.
+Older personal Tasks created before teammate attribution may lack the flag;
+the owning session still enforces the rule.
+
 Every run-creation action also passes one atomic task/run start transition.
 Within a process, Hecate serializes the full preflight and workspace-provision
 path per task. Isolated provisioning admits the planned destination before any
@@ -6060,7 +6069,7 @@ an approval. To close the result instead, [accept that attempt](#post-hecatev1ch
 
 Session and message creation accept one JSON object (up to 32 MiB). Use
 the documented field names, without duplicate or null project or recipient
-selections. Start new attempts in a project teammate conversation through
+selections. Start new attempts in any teammate conversation through
 Chat, not a backing Task endpoint (`409`); pending approvals and cancellation
 remain available. After a failed or cancelled run, a new turn starts a fresh
 Task in the managed workspace once the previous executor exits.
