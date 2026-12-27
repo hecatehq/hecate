@@ -1659,8 +1659,8 @@ describe("Connections external-agent panel", () => {
     expect(authenticateAgentAdapter).toHaveBeenCalledWith("cursor_agent");
   });
 
-  it("shows the ACP capability matrix and applies live auth capability overrides", async () => {
-    const { state, actions } = setup({
+  it("keeps live diagnostics and the ACP capability matrix in technical details", async () => {
+    const { state, actions, user } = setup({
       agentAdapters: [
         {
           id: "codex",
@@ -1703,7 +1703,13 @@ describe("Connections external-agent panel", () => {
 
     const row = await screen.findByTestId("external-agents-adapter-codex");
     const capabilities = within(row).getByTestId("external-agents-adapter-codex-capabilities");
-    expect(within(capabilities).getByText("sessions")).toBeTruthy();
+    const duration = within(row).getByText("42 ms");
+    expect(capabilities).not.toBeVisible();
+    expect(duration).not.toBeVisible();
+    expect(within(row).getByText("checked")).toBeVisible();
+    await user.click(within(row).getByLabelText("Technical details for Codex"));
+    expect(duration).toBeVisible();
+    expect(within(capabilities).getByText("sessions")).toBeVisible();
     expect(within(capabilities).getByText("permissions")).toBeTruthy();
     expect(within(capabilities).getByText(/config/)).toHaveTextContent("if advertised");
     expect(within(capabilities).getByText(/terminal RPC/)).toHaveTextContent("opt-in");
@@ -2139,6 +2145,7 @@ describe("Connections external-agent panel", () => {
       await user.click(screen.getByText("Legacy agents"));
       expect(row).toBeVisible();
       expect(within(row).getByText(/cursor-agent command points to Grok Build/)).toBeVisible();
+      expect(within(row).queryByText(/In Teammates, choose/)).toBeNull();
       await user.click(
         within(row).getByRole("button", { name: "Revoke approval for Cursor Agent (legacy)" }),
       );
@@ -2265,7 +2272,9 @@ describe("Connections external-agent panel", () => {
       render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
 
       const trust = await screen.findByTestId("external-agents-trust-codex");
+      expect(trust).toBeVisible();
       expect(trust).toHaveTextContent("launcher only");
+      expect(within(trust).getByText(/Only this launcher was measured/)).toBeVisible();
       expect(within(trust).getByText(/Only this launcher was measured/)).toHaveTextContent(
         "Only this launcher was measured. Interpreters and programs it dispatches are not covered by this approval.",
       );
@@ -2742,7 +2751,8 @@ describe("Connections external-agent panel", () => {
       render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
 
       const row = await screen.findByTestId("external-agents-adapter-codex");
-      expect(row).toHaveTextContent("path /opt/hecate/agents/codex");
+      expect(within(row).getByText("/opt/hecate/agents/codex")).toBeVisible();
+      expect(within(row).queryByText(/In Teammates, choose/)).toBeNull();
       const checkAgain = within(row).getByRole("button", {
         name: "Check for Codex; opens a temporary ACP session and may execute the agent app",
       });
@@ -2866,7 +2876,10 @@ describe("Connections external-agent panel", () => {
       );
       render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
       const row = await screen.findByTestId("external-agents-adapter-codex");
-      expect(row).toHaveTextContent("load session yes");
+      await userEvent.setup().click(within(row).getByLabelText("Technical details for Codex"));
+      const loadSession = within(row).getByText("load session");
+      expect(loadSession).toBeVisible();
+      expect(loadSession).toHaveTextContent("load session yes");
     });
 
     it("explains local ACP auth actions are disabled in remote runtime", async () => {
@@ -2908,9 +2921,13 @@ describe("Connections external-agent panel", () => {
       expect(
         within(row).getByTestId("external-agents-adapter-codex-auth-policy"),
       ).toHaveTextContent("Local ACP login/logout actions are disabled in remote runtime");
-      expect(
-        within(row).getByTestId("external-agents-adapter-codex-terminal-policy"),
-      ).toHaveTextContent("HECATE_REMOTE_ALLOW_ACP_TERMINALS=1");
+      expect(within(row).getByTestId("external-agents-adapter-codex-auth-policy")).toBeVisible();
+      await userEvent.setup().click(within(row).getByLabelText("Technical details for Codex"));
+      const terminalPolicy = within(row).getByTestId(
+        "external-agents-adapter-codex-terminal-policy",
+      );
+      expect(terminalPolicy).toBeVisible();
+      expect(terminalPolicy).toHaveTextContent("HECATE_REMOTE_ALLOW_ACP_TERMINALS=1");
       expect(within(row).queryByRole("button", { name: /Sign in Codex/i })).toBeNull();
       expect(within(row).queryByRole("button", { name: /Sign out Codex/i })).toBeNull();
     });

@@ -652,6 +652,8 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   alternatives only when another app is detected. Keep credential repairs,
   prior approvals and explicit setup targets accessible, including the
   existing Legacy agents disclosure for duplicate or retired choices.
+  Keep paths, identity evidence, warnings and actions visible when Technical
+  details is closed. Expanding adapter diagnostics must remain passive.
 - Connections is the executable-identity review surface. Render
   `unavailable`, `unapproved`, `approved`, and `changed` distinctly; show the
   canonical path, shortened SHA-256, coverage, launcher chain when present,
