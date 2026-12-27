@@ -504,6 +504,18 @@ External Agent has two live/persistence layers:
    parallel implementation-metadata shape.
 2. `internal/agentadapters` owns the live ACP/process session manager.
 
+With `HECATE_EXPERIMENTAL_ACP_V2=1`, keep the embedded client and the
+editor-facing `hecate acp serve` negotiation paths independent. A v2 prompt
+acknowledges insertion. Match it to its message and live state before settling.
+Do not resubmit on an ambiguous disconnect. Replay must finish before live
+activity receives cancellation authority. Route background updates by the
+original assistant message, native session, kind and activity ID. Keep stop
+tokens out of storage, validate them on the live peer under a lifecycle
+operation and never widen a scoped stop to a session stop. V2 one-operation
+permission choices must also be enforced at approval resolution. Only the
+single pending approval detail can return the typed, redacted operation.
+Never expose raw input or copy agent-supplied metadata into that projection.
+
 Executable trust is a separate Hecate-owned policy layer, not an ACP permission
 grant. `ExecutableTrustManager` owns passive inspection, compare-and-swap
 approval, revocation, and process-local per-adapter launch serialization; its

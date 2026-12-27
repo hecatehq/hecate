@@ -339,6 +339,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   orphan immediately before the new POST registers its turn.
   Treat a session GET `404` as authoritative deletion: install the durable
   deletion fence and remove the ghost session instead of retrying indefinitely.
+- Observe live External Agent activities even after foreground completion
+  without blocking the next prompt. Only show a scoped Stop when the current
+  activity has a live cancel token. Send the original message and activity
+  IDs with that token. An acknowledgement leaves the outcome pending until a
+  fresh activity update. Never substitute whole-turn Stop.
 - Treat `POST /chat/sessions/{id}/cancel` `202` as a signal acknowledgement,
   not a terminal session snapshot. Keep a session/turn-scoped fence after the
   acknowledgement, suppress reordered busy snapshots and approval requests,
