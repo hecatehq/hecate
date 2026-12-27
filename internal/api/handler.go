@@ -680,6 +680,9 @@ type agentChatWorkspaceCoordinatorSetter interface {
 }
 
 func (h *Handler) wireAgentChatRunnerHooks(runner agentadapters.Runner) {
+	if h.agentChatLive != nil {
+		h.agentChatLive.snapshot.activities, _ = runner.(agentChatActivityController)
+	}
 	if coordinated, ok := runner.(agentChatWorkspaceCoordinatorSetter); ok {
 		coordinated.SetWorkspaceCoordinator(h.workspaceCoordinator)
 	}

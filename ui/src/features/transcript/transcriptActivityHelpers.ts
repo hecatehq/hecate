@@ -474,7 +474,7 @@ function fallbackToolDetail(
 }
 
 function isGenericCommandToolActivity(activity: ChatActivityRecord): boolean {
-  if (activity.type !== "tool_call") return false;
+  if (activity.live || activity.type !== "tool_call") return false;
   return toolActivityTitle(activity) === "Ran command";
 }
 
@@ -762,6 +762,9 @@ export function activityStatusColor(status?: string) {
       return "var(--red)";
     case "cancelled":
       return "var(--amber)";
+    case "unknown":
+    case "paused":
+    case "requires_action":
     case "awaiting_approval":
     case "pending":
     case "proposed":

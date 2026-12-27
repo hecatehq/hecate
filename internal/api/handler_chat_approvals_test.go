@@ -610,3 +610,58 @@ func readApprovalBody(t *testing.T, resp *http.Response) string {
 	}
 	return string(b)
 }
+
+func TestChatApprovalShowsV2OperationOnlyOnPendingSingleRead(t *testing.T) {
+	f := newApprovalsHTTPFixture(t)
+	f.seedSession(t, "sess1")
+	row := mustCreateApproval(t, f.store, agentadapters.Approval{
+		SessionID: "sess1", AdapterID: "codex", Status: agentadapters.ApprovalStatusPending,
+		ToolKind: "shell_exec", ToolName: "Print greeting", CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Minute),
+		ScopeChoices: []agentadapters.ApprovalScope{agentadapters.ApprovalScopeOnce},
+		ACPPayload:   json.RawMessage(`{"_meta":{"hecate/approval-operation":{"command":"echo hello","cwd":"/work","description":"Confirm once","tool_call_id":"t","terminal_id":"term","child_session_id":"child","extra":"secret extension"}},"toolCall":{"rawInput":{"command":"spoofed","token":"secret input"}}}`),
+	})
+	for _, single := range []bool{false, true} {
+		url := f.server.URL + "/hecate/v1/chat/sessions/sess1/approvals"
+		if single {
+			url += "/" + row.ID
+		}
+		resp, err := http.Get(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatal(resp.StatusCode, err)
+		}
+		if bytes.Contains(body, []byte("secret")) || bytes.Contains(body, []byte("spoofed")) || bytes.Contains(body, []byte("rawInput")) {
+			t.Fatal("returned unreviewed agent fields")
+		}
+		if !single {
+			if bytes.Contains(body, []byte("echo hello")) {
+				t.Fatal("command leaked into approval list")
+			}
+			continue
+		}
+		if resp.Header.Get("Cache-Control") != "private, no-store" {
+			t.Fatal("cacheable operation")
+		}
+		var response agentApprovalResponse
+		if err := json.Unmarshal(body, &response); err != nil {
+			t.Fatal(err)
+		}
+		op := response.Data.Operation
+		if op == nil || op.Command != "echo hello" || op.Cwd != "/work" || op.Description != "Confirm once" || op.TerminalID != "term" || op.ToolCallID != "t" || op.ChildSessionID != "child" {
+			t.Fatal(op)
+		}
+	}
+	row.Status = agentadapters.ApprovalStatusCancelled
+	if row.PendingOperation() != nil {
+		t.Fatal("resolved approvals exposed command context")
+	}
+	row.Status = agentadapters.ApprovalStatusPending
+	row.ScopeChoices = append(row.ScopeChoices, agentadapters.ApprovalScopeSession)
+	if row.PendingOperation() != nil {
+		t.Fatal("ordinary ACP metadata became an approval operation")
+	}
+}

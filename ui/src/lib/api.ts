@@ -1362,6 +1362,23 @@ export async function deleteChatSession(id: string): Promise<void> {
   });
 }
 
+export async function cancelChatActivity(
+  sessionID: string,
+  messageID: string,
+  activityID: string,
+  token: string,
+): Promise<void> {
+  const reply = await fetchJSON<{ accepted: boolean }>(
+    `${HECATE_API}/chat/sessions/${encodeURIComponent(sessionID)}/activities/cancel`,
+    {
+      method: "POST",
+      body: { message_id: messageID, activity_id: activityID, cancel_token: token },
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+  if (reply?.accepted !== true) throw new Error("Activity stop was not acknowledged");
+}
+
 export async function cancelChatSession(id: string): Promise<ChatSessionResponse> {
   return fetchJSON<ChatSessionResponse>(
     `${HECATE_API}/chat/sessions/${encodeURIComponent(id)}/cancel`,

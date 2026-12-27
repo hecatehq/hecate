@@ -559,7 +559,21 @@ describe("RootEffects", () => {
     expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith("/cancel"))).toBe(false);
   });
 
-  it("clears a pending approval when the terminal snapshot arrives without its resolved event", async () => {
+  it.each(["foreground", "background"])("clears %s approvals on settlement", async (owner) => {
+    const initial = externalSession(owner === "foreground" ? "running" : "completed", "Hydrated");
+    if (owner === "background") {
+      initial.messages = [
+        {
+          id: "assistant_1",
+          role: "assistant",
+          content: "Hydrated",
+          status: "completed",
+          activities: [
+            { id: "tool:t", type: "tool_call", title: "Check", status: "paused", live: true },
+          ],
+        },
+      ];
+    }
     let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
     let streamSignal: AbortSignal | null = null;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -604,7 +618,7 @@ describe("RootEffects", () => {
         {
           state: createRuntimeConsoleFixture({
             activeChatSessionID: "chat_external",
-            activeChatSession: externalSession("running", "Hydrated"),
+            activeChatSession: initial,
             chatTarget: "external_agent",
           }),
           actions,
@@ -632,6 +646,23 @@ describe("RootEffects", () => {
       ),
     );
 
+    act(() => {
+      streamController?.enqueue(
+        chatSessionSSEFrame({
+          ...initial,
+          messages: initial.messages?.map((m) => ({ ...m, content: "Still running" })),
+        }),
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByLabelText("Observed session")).toHaveTextContent(
+        `${initial.status}:Still running`,
+      ),
+    );
+    await waitFor(() => expect(streamSignal?.aborted).toBe(false));
+    expect(screen.getByLabelText("Observed approvals")).toHaveTextContent(
+      "approval_without_resolved",
+    );
     act(() => {
       streamController?.enqueue(chatSessionSSEFrame(externalSession("completed", "Done")));
     });

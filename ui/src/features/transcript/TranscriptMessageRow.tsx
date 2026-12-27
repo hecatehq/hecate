@@ -81,6 +81,7 @@ export function TranscriptMessageRow({
   turnPrompt,
   copiedDebug,
   onOpenProjectProposal,
+  onCancelActivity,
   browserRun,
 }: {
   id: string;
@@ -125,6 +126,7 @@ export function TranscriptMessageRow({
   turnPrompt?: string;
   copiedDebug?: boolean;
   onOpenProjectProposal?: (activity: ChatActivityRecord) => void;
+  onCancelActivity?: (id: string, token: string) => Promise<void>;
   browserRun?: BrowserRunReference;
 }) {
   const isAssistant = role === "assistant";
@@ -447,6 +449,7 @@ export function TranscriptMessageRow({
             <TranscriptActivityTimeline
               activities={timelineActivities}
               renderAdvancedActivity={renderActivityAdvanced}
+              onCancelActivity={onCancelActivity}
             />
           )}
           {showCapturedDiff && <CapturedDiffDetails diffStat={diffStat} diff={diff} />}
@@ -537,6 +540,15 @@ function renderAgentActivityAdvanced(
 ) {
   if (activity.mcp_app) {
     return <MCPAppFrame activity={activity} app={activity.mcp_app} />;
+  }
+
+  if (
+    activity.detail &&
+    ["session_message", "subagent", "plan", "notice", "compaction"].includes(activity.type)
+  ) {
+    return (
+      <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{activity.detail}</div>
+    );
   }
 
   if (activity.type === "run_steering") {

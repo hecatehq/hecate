@@ -8057,6 +8057,39 @@ fence or let stale approval controls reappear. If a later cancellation retry
 fails, clients must restore any earlier accepted fence and keep the original
 turn's terminal path alive for a renewed bounded settlement window.
 
+### `GET /hecate/v1/chat/sessions/{id}/approvals/{approval_id}`
+
+A pending ACP v2 approval offers `scope_choices: ["once"]`. The detail
+response can include an `operation` with `description`, `command`, `cwd`,
+`tool_title`, `tool_call_id`, `terminal_id` and `child_session_id`. Each
+field is optional. Only a command subject supplies the command and its
+absolute working directory. Render these fields as plain text. List responses,
+stream events and resolved rows omit this projection. The raw permission
+payload stays private to the approval store.
+
+### `POST /hecate/v1/chat/sessions/{id}/activities/cancel`
+
+Requests a stop for one live External Agent activity. Use the owning assistant
+message ID and the activity ID and opaque `cancel_token` from the latest chat
+snapshot. A tool call, agent-owned terminal or child session may support
+cancellation. `live: true` alone does not grant that control. Tokens are
+process-local and transient. Never persist them or reuse them across messages.
+
+```json
+{
+  "message_id": "msg_...",
+  "activity_id": "terminal:...",
+  "cancel_token": "..."
+}
+```
+
+A `202` response with `{"accepted": true}` acknowledges the request.
+Continue observing the activity for its outcome, including after foreground
+completion. Missing fields return `400`. A stale token, changed session,
+unavailable activity or unconfirmed request returns `409`. Refresh the
+snapshot before retrying. This route never falls back to cancelling the
+whole chat turn.
+
 ### `POST /hecate/v1/chat/sessions/{id}/close`
 
 Closes the native ACP agent session while keeping the Hecate chat history.

@@ -122,6 +122,7 @@ import { useSettings } from "../settings";
 import { useUsage } from "../usage";
 import {
   externalAgentObserverFailureIsNonRetryable,
+  hasLiveAgentActivity,
   externalAgentObserverRetryDelayMS,
   waitForExternalAgentObserverRetry,
 } from "../externalAgentObserver";
@@ -2993,7 +2994,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
               chatSessionIsTerminal(event.payload.data)
             ) {
               streamObservedTerminalSnapshot = true;
-              invalidatePendingApprovals(sessionID);
+              if (!hasLiveAgentActivity(event.payload.data)) invalidatePendingApprovals(sessionID);
             }
             if (
               queuedReplayCommittedMessageID &&
@@ -3133,7 +3134,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       messageRequestSucceeded = true;
       if (chatSessionIsBusy(updated.data)) {
         confirmChatTurnServerCancellation(turnGeneration);
-      } else {
+      } else if (!hasLiveAgentActivity(updated.data)) {
         invalidatePendingApprovals(sessionID);
       }
       submitProjectID = updated.data.project_id ?? submitProjectID;

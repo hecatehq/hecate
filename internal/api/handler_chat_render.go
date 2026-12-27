@@ -17,6 +17,7 @@ import (
 // session's turn / wall-clock / idle-timeout limits without a second
 // round-trip. Built once per handler request from the live ServerConfig.
 type agentChatSnapshotConfig struct {
+	activities         agentChatActivityController
 	MaxTurnsPerSession int
 	MaxSessionDuration time.Duration
 	IdleTimeout        time.Duration
@@ -31,7 +32,9 @@ func agentChatSnapshotConfigFromServer(cfg config.ServerConfig) agentChatSnapsho
 }
 
 func (h *Handler) agentChatSnapshotConfig() agentChatSnapshotConfig {
-	return agentChatSnapshotConfigFromServer(h.config.Server)
+	snapshot := agentChatSnapshotConfigFromServer(h.config.Server)
+	snapshot.activities, _ = h.agentChatRunner.(agentChatActivityController)
+	return snapshot
 }
 
 func renderChatTeammate(t *chat.TeammateSnapshot) *ChatTeammateItem {
@@ -76,8 +79,18 @@ func renderChatSessionSummary(session chat.Session) ChatSessionSummaryItem {
 }
 
 func renderChatSession(session chat.Session, limits agentChatSnapshotConfig) ChatSessionItem {
+	var stops map[agentadapters.ActivityTarget]string
+	if limits.activities != nil && isExternalChatSession(session) {
+		stops = limits.activities.ActivityStops(session.ID)
+	}
 	messages := make([]ChatMessageItem, 0, len(session.Messages))
 	for _, message := range session.Messages {
+		activities := renderAgentChatActivities(message.Activities)
+		if len(stops) > 0 && message.Role == "assistant" {
+			for i, a := range activities {
+				activities[i].CancelToken, activities[i].Live = stops[agentadapters.ActivityTarget{MessageID: message.ID, ActivityID: a.ID}]
+			}
+		}
 		messages = append(messages, ChatMessageItem{
 			Teammate:        renderChatTeammate(message.Teammate),
 			ID:              message.ID,
@@ -114,7 +127,7 @@ func renderChatSession(session chat.Session, limits agentChatSnapshotConfig) Cha
 			CompletedAt:     formatOptionalTime(message.CompletedAt),
 			DurationMS:      durationMillis(message.StartedAt, message.CompletedAt),
 			Error:           message.Error,
-			Activities:      renderAgentChatActivities(message.Activities),
+			Activities:      activities,
 			Usage:           renderChatUsage(message.Usage),
 			Timing:          renderChatTiming(message.Timing),
 			ContextPacket:   renderChatContextPacket(message.Context),

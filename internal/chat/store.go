@@ -346,6 +346,7 @@ type MessageAttachment struct {
 }
 
 type Activity struct {
+	Remove bool `json:"-"`
 	// ReplaceToolFields is transient merge intent, never persisted.
 	ReplaceToolFields bool      `json:"-"`
 	ID                string    `json:"id,omitempty"`

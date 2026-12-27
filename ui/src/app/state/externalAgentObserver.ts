@@ -1,5 +1,13 @@
 import { ApiError } from "../../lib/api";
 
+// A foreground response can settle while the agent still has work and
+// approvals. The background observer follows it without blocking the composer.
+export function hasLiveAgentActivity(
+  session: { messages?: Array<{ activities?: Array<{ live?: boolean }> }> } | null,
+): boolean {
+  return session?.messages?.some((m) => m.activities?.some((a) => a.live)) ?? false;
+}
+
 const externalAgentObserverRetryBaseMS = 250;
 const externalAgentObserverRetryMaxMS = 2_000;
 const externalAgentObserverNonRetryableHTTPStatuses = new Set([401, 403, 404]);

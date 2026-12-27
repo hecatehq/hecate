@@ -1377,6 +1377,8 @@ type WorkspaceOpenResponse struct {
 }
 
 type ChatActivityItem struct {
+	Live                    bool            `json:"live,omitempty"`
+	CancelToken             string          `json:"cancel_token,omitempty"`
 	ID                      string          `json:"id,omitempty"`
 	Type                    string          `json:"type"`
 	Status                  string          `json:"status,omitempty"`

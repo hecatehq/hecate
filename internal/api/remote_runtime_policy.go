@@ -150,6 +150,7 @@ var remoteRuntimeAllowedRoutes = []remoteRuntimeRoutePattern{
 	{method: http.MethodDelete, path: "/hecate/v1/chat/sessions/{id}"},
 	{method: http.MethodGet, path: "/hecate/v1/chat/sessions/{id}/stream"},
 	{method: http.MethodPost, path: "/hecate/v1/chat/sessions/{id}/cancel"},
+	{method: http.MethodPost, path: "/hecate/v1/chat/sessions/{id}/activities/cancel"},
 	{method: http.MethodPost, path: "/hecate/v1/chat/sessions/{id}/close"},
 	{method: http.MethodPost, path: "/hecate/v1/chat/sessions/{id}/compact"},
 	{method: http.MethodPost, path: "/hecate/v1/chat/sessions/{id}/goal/accept"},

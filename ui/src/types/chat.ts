@@ -236,6 +236,8 @@ export type ChatTimingRecord = {
 };
 
 export type ChatActivityRecord = {
+  live?: boolean;
+  cancel_token?: string;
   id?: string;
   type: string;
   status?: string;
@@ -536,6 +538,15 @@ export type ChatApprovalRecord = {
   workspace?: string;
   tool_kind: string;
   tool_name?: string;
+  operation?: {
+    description?: string;
+    command?: string;
+    cwd?: string;
+    tool_title?: string;
+    tool_call_id?: string;
+    terminal_id?: string;
+    child_session_id?: string;
+  };
   status: string;
   acp_options: ChatApprovalOption[];
   scope_choices?: string[];

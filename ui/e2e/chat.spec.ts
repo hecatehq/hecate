@@ -3929,6 +3929,16 @@ test("selected-model readiness can switch to the backend-suggested fallback mode
 // populates the banner, Review opens the modal, Allow resolves, and the
 // banner clears.
 test("agent approval banner: review, allow, banner clears", async ({ page }) => {
+  await reviewAgentApproval(page, "v1");
+});
+
+test("ACP v2 shows the exact command and permits one operation", async ({ page }) => {
+  await reviewAgentApproval(page, "v2");
+});
+
+async function reviewAgentApproval(page: Page, version: "v1" | "v2") {
+  const command = version === "v2";
+  const scopeChoices = command ? ["once"] : ["once", "session"];
   // Seed the persisted active session before the page loads, so the
   // dashboard fan-out runs the catch-up refetch on mount.
   await page.addInitScript(() => {
@@ -3987,11 +3997,11 @@ test("agent approval banner: review, allow, banner clears", async ({ page }) => 
             id: "ap-e2e-1",
             session_id: "a-e2e-1",
             adapter_id: "codex",
-            tool_kind: "fs",
-            tool_name: "write_file",
+            tool_kind: command ? "shell_exec" : "fs",
+            tool_name: command ? "Run checks" : "write_file",
             status: "pending",
             acp_options: [{ option_id: "approve_once", kind: "allow_once", name: "Approve once" }],
-            scope_choices: ["once", "session"],
+            scope_choices: scopeChoices,
             created_at: "2026-04-21T10:00:00Z",
             expires_at: "2026-04-21T10:05:00Z",
           },
@@ -4010,11 +4020,20 @@ test("agent approval banner: review, allow, banner clears", async ({ page }) => 
           id: "ap-e2e-1",
           session_id: "a-e2e-1",
           adapter_id: "codex",
-          tool_kind: "fs",
-          tool_name: "write_file",
+          tool_kind: command ? "shell_exec" : "fs",
+          tool_name: command ? "Run checks" : "write_file",
           status: "pending",
           acp_options: [{ option_id: "approve_once", kind: "allow_once", name: "Approve once" }],
-          scope_choices: ["once", "session"],
+          scope_choices: scopeChoices,
+          operation: command
+            ? {
+                command: "go test ./...",
+                cwd: "/tmp/e2e/subproject",
+                description: "Test the edited package",
+                tool_call_id: "tool-7",
+                terminal_id: "terminal-1",
+              }
+            : undefined,
           created_at: "2026-04-21T10:00:00Z",
           expires_at: "2026-04-21T10:05:00Z",
         },
@@ -4023,7 +4042,9 @@ test("agent approval banner: review, allow, banner clears", async ({ page }) => 
   });
 
   let resolveCalls = 0;
+  let submitted: unknown;
   await page.route("/hecate/v1/chat/sessions/a-e2e-1/approvals/ap-e2e-1/resolve", (route) => {
+    submitted = route.request().postDataJSON();
     resolveCalls += 1;
     approvalResolved = true;
     void route.fulfill({
@@ -4035,7 +4056,7 @@ test("agent approval banner: review, allow, banner clears", async ({ page }) => 
           id: "ap-e2e-1",
           session_id: "a-e2e-1",
           adapter_id: "codex",
-          tool_kind: "fs",
+          tool_kind: command ? "shell_exec" : "fs",
           status: "resolved",
           acp_options: [],
           decision: "approve",
@@ -4083,6 +4104,16 @@ test("agent approval banner: review, allow, banner clears", async ({ page }) => 
   await expect(page.getByTestId("agent-approval-modal-submit")).toBeVisible();
   await expect(page.getByTestId("agent-approval-modal-loading")).toBeHidden();
 
+  if (command) {
+    const details = page.getByRole("region", { name: "Operation details" });
+    await expect(details).toContainText("Test the edited package");
+    await expect(details).toContainText("go test ./...");
+    await expect(details).toContainText("/tmp/e2e/subproject");
+    await expect(details).toContainText("tool-7");
+    await expect(details).toContainText("terminal-1");
+    await expect(page.getByTestId("agent-approval-modal-scope-session")).toHaveCount(0);
+  }
+
   // Allow with the seeded defaults.
   await page.getByTestId("agent-approval-modal-submit").click();
 
@@ -4091,7 +4122,12 @@ test("agent approval banner: review, allow, banner clears", async ({ page }) => 
   await expect(page.getByTestId("agent-approval-modal-submit")).toBeHidden();
   await expect(page.getByTestId("agent-approval-banner")).toBeHidden();
   expect(resolveCalls).toBe(1);
-});
+  expect(submitted).toMatchObject({
+    decision: "approve",
+    scope: "once",
+    selected_option: "approve_once",
+  });
+}
 
 test("workspace changes review inspects and discards a current file", async ({ page }) => {
   const readmeDiff = [
@@ -4854,4 +4890,105 @@ test("Claude Code chat is enabled when local CLI auth is verified", async ({ pag
   await expect(page.locator("textarea")).toBeVisible();
   await page.locator("textarea").fill("hello from Claude Code");
   await expect(page.locator("button[type='submit']")).toBeEnabled();
+});
+
+test("ACP v2 keeps background activity live and stops only the selected terminal", async ({
+  page,
+}) => {
+  await mockAvailableAgentAdapters(page);
+  await page.addInitScript(() => {
+    window.localStorage.setItem("hecate.chatTarget", "external_agent");
+    window.localStorage.setItem("hecate.agentAdapterID", "claude_code");
+    window.localStorage.setItem("hecate.chatSessionID", "chat-stops");
+    window.localStorage.setItem("hecate.project", "proj_e2e");
+  });
+  const stops: unknown[] = [];
+  let broadStops = 0;
+  const activity = {
+    id: "terminal:term",
+    type: "terminal",
+    title: "Build",
+    status: "running",
+    live: true,
+    cancel_token: "opaque",
+    detail: "go build",
+  };
+  const session = {
+    id: "chat-stops",
+    title: "Build project",
+    agent_id: "claude_code",
+    agent_name: "Claude Code",
+    driver_kind: "acp",
+    native_session_id: "native-claude",
+    project_id: "proj_e2e",
+    workspace: "/tmp/hecate-e2e",
+    status: "completed",
+    message_count: 2,
+    config_options: [],
+    messages: [
+      {
+        id: "m1",
+        role: "user",
+        turn_kind: "external_agent",
+        content: "Run a build",
+        created_at: "2026-10-19T13:00:00Z",
+      },
+      {
+        id: "m2",
+        role: "assistant",
+        turn_kind: "external_agent",
+        execution_mode: "external_agent",
+        agent_id: "claude_code",
+        agent_name: "Claude Code",
+        status: "completed",
+        content: "Build started.",
+        activities: [activity, { type: "completed", title: "Done", status: "completed" }],
+        created_at: "2026-10-19T13:00:02Z",
+      },
+    ],
+    created_at: "2026-10-19T13:00:00Z",
+    updated_at: "2026-10-19T13:00:02Z",
+  };
+  const snapshot = { object: "chat_session", data: session };
+  await page.route("/hecate/v1/chat/sessions", (route) =>
+    route.fulfill({
+      json: { object: "chat_sessions", data: [{ ...session, messages: undefined }] },
+    }),
+  );
+  await page.route("/hecate/v1/chat/sessions/chat-stops", (route) =>
+    route.fulfill({ json: snapshot }),
+  );
+  await page.route("/hecate/v1/chat/sessions/chat-stops/approvals*", (route) =>
+    route.fulfill({ json: { object: "chat_approvals", data: [] } }),
+  );
+  await page.route("/hecate/v1/chat/sessions/chat-stops/stream", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: "event: snapshot\ndata: " + JSON.stringify(snapshot) + "\n\n",
+    }),
+  );
+  await page.route("/hecate/v1/chat/sessions/chat-stops/cancel", (route) => {
+    broadStops++;
+    return route.fulfill({ status: 409 });
+  });
+  await page.route("/hecate/v1/chat/sessions/chat-stops/activities/cancel", (route) => {
+    stops.push(route.request().postDataJSON());
+    activity.live = false;
+    activity.status = "cancelled";
+    activity.cancel_token = "";
+    activity.detail = "Build stopped";
+    return route.fulfill({ status: 202, json: { accepted: true } });
+  });
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "Stop terminal Build" });
+  await expect(button).toBeVisible();
+  await expect(page.locator("textarea").first()).toBeEnabled();
+  await button.click();
+  await expect(page.getByText("Build stopped")).toBeVisible();
+  await expect(button).toHaveCount(0);
+  expect(stops).toEqual([
+    { message_id: "m2", activity_id: "terminal:term", cancel_token: "opaque" },
+  ]);
+  expect(broadStops).toBe(0);
 });
