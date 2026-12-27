@@ -4142,7 +4142,10 @@ describe("ChatView input", () => {
     expect(screen.getByLabelText("Choose files")).not.toHaveAttribute("accept");
     const composerActions = screen.getByRole("group", { name: "Composer actions" });
     expect(within(composerActions).getByRole("button", { name: "Files" })).toBeVisible();
-    expect(within(composerActions).getByRole("button", { name: "Start dictation" })).toBeVisible();
+    expect(
+      within(composerActions).getByRole("button", { name: "Dictation options" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(getDictationOptions).not.toHaveBeenCalled();
     expect(within(composerActions).getByRole("button", { name: "Send message" })).toBeVisible();
     expect(within(composerActions).getByText("4 files max")).toBeVisible();
 
@@ -4198,6 +4201,7 @@ describe("ChatView input", () => {
       render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, { state, actions }));
 
       const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Dictation options" }));
       await user.click(await screen.findByRole("button", { name: "Set up dictation provider" }));
 
       expect(onNavigate).toHaveBeenCalledWith("connections");

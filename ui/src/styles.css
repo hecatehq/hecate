@@ -970,12 +970,9 @@ textarea {
   }
 }
 
-.chat-composer-surface {
-  container: chat-composer-surface / inline-size;
-}
-
 .chat-composer-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 6px;
   min-width: 0;
@@ -988,12 +985,13 @@ textarea {
 }
 
 .chat-composer-attachments {
-  flex: 0 1 220px;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
 .chat-composer-attachment-controls {
   min-width: 0;
+  min-height: 32px;
 }
 
 .chat-composer-attachment-copy {
@@ -1003,31 +1001,37 @@ textarea {
 
 .chat-composer-dictation {
   display: flex;
-  flex: 1 1 360px;
   align-items: center;
-  gap: 6px;
-  min-height: 28px;
+  min-height: 32px;
   min-width: 0;
 }
 
-.chat-composer-dictation-route {
-  display: inline-flex;
-  flex-shrink: 0;
+.chat-composer-dictation[role="group"] {
+  flex: 1 1 240px;
+  display: grid;
   align-items: center;
-  gap: 5px;
-  min-width: 92px;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--t2);
 }
 
+.chat-composer-dictation-route,
 .chat-composer-dictation-select {
-  max-width: 220px;
-  min-width: 92px;
+  width: 100%;
+  min-width: 0;
 }
 
 .chat-composer-dictation-status {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  grid-column: 1 / -1;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.chat-composer-dictation-duration,
+.chat-composer-dictation-action {
+  grid-column: 4;
+  grid-row: 1;
 }
 
 .chat-composer-status-row {
@@ -1051,86 +1055,6 @@ textarea {
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@media (min-width: 521px) {
-  @container chat-composer-surface (max-width: 680px) {
-    .chat-composer-actions {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .chat-composer-attachments {
-      grid-column: 1;
-      grid-row: 1;
-      width: 100%;
-    }
-
-    .chat-composer-dictation {
-      grid-column: 1;
-      grid-row: 2;
-      width: 100%;
-    }
-
-    .chat-composer-send {
-      align-self: end;
-      grid-column: 2;
-      grid-row: 1 / span 2;
-    }
-  }
-
-  @container chat-composer-surface (max-width: 360px) {
-    .chat-composer-actions {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .chat-composer-attachments,
-    .chat-composer-dictation,
-    .chat-composer-send {
-      grid-column: 1;
-    }
-
-    .chat-composer-dictation {
-      display: grid;
-      grid-template-areas:
-        "toggle route action"
-        "status status status";
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      gap: 4px 6px;
-      max-width: 100%;
-    }
-
-    .chat-composer-dictation-toggle {
-      grid-area: toggle;
-    }
-
-    .chat-composer-dictation-route {
-      grid-area: route;
-      min-width: 0;
-      width: 100%;
-    }
-
-    .chat-composer-dictation-select {
-      max-width: 100%;
-      min-width: 0;
-      width: 100%;
-    }
-
-    .chat-composer-dictation-status {
-      grid-area: status;
-    }
-
-    .chat-composer-dictation-duration,
-    .chat-composer-dictation-action {
-      grid-area: action;
-    }
-
-    .chat-composer-send {
-      grid-row: 3;
-      justify-self: end;
-      margin-left: 0;
-    }
-  }
 }
 
 @media (max-width: 520px), (hover: none) and (pointer: coarse) {
@@ -1365,14 +1289,8 @@ textarea {
     padding: 8px !important;
   }
 
-  .chat-composer-actions {
-    align-items: flex-end;
-    flex-wrap: wrap;
-    overflow: hidden;
-  }
-
   .chat-composer-attachments {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     max-width: 100%;
   }
 
@@ -1387,8 +1305,7 @@ textarea {
     min-width: 0;
   }
 
-  .chat-composer-attachment-copy:not(.chat-composer-attachment-copy--active),
-  .chat-composer-dictation-status:not(.chat-composer-dictation-status--active) {
+  .chat-composer-attachment-copy:not(.chat-composer-attachment-copy--active) {
     position: absolute !important;
     width: 1px !important;
     height: 1px !important;
@@ -1410,47 +1327,8 @@ textarea {
     white-space: normal !important;
   }
 
-  .chat-composer-dictation {
-    flex: 1 1 130px;
-    display: grid;
-    grid-template-areas:
-      "toggle route action"
-      "status status status";
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 4px 6px;
-    max-width: 100%;
-    overflow: hidden;
-  }
-
-  .chat-composer-dictation-toggle {
-    grid-area: toggle;
-  }
-
-  .chat-composer-dictation-route {
-    grid-area: route;
-    min-width: 0;
-    overflow: hidden;
-    width: 100%;
-  }
-
-  .chat-composer-dictation-select {
-    max-width: 100%;
-    min-width: 0;
-    width: 100%;
-  }
-
-  .chat-composer-dictation-status--active {
-    grid-area: status;
-    line-height: 1.35;
-    margin: 2px 4px 0;
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-  }
-
   .chat-composer-dictation-duration,
   .chat-composer-dictation-action {
-    grid-area: action;
     min-width: 44px;
   }
 

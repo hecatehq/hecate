@@ -209,6 +209,8 @@ test("browser dictation records and inserts an editable draft", async ({ page })
 
   await startHecateChat(page);
   const start = page.getByRole("button", { name: "Start dictation" });
+  await expect(page.getByRole("combobox", { name: "Dictation route" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Dictation options" }).click();
   await expect(start).toBeEnabled();
   await start.click();
   const stop = page.getByRole("button", { name: "Stop dictation recording" });
@@ -271,6 +273,7 @@ test("browser-managed dictation inserts a draft without a provider upload", asyn
 
   await startHecateChat(page);
   const route = page.getByRole("combobox", { name: "Dictation route" });
+  await page.getByRole("button", { name: "Dictation options" }).click();
   await expect(route).toHaveValue("");
   await route.selectOption("client:web-speech:browser-managed");
   await page.getByRole("button", { name: "Start dictation" }).click();
@@ -1448,6 +1451,7 @@ test("keeps desktop file controls and dictation setup actions separate", async (
   await switchToModel(page);
 
   const composerActions = page.getByRole("group", { name: "Composer actions" });
+  await page.getByRole("button", { name: "Dictation options" }).click();
   const dictationRoute = page.getByRole("combobox", { name: "Dictation route" });
   const dictationSetup = page.getByRole("button", { name: "Set up dictation provider" });
   const actionItems = [
@@ -1466,7 +1470,7 @@ test("keeps desktop file controls and dictation setup actions separate", async (
     },
     {
       name: "dictation status",
-      locator: composerActions.locator(".chat-composer-dictation-status--active"),
+      locator: composerActions.locator(".chat-composer-dictation-status"),
     },
     {
       name: "dictation setup",
@@ -1596,6 +1600,7 @@ test("keeps repair actions out of active dictation in a narrow desktop composer"
   await switchToModel(page);
 
   const retry = page.getByRole("button", { name: "Retry dictation route check" });
+  await page.getByRole("button", { name: "Dictation options" }).click();
   await expect(retry).toBeVisible();
   await page.getByRole("button", { name: "Chat settings" }).click();
   await expect(page.getByLabel("Chat settings panel")).toBeVisible();
@@ -1620,7 +1625,7 @@ test("keeps repair actions out of active dictation in a narrow desktop composer"
     },
     {
       name: "dictation status",
-      locator: composerActions.locator(".chat-composer-dictation-status--active"),
+      locator: composerActions.locator(".chat-composer-dictation-status"),
     },
     { name: "dictation duration", locator: page.getByLabel(/^Dictation duration /) },
     { name: "send", locator: page.getByRole("button", { name: "Send message" }) },
@@ -1690,9 +1695,10 @@ test("keeps the phone composer controls contained when dictation needs setup", a
   const form = textarea.locator("xpath=ancestor::form");
   const messageComposer = page.getByRole("group", { name: "Message composer" });
   const composerActions = page.getByRole("group", { name: "Composer actions" });
+  await page.getByRole("button", { name: "Dictation options" }).click();
   const dictationRoute = page.getByRole("combobox", { name: "Dictation route" });
   const imageStatus = composerActions.locator(".chat-composer-attachment-copy");
-  const dictationStatus = composerActions.locator(".chat-composer-dictation-status--active");
+  const dictationStatus = composerActions.locator(".chat-composer-dictation-status");
   const dictationSetup = page.getByRole("button", { name: "Set up dictation provider" });
   const controls = [
     page.getByRole("button", { name: /Provider picker:/ }),

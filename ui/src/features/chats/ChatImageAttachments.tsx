@@ -492,7 +492,7 @@ export function ChatAttachmentDrafts({
 
       <div
         className="chat-composer-attachment-controls"
-        style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 22 }}
+        style={{ display: "flex", alignItems: "center", gap: 8 }}
       >
         <input
           ref={inputRef}
@@ -558,7 +558,7 @@ export function ChatAttachmentDrafts({
             color: "var(--t3)",
             fontFamily: "var(--font-mono)",
             fontSize: 10,
-            maxWidth: compact ? 150 : undefined,
+            maxWidth: compact ? 240 : undefined,
             overflow: compact ? "hidden" : undefined,
             textOverflow: compact ? "ellipsis" : undefined,
             whiteSpace: compact ? "nowrap" : undefined,
