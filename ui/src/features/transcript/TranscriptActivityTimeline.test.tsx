@@ -777,3 +777,65 @@ describe("TranscriptActivityTimeline", () => {
     ]);
   });
 });
+
+describe("scoped agent cancellation", () => {
+  it("binds Stop to a live entity and keeps the signal separate from its outcome", async () => {
+    const calls: string[][] = [];
+    const user = userEvent.setup();
+    const stop = async (id: string, token: string) => {
+      calls.push([id, token]);
+    };
+    const tool: ChatActivityRecord = {
+      type: "tool_call",
+      title: "Inspect",
+      id: "tool:id",
+      status: "paused",
+      live: true,
+      cancel_token: "first",
+    };
+    const view = (item: ChatActivityRecord) => (
+      <TranscriptActivityTimeline
+        activities={[{ type: "completed", title: "Done", status: "completed" }, item]}
+        onCancelActivity={stop}
+      />
+    );
+    const { rerender } = render(view(tool));
+    expect(screen.getByText(/background work/)).toBeInTheDocument();
+    expect(screen.getByText(/paused/)).toBeVisible();
+    const button = screen.getByRole("button", { name: "Stop tool Inspect" });
+    button.focus();
+    await user.keyboard("{Enter}");
+    expect(calls).toEqual([["tool:id", "first"]]);
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent("Stop requested");
+    rerender(view({ ...tool, cancel_token: "second" }));
+    expect(screen.getByRole("button", { name: "Stop tool Inspect" })).toBeEnabled();
+    rerender(view({ ...tool, live: false, status: "completed" }));
+    expect(screen.queryByRole("button", { name: /Stop tool/ })).not.toBeInTheDocument();
+  });
+  it("shows a recoverable error without disclosing raw diagnostics", async () => {
+    const user = userEvent.setup();
+    render(
+      <TranscriptActivityTimeline
+        activities={[
+          {
+            type: "subagent",
+            title: "Peer",
+            id: "sub",
+            status: "running",
+            live: true,
+            cancel_token: "t",
+          },
+        ]}
+        onCancelActivity={async () => {
+          throw new Error("sensitive path");
+        }}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Stop subagent Peer" });
+    await user.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Stop unconfirmed");
+    expect(button).toBeEnabled();
+    expect(screen.queryByText("sensitive path")).not.toBeInTheDocument();
+  });
+});

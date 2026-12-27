@@ -1599,6 +1599,9 @@ func (h *Handler) handleCreateExternalAgentChatMessage(w http.ResponseWriter, r 
 		OnActivity: func(activity agentadapters.Activity) {
 			streamCoalescer.activity(activity)
 		},
+		ActivityMessageID:             assistantID,
+		OnScopedActivity:              settlementTurn.scopedActivity,
+		OnScopedActivityClosed:        settlementTurn.scopedActivityClosed,
 		OnTerminalActivity:            terminalActivitySink,
 		OnTerminalClosed:              settlementTurn.terminalClosed,
 		AllowNativeSessionReplacement: h.chatApplication().AuthorizeNativeSessionReplacement(session),

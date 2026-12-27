@@ -70,7 +70,10 @@ func (h *Handler) HandleGetChatApproval(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	WriteJSON(w, http.StatusOK, agentApprovalResponse{Object: "chat_approval", Data: renderAgentApproval(row)})
+	item := renderAgentApproval(row)
+	item.Operation = row.PendingOperation()
+	w.Header().Set("Cache-Control", "private, no-store")
+	WriteJSON(w, http.StatusOK, agentApprovalResponse{Object: "chat_approval", Data: item})
 }
 
 // HandleResolveChatApproval applies an operator decision to a
@@ -292,23 +295,24 @@ type agentApprovalResponse struct {
 }
 
 type agentApprovalItem struct {
-	ID             string                    `json:"id"`
-	SessionID      string                    `json:"session_id"`
-	AdapterID      string                    `json:"adapter_id"`
-	Workspace      string                    `json:"workspace,omitempty"`
-	ToolKind       string                    `json:"tool_kind"`
-	ToolName       string                    `json:"tool_name,omitempty"`
-	Status         string                    `json:"status"`
-	Options        []agentApprovalOptionItem `json:"acp_options"`
-	ScopeChoices   []string                  `json:"scope_choices,omitempty"`
-	SelectedOption string                    `json:"selected_option,omitempty"`
-	Scope          string                    `json:"scope,omitempty"`
-	Decision       string                    `json:"decision,omitempty"`
-	Path           string                    `json:"path,omitempty"`
-	DecisionNote   string                    `json:"decision_note,omitempty"`
-	CreatedAt      time.Time                 `json:"created_at"`
-	ResolvedAt     *time.Time                `json:"resolved_at,omitempty"`
-	ExpiresAt      time.Time                 `json:"expires_at"`
+	Operation      *agentadapters.ApprovalOperation `json:"operation,omitempty"`
+	ID             string                           `json:"id"`
+	SessionID      string                           `json:"session_id"`
+	AdapterID      string                           `json:"adapter_id"`
+	Workspace      string                           `json:"workspace,omitempty"`
+	ToolKind       string                           `json:"tool_kind"`
+	ToolName       string                           `json:"tool_name,omitempty"`
+	Status         string                           `json:"status"`
+	Options        []agentApprovalOptionItem        `json:"acp_options"`
+	ScopeChoices   []string                         `json:"scope_choices,omitempty"`
+	SelectedOption string                           `json:"selected_option,omitempty"`
+	Scope          string                           `json:"scope,omitempty"`
+	Decision       string                           `json:"decision,omitempty"`
+	Path           string                           `json:"path,omitempty"`
+	DecisionNote   string                           `json:"decision_note,omitempty"`
+	CreatedAt      time.Time                        `json:"created_at"`
+	ResolvedAt     *time.Time                       `json:"resolved_at,omitempty"`
+	ExpiresAt      time.Time                        `json:"expires_at"`
 }
 
 type agentApprovalOptionItem struct {

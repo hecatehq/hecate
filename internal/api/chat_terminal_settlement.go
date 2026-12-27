@@ -47,13 +47,14 @@ type agentChatSettlementDispatcher struct {
 }
 
 type agentChatSettlementJob struct {
-	ctx            context.Context
-	detached       bool
-	publish        bool
-	terminalClosed string
-	releaseOwner   bool
-	run            func(context.Context) (chat.Session, error)
-	result         chan agentChatSettlementResult
+	scopeID, activityID string
+	ctx                 context.Context
+	detached            bool
+	publish             bool
+	terminalClosed      string
+	releaseOwner        bool
+	run                 func(context.Context) (chat.Session, error)
+	result              chan agentChatSettlementResult
 }
 
 type agentChatSettlementResult struct {
@@ -288,18 +289,35 @@ func (t *agentChatSettlementTurn) terminalActivity(activity agentadapters.Activi
 	if t == nil || t.dispatcher == nil || strings.TrimSpace(activity.Type) != "terminal" {
 		return
 	}
+	t.enqueueActivity(terminalIDFromActivity(activity.ID), activity, activity.Status == "running", false)
+}
+
+// v2 tools, terminals and children have separate lifetimes. Additional child
+// transcript updates share the child lease, and may arrive while another
+// turn is in flight. A final scope marker releases exactly that lease.
+func (t *agentChatSettlementTurn) scopedActivity(scopeID string, a agentadapters.Activity) {
+	if t == nil || t.dispatcher == nil || scopeID == "" {
+		return
+	}
+	t.enqueueActivity("acp-v2:"+scopeID, a, true, true)
+}
+func (t *agentChatSettlementTurn) scopedActivityClosed(scopeID string) {
+	if scopeID != "" {
+		t.terminalClosed("acp-v2:" + scopeID)
+	}
+}
+func (t *agentChatSettlementTurn) enqueueActivity(terminalID string, activity agentadapters.Activity, open, scoped bool) {
 	d := t.dispatcher
-	terminalID := terminalIDFromActivity(activity.ID)
 	d.mu.Lock()
 	if d.sealed {
 		d.mu.Unlock()
 		return
 	}
-	if activity.Status == "running" && terminalID != "" {
+	if open && terminalID != "" {
 		d.terminals[terminalID] = struct{}{}
 	}
 	messageID := t.messageID
-	d.queue = append(d.queue, agentChatSettlementJob{
+	job := agentChatSettlementJob{
 		detached: true,
 		publish:  true,
 		run: func(writeCtx context.Context) (chat.Session, error) {
@@ -307,7 +325,20 @@ func (t *agentChatSettlementTurn) terminalActivity(activity agentadapters.Activi
 				message.Activities = mergeChatActivity(message.Activities, agentChatActivityFromAdapter(activity))
 			})
 		},
-	})
+	}
+	if scoped {
+		job.scopeID, job.activityID = terminalID, activity.ID
+		// Consecutive pending snapshots of one entity can be replaced without
+		// dropping another entity, a settlement barrier, or a terminal marker.
+		for i := len(d.queue) - 1; i >= 0 && d.queue[i].scopeID != ""; i-- {
+			if d.queue[i].scopeID == terminalID && d.queue[i].activityID == activity.ID {
+				d.queue[i] = job
+				d.mu.Unlock()
+				return
+			}
+		}
+	}
+	d.queue = append(d.queue, job)
 	d.cond.Signal()
 	d.mu.Unlock()
 }

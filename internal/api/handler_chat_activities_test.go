@@ -8,6 +8,21 @@ import (
 	"github.com/hecatehq/hecate/internal/chat"
 )
 
+func TestAdapterPlanRemovalIsScopedAndTransient(t *testing.T) {
+	items := []chat.Activity{{ID: "plan:a", Type: "plan", Title: "Build"}, {ID: "plan:b", Type: "plan", Title: "Check"}}
+	remove := agentChatActivityFromAdapter(agentadapters.Activity{ID: "plan:a", Type: "plan", Remove: true})
+	items = mergeChatActivity(items, remove)
+	items = mergeChatActivity(items, remove)
+	if len(items) != 1 || items[0].ID != "plan:b" {
+		t.Fatal(items)
+	}
+	raw, _ := json.Marshal(remove)
+	var persisted chat.Activity
+	if json.Unmarshal(raw, &persisted) != nil || persisted.Remove {
+		t.Fatal("persisted deletion intent")
+	}
+}
+
 func TestAgentChatActivityFromAdapterPreservesArtifactPreview(t *testing.T) {
 	activity := agentChatActivityFromAdapter(agentadapters.Activity{
 		ID:              "tool:call_1",

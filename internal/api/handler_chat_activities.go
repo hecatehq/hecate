@@ -86,6 +86,7 @@ func externalAgentStopReasonActivity(reason string) (chat.Activity, bool) {
 
 func agentChatActivityFromAdapter(activity agentadapters.Activity) chat.Activity {
 	return chat.Activity{
+		Remove:            activity.Remove,
 		ReplaceToolFields: activity.ReplaceToolFields,
 		ID:                strings.TrimSpace(activity.ID),
 		Type:              strings.TrimSpace(activity.Type),
@@ -416,6 +417,12 @@ func mergeChatActivity(items []chat.Activity, next chat.Activity) []chat.Activit
 	if next.ID != "" {
 		for i := range items {
 			if items[i].ID == next.ID {
+				if next.Remove && next.Type == items[i].Type {
+					return append(items[:i], items[i+1:]...)
+				}
+				if next.Remove {
+					return items
+				}
 				if next.Status != "" {
 					items[i].Status = next.Status
 				}
@@ -454,7 +461,7 @@ func mergeChatActivity(items []chat.Activity, next chat.Activity) []chat.Activit
 			}
 		}
 	}
-	if next.Title == "" {
+	if next.Remove || next.Title == "" {
 		return items
 	}
 	return append(items, next)

@@ -204,6 +204,8 @@ export function AgentApprovalModal({
             </span>
           </div>
 
+          {row.operation && <ApprovalOperation operation={row.operation} />}
+
           {/* Decision toggle. */}
           <div>
             <label
@@ -451,6 +453,54 @@ export function AgentApprovalModal({
         </div>
       )}
     </Modal>
+  );
+}
+
+// Keep line breaks visible and escape other control and formatting
+// characters so an untrusted command cannot reorder its displayed text.
+function operationText(text: string) {
+  return text.replace(/[\p{Cc}\p{Cf}]/gu, (char) =>
+    char === "\n" ? char : "\\u{" + char.codePointAt(0)?.toString(16) + "}",
+  );
+}
+
+function ApprovalOperation({
+  operation,
+}: {
+  operation: NonNullable<ChatApprovalRecord["operation"]>;
+}) {
+  const fields = [
+    ["Command", operation.command],
+    ["Working directory", operation.cwd],
+    ["Tool", operation.tool_title],
+    ["Tool call", operation.tool_call_id],
+    ["Terminal", operation.terminal_id],
+    ["Child session", operation.child_session_id],
+  ] as const;
+  return (
+    <section aria-label="Operation details" style={{ fontSize: 12, overflowWrap: "anywhere" }}>
+      {operation.description && (
+        <p style={{ margin: "0 0 6px", whiteSpace: "pre-wrap" }}>
+          {operationText(operation.description)}
+        </p>
+      )}
+      <dl style={{ display: "grid", gap: 5, margin: 0 }}>
+        {fields.map(
+          ([label, value]) =>
+            value && (
+              <div key={label} style={{ minWidth: 0 }}>
+                <dt style={{ color: "var(--t2)", fontSize: 11 }}>{label}</dt>
+                <dd
+                  dir="ltr"
+                  style={{ margin: 0, whiteSpace: "pre-wrap", fontFamily: "var(--font-mono)" }}
+                >
+                  {operationText(value)}
+                </dd>
+              </div>
+            ),
+        )}
+      </dl>
+    </section>
   );
 }
 

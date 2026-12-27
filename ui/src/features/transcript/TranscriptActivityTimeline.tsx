@@ -97,15 +97,19 @@ export function DiffStatList({ diffStat }: { diffStat: string }) {
   );
 }
 
+type CancelActivity = (id: string, token: string) => Promise<void>;
+
 export function TranscriptActivityTimeline({
   activities,
   diffStat,
   defaultOpen = false,
+  onCancelActivity,
   renderAdvancedActivity,
 }: {
   activities: ChatActivityRecord[];
   diffStat?: string;
   defaultOpen?: boolean;
+  onCancelActivity?: CancelActivity;
   renderAdvancedActivity?: (activity: ChatActivityRecord) => ReactNode;
 }) {
   const visible = orderVisibleActivities(compactAgentActivities(activities, Boolean(diffStat)));
@@ -117,7 +121,8 @@ export function TranscriptActivityTimeline({
     details.length > 0 &&
     details.every((activity) => activity.type === "artifact" && isOutputArtifactActivity(activity));
   const terminal = terminalAgentActivity(activities);
-  const hasRunning = !terminal && activities.some(isActiveAgentActivity);
+  const hasLive = activities.some((a) => a.live);
+  const hasRunning = hasLive || (!terminal && activities.some(isActiveAgentActivity));
   const [open, setOpen] = useState(hasRunning || defaultOpen);
 
   useEffect(() => {
@@ -137,6 +142,7 @@ export function TranscriptActivityTimeline({
   ).length;
   const summary = [
     terminal ? terminalStatusLabel(terminal.status) : hasRunning ? "working" : "details",
+    terminal && hasLive ? "background work" : "",
     plan.length > 0
       ? `${plan.filter((item) => item.status === "completed").length}/${plan.length} plan`
       : "",
@@ -187,6 +193,7 @@ export function TranscriptActivityTimeline({
           <TimelineActivityLine
             key={activity.id || `${activity.type}-${activity.created_at ?? index}`}
             activity={activity}
+            onCancelActivity={onCancelActivity}
             renderAdvancedActivity={renderAdvancedActivity}
           />
         ))}
@@ -236,10 +243,12 @@ export function TranscriptActivityTimeline({
 function TimelineActivityLine({
   activity,
   inlineOutputArtifactPreview = false,
+  onCancelActivity,
   renderAdvancedActivity,
 }: {
   activity: ChatActivityRecord;
   inlineOutputArtifactPreview?: boolean;
+  onCancelActivity?: CancelActivity;
   renderAdvancedActivity?: (activity: ChatActivityRecord) => ReactNode;
 }) {
   const children = activity.children ?? [];
@@ -252,11 +261,35 @@ function TimelineActivityLine({
     activity.type === "artifact" &&
     isOutputArtifactActivity(activity) &&
     children.length === 0;
-  const line =
+  const label =
     activity.type === "plan" ? (
       <PlanActivityLine activity={activity} />
     ) : (
       <ActivityLine activity={activity} prefix={activityLinePrefix(activity)} />
+    );
+  const line =
+    onCancelActivity && activity.id && activity.live && activity.cancel_token ? (
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          justifyContent: "space-between",
+          minWidth: 0,
+        }}
+      >
+        {label}
+        <ActivityStop
+          key={activity.cancel_token}
+          title={activity.title}
+          kind={activity.type}
+          id={activity.id}
+          token={activity.cancel_token}
+          onStop={onCancelActivity}
+        />
+      </div>
+    ) : (
+      label
     );
   const hasAdvanced = children.length > 0 || Boolean(advancedContent);
   const [advancedOpen, setAdvancedOpen] = useState(shouldAutoOpenAdvanced);
@@ -318,6 +351,55 @@ function TimelineActivityLine({
           </div>
         )}
       </details>
+    </div>
+  );
+}
+
+function ActivityStop({
+  id,
+  token,
+  title,
+  kind,
+  onStop,
+}: {
+  id: string;
+  token: string;
+  title: string;
+  kind: string;
+  onStop: CancelActivity;
+}) {
+  const [state, setState] = useState<"ready" | "pending" | "sent" | "error">("ready");
+  useEffect(() => {
+    if (state !== "sent") return;
+    const timer = window.setTimeout(() => setState("ready"), 10000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  const noun = kind === "terminal" ? "terminal" : kind === "subagent" ? "subagent" : "tool";
+  const busy = state === "pending" || state === "sent";
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+      {state === "error" && (
+        <span role="alert" style={{ fontSize: 11, color: "var(--red)" }}>
+          Stop unconfirmed
+        </span>
+      )}
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        disabled={busy}
+        aria-label={`Stop ${noun} ${title}`}
+        onClick={async () => {
+          setState("pending");
+          try {
+            await onStop(id, token);
+            setState("sent");
+          } catch {
+            setState("error");
+          }
+        }}
+      >
+        {state === "sent" ? "Stop requested" : state === "pending" ? "Stopping…" : "Stop"}
+      </button>
     </div>
   );
 }
@@ -462,6 +544,8 @@ function ActivityLine({ activity, prefix }: { activity: ChatActivityRecord; pref
         }}
       >
         {display.title}
+        {["paused", "unknown", "requires_action"].includes(status) &&
+          ` · ${status.replaceAll("_", " ")}`}
       </span>
       {display.detail && (
         <span

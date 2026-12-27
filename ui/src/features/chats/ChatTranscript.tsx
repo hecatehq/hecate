@@ -6,7 +6,7 @@ import { useChat } from "../../app/state/chat";
 import { useChatActions } from "../../app/state/coordinators/chat";
 import { useChatTarget } from "../../app/state/derived";
 import { useWiredSettingsActions } from "../../app/state/coordinators/wired";
-import { getTaskRunArtifact } from "../../lib/api";
+import { cancelChatActivity, getTaskRunArtifact } from "../../lib/api";
 import { formatDurationMs } from "../../lib/format";
 import { chatTeammateLabeler } from "../../lib/teammate-labels";
 import { writeProjectAssistantChatHandoff } from "../../lib/project-assistant-chat-handoff";
@@ -427,6 +427,11 @@ export function ChatTranscript({
                 teammateLabel={m.teammate?.project_id ? labelTeammate?.(m.teammate) : undefined}
                 isHecateAgentChat={isHecateAgentChat}
                 activeModel={activeChatSession?.model}
+                externalSessionID={
+                  !isHecateAgentChat && activeChatSession?.id === chat.state.activeChatSessionID
+                    ? activeChatSession.id
+                    : undefined
+                }
                 copied={copiedMsgId === m.id}
                 copiedDebug={copiedMsgId === `${m.id}:debug`}
                 canReadAloud={messageCanReadAloud(m, streaming, latestTranscriptMessageID)}
@@ -559,6 +564,7 @@ type ChatTranscriptRowProps = {
   teammateLabel?: string;
   isHecateAgentChat: boolean;
   activeModel?: string;
+  externalSessionID?: string;
   copied: boolean;
   copiedDebug: boolean;
   canReadAloud: boolean;
@@ -584,6 +590,7 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
   teammateLabel,
   isHecateAgentChat,
   activeModel,
+  externalSessionID,
   copied,
   copiedDebug,
   canReadAloud,
@@ -686,6 +693,11 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
           : undefined
       }
       activities={role === "assistant" ? m.activities : undefined}
+      onCancelActivity={
+        role === "assistant" && externalSessionID && !isHecateAgentChat
+          ? (activityID, token) => cancelChatActivity(externalSessionID, m.id, activityID, token)
+          : undefined
+      }
       browserRun={
         role === "assistant" && isHecateAgentChat && taskID && taskRunID
           ? { taskID, runID: taskRunID }

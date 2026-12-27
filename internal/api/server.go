@@ -185,6 +185,7 @@ func registerHecateAgentRoutes(mux *http.ServeMux, handler *Handler) {
 	mux.HandleFunc("DELETE /hecate/v1/chat/sessions/{id}", handler.HandleDeleteChatSession)
 	mux.HandleFunc("GET /hecate/v1/chat/sessions/{id}/stream", handler.HandleChatSessionStream)
 	mux.HandleFunc("POST /hecate/v1/chat/sessions/{id}/cancel", handler.HandleCancelChatSession)
+	mux.HandleFunc("POST /hecate/v1/chat/sessions/{id}/activities/cancel", handler.HandleCancelChatActivity)
 	mux.HandleFunc("POST /hecate/v1/chat/sessions/{id}/close", handler.HandleCloseChatSession)
 	mux.HandleFunc("POST /hecate/v1/chat/sessions/{id}/compact", handler.HandleCompactChatSession)
 	mux.HandleFunc("POST /hecate/v1/chat/sessions/{id}/goal/accept", handler.HandleAcceptChatGoal)

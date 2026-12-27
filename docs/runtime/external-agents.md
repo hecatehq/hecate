@@ -1195,40 +1195,54 @@ adapter exposing a provider-specific diff shape.
 ## Experimental ACP v2
 
 Set `HECATE_EXPERIMENTAL_ACP_V2=1` before starting Hecate to use ACP v2 with
-its owned embedded Codex and Claude Code adapters. V1 remains the default;
-third-party and process-override adapters continue to use v1. Unset the variable
-or set it to `0` to return to v1 on the next session launch.
+the embedded Codex and Claude Code adapters. V1 remains the default. Third-party
+and process-override adapters continue to use v1. The standalone adapters have
+their own `--experimental-acp-v2` flag. For the editor-facing bridge, see
+[Hecate as an ACP agent](acp.md#experimental-acp-v2).
 
-This path supports baseline sessions, asynchronous prompt insertion followed by
-foreground completion, assistant text, tool snapshots/chunks, one-operation
-permissions through Hecate's existing approval coordinator, cancellation, and
-close. A prompt is complete only after idle, and cancelled work drains before
-prompt inputs are cleaned up. Explicit tool clears replace stale operator
-activity fields. Existing executable trust, environment allowlists, workspace
-policies, prompt resource staging, redaction, and process-tree cleanup apply.
+### Sessions and commands
 
-V2 supports stdio MCP servers with absolute executable paths and HTTP MCP
-servers when the adapter advertises the transport. Names must be unique, and
-setup rejects malformed server fields before launching work. MCP credentials
-are forwarded to the provider, not included in session list or replay data.
-Session setup and config changes return complete selector lists; config changes
-apply to the next provider invocation. Resume replaces the client-provided MCP
-set, so omission removes those servers.
+Hecate negotiates capabilities against the v2 beta.9 schema. An explicit local
+probe can check the signed-in state of a trusted CLI when the adapter advertises
+`auth/status`. The console receives a status without account details or CLI
+output. Sign in through the provider CLI. Probing a remote runtime does not
+inspect the operator's local credentials.
 
-Agent-owned foreground terminals stream bounded byte output, retain snapshots
-for replay, and project into the existing terminal activity view. Independent
-base64 chunks are decoded before appending, including chunks that split UTF-8.
-Explicit snapshots replace output. Terminal-scoped cancellation stops the
-advertised provider invocation and reports cancelled work; the session remains
-usable. These display streams do not enable Hecate's v1 client-side terminal
-execution callbacks or add a new command-spawn capability.
+Session setup and configuration return complete lists of selectors. A change
+takes effect on the next provider invocation. Commands come from the provider
+and can be replaced while the session is open. An empty catalog clears the
+previous one. The prompt path waits for the matching message insertion and
+foreground completion. If a disconnect leaves delivery uncertain, inspect the
+conversation before submitting again.
 
-Command discovery, usage/thought projection, background/interactive terminal
-controls, and persistent provider-session adoption are not enabled. Both owned
-adapters use process-scoped recovery: after a restart, Hecate reports a fresh
-native session instead of claiming durable provider continuity. Hecate chat
-history remains available to the operator. Custom or command permission
-subjects decline until their context can be represented in the approval view.
+V2 supports stdio MCP servers with absolute executable paths and HTTP servers
+when the adapter advertises the transport. Names must be unique. Resume replaces
+the client-provided set, so omission removes those servers. The provider receives
+MCP credentials, but session listings and history replay exclude them.
 
-The standalone adapters opt in separately with `--experimental-acp-v2`.
-This switch does not change `hecate acp serve`, which currently serves v1.
+Both embedded adapters keep ACP sessions in the adapter process. A live peer
+can list, resume, replay, title, close and delete those sessions. After restart,
+Hecate starts a fresh native session and preserves the operator's chat history.
+Replayed activity has no stop authority until a live peer advertises it.
+
+### Activity and approvals
+
+The transcript shows assistant messages, provider-reported thoughts, plans,
+usage, tool output, file changes and bounded terminal previews when available.
+Snapshots replace earlier values, including explicit clears. Tool progress and
+the answer after a tool call use separate message IDs. Child sessions and
+background activity stay with the assistant message that started them. A new
+turn can begin while background activity is still running.
+
+A live tool, terminal or child session can offer a Stop action. It targets
+only that activity and waits for a status update. Stopping a foreground
+provider terminal can end its invocation. A disconnected activity may have an
+unknown outcome. Agent-owned display streams never enable Hecate's v1
+client-side terminal execution callbacks, shell input or terminal resizing.
+
+V2 approvals cover one operation. Review the tool or command, working directory
+and explanation in the existing approval dialog. A saved denial still applies.
+A saved allow grant cannot silently answer a new v2 request. Hecate declines
+requests it cannot safely represent and does not advertise form or URL
+elicitation. Existing executable trust, environment allowlists, workspace
+policy, staged-resource redaction and process cleanup apply throughout.

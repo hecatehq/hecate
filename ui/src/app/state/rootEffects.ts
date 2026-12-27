@@ -34,6 +34,7 @@ import { useSettingsActions } from "./coordinators/settings";
 import {
   externalAgentObserverFailureIsNonRetryable,
   externalAgentObserverFailureIsOrphanedTurn,
+  hasLiveAgentActivity,
   externalAgentObserverRetryDelayMS,
   waitForExternalAgentObserverRetry,
 } from "./externalAgentObserver";
@@ -205,6 +206,7 @@ export function RootEffects() {
     (observingGoal ||
       (chatSessionIsExternal(activeChatSession) &&
         (chatSessionIsBusy(activeChatSession) ||
+          hasLiveAgentActivity(activeChatSession) ||
           chatSessionHasPendingExternalTurn(activeChatSession))))
       ? activeChatSessionID
       : "";
@@ -213,6 +215,9 @@ export function RootEffects() {
   const observationStartsBusyRef = useRef(false);
   observationStartsBusyRef.current =
     selectedObservableSessionID !== "" && chatSessionIsBusy(activeChatSession);
+  const observationStartsLiveRef = useRef(false);
+  observationStartsLiveRef.current =
+    selectedObservableSessionID !== "" && hasLiveAgentActivity(activeChatSession);
   const observationStartsPendingRef = useRef(false);
   observationStartsPendingRef.current =
     selectedObservableSessionID !== "" &&
@@ -355,9 +360,12 @@ export function RootEffects() {
 
     const observe = async () => {
       let retryAttempt = 0;
-      let observedCurrentTurn = observationStartsBusyRef.current;
+      let observedCurrentTurn =
+        observationStartsBusyRef.current || observationStartsLiveRef.current;
       const beganFromAdmissionGap = observationStartsPendingRef.current;
-      let catchUpApprovalsOnNextEvent = false;
+      // Approval events may fall between foreground stream closure and this
+      // observer taking ownership of a still-live session.
+      let catchUpApprovalsOnNextEvent = observationStartsLiveRef.current;
       while (!disposed && !abortController.signal.aborted) {
         let acceptedTerminalSnapshot = false;
         const actions = externalAgentObserverActionsRef.current;
@@ -390,6 +398,7 @@ export function RootEffects() {
                   if (busy) observedCurrentTurn = true;
                   const terminal =
                     !activeGoal(event.payload.data.goal) &&
+                    !hasLiveAgentActivity(event.payload.data) &&
                     chatSessionIsTerminal(event.payload.data) &&
                     (observedCurrentTurn || beganFromAdmissionGap);
                   const applied = currentActions.applyChatSession(

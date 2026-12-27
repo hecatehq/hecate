@@ -63,6 +63,40 @@ describe("AgentApprovalModal", () => {
     expect(screen.getByText(/fs · write_file/)).toBeTruthy();
   });
 
+  it("shows a v2 operation as inert text and only offers the requested scope", async () => {
+    const props = setup(
+      approvalRecord({
+        tool_name: "Run tests",
+        scope_choices: ["once"],
+        acp_options: [{ option_id: "accept", kind: "allow_once", name: "Allow once" }],
+        operation: {
+          description: "Run the workspace suite",
+          command: "echo <b>text</b>\u202e",
+          cwd: "/tmp/project",
+          tool_title: "Run",
+          tool_call_id: "call-1",
+          terminal_id: "term-1",
+          child_session_id: "reviewer",
+        },
+      }),
+    );
+    render(<AgentApprovalModal sessionID="s" approvalID="ap-1" {...props} />);
+    const context = await screen.findByRole("region", { name: "Operation details" });
+    expect(context.textContent).toContain("Run the workspace suite");
+    expect(context.textContent).toContain("echo <b>text</b>\\u{202e}");
+    expect(context.querySelector("b")).toBeNull();
+    for (const field of ["/tmp/project", "call-1", "term-1", "reviewer"]) {
+      expect(context.textContent).toContain(field);
+    }
+    expect(screen.queryByTestId("agent-approval-modal-scope-session")).toBeNull();
+    await userEvent.click(screen.getByTestId("agent-approval-modal-submit"));
+    expect(props.onResolve).toHaveBeenCalledWith("s", "ap-1", {
+      decision: "approve",
+      scope: "once",
+      selected_option: "accept",
+    });
+  });
+
   it("seeds defaults from the row (first scope choice + first ACP option) and posts them on submit", async () => {
     const { fetchApproval, onResolve, onCancel, onClose } = setup();
     render(
