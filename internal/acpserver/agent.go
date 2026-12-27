@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	kitacp "github.com/hecatehq/acp-adapter-kit/acp"
+	v2 "github.com/hecatehq/acp-adapter-kit/acp/v2"
 	"github.com/hecatehq/acp-adapter-kit/runtimeacp"
 	"github.com/hecatehq/hecate/internal/workspacefs"
 )
@@ -55,6 +56,7 @@ var (
 // the ACP client's session/new request respectively.
 type Config struct {
 	Version        string
+	ExperimentalV2 bool
 	PollInterval   time.Duration
 	RequestTimeout time.Duration
 	CancelTimeout  time.Duration
@@ -69,6 +71,8 @@ type Agent struct {
 
 	mu          sync.RWMutex
 	initialized bool
+	closed      bool
+	v2Manager   *v2.SessionManager
 	sessions    map[string]*session
 	cancelWG    sync.WaitGroup
 }
@@ -76,6 +80,7 @@ type Agent struct {
 type session struct {
 	id  string
 	cwd string
+	v2  bool
 
 	turnMu sync.Mutex
 	mu     sync.Mutex
@@ -113,6 +118,7 @@ type activeTurn struct {
 	cancel   context.CancelFunc
 
 	cancelOnce sync.Once
+	settled    chan struct{}
 }
 
 // NewAgent creates a task-backed ACP agent. Runtime is required; it is kept
@@ -131,17 +137,34 @@ func NewAgent(runtime Runtime, config Config) (*Agent, error) {
 	if config.CancelTimeout <= 0 {
 		config.CancelTimeout = defaultCancelTimeout
 	}
-	return &Agent{
+	agent := &Agent{
 		runtime:  runtime,
 		config:   config,
 		sessions: make(map[string]*session),
-	}, nil
+	}
+	if config.ExperimentalV2 {
+		manager, err := agent.newV2Manager()
+		if err != nil {
+			return nil, err
+		}
+		agent.v2Manager = manager
+	}
+	return agent, nil
 }
 
 // Server exposes the provider-neutral ACP kit transport with Hecate-native
 // handlers. The kit owns JSON-RPC framing, ordered request dispatch,
 // concurrent cancellation, request IDs, errors, and the inbound 1 MiB cap.
 func (a *Agent) Server() *kitacp.Server {
+	if a.v2Manager == nil {
+		return a.v1Server()
+	}
+	return kitacp.NewProtocolRouter(map[uint16]kitacp.ProtocolFactory{
+		1: a.v1Server, 2: a.v2Server,
+	})
+}
+
+func (a *Agent) v1Server() *kitacp.Server {
 	return kitacp.NewServer(
 		kitacp.AdapterInfo{
 			Name:    "hecate",
@@ -180,10 +203,8 @@ func (a *Agent) initialize(raw json.RawMessage) (any, *kitacp.RPCError) {
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), a.config.RequestTimeout)
-	defer cancel()
-	if err := a.runtime.EnsureReady(ctx); err != nil {
-		return nil, runtimeError("Hecate is not ready for ACP", err)
+	if err := a.checkReady(); err != nil {
+		return nil, err
 	}
 
 	a.mu.Lock()
@@ -249,6 +270,10 @@ func (a *Agent) newSession(_ *kitacp.MethodContext, raw json.RawMessage) (any, *
 		cwd: filepath.Clean(cwd),
 	}
 	a.mu.Lock()
+	if a.closed {
+		a.mu.Unlock()
+		return nil, runtimeError("ACP connection closed", nil)
+	}
 	a.sessions[id] = created
 	a.mu.Unlock()
 
@@ -278,7 +303,7 @@ func (a *Agent) prompt(method *kitacp.MethodContext, raw json.RawMessage) (any, 
 		return promptResult(runtimeacp.StopReasonCancelled), nil
 	}
 
-	active, err := a.startTurn(session, prompt)
+	active, err := a.startTurn(method.Context(), session, prompt)
 	if err != nil {
 		if errors.Is(err, errTurnCancelled) {
 			return promptResult(runtimeacp.StopReasonCancelled), nil
@@ -292,7 +317,11 @@ func (a *Agent) prompt(method *kitacp.MethodContext, raw json.RawMessage) (any, 
 		a.cancelTurn(session, active, "ACP client cancelled the prompt")
 		return promptResult(runtimeacp.StopReasonCancelled), nil
 	}
-	return a.streamTurn(method, session, active)
+	reason, rpcErr := a.streamTurn(v1Output{method}, session, active)
+	if rpcErr != nil {
+		return nil, rpcErr
+	}
+	return promptResult(reason), nil
 }
 
 func (a *Agent) cancelNotification(raw json.RawMessage) error {
@@ -331,6 +360,10 @@ func (a *Agent) closeSession(_ *kitacp.MethodContext, raw json.RawMessage) (any,
 
 	a.mu.Lock()
 	session := a.sessions[request.SessionID]
+	if session != nil && session.v2 {
+		a.mu.Unlock()
+		return nil, unknownSession(request.SessionID)
+	}
 	delete(a.sessions, request.SessionID)
 	a.mu.Unlock()
 	if session != nil {
@@ -350,6 +383,7 @@ func (a *Agent) closeSession(_ *kitacp.MethodContext, raw json.RawMessage) (any,
 // explicitly asked to stop rather than being left unsupervised.
 func (a *Agent) CloseAll() {
 	a.mu.Lock()
+	a.closed = true
 	sessions := make([]*session, 0, len(a.sessions))
 	for id, session := range a.sessions {
 		delete(a.sessions, id)
@@ -367,7 +401,10 @@ func (a *Agent) CloseAll() {
 	}
 }
 
-func (a *Agent) startTurn(session *session, prompt string) (*activeTurn, error) {
+func (a *Agent) startTurn(ctx context.Context, session *session, prompt string) (*activeTurn, error) {
+	if ctx.Err() != nil {
+		return nil, errTurnCancelled
+	}
 	session.mu.Lock()
 	if session.closed {
 		session.mu.Unlock()
@@ -385,7 +422,7 @@ func (a *Agent) startTurn(session *session, prompt string) (*activeTurn, error) 
 		return nil, errors.New("the previous Hecate task did not start; retry its original prompt or close the ACP session before sending a different prompt")
 	}
 	turnContext, turnCancel := context.WithCancel(context.Background())
-	active := &activeTurn{ctx: turnContext, cancel: turnCancel}
+	active := &activeTurn{ctx: turnContext, cancel: turnCancel, settled: make(chan struct{})}
 	// Install the cancellation generation before any runtime request. A
 	// session/cancel or session/close received while CreateTask/StartTask is
 	// in flight now fences the later result instead of being silently lost.
@@ -427,7 +464,7 @@ func (a *Agent) startTurn(session *session, prompt string) (*activeTurn, error) 
 		}
 		closed := session.closed || session.active != active
 		session.mu.Unlock()
-		if closed || active.cancelled() {
+		if closed || active.cancelled() || ctx.Err() != nil {
 			a.clearUnstartedTask(session, active, taskID)
 			a.finishTurn(session, active)
 			return active, errTurnCancelled
@@ -498,7 +535,7 @@ func (a *Agent) clearUnstartedTask(session *session, active *activeTurn, taskID 
 	}
 }
 
-func (a *Agent) streamTurn(method *kitacp.MethodContext, session *session, active *activeTurn) (any, *kitacp.RPCError) {
+func (a *Agent) streamTurn(method turnOutput, session *session, active *activeTurn) (runtimeacp.StopReason, *kitacp.RPCError) {
 	// The kit cancels the inbound JSON-RPC request context for both protocol
 	// cancellation and connection teardown. Link that to the session turn so a
 	// currently-blocked event poll is interrupted promptly, while CancelRun
@@ -532,25 +569,25 @@ func (a *Agent) streamTurn(method *kitacp.MethodContext, session *session, activ
 		select {
 		case <-method.Context().Done():
 			a.cancelTurn(session, active, "ACP client cancelled the prompt")
-			return promptResult(runtimeacp.StopReasonCancelled), nil
+			return runtimeacp.StopReasonCancelled, nil
 		case <-active.ctx.Done():
-			return promptResult(runtimeacp.StopReasonCancelled), nil
+			return runtimeacp.StopReasonCancelled, nil
 		case <-timer.C:
 		}
 
 		taskID, runID := active.identifiers()
 		if taskID == "" || runID == "" {
-			return promptResult(runtimeacp.StopReasonCancelled), nil
+			return runtimeacp.StopReasonCancelled, nil
 		}
 		requestContext, cancel := context.WithTimeout(active.ctx, a.config.RequestTimeout)
 		events, err := a.runtime.ListRunEvents(requestContext, taskID, runID, afterSequence)
 		cancel()
 		if err != nil {
 			if active.ctx.Err() != nil || method.Context().Err() != nil {
-				return promptResult(runtimeacp.StopReasonCancelled), nil
+				return runtimeacp.StopReasonCancelled, nil
 			}
 			a.cancelTurn(session, active, "Hecate event stream became unavailable")
-			return nil, runtimeError("read Hecate task events", err)
+			return "", runtimeError("read Hecate task events", err)
 		}
 
 		for _, event := range events {
@@ -558,7 +595,7 @@ func (a *Agent) streamTurn(method *kitacp.MethodContext, session *session, activ
 				afterSequence = event.Sequence
 			}
 			if !a.isActive(session, active) {
-				return promptResult(runtimeacp.StopReasonCancelled), nil
+				return runtimeacp.StopReasonCancelled, nil
 			}
 
 			terminal, result, rpcErr := a.forwardEvent(method, session, active, event, &emittedAssistantText, &emittedApprovalWait)
@@ -570,10 +607,10 @@ func (a *Agent) streamTurn(method *kitacp.MethodContext, session *session, activ
 				// needs no additional cancellation request.
 				if !isTerminalEvent(event.Type) {
 					a.cancelTurn(session, active, "ACP client output failed")
-					return nil, rpcErr
+					return "", rpcErr
 				}
 				a.finishTurn(session, active)
-				return nil, rpcErr
+				return "", rpcErr
 			}
 			if terminal {
 				// sendTextUpdate/sendToolUpdate can return errTurnCancelled
@@ -596,18 +633,24 @@ func (a *Agent) streamTurn(method *kitacp.MethodContext, session *session, activ
 	}
 }
 
-func (a *Agent) forwardEvent(method *kitacp.MethodContext, session *session, active *activeTurn, event RunEvent, emittedAssistantText, emittedApprovalWait *bool) (bool, any, *kitacp.RPCError) {
+func (a *Agent) forwardEvent(method turnOutput, session *session, active *activeTurn, event RunEvent, emittedAssistantText, emittedApprovalWait *bool) (bool, runtimeacp.StopReason, *kitacp.RPCError) {
+	if *emittedApprovalWait && (event.Type == "approval.resolved" || event.Type == "run.resumed" || event.Type == "tool.started" || event.Type == "assistant.text_complete") {
+		if err := method.waiting(false); err != nil {
+			return false, "", runtimeError("send ACP running state", err)
+		}
+		*emittedApprovalWait = false
+	}
 	switch event.Type {
 	case "assistant.text_complete":
 		text := stringValue(event.Data, "text")
 		if text == "" {
-			return false, nil, nil
+			return false, "", nil
 		}
 		if err := a.sendTextUpdate(method, session, active, text); err != nil {
 			if errors.Is(err, errTurnCancelled) {
-				return true, promptResult(runtimeacp.StopReasonCancelled), nil
+				return true, runtimeacp.StopReasonCancelled, nil
 			}
-			return false, nil, runtimeError("send ACP assistant update", err)
+			return false, "", runtimeError("send ACP assistant update", err)
 		}
 		*emittedAssistantText = true
 	case "assistant.final_answer":
@@ -618,9 +661,9 @@ func (a *Agent) forwardEvent(method *kitacp.MethodContext, session *session, act
 			if summary := stringValue(event.Data, "summary"); summary != "" {
 				if err := a.sendTextUpdate(method, session, active, summary); err != nil {
 					if errors.Is(err, errTurnCancelled) {
-						return true, promptResult(runtimeacp.StopReasonCancelled), nil
+						return true, runtimeacp.StopReasonCancelled, nil
 					}
-					return false, nil, runtimeError("send ACP assistant update", err)
+					return false, "", runtimeError("send ACP assistant update", err)
 				}
 				*emittedAssistantText = true
 			}
@@ -628,45 +671,48 @@ func (a *Agent) forwardEvent(method *kitacp.MethodContext, session *session, act
 	case "assistant.tool_call_proposed":
 		if err := a.sendToolUpdate(method, session, active, event, "tool_call", "pending"); err != nil {
 			if errors.Is(err, errTurnCancelled) {
-				return true, promptResult(runtimeacp.StopReasonCancelled), nil
+				return true, runtimeacp.StopReasonCancelled, nil
 			}
-			return false, nil, runtimeError("send ACP tool update", err)
+			return false, "", runtimeError("send ACP tool update", err)
 		}
 	case "tool.started":
 		if err := a.sendToolUpdate(method, session, active, event, "tool_call_update", "in_progress"); err != nil {
 			if errors.Is(err, errTurnCancelled) {
-				return true, promptResult(runtimeacp.StopReasonCancelled), nil
+				return true, runtimeacp.StopReasonCancelled, nil
 			}
-			return false, nil, runtimeError("send ACP tool update", err)
+			return false, "", runtimeError("send ACP tool update", err)
 		}
 	case "tool.completed", "tool.file.patch":
 		if err := a.sendToolUpdate(method, session, active, event, "tool_call_update", "completed"); err != nil {
 			if errors.Is(err, errTurnCancelled) {
-				return true, promptResult(runtimeacp.StopReasonCancelled), nil
+				return true, runtimeacp.StopReasonCancelled, nil
 			}
-			return false, nil, runtimeError("send ACP tool update", err)
+			return false, "", runtimeError("send ACP tool update", err)
 		}
 	case "tool.failed", "tool.timed_out", "tool.cancelled", "policy.tool_blocked":
 		if err := a.sendToolUpdate(method, session, active, event, "tool_call_update", "failed"); err != nil {
 			if errors.Is(err, errTurnCancelled) {
-				return true, promptResult(runtimeacp.StopReasonCancelled), nil
+				return true, runtimeacp.StopReasonCancelled, nil
 			}
-			return false, nil, runtimeError("send ACP tool update", err)
+			return false, "", runtimeError("send ACP tool update", err)
 		}
 	case "run.awaiting_approval", "approval.requested":
-		if emittedApprovalWait != nil && !*emittedApprovalWait {
+		if !*emittedApprovalWait {
+			if err := method.waiting(true); err != nil {
+				return false, "", runtimeError("send ACP approval state", err)
+			}
 			if err := a.sendTextUpdate(method, session, active, approvalWaitMessage); err != nil {
 				if errors.Is(err, errTurnCancelled) {
-					return true, promptResult(runtimeacp.StopReasonCancelled), nil
+					return true, runtimeacp.StopReasonCancelled, nil
 				}
-				return false, nil, runtimeError("send ACP approval update", err)
+				return false, "", runtimeError("send ACP approval update", err)
 			}
 			*emittedApprovalWait = true
 		}
 	case "run.finished":
-		return true, promptResult(runtimeacp.StopReasonEndTurn), nil
+		return true, runtimeacp.StopReasonEndTurn, nil
 	case "run.cancelled":
-		return true, promptResult(runtimeacp.StopReasonCancelled), nil
+		return true, runtimeacp.StopReasonCancelled, nil
 	case "run.failed":
 		message := stringValue(event.Data, "message")
 		if message == "" {
@@ -674,12 +720,12 @@ func (a *Agent) forwardEvent(method *kitacp.MethodContext, session *session, act
 		}
 		if message != "" {
 			if err := a.sendTextUpdate(method, session, active, "Hecate run failed: "+truncateText(message, maxUpdateTextBytes)); errors.Is(err, errTurnCancelled) {
-				return true, promptResult(runtimeacp.StopReasonCancelled), nil
+				return true, runtimeacp.StopReasonCancelled, nil
 			}
 		}
-		return false, nil, runtimeError("Hecate task run failed", errors.New(nonEmpty(message, "run failed")))
+		return false, "", runtimeError("Hecate task run failed", errors.New(nonEmpty(message, "run failed")))
 	}
-	return false, nil, nil
+	return false, "", nil
 }
 
 func (a *Agent) cancelSession(session *session, reason string) {
@@ -808,8 +854,14 @@ func (a *Agent) retireCancelledSession(session *session, active *activeTurn) {
 		return
 	}
 	session.active = nil
+	close(active.settled)
 	session.closed = true
 	session.mu.Unlock()
+	// A v2 identity can be resumed. Keep a tombstone until explicit delete
+	// so an unconfirmed cancellation cannot create a second durable task.
+	if session.v2 {
+		return
+	}
 
 	a.mu.Lock()
 	if a.sessions[session.id] == session {
@@ -823,6 +875,9 @@ func (a *Agent) finishTurn(session *session, active *activeTurn) {
 	session.mu.Lock()
 	if session.active == active {
 		session.active = nil
+		if active.settled != nil {
+			close(active.settled)
+		}
 	}
 	session.mu.Unlock()
 }
@@ -897,46 +952,63 @@ func (a *Agent) lookupSession(id string) *session {
 	}
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return a.sessions[id]
+	s := a.sessions[id]
+	if s != nil && s.v2 {
+		return nil
+	}
+	return s
 }
 
-func (a *Agent) sendTextUpdate(method *kitacp.MethodContext, session *session, active *activeTurn, text string) error {
+func (a *Agent) sendTextUpdate(method turnOutput, session *session, active *activeTurn, text string) error {
 	active.outputMu.Lock()
 	defer active.outputMu.Unlock()
 	for _, chunk := range splitText(text, maxUpdateTextBytes) {
 		if !a.canSendUpdate(method, session, active) {
 			return errTurnCancelled
 		}
-		if err := method.Notify("session/update", map[string]any{
-			"sessionId": session.id,
-			"update": map[string]any{
-				"sessionUpdate": "agent_message_chunk",
-				"content": map[string]any{
-					"type": "text",
-					"text": chunk,
-				},
-			},
-		}); err != nil {
+		if err := method.text(session.id, chunk); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (a *Agent) sendToolUpdate(method *kitacp.MethodContext, session *session, active *activeTurn, event RunEvent, updateType, status string) error {
+func (a *Agent) sendToolUpdate(method turnOutput, session *session, active *activeTurn, event RunEvent, updateType, status string) error {
 	active.outputMu.Lock()
 	defer active.outputMu.Unlock()
 	if !a.canSendUpdate(method, session, active) {
 		return errTurnCancelled
 	}
-	return notifyTool(method, session.id, event, updateType, status)
+	return method.tool(session.id, event, updateType, status)
 }
 
-func (a *Agent) canSendUpdate(method *kitacp.MethodContext, session *session, active *activeTurn) bool {
+func (a *Agent) canSendUpdate(method turnOutput, session *session, active *activeTurn) bool {
 	return method.Context().Err() == nil && !active.cancelled() && a.isActive(session, active)
 }
 
-func notifyTool(method *kitacp.MethodContext, sessionID string, event RunEvent, updateType, status string) error {
+type turnOutput interface {
+	Context() context.Context
+	text(sessionID, chunk string) error
+	tool(sessionID string, event RunEvent, updateType, status string) error
+	waiting(bool) error
+}
+
+type v1Output struct{ *kitacp.MethodContext }
+
+func (method v1Output) waiting(bool) error { return nil }
+func (method v1Output) text(sessionID, chunk string) error {
+	return method.Notify("session/update", map[string]any{
+		"sessionId": sessionID,
+		"update": map[string]any{
+			"sessionUpdate": "agent_message_chunk",
+			"content": map[string]any{
+				"type": "text",
+				"text": chunk,
+			},
+		},
+	})
+}
+func (method v1Output) tool(sessionID string, event RunEvent, updateType, status string) error {
 	id := stringValue(event.Data, "tool_call_id")
 	if id == "" {
 		return nil
