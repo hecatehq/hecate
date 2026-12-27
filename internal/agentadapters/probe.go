@@ -234,8 +234,18 @@ func Probe(ctx context.Context, adapterID string) (res ProbeResult) {
 	_, remote := remoteruntime.FromContext(ctx)
 	if v2, ok := conn.(*acpV2Connection); ok && !remote && initResp.AgentCapabilities.Auth.Status != nil {
 		statusCtx, stop := context.WithTimeout(probeCtx, 3*time.Second)
+		finishLaunch := peer.watchLaunch(adapter)
 		state, statusErr := v2.AuthStatus(statusCtx)
 		stop()
+		// An inconclusive CLI response can yield unknown status. A refused
+		// launch cannot establish readiness, even if ACP returned success.
+		if denied := finishLaunch(statusErr); isExecutableTrustFailure(denied) {
+			res.Status = ProbeStatusError
+			res.Cause = denied
+			res.Error = denied.Error()
+			res.DurationMS = elapsedMS(start)
+			return res
+		}
 		if statusErr == nil {
 			res.verifiedAuthState = state
 			if state == "unauthenticated" {

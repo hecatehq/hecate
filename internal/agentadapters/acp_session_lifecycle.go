@@ -424,11 +424,12 @@ func (s *acpSession) runTurnLocked(ctx context.Context, req RunRequest) (RunResu
 	if err := promptCtx.Err(); err != nil {
 		return failBeforePrompt(err)
 	}
+	finishLaunch := s.peer.watchLaunch(s.adapter)
 	resp, runErr := s.conn.Prompt(promptCtx, acp.PromptRequest{
 		SessionId: acp.SessionId(s.nativeID),
 		Prompt:    blocks,
 	})
-	runErr = embeddedACPExecutableTrustError(s.adapter, runErr)
+	runErr = finishLaunch(runErr)
 	turn.clearPromptFiles()
 	cleanupErr := s.cleanupPromptStage(stage, promptStageAdmission)
 	stopReason := turn.redactor().redact(string(resp.StopReason))

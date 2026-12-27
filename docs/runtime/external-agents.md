@@ -1205,13 +1205,16 @@ their own `--experimental-acp-v2` flag. For the editor-facing bridge, see
 Hecate negotiates capabilities against the v2 beta.9 schema. An explicit local
 probe can check the signed-in state of a trusted CLI when the adapter advertises
 `auth/status`. The console receives a status without account details or CLI
-output. Sign in through the provider CLI. Probing a remote runtime does not
-inspect the operator's local credentials.
+output. If the executable changes or its approval is revoked between setup
+and launch, Hecate reports the local trust failure. Review the executable in
+Connections before trying again. Sign in through the provider CLI. Probing a
+remote runtime does not inspect the operator's local credentials.
 
 Session setup and configuration return complete lists of selectors. A change
 takes effect on the next provider invocation. Commands come from the provider
 and can be replaced while the session is open. An empty catalog clears the
-previous one. The prompt path waits for the matching message insertion and
+previous one. Claude Code can initially return an empty list while it discovers
+commands. The prompt path waits for the matching message insertion and
 foreground completion. If a disconnect leaves delivery uncertain, inspect the
 conversation before submitting again.
 

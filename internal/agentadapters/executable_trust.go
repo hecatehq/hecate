@@ -360,3 +360,64 @@ func embeddedACPExecutableTrustError(adapter Adapter, err error) error {
 		return err
 	}
 }
+
+// Only exact, locally produced sentinels may cross the launch boundary.
+func isExecutableTrustFailure(err error) bool {
+	switch err {
+	case ErrExecutableTrustRequired, ErrExecutableIdentityChanged, ErrExecutableIdentityRaced, ErrExecutableIdentityUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// The v2 bridge intentionally withholds command errors from the wire. Observe
+// only the host's decision at the actual launch. A peer serves one serialized
+// prompt at a time, or a single probe or auth action on a dedicated connection.
+type v2LaunchObserver struct {
+	mu   sync.Mutex
+	next chan error
+}
+
+// claim reserves this observation before authorization. A later auth status
+// check or a delayed failure from a cancelled turn cannot change its result.
+func (o *v2LaunchObserver) claim() chan<- error {
+	if o == nil {
+		return nil
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	denied := o.next
+	o.next = nil
+	return denied
+}
+
+// watchLaunch is called while holding the session turn lock or on a dedicated
+// auth/probe peer. Finish it even if the request never reaches a runner.
+// Preserve transport and cancellation errors when the outcome is uncertain.
+func (p *acpPeer) watchLaunch(adapter Adapter) func(error) error {
+	if p == nil || p.v2Launch == nil {
+		return func(err error) error { return embeddedACPExecutableTrustError(adapter, err) }
+	}
+	o := p.v2Launch
+	denied := make(chan error, 1)
+	o.mu.Lock()
+	o.next = denied
+	o.mu.Unlock()
+	return func(err error) error {
+		o.mu.Lock()
+		if o.next == denied {
+			o.next = nil
+		}
+		o.mu.Unlock()
+		select {
+		case cause := <-denied:
+			var rpc *acp.RequestError
+			if err == nil || errors.As(err, &rpc) {
+				return cause
+			}
+		default:
+		}
+		return err
+	}
+}

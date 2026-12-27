@@ -19,12 +19,13 @@ const (
 // acpPeer owns one ACP transport independently of whether the adapter server
 // runs inside Hecate or as a compatibility/direct-ACP child process.
 type acpPeer struct {
-	stdin  io.WriteCloser
-	stdout io.ReadCloser
-	path   string
-	kind   string
-	cmd    *exec.Cmd
-	stderr *limitedBuffer
+	stdin    io.WriteCloser
+	stdout   io.ReadCloser
+	path     string
+	kind     string
+	cmd      *exec.Cmd
+	stderr   *limitedBuffer
+	v2Launch *v2LaunchObserver
 
 	closeOnce   sync.Once
 	cleanupOnce sync.Once
@@ -89,7 +90,12 @@ func launchACPAdapterPeer(ctx context.Context, adapter Adapter, workspace, resol
 }
 
 func launchEmbeddedACPAdapterPeer(adapter Adapter, resolvedPath string, baseEnv []string, trustManager *ExecutableTrustManager) (*acpPeer, error) {
-	server, err := newEmbeddedACPServerWithTrust(adapter, resolvedPath, baseEnv, trustManager)
+	runner := newProviderProcessRunnerWithTrust(adapter.ID, adapter.Command, resolvedPath, baseEnv, trustManager)
+	v2Enabled := useACPV2(adapter)
+	if v2Enabled {
+		runner.v2Launch = &v2LaunchObserver{}
+	}
+	server, err := newEmbeddedACPServer(adapter, runner, v2Enabled)
 	if err != nil {
 		return nil, err
 	}
@@ -97,11 +103,12 @@ func launchEmbeddedACPAdapterPeer(adapter Adapter, resolvedPath string, baseEnv 
 	clientOutput, serverOutput := io.Pipe()
 	done := make(chan struct{})
 	peer := &acpPeer{
-		stdin:  clientInput,
-		stdout: clientOutput,
-		path:   resolvedPath,
-		kind:   acpPeerKindEmbedded,
-		done:   done,
+		stdin:    clientInput,
+		stdout:   clientOutput,
+		path:     resolvedPath,
+		kind:     acpPeerKindEmbedded,
+		v2Launch: runner.v2Launch,
+		done:     done,
 	}
 	peer.close = func() {
 		_ = clientInput.Close()

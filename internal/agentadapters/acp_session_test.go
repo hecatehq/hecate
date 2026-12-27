@@ -446,6 +446,8 @@ func TestSessionManagerAdvertisesACPTerminalsOnlyWhenEnabled(t *testing.T) {
 }
 
 func TestSessionManagerRejectsACPTerminalSupportWithoutWorkspaceCoordinator(t *testing.T) {
+	// Client-side command execution belongs to v1 only.
+	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "")
 	manager := NewSessionManager()
 	manager.SetTerminalSupportEnabled(true)
 	t.Cleanup(func() { _ = manager.Shutdown(context.Background()) })
@@ -5501,4 +5503,26 @@ func promptText(blocks []acp.ContentBlock) string {
 		}
 	}
 	return b.String()
+}
+
+func TestACPV2DisplayTerminalNeverEnablesCommandExecution(t *testing.T) {
+	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "1")
+	t.Setenv(adapterTestProcessOverridesEnv, "")
+	installFakeEmbeddedProviderCLI(t, "codex", filepath.Join(t.TempDir(), "prompt.txt"), "unused")
+	manager := NewSessionManager()
+	manager.SetTerminalSupportEnabled(true)
+	t.Cleanup(func() { _ = manager.Shutdown(context.Background()) })
+	_, err := manager.PrepareSession(t.Context(), PrepareSessionRequest{SessionID: "display", AdapterID: "codex", Workspace: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	session := manager.sessions["display"]
+	if session == nil || session.client.terminalsEnabled {
+		t.Fatal("display-only session must not run client terminal commands")
+	}
+	if _, ok := session.conn.(*acpV2Connection); !ok {
+		t.Fatal("wrong protocol")
+	}
 }

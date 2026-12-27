@@ -167,9 +167,10 @@ func runACPAuthAction(ctx context.Context, adapterID, operation, workspacePatter
 	}
 
 	callCtx, callCancel := context.WithTimeout(ctx, actionTimeout)
+	finishLaunch := peer.watchLaunch(adapter)
 	err = action(callCtx, conn, initResp)
 	callCancel()
-	err = embeddedACPExecutableTrustError(adapter, err)
+	err = finishLaunch(err)
 	if err != nil {
 		cleanupPeer()
 		res.DurationMS = elapsedMS(start)

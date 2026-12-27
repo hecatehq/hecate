@@ -206,8 +206,24 @@ func TestEmbeddedAdaptersRunProviderCLIsWithPrivateFileLinks(t *testing.T) {
 	}
 }
 
-func TestEmbeddedPromptPreservesExecutableTrustFailure(t *testing.T) {
+func testEmbeddedProtocols(t *testing.T, run func(*testing.T)) {
+	t.Helper()
 	t.Setenv(adapterTestProcessOverridesEnv, "")
+	t.Run("v1", func(t *testing.T) {
+		t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "")
+		run(t)
+	})
+	t.Run("v2", func(t *testing.T) {
+		t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "1")
+		run(t)
+	})
+}
+
+func TestEmbeddedPromptPreservesExecutableTrustFailure(t *testing.T) {
+	testEmbeddedProtocols(t, testEmbeddedPromptTrustFailure)
+}
+
+func testEmbeddedPromptTrustFailure(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		mutate  func(*testing.T, *ExecutableTrustManager, string)
@@ -279,7 +295,10 @@ func TestEmbeddedPromptPreservesExecutableTrustFailure(t *testing.T) {
 }
 
 func TestEmbeddedClaudeCommandDiscoveryPublishesProviderReplacementSnapshots(t *testing.T) {
-	t.Setenv(adapterTestProcessOverridesEnv, "")
+	testEmbeddedProtocols(t, testEmbeddedClaudeCommandDiscovery)
+}
+
+func testEmbeddedClaudeCommandDiscovery(t *testing.T) {
 	t.Setenv("HECATE_EMBEDDED_TEST_SECRET", "must-not-leak")
 	discoveryCapture := filepath.Join(t.TempDir(), "discovery.json")
 	discoveryState := filepath.Join(t.TempDir(), "discovery-state")
@@ -334,6 +353,11 @@ func TestEmbeddedClaudeCommandDiscoveryPublishesProviderReplacementSnapshots(t *
 		t.Fatalf("PrepareSession(claude_code) = %#v, want embedded native session", prepared)
 	}
 	first := waitForEmbeddedProviderCommandCatalog(t, updates)
+	// V2 setup replaces the catalog even if asynchronous discovery has
+	// not finished. The first provider update must then populate it.
+	if os.Getenv("HECATE_EXPERIMENTAL_ACP_V2") == "1" && len(first.Commands) == 0 {
+		first = waitForEmbeddedProviderCommandCatalog(t, updates)
+	}
 	if got := first.Commands; len(got) != 3 ||
 		got[0].Name != "goal" || got[0].Description != "Set a durable goal." || got[0].InputHint != "outcome" ||
 		got[1].Name != "loop" || got[1].Description != "Run a loop until complete." || got[1].InputHint != "[interval]" ||
