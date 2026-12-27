@@ -20,6 +20,7 @@ Hecate defaults or task policy.
 - [Run it](#run-it)
 - [How a prompt runs](#how-a-prompt-runs)
 - [V1 capability boundary](#v1-capability-boundary)
+- [Experimental ACP v2](#experimental-acp-v2)
 - [Local security boundary](#local-security-boundary)
 - [Troubleshooting](#troubleshooting)
 
@@ -34,10 +35,11 @@ hecate acp serve
 
 The command uses the following environment variables:
 
-| Variable               | Default                 | Purpose                                                                           |
-| ---------------------- | ----------------------- | --------------------------------------------------------------------------------- |
-| `HECATE_BASE_URL`      | `http://127.0.0.1:8765` | URL of the running Hecate runtime. V1 accepts literal loopback IP origins only.   |
-| `HECATE_RUNTIME_TOKEN` | unset                   | Runtime token forwarded as `X-Hecate-Runtime-Token` when the runtime requires it. |
+| Variable                     | Default                 | Purpose                                                                                   |
+| ---------------------------- | ----------------------- | ----------------------------------------------------------------------------------------- |
+| `HECATE_BASE_URL`            | `http://127.0.0.1:8765` | URL of the running Hecate runtime. Both versions accept literal loopback IP origins only. |
+| `HECATE_RUNTIME_TOKEN`       | unset                   | Runtime token forwarded as `X-Hecate-Runtime-Token` when the runtime requires it.         |
+| `HECATE_EXPERIMENTAL_ACP_V2` | `0`                     | Set to `1` to allow a v2 client to negotiate v2 over stdio.                               |
 
 For example, use the ACP client's normal `command`, `args`, and `env` fields:
 
@@ -112,6 +114,30 @@ approval-resolution control. ACP does not bypass Hecate's task sandbox,
 approval, or provider-routing policy; V1 simply has no client control for Agent
 Presets.
 
+## Experimental ACP v2
+
+Set `HECATE_EXPERIMENTAL_ACP_V2=1` in the editor's environment for
+`hecate acp serve`. The bridge selects the protocol during initialization.
+V1 clients can still connect. A v2 client can use the beta.9 session lifecycle
+over the same local stdio transport.
+
+- `session/prompt` acknowledges insertion. Follow `session/update` for the
+  user message, assistant output, tool activity and the final idle state.
+  Reuse the insertion key for an identical retry in the same session.
+- While a task waits for approval the session enters `requires_action`.
+  Resolve the approval in the Hecate console. Cancelling or closing an active
+  session signals the Hecate run. If the bridge cannot confirm cancellation
+  within its deadline, it retires the binding to prevent overlapping runs.
+- Within one bridge process, clients can list sessions, edit titles, close
+  and resume a session with replay. A resumed conversation continues the
+  same Hecate task. Deleting a session removes its ACP history and binding.
+  The native task, artifacts, traces and audit history remain in Hecate.
+
+The same local runtime checks, text and workspace file-link limits apply
+to both versions. The bridge keeps routing, tool execution, MCP configuration
+and approvals under Hecate policy. Use [External Agents](external-agents.md)
+for provider-specific session selectors and agent-owned terminal streams.
+
 ## Local security boundary
 
 `hecate acp serve` is a local stdio bridge, not a network ACP endpoint. It
@@ -122,8 +148,7 @@ runtime's loopback listener or the stdio process to untrusted users.
 
 The client supplies the workspace directory, but Hecate remains responsible for
 what can execute there. The selected model route, task-level tool and sandbox
-policy, approval gates, and audit trail remain Hecate-owned. ACP V1 does not
-expose Agent Preset selection. A resource link does not expand that authority:
+policy, approval gates, and audit trail remain Hecate-owned. Neither version exposes Agent Preset selection. A resource link does not expand that authority:
 the bridge resolves it through WorkspaceFS, requires an existing regular file
 beneath the session working directory, and sends only the workspace-relative
 path to the native task. HTTP(S) resources, missing files, directories,
