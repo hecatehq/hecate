@@ -74,6 +74,13 @@ missing, restore it or start fresh.
 
 ## Personal teammate conversations
 
+On a fresh runtime, **Add provider** opens setup directly in **Teammates**.
+Choose a local or cloud provider with a tool-capable model. Saving the
+connection leaves you in Teammates without sending a message. If no model is
+available, load one in the provider app and refresh **Connections**.
+On a narrow screen, **Back to teammates** opens the conversation list.
+Close the sidebar to return to setup.
+
 In **Teammates**, select **No project** and choose **Hecate** in the agent
 menu. With no conversation selected, send your first message to start with
 the **Personal teammate**. You can also choose **New personal conversation**.
@@ -589,8 +596,8 @@ also pause and return the same conflict. The same API composition gate covers
 both Hecate and embedded Cairnline project authority without moving portable
 project identity into Hecate storage.
 
-If you're setting up a model for the first time, open **Connections** or
-choose a detected local provider in **Teammates**. If the provider is already
+To set up your first model in **Teammates**, choose **Add provider** or
+add a detected local model app. If the provider is already
 configured but has no routable models, load a model in the provider and refresh
 Connections. External Agent sessions use the agent's own model settings.
 If models exist but

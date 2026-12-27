@@ -293,10 +293,8 @@ test("empty Teammates workspace explains setup before the first send", async ({ 
   await page.waitForSelector(".hecate-activitybar");
 
   await expect(page.getByText("Connect a model or agent")).toBeVisible();
-  await expect(
-    page.getByText("Your Personal teammate starts in an empty managed workspace."),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "New personal conversation" })).toBeVisible();
+  await expect(page.getByText(/Hecate creates a workspace for you/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect a model" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New Hecate chat" })).toHaveCount(0);
   await page.getByRole("button", { name: "Open Connections" }).click();
   await expect(page.locator(".hecate-activitybar [aria-current='page']")).toHaveAttribute(
@@ -2052,9 +2050,9 @@ test("agent chat previews failed tool stdout and stderr in Advanced details", as
 });
 
 for (const start of ["before", "after"] as const) {
-  test(`add detected providers ${start} opening a Personal conversation`, async ({ page }) => {
+  test(`add detected providers ${start} opening an existing conversation`, async ({ page }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    await mockGatewayAPIs(page);
+    await mockGatewayAPIs(page, { existingChat: start === "after" ? legacyChat() : undefined });
     const created: Array<Record<string, unknown>> = [];
     await page.route("/hecate/v1/settings/providers", async (route) => {
       if (route.request().method() === "POST") {
@@ -2065,7 +2063,8 @@ for (const start of ["before", "after"] as const) {
 
     await page.goto("/");
     await page.waitForSelector(".hecate-activitybar");
-    if (start === "after") await startPersonalConversation(page);
+    if (start === "after")
+      await page.getByText("Existing Hecate chat", { exact: true }).first().click();
 
     await expect(page.getByText("Detected locally")).toBeVisible();
     await expect(page.getByText("Ollama", { exact: true })).toBeVisible();
@@ -2198,13 +2197,12 @@ test("local provider quick-add makes the Personal teammate ready to work", async
 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
-  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect(page.getByText("Detected locally")).toBeVisible();
 
   await page.getByRole("button", { name: "Add selected" }).click();
 
   await expect.poll(() => [...createdPresets].sort()).toEqual(["lmstudio", "ollama"]);
-  await expect(page.getByText("Ready when you are")).toBeVisible();
+  await expect(page.getByText("Personal teammate", { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
   await expect(page.getByRole("button", { name: /model picker/i })).toContainText("llama3.1:8b");
   await expect(page.getByText("No routable model")).toHaveCount(0);

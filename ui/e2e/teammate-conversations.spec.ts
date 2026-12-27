@@ -851,6 +851,11 @@ test("address one project member at a time and reopen a shared conversation", as
 });
 
 test("start a personal conversation from the phone sidebar", async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    models: MOCK_TOOL_MODELS,
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("button", { name: "New teammate conversation" }).click();

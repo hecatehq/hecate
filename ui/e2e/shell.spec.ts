@@ -121,13 +121,18 @@ test("adapts shell chrome for a phone viewport", async ({ page }) => {
   expect(statusBox!.y).toBeLessThan(contentBox!.y);
   expect(navBox!.y).toBeGreaterThan(contentBox!.y);
 
+  await expect(page.getByRole("region", { name: "Connection options" })).toBeVisible();
+  await expect(page.getByText("Hosted runtime", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Back to teammates" }).click();
   const sidebarBox = await chatSidebar.boundingBox();
   expect(sidebarBox).not.toBeNull();
   expect(sidebarBox!.width).toBeGreaterThan(330);
   expect(sidebarBox!.height).toBeGreaterThan(500);
   await expect(page.locator(".chat-view")).toHaveClass(/chat-view--sidebar-open/);
   await expect(chatMainBody).toBeHidden();
-  await expect(page.getByRole("button", { name: "Close teammates sidebar" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Close teammates sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Back to teammates" })).toBeFocused();
+  await expect(chatMainBody).toBeVisible();
 });
 
 test.describe("coarse-pointer landscape shell", () => {

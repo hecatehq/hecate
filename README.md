@@ -292,6 +292,11 @@ manual setup, open **Connections -> Add provider**.
 
 ![Teammates first-run state with detected local providers and one-click setup](docs/screenshots/chat-empty.png)
 
+You can also choose **Add provider** directly in **Teammates** to stay on
+the same screen. For an installed coding agent, choose **Review**, check the
+executable in **Connections**, then return to **Teammates** and select the
+approved app. It uses its own sign-in and needs a folder.
+
 Cloud providers need an API key. Local providers need a running local server
 URL, usually the preset default. Custom OpenAI-compatible endpoints can be added
 from the same modal when the preset catalog is not enough.

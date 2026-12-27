@@ -629,6 +629,8 @@ export function ChatView({
     Boolean(selectedAgent) &&
     !selectedAgent?.available &&
     selectedAgent?.remote_credential_ok !== false;
+  const personalSetup =
+    newNative && !needsRoster && !state.loading && modelRouteUnavailable && !hasConfiguredProviders;
   const needsFirstConnection =
     isHecateChat &&
     !state.loading &&
@@ -825,6 +827,11 @@ export function ChatView({
   const confirmingTeammate = startingTeammate && state.chatCreating && !activeSessionID;
   const composerShellVisible =
     !selectedChatLoading && (selectedChatReady || (messageControlsVisible && !confirmingTeammate));
+  // Setup and repair live in the same detail pane as the composer. On phones
+  // keep it reachable while a newly added provider is still waiting for models.
+  const draftDetailAvailable =
+    composerShellVisible || (newNative && !needsRoster && modelRouteUnavailable);
+  const showInitialSetup = personalSetup && state.chatSessions.length === 0;
   const composerRepair =
     composerVisible && !emptyStateAlreadyShowsRepair(chatSetupRepair, visibleMessages.length)
       ? composerVisibleRepair(chatSetupRepair)
@@ -1001,6 +1008,12 @@ export function ChatView({
   const composerWorkspaceChangesAvailable =
     selectedChatReady && isAgentChat && Boolean(activeWorkspacePath.trim());
 
+  function addPersonalProvider() {
+    if (blockForWorkspaceDiscard() || quickAddingProviders) return;
+    if (phoneMasterDetailLayout) closeChatSidebar(false);
+    setAddProviderOpen(true);
+  }
+
   function openAgentSetup(adapterID = activeAgentAdapterID) {
     if (blockForWorkspaceDiscard()) return;
     try {
@@ -1125,8 +1138,15 @@ export function ChatView({
       return;
     }
     phoneAutoCollapsedSessionRef.current = "";
-    if (!composerShellVisible) setSidebarOpen(true);
-  }, [activeSessionID, composerShellVisible, phoneMasterDetailLayout, selectedChatReady]);
+    if (showInitialSetup) setSidebarOpen(false);
+    else if (!draftDetailAvailable) setSidebarOpen(true);
+  }, [
+    activeSessionID,
+    draftDetailAvailable,
+    phoneMasterDetailLayout,
+    selectedChatReady,
+    showInitialSetup,
+  ]);
 
   useLayoutEffect(() => {
     if (
@@ -1609,10 +1629,11 @@ export function ChatView({
           onChooseWorkspace={() => void chooseWorkspace()}
           closeButtonRef={sidebarCloseButtonRef}
           onClose={
-            phoneMasterDetailLayout && (selectedChatReady || composerShellVisible)
+            phoneMasterDetailLayout && (selectedChatReady || draftDetailAvailable)
               ? () => closeChatSidebar(true)
               : undefined
           }
+          onAddProvider={personalSetup ? addPersonalProvider : undefined}
           onOpenAgentSetup={(adapterID) => openAgentSetup(adapterID)}
         />
       )}
@@ -1653,7 +1674,7 @@ export function ChatView({
             activeChatSession={state.activeChatSession}
           />
         )}
-        {phoneMasterDetailLayout && composerShellVisible && !selectedChatReady && !sidebarOpen && (
+        {phoneMasterDetailLayout && draftDetailAvailable && !selectedChatReady && !sidebarOpen && (
           <div className="chat-draft-navigation">
             <button
               aria-label="Back to teammates"
@@ -1819,7 +1840,25 @@ export function ChatView({
                       if (canOpenProject())
                         onNavigate?.("projects", { projectID: projects.activeProjectID });
                     }}
-                    onOpenAgentSetup={() => openAgentSetup()}
+                    onOpenAgentSetup={openAgentSetup}
+                    firstConnection={
+                      personalSetup
+                        ? {
+                            onAddProvider: addPersonalProvider,
+                            agentHealth: state.agentAdapterHealthByID,
+                            busy:
+                              state.chatCreating ||
+                              chat.actions.isChatCreationActive() ||
+                              workspaceDiscardPending ||
+                              quickAddingProviders,
+                            onSelectAgent: (adapterID) => {
+                              if (blockForWorkspaceDiscard() || chat.actions.isChatCreationActive())
+                                return;
+                              chatActions.setNewChatAgent(adapterID);
+                            },
+                          }
+                        : undefined
+                    }
                     onQuickAddLocalProviders={(discoveries) => {
                       if (blockForWorkspaceDiscard()) return;
                       void quickAddLocalProviders(discoveries);

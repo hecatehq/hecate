@@ -38,6 +38,7 @@ import {
   waitForExternalAgentObserverRetry,
 } from "./externalAgentObserver";
 import { ApiError, streamChatSession } from "../../lib/api";
+import { modelSelectionSupportsTaskMode } from "../../lib/chat-setup-readiness";
 import { activeGoal } from "../../lib/project-chat-recipient";
 import { taskUsesLessons } from "../../lib/teammate-recall";
 import { teammateMemoryRequest } from "../../lib/teammate-memory-request";
@@ -502,6 +503,18 @@ export function RootEffects() {
     model,
     settingsConfig?.providers,
   );
+  // The settings snapshot can select a first provider before its models arrive.
+  // Leave saved conversations, project choices and non-empty drafts alone.
+  const emptyPersonalRoute =
+    !model &&
+    !activeChatSessionID &&
+    !activeChatSession &&
+    !projects.activeProjectID &&
+    chatTarget === "agent" &&
+    !chat.state.personalChatPolicy &&
+    !chat.state.recoverableComposerDraft &&
+    !runtime.state.message &&
+    !pendingChatAttachments.length;
   // Provider auto-default cascade.
   useEffect(() => {
     if (!settingsConfig) return;
@@ -590,7 +603,8 @@ export function RootEffects() {
       configuredProviders,
       providerPresets,
     );
-    if (stillValid || retainedTeammateModel) return;
+    const fillDefault = emptyPersonalRoute && selected && configuredProviders.length === 1;
+    if (retainedTeammateModel || (stillValid && !fillDefault)) return;
     const nextModel = defaultModelForProvider(
       providerFilter,
       models,
@@ -598,9 +612,20 @@ export function RootEffects() {
       configuredProviders,
       providerPresets,
     );
+    if (
+      fillDefault &&
+      !modelSelectionSupportsTaskMode({
+        models,
+        providerFilter,
+        model: nextModel,
+        configuredProviders,
+      })
+    )
+      return;
     setModel(nextModel);
   }, [
     activeChatSession,
+    emptyPersonalRoute,
     model,
     models,
     providerFilter,

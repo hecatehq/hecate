@@ -3,12 +3,20 @@ import { type CSSProperties, useEffect, useState } from "react";
 import { type ChatSetupRepairState } from "../../lib/chat-setup-readiness";
 import { isExternalAgentChoice } from "../../lib/external-agent-readiness";
 import type { SelectedModelIssue } from "../../lib/provider-issues";
-import type { AgentAdapterRecord } from "../../types/agent-adapter";
+import type { AgentAdapterHealthRecord, AgentAdapterRecord } from "../../types/agent-adapter";
 import type { LocalProviderDiscoveryRecord, ProviderPresetRecord } from "../../types/provider";
 import { AgentSetupDocsLink } from "../shared/AgentSetupDocsLink";
 import { BrandAvatar, Icon, Icons, InlineError } from "../shared/ui";
 
+import { chatAgentOptionStatus } from "./ChatAgentControls";
 import { SelectedModelReadinessNotice, repairActionIcon } from "./ChatComposer";
+
+type FirstConnectionActions = {
+  onAddProvider: () => void;
+  onSelectAgent: (adapterID: string) => void;
+  agentHealth: ReadonlyMap<string, AgentAdapterHealthRecord>;
+  busy: boolean;
+};
 
 type Props = {
   newNative?: boolean;
@@ -26,6 +34,7 @@ type Props = {
   modelMutationDisabled?: boolean;
   agentRouteUnavailable: boolean;
   needsFirstConnection: boolean;
+  firstConnection?: FirstConnectionActions;
   agentAdapters: AgentAdapterRecord[];
   selectedAgent?: AgentAdapterRecord;
   selectedAgentUnavailable: boolean;
@@ -39,7 +48,7 @@ type Props = {
   onUseSuggestedModel: (model: string) => void;
   onChooseWorkspace: () => void;
   onOpenProject: () => void;
-  onOpenAgentSetup: () => void;
+  onOpenAgentSetup: (adapterID?: string) => void;
   onQuickAddLocalProviders: (providers: LocalProviderDiscoveryRecord[]) => void;
   onRefreshQuickLocalProviders: () => void;
   rtkAvailable: boolean;
@@ -65,6 +74,7 @@ export function ChatEmptyState({
   modelMutationDisabled = false,
   agentRouteUnavailable,
   needsFirstConnection,
+  firstConnection,
   agentAdapters,
   selectedAgent,
   selectedAgentUnavailable,
@@ -87,6 +97,45 @@ export function ChatEmptyState({
   showRTKOnboardingHint,
   onEnableRTK,
 }: Props) {
+  const providerSetup =
+    isHecateChat &&
+    modelRouteUnavailable &&
+    !hasConfiguredProviders &&
+    (isRemoteRuntime ? (
+      <HostedRuntimeProviderSetup />
+    ) : (
+      <QuickLocalProviderAdd
+        discoveries={quickLocalProviders}
+        error={quickLocalError}
+        loading={quickLocalLoading}
+        presets={providerPresets}
+        adding={quickAddingProviders}
+        onOpenProviders={firstConnection ? undefined : onOpenProviders}
+        onAdd={onQuickAddLocalProviders}
+        onRefresh={onRefreshQuickLocalProviders}
+      />
+    ));
+  if (firstConnection) {
+    return (
+      <div style={emptyStateShellStyle}>
+        <div style={emptyStateHeaderStyle}>
+          <div style={emptyStateKickerStyle}>Teammates</div>
+          <h1 style={{ ...emptyStateTitleStyle, margin: 0 }}>Connect a model or agent</h1>
+          <div style={{ ...emptyStateDetailStyle, color: "var(--t2)" }}>
+            Choose one way to start. You can add more connections later.
+          </div>
+        </div>
+        <FirstConnection
+          actions={firstConnection}
+          agents={agentAdapters}
+          remote={isRemoteRuntime}
+          onReview={onOpenAgentSetup}
+          onConnections={onOpenProviders}
+        />
+        {providerSetup}
+      </div>
+    );
+  }
   const hecateModelUnavailable =
     isHecateChat && (modelRouteUnavailable || Boolean(selectedModelIssue));
   const hasQuickLocalProviderCandidates =
@@ -254,24 +303,102 @@ export function ChatEmptyState({
             )}
         </div>
       )}
-      {isHecateChat &&
-        modelRouteUnavailable &&
-        !hasConfiguredProviders &&
-        (isRemoteRuntime ? (
-          <HostedRuntimeProviderSetup />
-        ) : (
-          <QuickLocalProviderAdd
-            discoveries={quickLocalProviders}
-            error={quickLocalError}
-            loading={quickLocalLoading}
-            presets={providerPresets}
-            adding={quickAddingProviders}
-            onOpenProviders={onOpenProviders}
-            onAdd={onQuickAddLocalProviders}
-            onRefresh={onRefreshQuickLocalProviders}
-          />
-        ))}
+      {providerSetup}
     </div>
+  );
+}
+
+function FirstConnection({
+  agents,
+  actions,
+  remote,
+  onReview,
+  onConnections,
+}: {
+  agents: AgentAdapterRecord[];
+  actions: FirstConnectionActions;
+  remote: boolean;
+  onReview: (adapterID: string) => void;
+  onConnections: () => void;
+}) {
+  const detected = agents.filter(
+    (agent) =>
+      isExternalAgentChoice(agent) && (agent.available || agent.remote_credential_ok === false),
+  );
+  return (
+    <section aria-label="Connection options" style={startGuideStyle}>
+      <div style={startGuideRowStyle}>
+        <span style={startGuideIconStyle}>
+          <Icon d={Icons.model} size={15} />
+        </span>
+        <div>
+          <span style={startGuideLabelStyle}>Personal teammate</span>
+          <span style={{ ...startGuideDetailStyle, color: "var(--t2)", fontSize: 12 }}>
+            {remote
+              ? "Add an API provider with tool support."
+              : "Use a local or cloud model with tool support."}{" "}
+            Hecate creates a workspace for you.
+          </span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          disabled={actions.busy}
+          onClick={actions.onAddProvider}
+        >
+          Add provider
+        </button>
+      </div>
+      <div style={{ ...startGuideRowStyle, borderTop: "1px solid var(--border)" }}>
+        <span style={startGuideIconStyle}>
+          <Icon d={Icons.terminal} size={15} />
+        </span>
+        <div>
+          <span style={startGuideLabelStyle}>External agents</span>
+          <span style={{ ...startGuideDetailStyle, color: "var(--t2)", fontSize: 12 }}>
+            {remote
+              ? "Use an agent on this runtime with its own credentials."
+              : "Use a coding app with its own sign-in. No model provider needed."}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled={actions.busy}
+          onClick={onConnections}
+        >
+          Open Connections
+        </button>
+      </div>
+      {detected.map((agent) => {
+        const status = chatAgentOptionStatus(agent.id, agent, actions.agentHealth.get(agent.id));
+        const name = agent.name || agent.id;
+        return (
+          <div key={agent.id} style={{ ...startGuideRowStyle, minHeight: 44, padding: "6px 0" }}>
+            <BrandAvatar brand={agent.id} fallback={name} size={26} />
+            <div style={{ overflowWrap: "anywhere" }}>
+              <span style={startGuideLabelStyle}>{name}</span>
+              {agent.remote_credential_ok === false ? (
+                <span style={startGuideDetailStyle}>Credential required</span>
+              ) : agent.executable_trust?.state === "changed" ? (
+                <span style={{ ...startGuideDetailStyle, color: "var(--amber)" }}>App changed</span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={actions.busy}
+              title={status.title}
+              aria-label={status.ready ? "Select " + name : "Review " + name}
+              onClick={() => (status.ready ? actions.onSelectAgent(agent.id) : onReview(agent.id))}
+            >
+              {status.ready ? "Select" : "Review"}
+              <Icon d={Icons.chevR} size={12} />
+            </button>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -734,7 +861,7 @@ function QuickLocalProviderAdd({
   loading: boolean;
   presets: ProviderPresetRecord[];
   adding: boolean;
-  onOpenProviders: () => void;
+  onOpenProviders?: () => void;
   onAdd: (providers: LocalProviderDiscoveryRecord[]) => void;
   onRefresh: () => void;
 }) {
@@ -790,8 +917,7 @@ function QuickLocalProviderAdd({
             Detected locally
           </div>
           <div style={{ fontSize: 12, color: "var(--t3)", lineHeight: 1.45, marginTop: 3 }}>
-            Hecate found local inference tools on this machine. Add them now, then pull or load
-            models in the provider app if needed.
+            Add a local model provider. Load a model in the app if needed.
             {candidates.some(shared) &&
               " Several apps share an endpoint. Select the app you started; a response alone cannot identify it."}
           </div>
@@ -956,14 +1082,16 @@ function QuickLocalProviderAdd({
               >
                 {adding ? "Adding…" : "Add selected"}
               </button>
-              <button
-                className="btn btn-ghost btn-sm"
-                disabled={adding}
-                onClick={onOpenProviders}
-                type="button"
-              >
-                Open Connections
-              </button>
+              {onOpenProviders && (
+                <button
+                  className="btn btn-ghost btn-sm"
+                  disabled={adding}
+                  onClick={onOpenProviders}
+                  type="button"
+                >
+                  Open Connections
+                </button>
+              )}
             </div>
           </div>
         </div>
