@@ -69,6 +69,7 @@ type Props = {
   onChooseWorkspace: () => void;
   onClose?: () => void;
   closeButtonRef?: Ref<HTMLButtonElement>;
+  onAddProvider?: () => void;
   onOpenAgentSetup: (adapterID: string) => void;
   onOpenProjectRoster?: (projectID: string) => void;
   onOpenTask?: (taskID: string, runID?: string) => void;
@@ -82,6 +83,7 @@ export function ChatSidebar({
   onChooseWorkspace,
   onClose,
   closeButtonRef,
+  onAddProvider,
   onOpenAgentSetup,
   onOpenProjectRoster,
   onOpenTask,
@@ -230,6 +232,9 @@ export function ChatSidebar({
     : chat.state.agentWorkspace.trim();
   const useRosterButton = newChatAgentID === "hecate" && Boolean(projects.activeProjectID);
   const personalLaunch = newChatAgentID === "hecate" && !projects.activeProjectID;
+  const connectPersonal = personalLaunch && onAddProvider;
+  const showPersonalPolicy =
+    personalLaunch && (!connectPersonal || selectedHecatePreset || recoverableComposerDraft);
   const workspaceRequiredForNewChat = newChatAgentID !== "hecate" && !workspaceForNewChat;
   const projectRepair =
     workspaceRequiredForNewChat && projects.activeProjectID
@@ -357,11 +362,13 @@ export function ChatSidebar({
               : undefined
         }
         createLabel={
-          roster
-            ? "New project teammate conversation"
-            : workspaceRequiredForNewChat && !projectRepair
-              ? `Choose folder for ${chatAgentOption(newChatAgentID, agentAdapters).label}`
-              : undefined
+          connectPersonal
+            ? "Connect a model"
+            : roster
+              ? "New project teammate conversation"
+              : workspaceRequiredForNewChat && !projectRepair
+                ? `Choose folder for ${chatAgentOption(newChatAgentID, agentAdapters).label}`
+                : undefined
         }
         createDisabled={
           createDisabled || Boolean(projectRepair) || (Boolean(roster) && !activeProject)
@@ -369,18 +376,20 @@ export function ChatSidebar({
         createTitle={
           workspaceMutationPending
             ? "Wait for the workspace discard to finish"
-            : workspaceRequiredForNewChat
-              ? (projectRepair?.message ??
-                `${chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder on the selected runtime`)
-              : chatCreating || chatSessionCreateInFlight
-                ? "A new chat is already being created"
-                : attachmentTurnInFlight
-                  ? "Wait for the attachment response before starting a new chat"
-                  : ownershipMutationInFlight
-                    ? "Wait for the current chat ownership change to finish"
-                    : roster
-                      ? "Choose a teammate from this project’s roster"
-                      : undefined
+            : connectPersonal
+              ? "Add a model provider for your Personal teammate"
+              : workspaceRequiredForNewChat
+                ? (projectRepair?.message ??
+                  `${chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder on the selected runtime`)
+                : chatCreating || chatSessionCreateInFlight
+                  ? "A new chat is already being created"
+                  : attachmentTurnInFlight
+                    ? "Wait for the attachment response before starting a new chat"
+                    : ownershipMutationInFlight
+                      ? "Wait for the current chat ownership change to finish"
+                      : roster
+                        ? "Choose a teammate from this project’s roster"
+                        : undefined
         }
         onChange={(agentID) => chatActions.setNewChatAgent(agentID)}
         onSetupAgent={(adapterID) => {
@@ -399,6 +408,7 @@ export function ChatSidebar({
           }
           if (!statusForAgent(agentID).ready) return;
           if (agentID === "hecate") {
+            if (connectPersonal) return connectPersonal();
             if (!projects.activeProjectID) startTeammate({ teammateID: "personal" });
             else if (activeProject) roster?.toggle();
             return;
@@ -526,7 +536,7 @@ export function ChatSidebar({
                 ) : (
                   newChatButton()
                 )}
-                {personalLaunch && (
+                {showPersonalPolicy && (
                   <div
                     style={{
                       display: "grid",

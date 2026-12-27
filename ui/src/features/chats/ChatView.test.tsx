@@ -672,6 +672,45 @@ describe("ChatView input", () => {
     },
   };
 
+  it("offers only distinct detected agents and separates identity review from selection", async () => {
+    const onNavigate = vi.fn();
+    const setNewChatAgent = vi.fn();
+    const fixture = setup(
+      {
+        activeChatSession: null,
+        settingsConfig: { backend: "memory", providers: [], policy_rules: [], events: [] },
+        providerScopedModels: [],
+        agentAdapters: [
+          approvedGrokBuild,
+          { ...approvedGrokBuild, id: "cursor_agent", name: "Alias", alias_of: "grok_build" },
+          { ...approvedGrokBuild, id: "missing", name: "Missing", available: false },
+          {
+            ...approvedGrokBuild,
+            id: "claude_code",
+            name: "Claude Code",
+            executable_trust: { state: "changed" },
+          },
+        ],
+      },
+      { setNewChatAgent, createChatSession: vi.fn() },
+    );
+    const user = userEvent.setup();
+    render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, fixture));
+    const guide = within(screen.getByRole("region", { name: "Connection options" }));
+    expect(guide.queryByText("Alias")).toBeNull();
+    expect(guide.queryByText("Missing")).toBeNull();
+    await user.click(guide.getByRole("button", { name: "Review Claude Code" }));
+    expect(onNavigate).toHaveBeenCalledWith("connections");
+    expect(sessionStorage.getItem("hecate.connectionsFocus")).toBe(
+      "external-agents-adapter-claude_code",
+    );
+    sessionStorage.removeItem("hecate.connectionsFocus");
+    expect(setNewChatAgent).not.toHaveBeenCalled();
+    await user.click(guide.getByRole("button", { name: "Select Grok Build" }));
+    expect(setNewChatAgent).toHaveBeenCalledWith("grok_build");
+    expect(fixture.actions.createChatSession).not.toHaveBeenCalled();
+  });
+
   it.each([
     { projectAvailable: true, workspace: "" },
     { projectAvailable: false, workspace: "/unrelated" },
@@ -5136,22 +5175,32 @@ describe("ChatView input", () => {
     expect(screen.getByText("LM Studio endpoint already exists")).toBeTruthy();
   });
 
-  it("explains the managed workspace before the first Personal conversation", () => {
-    const { state, actions } = setup({
-      activeChatSession: null,
-      agentWorkspace: "",
-      settingsConfig: { backend: "memory", providers: [], policy_rules: [], events: [] },
-      providerScopedModels: [],
-      agentAdapters: [],
-    });
-    render(withRuntimeConsole(<ChatView />, { state, actions }));
-    const guide = within(screen.getByLabelText("Start checklist"));
-    expect(
-      guide.getByText("Your Personal teammate starts in an empty managed workspace."),
-    ).toBeVisible();
-    expect(guide.getByText("Managed")).toBeVisible();
+  it("sets up a provider in Teammates without creating a Personal conversation", async () => {
+    const { state, actions } = setup(
+      {
+        activeChatSession: null,
+        agentWorkspace: "",
+        settingsConfig: { backend: "memory", providers: [], policy_rules: [], events: [] },
+        providerScopedModels: [],
+        agentAdapters: [],
+      },
+      { createChatSession: vi.fn() },
+    );
+    const onNavigate = vi.fn();
+    const user = userEvent.setup();
+    render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, { state, actions }));
+    const guide = within(screen.getByRole("region", { name: "Connection options" }));
+    expect(guide.getByText(/Hecate creates a workspace for you/)).toBeVisible();
     expect(screen.queryByText("Hecate chat")).toBeNull();
     expect(screen.queryByRole("button", { name: /Choose folder/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New personal conversation" })).toBeNull();
+    await user.click(guide.getByRole("button", { name: "Add provider" }));
+    expect(await screen.findByRole("dialog", { name: "Add provider" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Connect a model" }));
+    expect(await screen.findByRole("dialog", { name: "Add provider" })).toBeVisible();
+    expect(actions.createChatSession).not.toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it("keeps the existing chat composer when providers and agents are unavailable", () => {

@@ -232,6 +232,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
 - In Teammates, use the shared agent-picker shell. **Hecate** is the built-in
   choice and owns provider/model selection. **New personal conversation** and
   implicit first send start with the Personal teammate outside projects.
+  Before the first provider is configured, open the existing provider dialog
+  in place on an unscoped Personal draft. Keep setup and repair reachable on
+  phones without creating a conversation. Use the same agent eligibility and
+  launch blockers as the picker. Direct identity review to the matching
+  Connections row. Selecting an approved app must never probe or launch it.
   **New project teammate conversation** requires a roster pick. Pass the
   reviewed teammate selection or an explicit External Agent through the sidebar.
   Confirm the owner and persistent mode before sending text or files.
