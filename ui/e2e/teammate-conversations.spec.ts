@@ -96,9 +96,18 @@ test("returning from Projects keeps the Personal draft and its sidebar together"
   await page.route(`/hecate/v1/projects/${project.id}`, (route) =>
     route.fulfill({ json: { object: "project", data: project } }),
   );
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.fulfill({ json: { object: "teammates", data: [] } }),
+  );
   await page.goto("/teammates");
-  await page.getByRole("button", { name: "New teammate conversation" }).click();
-  await page.getByRole("button", { name: "Personal teammate", exact: true }).click();
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: /^Profile for / }).click();
+  const created = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
+  );
+  await page.getByRole("dialog").getByRole("button", { name: "New conversation" }).click();
+  expect((await created).postDataJSON()).toMatchObject({ teammate_id: "personal" });
+  const conversation = page.getByRole("link", { name: /^Chat / });
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await message.fill("Keep this personal");
   await page.getByRole("link", { name: "Projects", exact: true }).click();
@@ -110,7 +119,7 @@ test("returning from Projects keeps the Personal draft and its sidebar together"
   await page.getByRole("link", { name: "Teammates", exact: true }).click();
   await expect(message).toHaveValue("Keep this personal");
   await expect(page.getByRole("button", { name: "Project No project" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Personal teammate/ })).toBeVisible();
+  await expect(conversation).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("hecate.project"))).toBe(project.id);
 
   await page.getByRole("button", { name: "Expand projects" }).click();
@@ -118,9 +127,9 @@ test("returning from Projects keeps the Personal draft and its sidebar together"
   await expect(
     page.getByRole("button", { name: "New project teammate conversation" }),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: /Personal teammate/ })).toHaveCount(0);
+  await expect(conversation).toHaveCount(0);
   await page.getByRole("button", { name: "Project No project" }).click();
-  await page.getByRole("link", { name: /Personal teammate/ }).click();
+  await conversation.click();
   await expect(message).toHaveValue("Keep this personal");
   expect(gateway.chatMessagePayloads).toEqual([]);
   expect(gateway.chatAttachmentUploads).toEqual([]);
