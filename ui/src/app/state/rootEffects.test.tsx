@@ -322,6 +322,67 @@ describe("RootEffects", () => {
     expect(queued).not.toHaveProperty("teammate_recall_token");
   });
 
+  it.each([
+    { tools: "basic", message: "", expected: "current" },
+    { tools: "none", message: "", expected: "unselected" },
+    { tools: "basic", message: "unsent draft", expected: "unselected" },
+  ])(
+    "fills only an empty Personal route with a usable default ($tools, draft '$message')",
+    ({ tools, message, expected }) => {
+      function Route() {
+        const { state } = useChat();
+        return <output aria-label="Model">{state.model || "unselected"}</output>;
+      }
+      const state = createRuntimeConsoleFixture({
+        providerFilter: "work",
+        model: "",
+        message,
+        models: [
+          {
+            id: "current",
+            owned_by: "work",
+            metadata: { provider: "work", default: true, capabilities: { tool_calling: tools } },
+          },
+        ],
+        settingsConfig: {
+          backend: "memory",
+          events: [],
+          policy_rules: [],
+          providers: [
+            {
+              id: "work",
+              name: "Work",
+              kind: "cloud",
+              protocol: "openai",
+              base_url: "",
+              credential_configured: true,
+            },
+          ],
+        },
+      });
+      const actions = {
+        ...createRuntimeConsoleActions(),
+        loadDashboard: vi.fn(async () => undefined),
+        loadProjects: vi.fn(async () => ({ status: "applied" as const })),
+      };
+      render(
+        withRuntimeConsole(
+          <CoordinatorOverridesProvider
+            value={{
+              dashboard: { loadDashboard: actions.loadDashboard },
+              projectsSlice: { loadProjects: actions.loadProjects },
+            }}
+          >
+            <RootEffects />
+            <Route />
+          </CoordinatorOverridesProvider>,
+          { state, actions },
+        ),
+      );
+      expect(screen.getByLabelText("Model")).toHaveTextContent(expected);
+    },
+  );
+
   it("keeps a retired teammate model when reopening a chat canonicalizes a unique provider alias", async () => {
     function Route() {
       const {

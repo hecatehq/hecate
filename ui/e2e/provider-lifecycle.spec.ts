@@ -1,8 +1,7 @@
-import { expect, test } from "./fixtures";
+import { expect, test, mockExecutableTrust, MOCK_TOOL_MODELS } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-// End-to-end UI flow: Teammates stays available in first-run mode, while the
-// Connections workspace owns provider create/delete state.
+// Teammates and Connections share provider setup. Connections also owns removal.
 // Pure UI — relies on the stateful create/delete mocks in fixtures.ts.
 
 async function expectComposerNotRunnable(page: Page) {
@@ -21,9 +20,8 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
 
-  // Default fixture starts empty. Teammates should stay useful by showing the
-  // provider onboarding surface after the operator starts a chat.
-  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
+  // Provider setup is available before creating a conversation.
+  await expect(page.getByRole("button", { name: "Connect a model" })).toBeVisible();
   await expect(
     page.getByText(/Connect a model or agent|No model provider configured/),
   ).toBeVisible();
@@ -47,7 +45,6 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   // the first-run provider discovery once configuration exists but no models
   // are routable yet.
   await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
-  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect(page.getByText(/Connect a model or agent|No routable model/)).toBeVisible();
   await expectComposerNotRunnable(page);
 
@@ -65,10 +62,114 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   // Teammates remains available after deleting the only configured provider by
   // returning to the same first-run setup surface.
   await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
-  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
   await expect(
     page.getByText(/Connect a model or agent|No model provider configured/),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: /Open Connections/i })).toBeVisible();
   await expectComposerNotRunnable(page);
+});
+
+test("first-run setup stays reachable on a phone and adds a provider in place", async ({
+  page,
+}) => {
+  const sessions: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("/chat/sessions"))
+      sessions.push(request.url());
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/teammates");
+  const add = page.getByRole("button", { name: "Add provider", exact: true });
+  await expect(add).toBeInViewport();
+  await page.getByRole("button", { name: "Back to teammates" }).click();
+  await expect(page.getByRole("button", { name: "Connect a model" })).toBeVisible();
+  await page.getByRole("button", { name: "Close teammates sidebar" }).click();
+  await add.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Ollama", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Add provider", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/teammates$/);
+  await expect(page.getByText("No routable model")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Connections" })).toBeVisible();
+  expect(sessions).toEqual([]);
+});
+
+test("first-run agent choices lead to the exact app review or folder without launching", async ({
+  page,
+}) => {
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/(agent-adapters|chat)\//.test(request.url()))
+      writes.push(request.url());
+  });
+  await page.route("/hecate/v1/agent-adapters*", (route) =>
+    route.fulfill({
+      json: {
+        object: "agent_adapters",
+        data: [
+          ["grok_build", "Grok Build", "grok"],
+          ["claude_code", "Claude Code", "claude"],
+        ].map(([id, name, command]) => ({
+          id,
+          name,
+          command,
+          kind: "acp",
+          available: true,
+          status: "available",
+          cost_mode: "external",
+          executable_trust: mockExecutableTrust(
+            id,
+            "/usr/local/bin/" + command,
+            id === "grok_build" ? "approved" : "unapproved",
+          ),
+        })),
+      },
+    }),
+  );
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Review Claude Code" }).click();
+  await expectConnectionsWorkspace(page);
+  await expect(page.getByTestId("external-agents-adapter-claude_code")).toBeFocused();
+  await page.getByRole("link", { name: "Teammates" }).click();
+  await page.getByRole("button", { name: "Select Grok Build" }).click();
+  await expect(page.getByRole("button", { name: "Choose folder for Grok Build" })).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test("saving a tool-capable cloud provider returns to the first message without sending it", async ({
+  page,
+}) => {
+  const sessions: string[] = [];
+  let created = false;
+  page.on("request", (request) => {
+    if (request.method() !== "POST") return;
+    if (request.url().endsWith("/settings/providers")) created = true;
+    if (request.url().includes("/chat/sessions")) sessions.push(request.url());
+  });
+  await page.route("/v1/models*", (route) =>
+    route.fulfill({
+      json: {
+        object: "list",
+        data: created
+          ? MOCK_TOOL_MODELS.filter((model) => model.metadata?.provider === "anthropic")
+          : [],
+      },
+    }),
+  );
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Add provider", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cloud", exact: true }).click();
+  await dialog.getByText("Anthropic", { exact: true }).click();
+  await dialog.locator("input[type='password']").fill("fixture-key");
+  await dialog.getByRole("button", { name: "Add provider", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/teammates$/);
+  await expect(
+    page.getByRole("button", { name: /Model picker: claude-sonnet-4-6/i }),
+  ).toBeVisible();
+  await page.getByRole("textbox", { name: "Message" }).fill("Help me write a checklist");
+  await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
+  expect(sessions).toEqual([]);
 });
