@@ -56,6 +56,8 @@ export function ChatDictationControl({
   onOpenConnections,
   onTranscript,
 }: ChatDictationControlProps) {
+  const [expanded, setExpanded] = useState(false);
+  const disclosureRef = useRef<HTMLButtonElement>(null);
   const [options, setOptions] = useState<DictationProviderOption[]>([]);
   const [selectedRouteID, setSelectedRouteID] = usePersistedState(
     DICTATION_ROUTE_STORAGE_KEY,
@@ -80,7 +82,7 @@ export function ChatDictationControl({
   const disabledRef = useRef(disabled);
   const captureGenerationRef = useRef(0);
   const onTranscriptRef = useRef(onTranscript);
-  const speechConstructor = browserSpeechRecognitionConstructor();
+  const speechConstructor = expanded ? browserSpeechRecognitionConstructor() : undefined;
   const speechLocale = browserSpeechLocale();
   const browserSpeechAvailable =
     window.isSecureContext !== false && speechConstructor !== undefined;
@@ -115,12 +117,14 @@ export function ChatDictationControl({
   }, [cancelActiveDictation, disabled]);
 
   useEffect(() => {
+    if (!expanded) return;
     const controller = new AbortController();
+    setOptions([]);
     setOptionsPhase("loading");
     setOptionsError("");
     void getDictationOptions(controller.signal)
       .then((response) => {
-        if (!mountedRef.current) return;
+        if (controller.signal.aborted || !mountedRef.current) return;
         setOptions(response.data);
         setOptionsPhase("ready");
       })
@@ -131,9 +135,9 @@ export function ChatDictationControl({
         }
       });
     return () => controller.abort();
-    // Options are a capability snapshot for this mount. Provider changes are
+    // Options are a snapshot for this disclosure. Provider changes are
     // re-fenced by the server immediately before audio disclosure.
-  }, [optionsRefresh]);
+  }, [expanded, optionsRefresh]);
 
   const routes = useMemo(
     () => buildDictationRoutes(options, browserSpeechAvailable),
@@ -141,10 +145,10 @@ export function ChatDictationControl({
   );
 
   useEffect(() => {
-    if (optionsPhase === "loading") return;
+    if (!expanded || optionsPhase === "loading") return;
     const resolved = resolveSelectedDictationRoute(selectedRouteID, routes);
     if (resolved !== selectedRouteID) setSelectedRouteID(resolved);
-  }, [optionsPhase, routes, selectedRouteID, setSelectedRouteID]);
+  }, [expanded, optionsPhase, routes, selectedRouteID, setSelectedRouteID]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -370,22 +374,43 @@ export function ChatDictationControl({
             ? "Transcribing…"
             : "Finishing dictation…"
           : "";
-  const statusNeedsVisualAttention = Boolean(error || phaseLabel || unavailable);
+  const disclosure = (
+    <button
+      ref={disclosureRef}
+      type="button"
+      className="btn btn-ghost btn-sm chat-composer-touch-action"
+      title={expanded ? "Hide dictation options" : "Dictation options"}
+      aria-label="Dictation options"
+      aria-expanded={expanded}
+      disabled={active || (disabled && !expanded)}
+      onClick={() => {
+        setError("");
+        setOptionsPhase("loading");
+        setExpanded(!expanded);
+      }}
+    >
+      <Icon d={expanded ? Icons.x : Icons.microphone} size={16} />
+    </button>
+  );
+
+  if (!expanded) return <div className="chat-composer-dictation">{disclosure}</div>;
 
   return (
     <div
       className="chat-composer-dictation"
       role="group"
       aria-label="Dictation"
-      style={{
-        color: "var(--t3)",
-        fontFamily: "var(--font-mono)",
-        fontSize: 10,
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || active) return;
+        event.stopPropagation();
+        setExpanded(false);
+        disclosureRef.current?.focus();
       }}
     >
+      {disclosure}
       <button
         type="button"
-        className="btn btn-ghost btn-sm chat-composer-touch-action chat-composer-dictation-toggle"
+        className="btn btn-ghost btn-sm chat-composer-touch-action"
         aria-label={phase === "recording" ? "Stop dictation recording" : "Start dictation"}
         aria-describedby={statusID}
         disabled={disabled || unavailable || phase === "requesting" || phase === "processing"}
@@ -439,9 +464,7 @@ export function ChatDictationControl({
         </label>
       )}
       <span
-        className={`chat-composer-dictation-status${
-          statusNeedsVisualAttention ? " chat-composer-dictation-status--active" : ""
-        }`}
+        className="chat-composer-dictation-status"
         id={statusID}
         aria-live="polite"
         role="status"
@@ -450,9 +473,8 @@ export function ChatDictationControl({
           color: error ? "var(--red)" : undefined,
         }}
       >
-        {error ||
-          phaseLabel ||
-          (unavailable ? unavailableMessage : (selectedRoute?.disclosure ?? unavailableMessage))}
+        {error && `${error} `}
+        {phaseLabel || unavailableMessage || selectedRoute?.disclosure}
       </span>
       {phase === "recording" && (
         <span

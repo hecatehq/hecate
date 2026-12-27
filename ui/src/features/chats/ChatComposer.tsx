@@ -1660,11 +1660,7 @@ export function ChatComposer(props: ChatComposerProps) {
                     ? goal.request.action === "continue"
                       ? "Add guidance for the next steps…"
                       : "Describe the goal and how to verify it…"
-                    : compactLayout
-                      ? "Message…"
-                      : modEnterMode
-                        ? `Message… (${modKey}+Enter to send)`
-                        : "Message… (Shift+Enter for newline)"
+                    : "Message…"
                 }
                 rows={1}
                 style={{
@@ -1674,9 +1670,9 @@ export function ChatComposer(props: ChatComposerProps) {
                   borderRadius: "var(--radius) var(--radius) 0 0",
                   color: "var(--t0)",
                   fontFamily: "var(--font-sans)",
-                  fontSize: 13,
+                  fontSize: 15,
                   boxSizing: "border-box",
-                  padding: "11px 12px 7px",
+                  padding: "12px 14px 7px",
                   outline: "none",
                   resize: "none",
                   lineHeight: 1.5,
@@ -1773,10 +1769,10 @@ export function ChatComposer(props: ChatComposerProps) {
                             : "Send message"
                   }
                   style={{
-                    width: 28,
-                    height: 28,
+                    width: 32,
+                    height: 32,
                     flexShrink: 0,
-                    borderRadius: "var(--radius-sm)",
+                    borderRadius: "50%",
                     background: !sendDisabled ? "var(--teal)" : "var(--bg4)",
                     border: "none",
                     cursor: !sendDisabled ? "pointer" : "default",
@@ -1997,6 +1993,11 @@ export function ChatComposer(props: ChatComposerProps) {
                 <button
                   type="button"
                   onClick={toggleModEnterMode}
+                  title={
+                    modEnterMode
+                      ? "Enter inserts a new line. Switch to Enter."
+                      : `Shift+Enter inserts a new line. Switch to ${modKey}+Enter.`
+                  }
                   style={{
                     fontFamily: "var(--font-mono)",
                     fontSize: 10,
