@@ -12,6 +12,7 @@ import (
 	acp "github.com/coder/acp-go-sdk"
 
 	"github.com/hecatehq/hecate/internal/agentcontrols"
+	"github.com/hecatehq/hecate/internal/remoteruntime"
 	"github.com/hecatehq/hecate/internal/telemetry"
 )
 
@@ -59,7 +60,9 @@ type ProbeResult struct {
 	SupportsLoadSession  bool              `json:"supports_load_session"`
 	AuthMethods          []ProbeAuthMethod `json:"auth_methods,omitempty"`
 	DurationMS           int64             `json:"duration_ms"`
-	Cause                error             `json:"-"`
+	// An explicit v2 auth/status answer is stronger evidence than a handshake.
+	verifiedAuthState string
+	Cause             error `json:"-"`
 }
 
 // ProbeAgentInfo keeps the health-probe name for the shared ACP implementation
@@ -193,7 +196,7 @@ func Probe(ctx context.Context, adapterID string) (res ProbeResult) {
 		closeCancel()
 	}()
 
-	conn := newGuardedACPProbeConnection(workspace, peer.stdin, peer.stdout)
+	conn := newAdapterProbeConnection(adapter, workspace, peer)
 
 	res.Stage = ProbeStageInitialize
 	initCtx, initCancel := context.WithTimeout(probeCtx, 10*time.Second)
@@ -225,6 +228,25 @@ func Probe(ctx context.Context, adapterID string) (res ProbeResult) {
 		return res
 	}
 	applyInitializeCapabilities(&res, initResp)
+
+	// Explicit local checks may ask the trusted, bound provider for coarse
+	// authentication evidence. Remote credentials have their own authority.
+	_, remote := remoteruntime.FromContext(ctx)
+	if v2, ok := conn.(*acpV2Connection); ok && !remote && initResp.AgentCapabilities.Auth.Status != nil {
+		statusCtx, stop := context.WithTimeout(probeCtx, 3*time.Second)
+		state, statusErr := v2.AuthStatus(statusCtx)
+		stop()
+		if statusErr == nil {
+			res.verifiedAuthState = state
+			if state == "unauthenticated" {
+				res.Status = ProbeStatusAuthRequired
+				res.Hint = adapterSignInHint(adapter)
+				res.Error = "Authentication required"
+				res.DurationMS = elapsedMS(start)
+				return res
+			}
+		}
+	}
 
 	res.Stage = ProbeStageNewSession
 	newCtx, newCancel := context.WithTimeout(probeCtx, 10*time.Second)
@@ -313,6 +335,14 @@ func trimStringPtr(value *string) string {
 func ApplyProbeCapabilities(status Status, result ProbeResult) Status {
 	if !result.CapabilitiesKnown {
 		return status
+	}
+	switch result.verifiedAuthState {
+	case "authenticated", "not_required":
+		status.AuthStatus = AuthStatusOK
+		status.AuthError = ""
+	case "unauthenticated":
+		status.AuthStatus = AuthStatusUnauthenticated
+		status.AuthError = result.Hint
 	}
 	status.SupportsAuthenticate = result.SupportsAuthenticate
 	status.SupportsLogout = result.SupportsLogout

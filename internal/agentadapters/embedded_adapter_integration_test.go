@@ -18,6 +18,7 @@ import (
 const fakeEmbeddedProviderConfigSuffix = ".hecate-provider.json"
 
 type fakeEmbeddedProviderConfig struct {
+	AuthStatus        string                          `json:"authStatus,omitempty"`
 	Command           string                          `json:"command"`
 	Capture           string                          `json:"capture"`
 	Output            string                          `json:"output"`
@@ -476,6 +477,25 @@ func runFakeEmbeddedProviderCLI(configPath string, args []string) int {
 		return 0
 	}
 	switch strings.Join(args, " ") {
+	case "login status":
+		if config.Command != "codex" {
+			return 92
+		}
+		if config.AuthStatus == "unauthenticated" {
+			fmt.Fprintln(os.Stderr, "Not logged in")
+			return 1
+		}
+		if config.AuthStatus == "authenticated" {
+			fmt.Fprintln(os.Stderr, "Logged in using fake-account-private")
+			return 0
+		}
+		return 92
+	case "auth status --json":
+		if config.Command != "claude" || config.AuthStatus == "" {
+			return 92
+		}
+		fmt.Fprintf(os.Stdout, `{"loggedIn":%t,"email":"fake-account-private"}`, config.AuthStatus == "authenticated")
+		return 0
 	case "login", "logout", "/login", "auth logout":
 		return 0
 	}

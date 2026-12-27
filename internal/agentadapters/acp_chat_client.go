@@ -220,6 +220,10 @@ func (c *acpChatClient) SessionUpdate(_ context.Context, params acp.SessionNotif
 }
 
 func (c *acpChatClient) RequestPermission(ctx context.Context, params acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+	return c.requestPermission(ctx, params, false)
+}
+
+func (c *acpChatClient) requestPermission(ctx context.Context, params acp.RequestPermissionRequest, once bool) (acp.RequestPermissionResponse, error) {
 	redactors := c.promptStageRedactors(c.currentTurn())
 	for _, redactor := range redactors {
 		safeParams, err := redactor.redactRequestPermission(params)
@@ -232,11 +236,15 @@ func (c *acpChatClient) RequestPermission(ctx context.Context, params acp.Reques
 	}
 	if c.coordinator != nil {
 		response, requestErr := c.coordinator.RequestPermission(ctx, RecordingContext{
-			SessionID: c.sessionID,
-			AdapterID: c.adapterID,
-			Workspace: c.workspace,
+			OneOperationOnly: once,
+			SessionID:        c.sessionID,
+			AdapterID:        c.adapterID,
+			Workspace:        c.workspace,
 		}, params)
 		return response, redactACPPromptStageError(redactors, requestErr)
+	}
+	if once {
+		return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Cancelled: &acp.RequestPermissionOutcomeCancelled{}}}, nil
 	}
 	// Legacy auto-approve fallback. Preserved for callers that
 	// construct an acpChatClient (or SessionManager) without an

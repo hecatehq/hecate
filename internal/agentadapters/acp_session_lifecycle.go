@@ -311,8 +311,10 @@ func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace,
 		}
 	}
 	session.nativeID = nativeID
+	session.configMu.Lock()
 	session.configOptions = configOptions
 	session.managedConfig = managedConfig
+	session.configMu.Unlock()
 	// Startup stderr is useful only while initialization and session/config
 	// selection can still fail. Wipe the bounded capture and turn its live
 	// runtime sink into a discard writer before any prompt content can reach the
@@ -375,6 +377,7 @@ func (s *acpSession) runTurnLocked(ctx context.Context, req RunRequest) (RunResu
 	turn.setActivityCallback(req.OnActivity)
 	turn.setTerminalActivityCallback(req.OnTerminalActivity)
 	turn.setTerminalClosedCallback(req.OnTerminalClosed)
+	turn.v2Owner = &v2ActivityOwner{message: req.ActivityMessageID, emit: req.OnScopedActivity, closed: req.OnScopedActivityClosed}
 	s.client.setTurn(turn)
 	defer s.client.clearTurn(turn)
 
@@ -459,7 +462,11 @@ func (s *acpSession) runTurnLocked(ctx context.Context, req RunRequest) (RunResu
 	runErr = turn.redactor().redactError(runErr)
 	output, raw, usage := turn.snapshot()
 	result, err := captureACPTurnResultWith(promptCtx, s.captureGitDiff, s.adapter, req, s.nativeID, stopReason, output, raw, usage, exitCode, started, completed, initialDiffStat, initialDiff, runErr)
-	result.promptCommandFailureLifecycle = turn.hasOnlyFailedPromptCommandLifecycle()
+	// Only the v1 command bridge can prove that a missing native session
+	// prevented execution. An idle v2 error follows successful insertion.
+	if _, v2 := s.conn.(*acpV2Connection); !v2 {
+		result.promptCommandFailureLifecycle = turn.hasOnlyFailedPromptCommandLifecycle()
+	}
 	result.AgentInfo = s.agentInfoSnapshot()
 	result.ConfigOptions = s.configOptionsSnapshot()
 	result.AvailableCommands, result.AvailableCommandsKnown = s.availableCommandsSnapshot()

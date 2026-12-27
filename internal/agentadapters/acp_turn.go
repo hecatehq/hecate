@@ -110,6 +110,7 @@ type acpTurn struct {
 	onTerminalActivity func(Activity)
 	onTerminalClosed   func(string)
 	terminalOutput     acpTerminalOutputLookup
+	v2Owner            *v2ActivityOwner
 	promptFiles        map[string][]byte
 	// promptRedactor intentionally outlives promptFiles. It contains only
 	// immutable path aliases, never prompt bodies, so originating terminal
@@ -178,7 +179,7 @@ func newACPTurn(maxOutput int64, onOutput func(string)) *acpTurn {
 	if maxOutput <= 0 {
 		maxOutput = 1024 * 1024
 	}
-	turn := &acpTurn{onOutput: onOutput}
+	turn := &acpTurn{onOutput: onOutput, v2Owner: &v2ActivityOwner{}}
 	turn.output.limit = maxOutput
 	turn.raw.limit = maxOutput
 	return turn

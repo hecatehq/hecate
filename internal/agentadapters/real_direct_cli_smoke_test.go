@@ -172,7 +172,7 @@ func TestRealACPCLIsSmoke(t *testing.T) {
 				t.Fatalf("Run(%s) with file did not reuse the prepared ACP session", adapterID)
 			}
 			if strings.TrimSpace(fileResult.Output) != testCase.fileToken {
-				t.Fatalf("Run(%s) with file returned %q, want %q", adapterID, strings.TrimSpace(fileResult.Output), testCase.fileToken)
+				t.Fatalf("Run(%s) with file returned unexpected output (%d bytes, stop=%q)", adapterID, len(fileResult.Output), fileResult.StopReason)
 			}
 		})
 	}
