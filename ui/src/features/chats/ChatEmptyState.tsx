@@ -372,7 +372,7 @@ function buildStartGuideItems({
         ? personalRemoteAgentLogin
           ? "Use this Mac's configured CLI sign-ins; credentials stay on the Mac."
           : "Configure a remote-safe agent credential in Connections."
-        : "Review an installed coding agent in Connections, then choose its workspace.",
+        : "Use Codex, Claude Code, or Grok Build once ready.",
       icon: Icons.terminal,
       label: "Agents",
       status: agentFound ? "Found" : agentAdapters.length > 0 ? "Setup" : "Unavailable",
