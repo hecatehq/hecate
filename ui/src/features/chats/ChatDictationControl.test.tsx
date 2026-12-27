@@ -1,6 +1,6 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createDictationTranscription, getDictationOptions } from "../../lib/api";
@@ -92,9 +92,45 @@ afterEach(() => {
   }
 });
 
+function renderOptions(element: ReactElement) {
+  const view = render(element);
+  fireEvent.click(screen.getByRole("button", { name: "Dictation options" }));
+  return view;
+}
+
 describe("ChatDictationControl", () => {
-  it("defaults to the server's local-first route and explains disclosure", async () => {
+  it("only checks routes on request, with no microphone access until Start", async () => {
+    const user = userEvent.setup();
+    const microphone = vi.spyOn(navigator.mediaDevices, "getUserMedia");
     render(<ChatDictationControl onTranscript={vi.fn()} />);
+    const toggle = screen.getByRole("button", { name: "Dictation options" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(getDictationOptions).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Start dictation" })).toBeNull();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const route = await screen.findByRole("combobox", { name: "Dictation route" });
+    expect(screen.getByRole("status")).toHaveTextContent("Audio goes only to localai");
+    expect(microphone).not.toHaveBeenCalled();
+    route.focus();
+    await user.keyboard("{Escape}");
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(route).not.toBeInTheDocument();
+
+    vi.mocked(getDictationOptions).mockRejectedValueOnce(new Error("network unavailable"));
+    await user.click(toggle);
+    expect(
+      await screen.findByRole("button", { name: "Retry dictation route check" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start dictation" })).toBeDisabled();
+    expect(getDictationOptions).toHaveBeenCalledTimes(2);
+    expect(microphone).not.toHaveBeenCalled();
+  });
+
+  it("defaults to the server's local-first route and explains disclosure", async () => {
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
 
     const provider = await screen.findByRole("combobox", { name: "Dictation route" });
     await waitFor(() => expect(provider).toHaveValue("provider:localai"));
@@ -115,7 +151,7 @@ describe("ChatDictationControl", () => {
       value: BrowserSpeechRecognitionWithUnsafeProbe,
     });
 
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
 
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Dictation route" })).toHaveValue(
@@ -128,7 +164,7 @@ describe("ChatDictationControl", () => {
   it("migrates and preserves a saved provider instead of silently switching locality", async () => {
     localStorage.setItem("hecate.dictationProvider", "openai");
     installSpeechRecognitionMocks();
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
 
     const route = await screen.findByRole("combobox", { name: "Dictation route" });
     await waitFor(() => expect(route).toHaveValue("provider:openai"));
@@ -143,7 +179,7 @@ describe("ChatDictationControl", () => {
   it("preserves a saved browser-managed route instead of selecting a provider", async () => {
     localStorage.setItem("hecate.dictationProvider", BROWSER_SPEECH_ROUTE_ID);
     installSpeechRecognitionMocks();
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
 
     const route = await screen.findByRole("combobox", { name: "Dictation route" });
     await waitFor(() => expect(route).toHaveValue(BROWSER_SPEECH_ROUTE_ID));
@@ -156,7 +192,7 @@ describe("ChatDictationControl", () => {
   it("keeps a retired on-device choice blocked without silently selecting a cloud route", async () => {
     localStorage.setItem("hecate.dictationProvider", "client:web-speech:on-device");
     installSpeechRecognitionMocks();
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
 
     const route = await screen.findByRole("combobox", { name: "Dictation route" });
     await waitFor(() => expect(route).toHaveValue(""));
@@ -174,7 +210,9 @@ describe("ChatDictationControl", () => {
     });
     const onOpenConnections = vi.fn();
     const user = userEvent.setup();
-    render(<ChatDictationControl onOpenConnections={onOpenConnections} onTranscript={vi.fn()} />);
+    renderOptions(
+      <ChatDictationControl onOpenConnections={onOpenConnections} onTranscript={vi.fn()} />,
+    );
 
     const button = await screen.findByRole("button", { name: "Start dictation" });
     expect(button).toBeDisabled();
@@ -198,7 +236,7 @@ describe("ChatDictationControl", () => {
         },
       ],
     });
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
 
     const button = await screen.findByRole("button", { name: "Start dictation" });
     expect(button).toBeDisabled();
@@ -213,7 +251,7 @@ describe("ChatDictationControl", () => {
       object: "dictation_options",
       data: [localOption],
     });
-    render(<ChatDictationControl onOpenConnections={vi.fn()} onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onOpenConnections={vi.fn()} onTranscript={vi.fn()} />);
 
     const button = await screen.findByRole("button", { name: "Start dictation" });
     expect(button).toBeDisabled();
@@ -233,7 +271,7 @@ describe("ChatDictationControl", () => {
         data: [localOption],
       });
     const user = userEvent.setup();
-    render(<ChatDictationControl onOpenConnections={vi.fn()} onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onOpenConnections={vi.fn()} onTranscript={vi.fn()} />);
 
     const button = await screen.findByRole("button", { name: "Start dictation" });
     expect(button).toBeDisabled();
@@ -254,7 +292,7 @@ describe("ChatDictationControl", () => {
     installSpeechRecognitionMocks();
     vi.mocked(getDictationOptions).mockRejectedValue(new Error("network unavailable"));
     const user = userEvent.setup();
-    render(<ChatDictationControl onOpenConnections={vi.fn()} onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onOpenConnections={vi.fn()} onTranscript={vi.fn()} />);
 
     const route = await screen.findByRole("combobox", { name: "Dictation route" });
     await waitFor(() => expect(route).toHaveValue(BROWSER_SPEECH_ROUTE_ID));
@@ -262,6 +300,8 @@ describe("ChatDictationControl", () => {
 
     await user.click(screen.getByRole("button", { name: "Start dictation" }));
 
+    expect(screen.getByRole("button", { name: "Dictation options" })).toBeDisabled();
+    await user.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: "Stop dictation recording" })).toBeEnabled();
     expect(screen.getByLabelText(/^Dictation duration /)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Retry dictation route check" })).toBeNull();
@@ -269,7 +309,7 @@ describe("ChatDictationControl", () => {
 
   it("explains that non-secure web origins cannot request a microphone", async () => {
     Object.defineProperty(window, "isSecureContext", { configurable: true, value: false });
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
 
     const button = await screen.findByRole("button", { name: "Start dictation" });
     expect(button).toBeDisabled();
@@ -284,7 +324,7 @@ describe("ChatDictationControl", () => {
     const stopTrack = installRecorderMocks();
     const onTranscript = vi.fn();
     const user = userEvent.setup();
-    render(<ChatDictationControl onTranscript={onTranscript} />);
+    renderOptions(<ChatDictationControl onTranscript={onTranscript} />);
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Dictation route" })).toHaveValue(
         "provider:localai",
@@ -308,7 +348,7 @@ describe("ChatDictationControl", () => {
   it("keeps recording duration out of live status announcements", async () => {
     installRecorderMocks();
     const user = userEvent.setup();
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Dictation route" })).toHaveValue(
         "provider:localai",
@@ -325,7 +365,7 @@ describe("ChatDictationControl", () => {
   it("stops the microphone and does not disclose audio after unmount", async () => {
     const stopTrack = installRecorderMocks();
     const user = userEvent.setup();
-    const { unmount } = render(<ChatDictationControl onTranscript={vi.fn()} />);
+    const { unmount } = renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Dictation route" })).toHaveValue(
         "provider:localai",
@@ -344,7 +384,7 @@ describe("ChatDictationControl", () => {
     const stopTrack = installRecorderMocks();
     const onTranscript = vi.fn();
     const user = userEvent.setup();
-    const { rerender } = render(
+    const { rerender } = renderOptions(
       <ChatDictationControl disabled={false} onTranscript={onTranscript} />,
     );
     await waitFor(() =>
@@ -376,7 +416,7 @@ describe("ChatDictationControl", () => {
     const recorderStart = vi.spyOn(MockMediaRecorder.prototype, "start");
     const onTranscript = vi.fn();
     const user = userEvent.setup();
-    const { rerender } = render(
+    const { rerender } = renderOptions(
       <ChatDictationControl disabled={false} onTranscript={onTranscript} />,
     );
     await waitFor(() =>
@@ -414,7 +454,7 @@ describe("ChatDictationControl", () => {
     });
     const onTranscript = vi.fn();
     const user = userEvent.setup();
-    const { rerender } = render(
+    const { rerender } = renderOptions(
       <ChatDictationControl disabled={false} onTranscript={onTranscript} />,
     );
     await waitFor(() =>
@@ -456,7 +496,7 @@ describe("ChatDictationControl", () => {
     vi.mocked(createDictationTranscription).mockReturnValue(transcription);
     const onTranscript = vi.fn();
     const user = userEvent.setup();
-    const { rerender } = render(
+    const { rerender } = renderOptions(
       <ChatDictationControl disabled={false} onTranscript={onTranscript} />,
     );
     await waitFor(() =>
@@ -493,7 +533,7 @@ describe("ChatDictationControl", () => {
       },
     });
     const user = userEvent.setup();
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Dictation route" })).toHaveValue(
         "provider:localai",
@@ -515,7 +555,7 @@ describe("ChatDictationControl", () => {
       },
     });
     const user = userEvent.setup();
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Dictation route" })).toHaveValue(
         "provider:localai",
@@ -534,7 +574,7 @@ describe("ChatDictationControl", () => {
     vi.spyOn(window.navigator, "platform", "get").mockReturnValue("MacIntel");
     const speech = installSpeechRecognitionMocks();
     const user = userEvent.setup();
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
     const route = await screen.findByRole("combobox", { name: "Dictation route" });
     await user.selectOptions(route, BROWSER_SPEECH_ROUTE_ID);
     await user.click(screen.getByRole("button", { name: "Start dictation" }));
@@ -551,7 +591,7 @@ describe("ChatDictationControl", () => {
     const speech = installSpeechRecognitionMocks();
     const onTranscript = vi.fn();
     const user = userEvent.setup();
-    render(<ChatDictationControl onTranscript={onTranscript} />);
+    renderOptions(<ChatDictationControl onTranscript={onTranscript} />);
 
     const route = await screen.findByRole("combobox", { name: "Dictation route" });
     expect(route).toHaveValue("");
@@ -581,7 +621,7 @@ describe("ChatDictationControl", () => {
     const speech = installSpeechRecognitionMocks();
     const onTranscript = vi.fn();
     const user = userEvent.setup();
-    const { unmount } = render(<ChatDictationControl onTranscript={onTranscript} />);
+    const { unmount } = renderOptions(<ChatDictationControl onTranscript={onTranscript} />);
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Dictation route" })).toHaveValue(
         BROWSER_SPEECH_ROUTE_ID,
@@ -605,7 +645,7 @@ describe("ChatDictationControl", () => {
     const speech = installSpeechRecognitionMocks();
     const onTranscript = vi.fn();
     const user = userEvent.setup();
-    const { rerender } = render(
+    const { rerender } = renderOptions(
       <ChatDictationControl disabled={false} onTranscript={onTranscript} />,
     );
     await waitFor(() =>
@@ -629,7 +669,7 @@ describe("ChatDictationControl", () => {
     vi.mocked(getDictationOptions).mockResolvedValue({ object: "dictation_options", data: [] });
     const speech = installSpeechRecognitionMocks();
     const user = userEvent.setup();
-    render(<ChatDictationControl onTranscript={vi.fn()} />);
+    renderOptions(<ChatDictationControl onTranscript={vi.fn()} />);
     const route = await screen.findByRole("combobox", { name: "Dictation route" });
     await user.selectOptions(route, BROWSER_SPEECH_ROUTE_ID);
     await user.click(screen.getByRole("button", { name: "Start dictation" }));
@@ -662,7 +702,7 @@ describe("ChatDictationControl", () => {
       );
     }
 
-    render(<EditableDraftHarness />);
+    renderOptions(<EditableDraftHarness />);
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Dictation route" })).toHaveValue(
         BROWSER_SPEECH_ROUTE_ID,

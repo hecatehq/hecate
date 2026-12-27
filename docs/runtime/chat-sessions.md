@@ -940,6 +940,10 @@ server or browser state because it fails closed before mutation.
 
 ### Dictation
 
+Choose **Dictation options** (the microphone) to check speech routes.
+Review the selected route before choosing **Start dictation**. Opening
+options never records audio. Press Escape to close the options while idle.
+
 The chat composer can turn speech into editable draft text for Hecate Chat,
 direct-model chat, or an External Agent chat. Dictation is not part of the chat
 execution route. The route selector can contain two route classes:

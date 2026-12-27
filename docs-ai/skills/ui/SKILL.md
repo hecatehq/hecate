@@ -911,6 +911,9 @@ Tests use `withRuntimeConsole(ui, fixture)` from `src/test/runtime-console-rende
 provider-transcription request lifecycle; `ChatComposer` owns only insertion
 into the editable message. Keep these boundaries when changing dictation:
 
+- load routes only when the operator opens **Dictation options**. Keep file
+  and send controls available. Show consent before recording, keep active
+  status and stop controls visible and restore focus on idle dismissal.
 - build one typed route list from the `/hecate/v1/dictation/options` provider
   snapshot plus the presence of a client Web Speech constructor. When no route
   has been saved, prefer the first available provider (the backend orders
