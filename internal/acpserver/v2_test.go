@@ -301,3 +301,78 @@ func TestV2CancelOwnsContinuationDuringStartup(t *testing.T) {
 		t.Fatalf("wrong cancellation generation: %#v calls=%d", rt.cancelledRuns, rt.cancelCalls)
 	}
 }
+
+func TestV2LargeWorkspacePromptStreamsPrivateReplay(t *testing.T) {
+	rt := &fakeRuntime{events: map[string][]RunEvent{"run_1": {{Sequence: 1, Type: "run.finished"}}}}
+	a := testV2Agent(t, rt)
+	c := openV2Agent(t, a)
+	cwd := t.TempDir()
+	file := filepath.Join(cwd, "private-name.txt")
+	if err := os.WriteFile(file, []byte("private file content"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	id := createTestSession(t, c, cwd)
+	text := strings.Repeat("x✓", 40000)
+	input := []map[string]string{
+		{"type": "text", "text": text},
+		{"type": "resource_link", "name": "private-name.txt", "uri": localFileURI(file)},
+	}
+	first := c.Request("p", "session/prompt", map[string]any{"sessionId": id, "prompt": input}, 3*time.Second)
+	var receipt struct{ MessageID string }
+	first[len(first)-1].ResultInto(t, &receipt)
+	untilV2Idle(t, c, first, "end_turn")
+	replay := c.Request("r", "session/resume", map[string]any{"sessionId": id, "cwd": cwd, "replayFrom": map[string]string{"type": "start"}}, 3*time.Second)
+	for _, tc := range []struct {
+		name   string
+		frames []acptest.Response
+	}{{"live", first}, {"replay", replay}} {
+		var content strings.Builder
+		var reset bool
+		for _, frame := range tc.frames {
+			if frame.Error != nil {
+				t.Fatal(frame.Error)
+			}
+			if frame.Method != "session/update" {
+				continue
+			}
+			raw := string(frame.Params)
+			if strings.Contains(raw, "private-name.txt") || strings.Contains(raw, "private file content") || strings.Contains(raw, "file://") {
+				t.Fatalf("private attachment exposed during %s", tc.name)
+			}
+			var p struct {
+				Update struct {
+					SessionUpdate, MessageID string
+					Content                  json.RawMessage
+				}
+			}
+			frame.ParamsInto(t, &p)
+			u := p.Update
+			if u.SessionUpdate != "user_message" && u.SessionUpdate != "user_message_chunk" {
+				continue
+			}
+			if receipt.MessageID == "" || u.MessageID != receipt.MessageID {
+				t.Fatal("insertion identity changed")
+			}
+			if u.SessionUpdate == "user_message" {
+				if string(u.Content) != "[]" || content.Len() != 0 {
+					t.Fatal("expected a reset before replayed chunks")
+				}
+				reset = true
+				continue
+			}
+			var block struct{ Type, Text string }
+			if json.Unmarshal(u.Content, &block) != nil || block.Type != "text" {
+				t.Fatal("invalid chunk")
+			}
+			content.WriteString(block.Text)
+		}
+		if tc.name == "replay" && !reset || content.String() != text+"[attachment]" {
+			t.Fatalf("unexpected %s user content (%d bytes)", tc.name, content.Len())
+		}
+	}
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if len(rt.created) != 1 || rt.startCalls != 1 || !strings.HasPrefix(rt.created[0].Prompt, text+"\n\n") || !strings.Contains(rt.created[0].Prompt, "private-name.txt") {
+		t.Fatal("chunking or replay changed the original native invocation")
+	}
+}
