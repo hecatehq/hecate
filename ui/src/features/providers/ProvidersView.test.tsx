@@ -273,7 +273,10 @@ describe("ProvidersView add provider modal", () => {
       settingsConfig: emptySettingsConfig(),
       providers: [],
     });
-    const actions = createRuntimeConsoleActions();
+    const actions = {
+      ...createRuntimeConsoleActions(),
+      createProvider: vi.fn(async () => undefined),
+    };
     render(withRuntimeConsole(<ProvidersView />, { state, actions }));
     return { actions };
   }
@@ -299,7 +302,7 @@ describe("ProvidersView add provider modal", () => {
 
     expect(screen.getByLabelText("Name")).toHaveValue("Anthropic");
     expect(screen.getByLabelText(/Custom name/i)).toBeEnabled();
-    expect(screen.getByLabelText("API Key")).toHaveAttribute("type", "password");
+    expect(screen.getByLabelText(/^API Key/i)).toHaveAttribute("type", "password");
   });
 
   it("opens the modal on Cloud and skips local discovery in remote runtime mode", async () => {
@@ -395,13 +398,20 @@ describe("ProvidersView add provider modal", () => {
     await user.click(screen.getByText("Cloud"));
     await user.click(screen.getByText("Anthropic"));
 
-    const apiKeyInput = screen.getByPlaceholderText("sk-…") as HTMLInputElement;
-    await user.type(apiKeyInput, "sk-test");
+    const apiKeyInput = screen.getByLabelText(/^API Key/i) as HTMLInputElement;
+    const add = within(screen.getByRole("dialog")).getByRole("button", { name: "Add provider" });
+    expect(apiKeyInput).toBeRequired();
+    expect(add).toBeDisabled();
+    await user.type(apiKeyInput, "   ");
+    expect(apiKeyInput).toHaveAccessibleDescription(/contains only spaces/);
+    expect(add).toBeDisabled();
+    await user.click(add);
+    expect(createProvider).not.toHaveBeenCalled();
+    await user.type(apiKeyInput, "sk-test ");
+    expect(apiKeyInput).toBeValid();
+    expect(add).toBeEnabled();
 
-    // The "Add provider" button inside the form has identical text to the
-    // header button — pick the last one in DOM order, which is the form CTA.
-    const addButtons = screen.getAllByText("Add provider");
-    await user.click(addButtons[addButtons.length - 1]);
+    await user.click(add);
 
     await waitFor(() => {
       expect(createProvider).toHaveBeenCalledWith(
@@ -423,12 +433,39 @@ describe("ProvidersView add provider modal", () => {
     await user.click(screen.getByText("Cloud"));
     await user.click(screen.getByText("Anthropic"));
 
-    const apiKeyInput = screen.getByPlaceholderText("sk-…") as HTMLInputElement;
+    const apiKeyInput = screen.getByLabelText(/^API Key/i) as HTMLInputElement;
 
     expect(apiKeyInput.name).toBe("hecate-provider-api-key");
     expect(apiKeyInput.autocomplete).toBe("new-password");
     expect(apiKeyInput).toHaveAttribute("data-1p-ignore", "true");
     expect(apiKeyInput).toHaveAttribute("data-lpignore", "true");
+  });
+
+  it("requires a key for a custom cloud endpoint and resets it when switching to local", async () => {
+    const { actions } = openAddModal();
+    const user = userEvent.setup();
+    await user.click(screen.getAllByText("Add provider")[0]);
+    const dialog = within(screen.getByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Cloud" }));
+    await user.click(dialog.getByText("Custom"));
+    fireEvent.change(dialog.getByLabelText("Endpoint URL"), {
+      target: { value: "https://api.example/v1" },
+    });
+    const add = dialog.getByRole("button", { name: "Add provider" });
+    expect(add).toBeDisabled();
+    const key = dialog.getByLabelText(/^API Key/i);
+    expect(key).toBeRequired();
+    fireEvent.change(key, { target: { value: "test-key" } });
+    expect(add).toBeEnabled();
+
+    await user.click(dialog.getByRole("button", { name: "All providers" }));
+    await user.click(dialog.getByRole("button", { name: "Local" }));
+    await user.click(dialog.getByText("Ollama"));
+    expect(dialog.queryByLabelText(/^API Key/i)).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "Add provider" }));
+    expect(actions.createProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "local", api_key: undefined }),
+    );
   });
 
   it("custom flow leaves the Name input editable", async () => {
@@ -457,7 +494,7 @@ describe("ProvidersView add provider modal", () => {
     await user.click(screen.getAllByText("Add provider")[0]);
     await user.click(screen.getByText("Cloud"));
     await user.click(screen.getByText("Anthropic"));
-    await user.type(screen.getByPlaceholderText("sk-…"), "sk-test");
+    await user.type(screen.getByLabelText(/^API Key/i), "sk-test");
     const addButtons = screen.getAllByText("Add provider");
     await user.click(addButtons[addButtons.length - 1]);
 
@@ -1571,6 +1608,7 @@ describe("ProvidersView table renders", () => {
     await user.click(screen.getByRole("button", { name: "Cloud" }));
     await user.click(within(screen.getByRole("dialog")).getByText("Anthropic", { exact: true }));
 
+    fireEvent.change(screen.getByLabelText(/^API Key/i), { target: { value: "sk-test" } });
     const customNameInput = screen.getByPlaceholderText(/Prod, Dev, Staging/i);
     fireEvent.change(customNameInput, { target: { value: "Dev" } });
 
