@@ -72,6 +72,7 @@ test("passive discovery and app approval unlock folder selection without a check
                 status: "available",
                 error: "",
                 path: appPath,
+                adapter_version: "1.2.3",
                 executable_trust: trust,
               }
             : adapter,
@@ -91,7 +92,17 @@ test("passive discovery and app approval unlock folder selection without a check
   await page.getByRole("button", { name: "Refresh external-agent discovery" }).click();
   const found = page.getByRole("group", { name: "Codex", exact: true });
   await expect(page.getByText("1 detected", { exact: true })).toBeVisible();
-  await expect(found).toContainText(`last discovered path ${appPath}`);
+  await expect(found.getByText(`last discovered path ${appPath}`)).toBeVisible();
+  await expect(found.getByText(`canonical path ${appPath}`)).toBeVisible();
+  const nextStep = found.getByText(/In Teammates, choose Codex/);
+  await expect(nextStep).toHaveCount(0);
+  const details = found.getByLabel("Technical details for Codex");
+  const version = found.getByText("1.2.3", { exact: true });
+  await expect(version).toBeHidden();
+  await details.press("Enter");
+  await expect(version).toBeVisible();
+  await details.press("Space");
+  await expect(version).toBeHidden();
   await expect(found.getByRole("button", { name: /^Check for/ })).toBeDisabled();
   await expect(missing).toBeHidden();
   await page.getByText(/Other supported agents/).press("Enter");
@@ -100,6 +111,7 @@ test("passive discovery and app approval unlock folder selection without a check
 
   await found.getByRole("button", { name: "Approve app for Codex" }).click();
   await expect(found.getByRole("button", { name: /^Check for/ })).toBeEnabled();
+  await expect(nextStep).toBeVisible();
   await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
   await page.getByRole("button", { name: /^Choose agent for new / }).click();
   await page.getByRole("option", { name: /^Codex/ }).click();

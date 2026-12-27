@@ -25,8 +25,10 @@ Hecate uses a vendor-neutral provider layer at the runtime boundary. It treats O
 
 Hecate discovers installed agents without running them. Once it finds a local
 app, expand **Other supported agents** for installation help with missing
-apps. Use **Refresh** after installing one. **Check** is optional and may
-run the approved app in a temporary session without sending a prompt.
+apps. Use **Refresh** after installing one. Expand **Technical details** for
+versions, ACP capabilities and results from previous checks. Opening these
+details never runs the app. **Check** is optional and may run the approved
+app in a temporary session without sending a prompt.
 
 ## Adding a provider
 

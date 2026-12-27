@@ -940,7 +940,7 @@ function AdapterStatusSection({
     <div style={{ marginBottom: 24 }} data-testid="external-agents-adapters">
       <SectionHeader
         title="External agents"
-        description="Refresh finds installed apps without running them. Review and approve an app, then choose it and a folder in Teammates. Check is optional and may run the approved app in a temporary ACP session without sending a prompt."
+        description="Review the path and fingerprint before you approve an app. Refresh finds installed apps without running them. Check is optional and may run the approved app in a temporary ACP session without sending a prompt."
         meta={remoteRuntime ? undefined : `${detected} detected`}
         actions={
           <button
@@ -987,6 +987,16 @@ function AdapterStatusSection({
     </div>
   );
 }
+
+const adapterMetadataStyle = {
+  display: "flex",
+  flexWrap: "wrap",
+  gap: 8,
+  overflowWrap: "anywhere",
+  fontFamily: "var(--font-mono)",
+  fontSize: 10,
+  color: "var(--t3)",
+} as const;
 
 function AdapterStatusRow({
   adapter,
@@ -1154,35 +1164,7 @@ function AdapterStatusRow({
             </span>
           )}
         </div>
-        <div
-          className="external-agent-metadata"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 8,
-            fontFamily: "var(--font-mono)",
-            fontSize: 10,
-            color: "var(--t3)",
-          }}
-        >
-          {adapter.command && (
-            <span>
-              command <span style={{ color: "var(--t1)" }}>{adapter.command}</span>
-            </span>
-          )}
-          <span>
-            id <span style={{ color: "var(--t1)" }}>{adapter.id}</span>
-          </span>
-          {adapter.adapter_version && (
-            <span>
-              adapter <span style={{ color: "var(--t1)" }}>{adapter.adapter_version}</span>
-            </span>
-          )}
-          {adapter.agent_version && (
-            <span>
-              agent <span style={{ color: "var(--t1)" }}>{adapter.agent_version}</span>
-            </span>
-          )}
+        <div className="external-agent-metadata" style={adapterMetadataStyle}>
           {showAuthMetadata && (
             <span>
               auth <span style={{ color: "var(--t1)" }}>{readiness.authStatus}</span>
@@ -1198,28 +1180,7 @@ function AdapterStatusRow({
               last check path <span style={{ color: "var(--t1)" }}>{checkPath}</span>
             </span>
           )}
-          {showHealthDuration && health?.duration_ms !== undefined && (
-            <span>{health.duration_ms} ms</span>
-          )}
-          {showAgentInfo && (
-            <span>
-              reports <span style={{ color: "var(--t1)" }}>{agentInfoLabel}</span>
-            </span>
-          )}
-          {showHealthCapabilities && health && (
-            <span>
-              load session{" "}
-              <span style={{ color: "var(--t1)" }}>
-                {health.supports_load_session === true ? "yes" : "no"}
-              </span>
-            </span>
-          )}
         </div>
-        <AdapterCapabilitiesSummary
-          adapter={adapter}
-          health={health}
-          remoteRuntime={remoteRuntime}
-        />
         {adapter.id === "cursor_agent" && adapter.alias_of === "grok_build" && (
           <div style={{ marginTop: 6, color: "var(--t2)", fontSize: 12 }}>
             This cursor-agent command points to Grok Build. Use Grok Build for new chats. Existing
@@ -1321,6 +1282,64 @@ function AdapterStatusRow({
             credentials for hosted sessions instead.
           </div>
         )}
+        {!readiness.needsRepair &&
+          isExternalAgentChoice(adapter) &&
+          !trustLoading &&
+          !showRemoteCredentialSetup &&
+          !visibleCheckError && (
+            <div style={{ marginTop: 6, color: "var(--t1)", fontSize: 12, lineHeight: 1.4 }}>
+              In Teammates, choose {adapterName} from the new conversation menu and select a folder.
+            </div>
+          )}
+        <details style={{ marginTop: 6 }}>
+          <summary
+            aria-label={`Technical details for ${adapterName}`}
+            style={{ cursor: "pointer", color: "var(--t2)", fontSize: 12, padding: "4px 0" }}
+          >
+            Technical details
+          </summary>
+          <div className="external-agent-metadata" style={adapterMetadataStyle}>
+            {adapter.command && (
+              <span>
+                command <span style={{ color: "var(--t1)" }}>{adapter.command}</span>
+              </span>
+            )}
+            <span>
+              id <span style={{ color: "var(--t1)" }}>{adapter.id}</span>
+            </span>
+            {adapter.adapter_version && (
+              <span>
+                adapter <span style={{ color: "var(--t1)" }}>{adapter.adapter_version}</span>
+              </span>
+            )}
+            {adapter.agent_version && (
+              <span>
+                agent <span style={{ color: "var(--t1)" }}>{adapter.agent_version}</span>
+              </span>
+            )}
+            {showHealthDuration && health?.duration_ms !== undefined && (
+              <span>{health.duration_ms} ms</span>
+            )}
+            {showAgentInfo && (
+              <span>
+                reports <span style={{ color: "var(--t1)" }}>{agentInfoLabel}</span>
+              </span>
+            )}
+            {showHealthCapabilities && health && (
+              <span>
+                load session{" "}
+                <span style={{ color: "var(--t1)" }}>
+                  {health.supports_load_session === true ? "yes" : "no"}
+                </span>
+              </span>
+            )}
+          </div>
+          <AdapterCapabilitiesSummary
+            adapter={adapter}
+            health={health}
+            remoteRuntime={remoteRuntime}
+          />
+        </details>
       </div>
       <div
         style={{
