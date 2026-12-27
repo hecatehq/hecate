@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -227,4 +228,76 @@ func TestV2NativeOperatorStopIsCancelled(t *testing.T) {
 	c := openV2Agent(t, testV2Agent(t, runtime))
 	id := createTestSession(t, c, t.TempDir())
 	untilV2Idle(t, c, c.PromptText("p", id, "stop in console", time.Second), "cancelled")
+}
+
+type pendingContinuation struct {
+	*fakeRuntime
+	enter   chan struct{}
+	release <-chan struct{}
+}
+
+func (rt *pendingContinuation) ContinueTask(ctx context.Context, taskID, runID, prompt string) (Run, error) {
+	close(rt.enter)
+	select {
+	case <-rt.release:
+		return rt.fakeRuntime.ContinueTask(ctx, taskID, runID, prompt)
+	case <-ctx.Done():
+		return Run{}, ctx.Err()
+	}
+}
+
+func TestV2CancelOwnsContinuationDuringStartup(t *testing.T) {
+	continuation, cancellation := make(chan struct{}), make(chan struct{})
+	rt := &pendingContinuation{fakeRuntime: &fakeRuntime{
+		events:        map[string][]RunEvent{"run_1": {{Sequence: 1, Type: "run.finished"}}},
+		cancelled:     map[string][]RunEvent{"run_2": {{Sequence: 1, Type: "run.cancelled"}}},
+		cancelStarted: make(chan struct{}, 1), releaseCancel: cancellation,
+	}, enter: make(chan struct{}), release: continuation}
+	a := testV2Agent(t, rt)
+	c := openV2Agent(t, a)
+	releaseContinue := sync.OnceFunc(func() { close(continuation) })
+	releaseCancel := sync.OnceFunc(func() { close(cancellation) })
+	defer releaseContinue()
+	defer releaseCancel()
+	id := createTestSession(t, c, t.TempDir())
+	untilV2Idle(t, c, c.PromptText("first", id, "one", time.Second), "end_turn")
+	c.PromptText("second", id, "two", time.Second)
+	select {
+	case <-rt.enter:
+	case <-time.After(time.Second):
+		t.Fatal("no continuation")
+	}
+	a.mu.RLock()
+	s := a.sessions[id]
+	a.mu.RUnlock()
+	s.mu.Lock()
+	active := s.active
+	s.mu.Unlock()
+	if active == nil {
+		t.Fatal("no native continuation owner")
+	}
+	ref := map[string]string{"sessionId": id}
+	c.Notify("session/cancel", ref)
+	select {
+	case <-active.ctx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("startup never observed the v2 cancellation")
+	}
+	c.Write(map[string]any{"jsonrpc": "2.0", "id": "close", "method": "session/close", "params": ref})
+	c.AssertNoLateResponse("close", 10*time.Millisecond)
+	releaseContinue()
+	select {
+	case <-rt.cancelStarted:
+	case <-time.After(time.Second):
+		t.Fatal("returned continuation was not cancelled")
+	}
+	c.AssertNoLateResponse("close", 10*time.Millisecond)
+	releaseCancel()
+	results := c.CollectUntilResponse("close", 2*time.Second)
+	untilV2Idle(t, c, results, "cancelled")
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if !rt.cancelledRuns["run_2"] || rt.cancelledRuns["run_1"] || rt.cancelCalls != 1 {
+		t.Fatalf("wrong cancellation generation: %#v calls=%d", rt.cancelledRuns, rt.cancelCalls)
+	}
 }

@@ -429,11 +429,29 @@ func (a *Agent) startTurn(ctx context.Context, session *session, prompt string) 
 	session.active = active
 	session.mu.Unlock()
 
+	// Keep the runtime request bounded but detached. If an admitted start
+	// races cancellation we still need its run ID to stop exactly that run.
+	// During startup, mark this generation as soon as the ACP context ends.
+	// Recheck on handoff in case cancellation beat the scheduled callback.
+	const cancelledByClient = "ACP client cancelled the prompt"
+	stopStartup := context.AfterFunc(ctx, func() {
+		active.requestCancellation(cancelledByClient)
+	})
+	defer func() {
+		if !stopStartup() || ctx.Err() != nil {
+			a.cancelTurn(session, active, cancelledByClient)
+		}
+	}()
+
 	requestContext, cancel := context.WithTimeout(context.Background(), a.config.RequestTimeout)
 	defer cancel()
 
 	var run Run
 	if taskID == "" {
+		if active.cancelled() || ctx.Err() != nil {
+			a.finishTurn(session, active)
+			return active, errTurnCancelled
+		}
 		task, err := a.runtime.CreateTask(requestContext, CreateTaskRequest{
 			Title:            "ACP session",
 			Prompt:           prompt,
@@ -464,26 +482,26 @@ func (a *Agent) startTurn(ctx context.Context, session *session, prompt string) 
 		}
 		closed := session.closed || session.active != active
 		session.mu.Unlock()
-		if closed || active.cancelled() || ctx.Err() != nil {
+		if closed {
 			a.clearUnstartedTask(session, active, taskID)
 			a.finishTurn(session, active)
 			return active, errTurnCancelled
 		}
 	} else {
 		active.setTaskID(taskID)
-		if active.cancelled() {
-			if lastRunID == "" {
-				a.clearUnstartedTask(session, active, taskID)
-			}
-			a.finishTurn(session, active)
-			return active, errTurnCancelled
+	}
+	if active.cancelled() || ctx.Err() != nil {
+		if lastRunID == "" {
+			a.clearUnstartedTask(session, active, taskID)
 		}
+		a.finishTurn(session, active)
+		return active, errTurnCancelled
 	}
 	if lastRunID == "" {
 		var err error
 		run, err = a.runtime.StartTask(requestContext, taskID)
 		if err != nil {
-			if active.cancelled() {
+			if active.cancelled() || ctx.Err() != nil {
 				a.clearUnstartedTask(session, active, taskID)
 				a.finishTurn(session, active)
 				return active, errTurnCancelled
@@ -507,7 +525,6 @@ func (a *Agent) startTurn(ctx context.Context, session *session, prompt string) 
 		return nil, errors.New("Hecate returned an empty run id")
 	}
 
-	active.setRunID(run.ID)
 	session.mu.Lock()
 	closed := session.closed || session.active != active
 	if !closed {
@@ -516,6 +533,9 @@ func (a *Agent) startTurn(ctx context.Context, session *session, prompt string) 
 		session.pendingPrompt = ""
 	}
 	session.mu.Unlock()
+	// Publish the continuation binding before a cancellation controller
+	// can observe the run ID and release this turn.
+	active.setRunID(run.ID)
 	if closed {
 		a.cancelTurn(session, active, "ACP session closed while the task started")
 		return active, nil
