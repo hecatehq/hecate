@@ -301,6 +301,7 @@ test("mobile setup requires Alibaba's own workspace endpoint", async ({ page }) 
   );
   const add = picker.getByRole("button", { name: "Add provider", exact: true });
   await expect(add).toBeDisabled();
+  await picker.getByLabel("API Key").fill("test-workspace-key");
   await url.fill("https://dashscope.aliyuncs.com/compatible-mode/v1");
   await expect(add).toBeDisabled();
   await url.fill("https://ws-123.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1");
@@ -320,8 +321,17 @@ test("adding an Anthropic preset surfaces the row in the Cloud table", async ({ 
   const nameInput = dialog(page).locator("input[type='text']").first();
   await expect(nameInput).toHaveValue("Anthropic");
 
-  await dialog(page).locator("input[type='password']").fill("sk-test-key");
-  await dialog(page).getByRole("button", { name: "Add provider", exact: true }).click();
+  const key = dialog(page).getByLabel("API Key");
+  const add = dialog(page).getByRole("button", { name: "Add provider", exact: true });
+  await expect(key).toBeFocused();
+  await expect(add).toBeDisabled();
+  await key.fill("   ");
+  await expect(add).toBeDisabled();
+  await expect(dialog(page).getByText(/contains only spaces/)).toBeVisible();
+  await key.fill("sk-test-key");
+  await key.press("Tab");
+  await expect(dialog(page).getByLabel(/Custom name/)).toBeFocused();
+  await add.click();
 
   // Modal closes and the row appears in the providers table.
   await expect(page.getByText("Cloud providers")).toBeVisible();

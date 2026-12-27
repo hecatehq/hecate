@@ -43,7 +43,7 @@ Click **Add provider** to open the modal:
 3. Fill in the form:
    - **Name** is locked to the preset name; Custom lets you choose.
    - **Endpoint URL** is shown for local and custom providers and for Alibaba Cloud, which requires your workspace endpoint.
-   - **API Key** is shown for cloud and custom-cloud providers; stored encrypted at rest with `HECATE_CONTROL_PLANE_SECRET_KEY`.
+   - **API Key** is required for new cloud connections, including custom cloud endpoints. Hecate stores the key encrypted at rest with `HECATE_CONTROL_PLANE_SECRET_KEY`. Local connections need no key.
 4. Click **Add provider**.
 
 The Local tab starts with Ollama and LM Studio when available. They can

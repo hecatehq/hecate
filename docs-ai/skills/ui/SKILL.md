@@ -741,6 +741,8 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
 - Keep Add provider shortcuts aligned with the tool capability rules and
   local runtime metadata. Preserve all advertised presets in search or their
   group. Picker order never grants tool support or changes model routing.
+  Require a nonblank key for new cloud connections, including Custom. Keep
+  local setup keyless and existing key rotation and clearing separate.
 - **Connection identity.** Order and search the advertised catalog only. Keep
   Custom available and new families discoverable. After creating a preset
   connection select the returned ID, not its family; match readiness and
