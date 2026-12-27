@@ -6231,6 +6231,7 @@ describe("ChatView input", () => {
     });
     render(withRuntimeConsole(<ChatView onOpenTask={onOpenTask} />, { state, actions }));
     const user = userEvent.setup();
+    await user.click(screen.getByText("Message details"));
     const executionLink = screen.getByRole("link", { name: /Open Run hecate_abcde/i });
     expect(screen.queryByText("Turn task_1")).toBeNull();
     expect(screen.queryByTitle("Turn ID turn_task_1")).toBeNull();
@@ -6302,6 +6303,7 @@ describe("ChatView input", () => {
     await waitFor(() => expect(document.activeElement).toBe(message));
     expect(onFocusRequestHandled).toHaveBeenCalledWith(7);
 
+    await userEvent.click(screen.getByText("Message details"));
     const taskLink = screen.getByRole("link", { name: /Open Run hecate_abcde/i });
     let defaultPrevented = true;
     document.addEventListener(
@@ -6369,7 +6371,8 @@ describe("ChatView input", () => {
     render(withRuntimeConsole(<ChatView onOpenTask={onOpenTask} />, { state, actions }));
 
     expect(screen.getByText("Direct answer.")).toBeTruthy();
-    expect(screen.getByText("Turn direct_1")).toBeTruthy();
+    fireEvent.click(screen.getByText("Message details"));
+    expect(screen.getByText("Turn direct_1")).toBeVisible();
     expect(screen.getByTitle("Turn ID turn_direct_1")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Open Task latest/i })).toBeNull();
     expect(onOpenTask).not.toHaveBeenCalled();
@@ -6464,6 +6467,7 @@ describe("ChatView input", () => {
             run_id: "run_first",
             role: "assistant",
             content: "Tool answer.",
+            teammate: { id: "personal", name: "Rae" },
             status: "completed",
             model: "qwen2.5-coder",
             created_at: "2026-05-03T10:01:01Z",
@@ -6497,13 +6501,12 @@ describe("ChatView input", () => {
 
     expect(screen.getAllByLabelText("Tools off segment using smollm2:135m")).toHaveLength(2);
     expect(screen.getByLabelText("Tools on segment using qwen2.5-coder")).toBeTruthy();
-    expect(screen.getByText(/Task first · completed/)).toBeTruthy();
+    expect(screen.queryByText(/Task first · completed/)).toBeNull();
+    expect(screen.getByText("Rae")).toBeVisible();
+    fireEvent.click(within(document.getElementById("m4")!).getByText("Message details"));
     expect(screen.queryByRole("link", { name: /Open Run second/i })).toBeNull();
     expect(screen.getAllByRole("link", { name: /Open Run first/i })).toHaveLength(1);
     expect(screen.getAllByText(/direct model chat/)).toHaveLength(2);
-    expect(screen.getByLabelText("Tools on segment using qwen2.5-coder").children[1]).toHaveStyle({
-      background: "var(--bg2)",
-    });
   });
 
   it("renders projected Hecate Chat task run activity in the transcript", () => {
@@ -8208,7 +8211,8 @@ describe("ChatView external-agent target", () => {
     expect(screen.getByText("Looks good.")).toBeTruthy();
     expect(screen.queryByText(/ACP native_codex/)).toBeNull();
     expect(screen.queryByText("Run turn_codex_c4")).toBeNull();
-    expect(screen.getByText("Turn codex_c4")).toBeTruthy();
+    await userEvent.click(screen.getByText("Message details"));
+    expect(screen.getByText("Turn codex_c4")).toBeVisible();
     expect(screen.getByTitle(/Turn ID turn_codex_c4 · Native session native_codex_1/)).toBeTruthy();
     const traceButton = screen.getByRole("button", { name: /Open Trace req_code/i });
     expect(traceButton).toBeTruthy();

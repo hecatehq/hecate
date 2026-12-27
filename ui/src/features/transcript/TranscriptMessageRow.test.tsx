@@ -331,18 +331,109 @@ describe("TranscriptMessageRow", () => {
     expect(screen.getByText("hi there")).toBeInTheDocument();
   });
 
-  it("shows token + cost meta when promptTokens > 0", () => {
+  it("keeps the reply and file actions visible while grouping routine diagnostics", async () => {
+    const user = userEvent.setup();
+    const onFiles = vi.fn();
     render(
       <TranscriptMessageRow
         {...baseProps}
-        promptTokens={1234}
-        completionTokens={56}
-        costUsd="0.00123"
+        badge="completed"
+        teammate={{ id: "personal", name: "Rae" }}
+        agentUsage={{ reported_cost_amount: "0.42", reported_cost_currency: "USD" }}
+        agentTiming={{ total_ms: 12400 }}
+        changedFilesLink={{ label: "1 file", onClick: onFiles }}
+        runtimeMeta="Turn turn_1"
+        rawOutput="raw logs"
+        readAloud={{ active: false, onToggle: vi.fn() }}
       />,
     );
-    expect(screen.getByText(/1234↑ 56↓/)).toBeInTheDocument();
-    expect(screen.getByText(/\$0\.00123/)).toBeInTheDocument();
+
+    expect(screen.getByText("Rae")).toBeVisible();
+    expect(screen.getByText("hello")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy message" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Read response aloud" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Open 1 file" }));
+    expect(onFiles).toHaveBeenCalledOnce();
+    const diagnostics = [
+      screen.getByText("gpt-4o"),
+      screen.getByText("completed"),
+      screen.getByText("Turn turn_1"),
+      screen.getByText("0.42 USD"),
+      screen.getByText(/reported usage/),
+      screen.getByLabelText("Hecate Chat timing summary"),
+      screen.getByText(/raw agent output/),
+    ];
+    for (const element of diagnostics) expect(element).not.toBeVisible();
+    const details = screen.getByText("Message details");
+    await user.click(details);
+    for (const element of diagnostics) expect(element).toBeVisible();
+    await user.click(details);
+    for (const element of diagnostics) expect(element).not.toBeVisible();
   });
+
+  it("preserves focus on active run links when the reply completes", async () => {
+    const taskLink = { label: "Run run_1", href: "/tasks?task=task_1&run=run_1" };
+    const { rerender } = render(
+      <TranscriptMessageRow {...baseProps} badge="running" taskLink={taskLink} />,
+    );
+    const link = screen.getByRole("link", { name: "Open Run run_1" });
+    link.focus();
+    rerender(<TranscriptMessageRow {...baseProps} badge="completed" taskLink={taskLink} />);
+    expect(link).toHaveFocus();
+    expect(link).toBeVisible();
+    await userEvent.click(screen.getByText("Message details"));
+    expect(link).not.toBeVisible();
+  });
+
+  it("keeps an open raw output panel visible after completion even if focus leaves", async () => {
+    const props = { ...baseProps, rawOutput: "raw logs" };
+    const { rerender } = render(<TranscriptMessageRow {...props} badge="running" />);
+    await userEvent.click(screen.getByText(/raw agent output/));
+    screen.getByRole("button", { name: "Copy message" }).focus();
+    rerender(<TranscriptMessageRow {...props} badge="completed" />);
+    expect(screen.getByText("raw logs")).toBeVisible();
+  });
+
+  it("collapses untouched diagnostics on completion", () => {
+    const traceLink = { label: "Trace req_1", onClick: vi.fn() };
+    const { rerender } = render(
+      <TranscriptMessageRow {...baseProps} badge="running" traceLink={traceLink} />,
+    );
+    const trace = screen.getByRole("button", { name: "Open Trace req_1" });
+    expect(trace).toBeVisible();
+    rerender(<TranscriptMessageRow {...baseProps} badge="completed" traceLink={traceLink} />);
+    expect(trace).not.toBeVisible();
+    expect(screen.getByText("Message details")).toBeVisible();
+  });
+
+  it("shows status and trace links when a completed turn has no answer", () => {
+    render(
+      <TranscriptMessageRow
+        {...baseProps}
+        content=" "
+        badge="completed"
+        traceLink={{ label: "Trace req_1", onClick: vi.fn() }}
+      />,
+    );
+    expect(screen.getByText("completed")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open Trace req_1" })).toBeVisible();
+  });
+
+  it.each(["running", "awaiting_approval", "failed", "cancelled"])(
+    "keeps %s replies and execution links in view",
+    (status) => {
+      render(
+        <TranscriptMessageRow
+          {...baseProps}
+          badge={status}
+          taskLink={{ label: "Run run_1", href: "/tasks?task=task_1&run=run_1" }}
+        />,
+      );
+      expect(screen.getByText("Message details")).not.toBeVisible();
+      expect(screen.getByText(status)).toBeVisible();
+      expect(screen.getByRole("link", { name: "Open Run run_1" })).toBeVisible();
+    },
+  );
 
   it("invokes onCopy with id+content when the copy button is clicked", async () => {
     const onCopy = vi.fn();
@@ -515,6 +606,7 @@ describe("TranscriptMessageRow", () => {
       />,
     );
 
+    await user.click(screen.getByText("Message details"));
     await user.click(screen.getByRole("button", { name: "Copy turn debug bundle" }));
 
     expect(onCopy).toHaveBeenCalledWith(
