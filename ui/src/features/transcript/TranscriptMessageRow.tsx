@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -59,9 +60,6 @@ export function TranscriptMessageRow({
   diffStat,
   diff,
   time,
-  promptTokens,
-  completionTokens,
-  costUsd,
   badge,
   runtimeMeta,
   runtimeMetaTitle,
@@ -94,9 +92,6 @@ export function TranscriptMessageRow({
   diffStat?: string;
   diff?: string;
   time: string;
-  promptTokens?: number;
-  completionTokens?: number;
-  costUsd?: string;
   badge?: string;
   runtimeMeta?: string;
   runtimeMetaTitle?: string;
@@ -130,7 +125,7 @@ export function TranscriptMessageRow({
   browserRun?: BrowserRunReference;
 }) {
   const isAssistant = role === "assistant";
-  const hasTokenData = isAssistant && (promptTokens ?? 0) > 0;
+  const completedReply = isAssistant && badge === "completed" && !error && Boolean(content.trim());
   const failed = isAssistant && badge === "failed";
   const cancelled = isAssistant && badge === "cancelled";
   const showRawOutput =
@@ -201,13 +196,31 @@ export function TranscriptMessageRow({
     !readAloudStatusIsBlocked(badge);
   const readAloudUnavailable = Boolean(readAloud?.disabledReason) && !readAloud?.active;
   const readAloudDescriptionID = `${id}-read-aloud-description`;
+  const message = (
+    <TranscriptMarkdown
+      content={content}
+      style={{ fontSize: 14, lineHeight: 1.6, overflowWrap: "anywhere" }}
+    />
+  );
+  const status = isAssistant && (
+    <>
+      {teammate?.name && model && model !== teammate.name && (
+        <span style={{ fontSize: 12, color: "var(--t2)", overflowWrap: "anywhere" }}>{model}</span>
+      )}
+      {badge && (
+        <span className="badge badge-muted" style={{ fontSize: 10 }}>
+          {badge}
+        </span>
+      )}
+    </>
+  );
 
   return (
     <div
       id={id}
       className="cross-surface-focus-target transcript-message-row"
       tabIndex={-1}
-      style={{ padding: "4px 16px 12px", maxWidth: 820, margin: "0 auto", width: "100%" }}
+      style={{ padding: "6px 16px 14px", maxWidth: 820, margin: "0 auto", width: "100%" }}
     >
       <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
         <BrandAvatar
@@ -227,82 +240,40 @@ export function TranscriptMessageRow({
               marginBottom: 5,
             }}
           >
-            {teammate && isAssistant && (
-              <strong style={{ color: "var(--t1)", fontSize: 12, overflowWrap: "anywhere" }}>
-                <bdi title={teammate.id}>{teammate.name}</bdi>
-              </strong>
-            )}
-            {isAssistant ? (
-              <span style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--teal)" }}>
-                {model || "hecate"}
-              </span>
-            ) : (
-              <span
-                style={{
-                  fontSize: 11,
-                  color: "var(--t2)",
-                  fontWeight: 500,
-                  overflowWrap: "anywhere",
-                }}
-              >
-                You
-                {teammate && (
-                  <>
-                    {" "}
-                    to <bdi title={teammate.id}>@{teammate.name}</bdi>
-                  </>
-                )}
-              </span>
-            )}
+            <strong
+              style={{
+                color: "var(--t1)",
+                fontSize: 13,
+                fontWeight: 600,
+                overflowWrap: "anywhere",
+              }}
+            >
+              {isAssistant ? (
+                teammate?.name ? (
+                  <bdi title={teammate.id}>{teammate.name}</bdi>
+                ) : (
+                  model || "hecate"
+                )
+              ) : (
+                <>
+                  You
+                  {teammate && (
+                    <>
+                      {" "}
+                      to <bdi title={teammate.id}>@{teammate.name}</bdi>
+                    </>
+                  )}
+                </>
+              )}
+            </strong>
             {teammate?.agent_preset_name && (
               <span style={{ color: "var(--t2)", fontSize: 11, overflowWrap: "anywhere" }}>
                 Chat profile: <bdi>{teammate.agent_preset_name}</bdi>
               </span>
             )}
-            <span style={{ fontSize: 10, color: "var(--t3)", fontFamily: "var(--font-mono)" }}>
-              {time}
-            </span>
-            {hasTokenData && (
-              <span style={{ fontSize: 10, color: "var(--t3)", fontFamily: "var(--font-mono)" }}>
-                {promptTokens}↑ {completionTokens}↓
-                {costUsd && costUsd !== "0" ? ` · $${Number(costUsd).toFixed(5)}` : ""}
-              </span>
-            )}
-            {isAssistant && badge && (
-              <span className="badge badge-muted" style={{ fontSize: 10 }}>
-                {badge}
-              </span>
-            )}
-            {isAssistant && taskLink && (
-              <HeaderMetaLink
-                label={taskLink.label}
-                title={taskLink.title}
-                href={taskLink.href}
-                onClick={taskLink.onClick}
-              />
-            )}
-            {isAssistant && traceLink && (
-              <HeaderMetaButton
-                label={traceLink.label}
-                title={traceLink.title}
-                onClick={traceLink.onClick}
-              />
-            )}
-            {isAssistant && changedFilesLink && (
-              <HeaderMetaButton
-                label={changedFilesLink.label}
-                title={changedFilesLink.title}
-                onClick={changedFilesLink.onClick}
-              />
-            )}
-            {isAssistant && runtimeMeta && (
-              <span
-                title={runtimeMetaTitle}
-                style={{ fontSize: 10, color: "var(--t3)", fontFamily: "var(--font-mono)" }}
-              >
-                {runtimeMeta}
-              </span>
-            )}
+            <span style={{ fontSize: 11, color: "var(--t2)" }}>{time}</span>
+            {!completedReply && status}
+            {isAssistant && changedFilesLink && <MessageMetaButton {...changedFilesLink} />}
             <div
               className="transcript-message-actions"
               data-active={readAloud?.active ? "true" : undefined}
@@ -312,39 +283,6 @@ export function TranscriptMessageRow({
                 gap: 4,
               }}
             >
-              {isAssistant && (
-                <button
-                  aria-label="Copy turn debug bundle"
-                  className="btn btn-ghost btn-sm"
-                  title="Copy prompt, response, activity summary, trace, and context packet"
-                  style={{ padding: "2px 6px", gap: 4 }}
-                  onClick={() =>
-                    onCopy(
-                      `${id}:debug`,
-                      buildTurnDebugBundle({
-                        id,
-                        model,
-                        badge,
-                        content,
-                        turnPrompt,
-                        traceLabel: traceLink?.label,
-                        traceTitle: traceLink?.title,
-                        taskLabel: taskLink?.label,
-                        runtimeMeta,
-                        runtimeMetaTitle,
-                        diffStat,
-                        activities: visibleActivities,
-                        contextPacket,
-                        error,
-                      }),
-                    )
-                  }
-                  type="button"
-                >
-                  <Icon d={copiedDebug ? Icons.check : Icons.copy} size={12} />
-                  <span style={{ fontSize: 10 }}>debug</span>
-                </button>
-              )}
               {showReadAloud && readAloud && (
                 <button
                   aria-label="Read response aloud"
@@ -382,15 +320,13 @@ export function TranscriptMessageRow({
           {contentPrefix}
           {failed ? (
             <>
-              {shouldRenderFailedContent(content, error) ? (
-                <TranscriptMarkdown content={content} />
-              ) : null}
+              {shouldRenderFailedContent(content, error) ? message : null}
               <AgentTurnNotice status="failed" message={error || content} action={setupAction} />
             </>
           ) : cancelled ? (
             <>
               {/* Cancel messages may be normalized by the backend; preserve partial text as-is. */}
-              {content.trim() ? <TranscriptMarkdown content={content} /> : null}
+              {content.trim() ? message : null}
               <AgentTurnNotice
                 status="cancelled"
                 message={error || "Stopped before the agent returned more output."}
@@ -422,7 +358,7 @@ export function TranscriptMessageRow({
               Waiting for agent output...
             </div>
           ) : (
-            <TranscriptMarkdown content={content} />
+            message
           )}
           {inlineMCPAppActivities.length > 0 && (
             <div
@@ -453,35 +389,115 @@ export function TranscriptMessageRow({
             />
           )}
           {showCapturedDiff && <CapturedDiffDetails diffStat={diffStat} diff={diff} />}
-          {isAssistant && agentTiming && !agentTimingEmpty(agentTiming) && (
-            <AgentTiming timing={agentTiming} />
-          )}
-          {isAssistant && contextPacket && !contextPacketEmpty(contextPacket) && (
-            <ContextInspectorDetails packet={contextPacket} />
-          )}
-          {isAssistant && agentUsage && !agentUsageEmpty(agentUsage) && (
-            <AgentUsage usage={agentUsage} />
-          )}
-          {showRawOutput && (
-            <details style={{ marginTop: 8 }}>
-              <summary
+          {isAssistant && (
+            <MessageDetails completed={completedReply}>
+              <div
                 style={{
-                  cursor: "pointer",
-                  fontFamily: "var(--font-mono)",
-                  fontSize: 11,
-                  color: "var(--t3)",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: 8,
+                  marginTop: 4,
                 }}
               >
-                raw agent output{rawOutput ? ` · ${formatLineCount(rawOutput)}` : ""}
-              </summary>
-              <div style={{ marginTop: 6 }}>
-                <CodeBlock code={rawOutput} lang="text" />
+                {completedReply && status}
+                {taskLink && <MessageMetaLink {...taskLink} />}
+                {traceLink && <MessageMetaButton {...traceLink} />}
+                {runtimeMeta && (
+                  <span
+                    title={runtimeMetaTitle}
+                    style={{ fontSize: 10, color: "var(--t3)", fontFamily: "var(--font-mono)" }}
+                  >
+                    {runtimeMeta}
+                  </span>
+                )}
+                <button
+                  className="btn btn-ghost btn-sm"
+                  title="Copy prompt, response, activity summary, trace, and context packet"
+                  style={{ padding: "2px 6px", gap: 4 }}
+                  onClick={() =>
+                    onCopy(
+                      `${id}:debug`,
+                      buildTurnDebugBundle({
+                        id,
+                        model,
+                        badge,
+                        content,
+                        turnPrompt,
+                        traceLabel: traceLink?.label,
+                        traceTitle: traceLink?.title,
+                        taskLabel: taskLink?.label,
+                        runtimeMeta,
+                        runtimeMetaTitle,
+                        diffStat,
+                        activities: visibleActivities,
+                        contextPacket,
+                        error,
+                      }),
+                    )
+                  }
+                  type="button"
+                >
+                  <Icon d={copiedDebug ? Icons.check : Icons.copy} size={12} />
+                  <span style={{ fontSize: 11 }}>Copy turn debug bundle</span>
+                </button>
               </div>
-            </details>
+              {agentTiming && !agentTimingEmpty(agentTiming) && (
+                <AgentTiming timing={agentTiming} />
+              )}
+              {contextPacket && !contextPacketEmpty(contextPacket) && (
+                <ContextInspectorDetails packet={contextPacket} />
+              )}
+              {agentUsage && !agentUsageEmpty(agentUsage) && <AgentUsage usage={agentUsage} />}
+              {showRawOutput && (
+                <details style={{ marginTop: 8 }}>
+                  <summary
+                    style={{
+                      cursor: "pointer",
+                      fontFamily: "var(--font-mono)",
+                      fontSize: 11,
+                      color: "var(--t3)",
+                    }}
+                  >
+                    raw agent output{rawOutput ? ` · ${formatLineCount(rawOutput)}` : ""}
+                  </summary>
+                  <div style={{ marginTop: 6 }}>
+                    <CodeBlock code={rawOutput} lang="text" />
+                  </div>
+                </details>
+              )}
+            </MessageDetails>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function MessageDetails({ completed, children }: { completed: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+
+  // The same links and inspectors stay mounted from the first update to the
+  // final answer. Don't collapse work the operator is already inspecting.
+  useLayoutEffect(() => {
+    const details = ref.current;
+    if (!details) return;
+    if (!completed) details.open = true;
+    else if (!details.contains(document.activeElement) && !details.querySelector("details[open]")) {
+      details.open = false;
+    }
+  }, [completed]);
+
+  return (
+    <details ref={ref} style={{ marginTop: 6 }}>
+      <summary
+        hidden={!completed}
+        style={{ cursor: "pointer", fontSize: 12, color: "var(--t2)", padding: "4px 0" }}
+      >
+        Message details
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -1185,7 +1201,7 @@ function outputArtifactStream(activity: ChatActivityRecord): "stdout" | "stderr"
   return label.includes("stderr") ? "stderr" : "stdout";
 }
 
-function HeaderMetaButton({
+function MessageMetaButton({
   label,
   title,
   onClick,
@@ -1233,7 +1249,7 @@ function HeaderMetaButton({
   );
 }
 
-function HeaderMetaLink({
+function MessageMetaLink({
   label,
   title,
   href,

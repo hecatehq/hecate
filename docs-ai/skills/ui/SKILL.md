@@ -498,6 +498,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   and Details grouping instead of growing separate task/activity renderers.
   Task Detail may add Task-specific advanced disclosures, but keep that debug
   layer out of Teammates unless the operator explicitly asks for it.
+- Lead Teammates replies with the recorded teammate name when available.
+  Group routine diagnostics and exact run and trace links under **Message
+  details** for completed answers. Preserve keyboard focus and expanded
+  inspectors when a live answer completes. Keep active work, approval and recovery
+  actions, changed files, message copy and read-aloud controls outside it.
 - Transcript rows should have one source of truth for noisy details. Do not
   repeat captured command/read output both in the compact row and in the output
   preview card. Do not render raw captured diffs in the transcript when the
