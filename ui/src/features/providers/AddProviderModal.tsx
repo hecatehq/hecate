@@ -325,6 +325,8 @@ export function AddProviderModal({ open, onClose }: Props) {
       ? preset.docs_url
       : alibabaDocsURL;
     const showAPIKey = form.kind === "cloud";
+    const missingAPIKey = showAPIKey && !form.api_key.trim();
+    const whitespaceOnlyKey = missingAPIKey && form.api_key.length > 0;
     const currentBaseURL = resolvedBaseURL(
       preset?.id ?? "",
       preset
@@ -357,6 +359,7 @@ export function AddProviderModal({ open, onClose }: Props) {
     const saveDisabled =
       loading ||
       invalidWorkspace ||
+      missingAPIKey ||
       !form.name.trim() ||
       Boolean(baseURLTakenBy) ||
       Boolean(duplicateProvider);
@@ -412,35 +415,6 @@ export function AddProviderModal({ open, onClose }: Props) {
                 : undefined
             }
           />
-        </div>
-        <div>
-          <label
-            className="kicker-lg"
-            htmlFor={`${fieldIDPrefix}-custom-name`}
-            style={{ display: "block", marginBottom: 6 }}
-          >
-            Custom name{" "}
-            <span style={{ color: "var(--t3)", fontWeight: 400, textTransform: "none" }}>
-              optional
-            </span>
-          </label>
-          <input
-            id={`${fieldIDPrefix}-custom-name`}
-            className="input"
-            type="text"
-            value={form.custom_name}
-            onChange={(e) => setForm((f) => ({ ...f, custom_name: e.target.value }))}
-            placeholder="e.g. Prod, Dev, Staging"
-            aria-invalid={Boolean(duplicateProvider)}
-          />
-          {duplicateMessage && (
-            <div
-              role="status"
-              style={{ marginTop: 6, fontSize: 11, color: "var(--amber)", lineHeight: 1.4 }}
-            >
-              {duplicateMessage}
-            </div>
-          )}
         </div>
         {showURL && (
           <div>
@@ -549,7 +523,13 @@ export function AddProviderModal({ open, onClose }: Props) {
               htmlFor={`${fieldIDPrefix}-api-key`}
               style={{ display: "block", marginBottom: 6 }}
             >
-              API Key
+              API Key{" "}
+              <span
+                aria-hidden="true"
+                style={{ color: "var(--t2)", fontWeight: 400, textTransform: "none" }}
+              >
+                required
+              </span>
             </label>
             <input
               id={`${fieldIDPrefix}-api-key`}
@@ -565,11 +545,48 @@ export function AddProviderModal({ open, onClose }: Props) {
               value={form.api_key}
               ref={apiKeyInputRef}
               onChange={(e) => setForm((f) => ({ ...f, api_key: e.target.value }))}
-              placeholder="sk-…"
+              placeholder="Paste your API key"
+              required
+              aria-invalid={whitespaceOnlyKey}
+              aria-describedby={whitespaceOnlyKey ? `${fieldIDPrefix}-key-error` : undefined}
               style={{ fontFamily: "var(--font-mono)", letterSpacing: "0.1em" }}
             />
+            {whitespaceOnlyKey && (
+              <div id={`${fieldIDPrefix}-key-error`} className="add-provider-hint" role="status">
+                The API key contains only spaces. Paste the key again.
+              </div>
+            )}
           </div>
         )}
+        <div>
+          <label
+            className="kicker-lg"
+            htmlFor={`${fieldIDPrefix}-custom-name`}
+            style={{ display: "block", marginBottom: 6 }}
+          >
+            Custom name{" "}
+            <span style={{ color: "var(--t3)", fontWeight: 400, textTransform: "none" }}>
+              optional
+            </span>
+          </label>
+          <input
+            id={`${fieldIDPrefix}-custom-name`}
+            className="input"
+            type="text"
+            value={form.custom_name}
+            onChange={(e) => setForm((f) => ({ ...f, custom_name: e.target.value }))}
+            placeholder="e.g. Prod, Dev, Staging"
+            aria-invalid={Boolean(duplicateProvider)}
+          />
+          {duplicateMessage && (
+            <div
+              role="status"
+              style={{ marginTop: 6, fontSize: 11, color: "var(--amber)", lineHeight: 1.4 }}
+            >
+              {duplicateMessage}
+            </div>
+          )}
+        </div>
         {error && <InlineError message={error} />}
         <button
           className="btn btn-primary btn-sm"
