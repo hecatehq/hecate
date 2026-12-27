@@ -34,6 +34,7 @@ type providerProcessRunner struct {
 	runner    commandbridge.ProcessRunner
 	adapterID string
 	trust     *ExecutableTrustManager
+	v2Launch  *v2LaunchObserver
 }
 
 const providerProcessWaitDelay = 2 * time.Second
@@ -76,8 +77,14 @@ func (r providerProcessRunner) run(ctx context.Context, spec adapterprocess.Spec
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	// Only the primary Run/RunStream launch belongs to the calling operation.
+	// Discovery uses Start and must never consume the observation.
+	denied := r.v2Launch.claim()
 	permit, err := r.authorize(ctx, spec.Command)
 	if err != nil {
+		if denied != nil && isExecutableTrustFailure(err) {
+			denied <- err
+		}
 		return adapterprocess.Result{}, err
 	}
 	if permit != nil {
@@ -299,21 +306,16 @@ func (r providerProcessRunner) bindStartCommand(spec adapterprocess.StartSpec) a
 	return spec
 }
 
-func newEmbeddedACPServer(adapter Adapter, providerPath string, baseEnv []string) (embeddedACPServer, error) {
-	return newEmbeddedACPServerWithTrust(adapter, providerPath, baseEnv, nil)
-}
-
-func newEmbeddedACPServerWithTrust(adapter Adapter, providerPath string, baseEnv []string, trust *ExecutableTrustManager) (embeddedACPServer, error) {
-	runner := newProviderProcessRunnerWithTrust(adapter.ID, adapter.Command, providerPath, baseEnv, trust)
+func newEmbeddedACPServer(adapter Adapter, runner providerProcessRunner, v2Enabled bool) (embeddedACPServer, error) {
 	version := embeddedAdapterVersion(adapter.ID)
 	switch adapter.ID {
 	case "codex":
-		if useACPV2(adapter) {
+		if v2Enabled {
 			return codexadapter.NewProtocolServerWithRunner(version, runner), nil
 		}
 		return codexadapter.NewServerWithRunner(version, runner), nil
 	case "claude_code":
-		if useACPV2(adapter) {
+		if v2Enabled {
 			return claudecodeadapter.NewProtocolServerWithRunner(version, runner), nil
 		}
 		return claudecodeadapter.NewServerWithRunner(version, runner), nil

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -274,6 +275,8 @@ func TestEmbeddedACPExecutableTrustErrorRestoresOnlyOwnedSentinels(t *testing.T)
 }
 
 func TestACPAuthActionsRestoreEmbeddedExecutableTrustErrors(t *testing.T) {
+	// The v1 bridge reports its command error through JSON-RPC error data.
+	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "")
 	t.Setenv(adapterTestProcessOverridesEnv, "")
 	installExecutableTrustCodexFixture(t, "#!/bin/sh\nexit 0\n")
 	manager := NewExecutableTrustManager("runtime-a", NewMemoryExecutableTrustStore())
@@ -336,5 +339,99 @@ func assertExecutableTrustMarkerMissing(t *testing.T, path string) {
 	t.Helper()
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("unapproved executable ran; marker stat = %v", err)
+	}
+}
+
+type denySecondLaunchStore struct {
+	ExecutableTrustStore
+	checks atomic.Int32
+}
+
+func (s *denySecondLaunchStore) Get(ctx context.Context, runtimeHostID, adapterID string) (ExecutableTrustRecord, error) {
+	// Admit the embedded peer, then simulate revocation before the CLI starts.
+	if s.checks.Add(1) == 2 {
+		return ExecutableTrustRecord{}, ErrExecutableTrustNotFound
+	}
+	return s.ExecutableTrustStore.Get(ctx, runtimeHostID, adapterID)
+}
+
+func TestACPV2AuthLaunchDenial(t *testing.T) {
+	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "1")
+	t.Setenv(adapterTestProcessOverridesEnv, "")
+	installFakeEmbeddedProviderCLIWithConfig(t, fakeEmbeddedProviderConfig{Command: "codex", AuthStatus: "authenticated"})
+	for _, action := range []string{"login", "logout", "status"} {
+		t.Run(action, func(t *testing.T) {
+			store := &denySecondLaunchStore{ExecutableTrustStore: NewMemoryExecutableTrustStore()}
+			manager := NewExecutableTrustManager("runtime-a", store)
+			current := manager.InspectAdapter(t.Context(), "codex").Current
+			if current == nil {
+				t.Fatal("missing fixture identity")
+			}
+			if _, err := manager.Approve(t.Context(), "codex", current.IdentityToken, "operator"); err != nil {
+				t.Fatal(err)
+			}
+			store.checks.Store(0)
+			ctx := WithExecutableTrust(t.Context(), manager, "codex")
+			var err error
+			switch action {
+			case "login":
+				_, err = Authenticate(ctx, "codex")
+			case "logout":
+				_, err = Logout(ctx, "codex")
+			case "status":
+				probe := Probe(ctx, "codex")
+				if probe.Status != ProbeStatusError || probe.verifiedAuthState != "" {
+					t.Errorf("status=%s auth=%s", probe.Status, probe.verifiedAuthState)
+				}
+				err = probe.Cause
+			}
+			if !errors.Is(err, ErrExecutableTrustRequired) || store.checks.Load() != 2 {
+				t.Fatalf("failure=%v after %d checks", err, store.checks.Load())
+			}
+		})
+	}
+}
+
+func TestACPV2LaunchObserverIsolatesAttempts(t *testing.T) {
+	adapter, ok := BuiltInByID("codex")
+	if !ok {
+		t.Fatal("missing adapter")
+	}
+	p := &acpPeer{kind: acpPeerKindEmbedded, v2Launch: &v2LaunchObserver{}}
+	rpc := &acp.RequestError{Code: -32603, Message: "Prompt command failed", Data: testACPJSON(map[string]any{"error": ErrExecutableIdentityChanged.Error()})}
+
+	// A rejected request never reaches a child launch. A forged wire
+	// classification cannot stand in for the host's decision.
+	rejected := p.watchLaunch(adapter)
+	if rejected(rpc) != rpc || p.v2Launch.claim() != nil {
+		t.Fatal("request acquired unobserved authority")
+	}
+
+	cancelled := p.watchLaunch(adapter)
+	late := p.v2Launch.claim()
+	if late == nil || p.v2Launch.claim() != nil {
+		t.Fatal("launch observation must be single-use")
+	}
+	if cancelled(context.Canceled) != context.Canceled {
+		t.Fatal("lost cancellation")
+	}
+	next := p.watchLaunch(adapter)
+	late <- ErrExecutableTrustRequired
+	if next(rpc) != rpc {
+		t.Fatal("late failure reached the next operation")
+	}
+
+	unknown := p.watchLaunch(adapter)
+	denied := p.v2Launch.claim()
+	if denied == nil {
+		t.Fatal("missing launch observation")
+	}
+	denied <- ErrExecutableIdentityUnavailable
+	if unknown(errV2OutcomeUnknown) != errV2OutcomeUnknown {
+		t.Fatal("lost uncertain prompt outcome")
+	}
+
+	if isExecutableTrustFailure(errors.New(ErrExecutableTrustRequired.Error())) || isExecutableTrustFailure(fmt.Errorf("private detail: %w", ErrExecutableIdentityRaced)) {
+		t.Fatal("only exact local trust sentinels can be reported")
 	}
 }

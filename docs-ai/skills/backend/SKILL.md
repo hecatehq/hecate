@@ -525,6 +525,9 @@ In particular, an embedded
 ACP server existing in memory does not authorize a later provider CLI spawn.
 Do not accept client paths or fingerprints as measured facts, cache launch
 authority in probe results, or move this policy into provider-specific adapters.
+In v2, observe only the primary launch of a prompt, login, logout or status check.
+Keep the denial on the local peer. An ACP error message, discovery process or
+late result from an earlier launch cannot establish the trust decision.
 
 ACP `available_commands_update` is a complete provider-owned replacement
 snapshot, not a Hecate-maintained command list. Retain updates received during
