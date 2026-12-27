@@ -1037,7 +1037,9 @@ test("external-agent chat uses the shared fake lifecycle for transcript and dele
   await expect(
     page.getByText("Agent response to: Summarize the current workspace", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("completed").first()).toBeVisible();
+  await expect(page.getByText("raw agent output · 2 lines")).toBeHidden();
+  await page.getByText("Message details", { exact: true }).click();
+  await expect(page.getByText("completed", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("raw agent output · 2 lines")).toBeVisible();
   await page.getByText("raw agent output · 2 lines").click();
   await expect(page.getByText(/agent_message_chunk/)).toBeVisible();
@@ -2619,6 +2621,9 @@ test("Hecate Chat preserves exact Task Run and source Turn navigation", async ({
     });
   await expect(page.locator("body")).toContainText("qwen2.5");
 
+  const details = page.locator("#msg-assistant-e2e").getByText("Message details", { exact: true });
+  await details.focus();
+  await details.press("Enter");
   const runLink = page.getByRole("link", { name: /Open Run run-hecate/i });
   await expect(runLink).toHaveAttribute("href", "/tasks?task=task-hecate-e2e&run=run-hecate-e2e");
   await runLink.click();

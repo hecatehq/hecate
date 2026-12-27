@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import { CodeBlock } from "../shared/Atoms";
 import { DiffViewer } from "../shared/DiffViewer";
 import { MarkdownContent, type MarkdownHeadingStartLevel } from "../shared/MarkdownContent";
@@ -5,13 +7,16 @@ import { MarkdownContent, type MarkdownHeadingStartLevel } from "../shared/Markd
 export function TranscriptMarkdown({
   content,
   headingStartLevel,
+  style,
 }: {
   content: string;
   headingStartLevel?: MarkdownHeadingStartLevel;
+  style?: CSSProperties;
 }) {
   return (
     <MarkdownContent
       content={content}
+      style={style}
       headingStartLevel={headingStartLevel}
       renderCodeBlock={(code, language) =>
         isDiffFence(language) ? (

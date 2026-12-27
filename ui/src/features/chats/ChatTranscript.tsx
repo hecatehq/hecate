@@ -644,7 +644,7 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
       teammate={
         teammateLabel && m.teammate
           ? { ...m.teammate, name: teammateLabel }
-          : m.teammate?.agent_preset_name
+          : role === "assistant" || m.teammate?.agent_preset_name
             ? m.teammate
             : undefined
       }
@@ -899,11 +899,7 @@ function ChatSegmentDivider({ segment }: { segment: ChatSegmentRecord }) {
           gap: 8,
           minWidth: 0,
           maxWidth: "100%",
-          border: "1px solid var(--border)",
-          background: "var(--bg2)",
-          borderRadius: 999,
-          padding: "5px 10px",
-          boxShadow: "var(--shadow-popover)",
+          padding: "4px 0",
         }}
       >
         <span
@@ -978,9 +974,12 @@ function describeChatSegment(segment: ChatSegmentRecord): {
       };
     }
     case "hecate_task": {
-      const meta = [provider, turn.taskID ? formatTaskLinkLabel(turn.taskID) : "", turn.status]
-        .filter(Boolean)
-        .join(" · ");
+      const meta =
+        turn.status === "completed"
+          ? provider
+          : [provider, turn.taskID ? formatTaskLinkLabel(turn.taskID) : "", turn.status]
+              .filter(Boolean)
+              .join(" · ");
       return {
         kicker: "Tools on",
         title: model,
@@ -990,7 +989,12 @@ function describeChatSegment(segment: ChatSegmentRecord): {
       };
     }
     case "external_agent": {
-      const meta = [turn.status, turn.workspace ? "workspace" : ""].filter(Boolean).join(" · ");
+      const meta = [
+        turn.status === "completed" ? "" : turn.status,
+        turn.workspace ? "workspace" : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
       return {
         kicker: "External",
         title: model === "selected model" ? "External Agent" : model,
