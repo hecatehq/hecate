@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	acp "github.com/coder/acp-go-sdk"
@@ -96,6 +97,10 @@ func (c *ApprovalCoordinator) Resolve(ctx context.Context, id string, req Resolv
 	if row.Status != ApprovalStatusPending {
 		span.SetStatus(codes.Error, "already resolved")
 		return row, ErrApprovalAlreadyResolved
+	}
+	if len(row.ScopeChoices) > 0 && !slices.Contains(row.ScopeChoices, req.Scope) {
+		span.SetStatus(codes.Error, "approval scope not offered")
+		return row, ErrInvalidScope
 	}
 	span.SetAttributes(
 		attribute.String("hecate.agent_adapter.id", row.AdapterID),

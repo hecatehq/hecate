@@ -111,9 +111,11 @@ func (c *ApprovalCoordinator) Store() ApprovalStore { return c.opts.Store }
 // separate from CoordinatorOptions so the coordinator is reusable across
 // many sessions without rebuilding.
 type RecordingContext struct {
-	SessionID string
-	AdapterID string
-	Workspace string
+	// OneOperationOnly forbids applying or creating reusable allow grants.
+	OneOperationOnly bool
+	SessionID        string
+	AdapterID        string
+	Workspace        string
 }
 
 // RequestPermission records the incoming ACP RequestPermission, applies the configured
@@ -171,6 +173,9 @@ func (c *ApprovalCoordinator) RequestPermission(ctx context.Context, recCtx Reco
 		CreatedAt:    now,
 		ExpiresAt:    now.Add(c.opts.Timeout),
 	}
+	if recCtx.OneOperationOnly {
+		row.ScopeChoices = []ApprovalScope{ApprovalScopeOnce}
+	}
 	created, err := c.opts.Store.CreateApproval(ctx, row)
 	if err != nil {
 		// Storage failure shouldn't deadlock the adapter; degrade by
@@ -179,8 +184,9 @@ func (c *ApprovalCoordinator) RequestPermission(ctx context.Context, recCtx Reco
 		c.logf("approval_store_create_failed", err, recCtx, toolKind)
 		created = row
 	}
-	// 1) Look for a live grant. A match short-circuits regardless of mode.
-	if grant, ok, gerr := c.opts.Store.FindMatchingGrant(ctx, recCtx.SessionID, recCtx.Workspace, recCtx.AdapterID, toolKind, now); gerr == nil && ok {
+	// A one-operation request still respects a saved denial. A saved allow
+	// decision cannot stand in for consent on this operation.
+	if grant, ok, gerr := c.opts.Store.FindMatchingGrant(ctx, recCtx.SessionID, recCtx.Workspace, recCtx.AdapterID, toolKind, now); gerr == nil && ok && (!recCtx.OneOperationOnly || grant.Decision == ApprovalDecisionDeny) {
 		if c.opts.Hooks.OnRequested != nil {
 			c.opts.Hooks.OnRequested(created)
 		}
@@ -199,7 +205,7 @@ func (c *ApprovalCoordinator) RequestPermission(ctx context.Context, recCtx Reco
 		if c.opts.Hooks.OnRequested != nil {
 			c.opts.Hooks.OnRequested(created)
 		}
-		response, status, decision, selected := c.applyDecision(ApprovalDecisionApprove, options, true)
+		response, status, decision, selected := c.applyDecision(ApprovalDecisionApprove, options, !recCtx.OneOperationOnly)
 		resolved, rerr := c.resolveStore(ctx, created.ID, status, decision, selected, ApprovalScopeOnce, PathDefaultMode, "", now)
 		if rerr == nil {
 			_ = c.notifyResolved(resolved, now, nil)

@@ -166,6 +166,7 @@ func TestACPV2ToolClearsReplaceOperatorFields(t *testing.T) {
 	client := &acpChatClient{}
 	client.setTurn(turn)
 	c := &acpV2Connection{client: client, tools: map[string]map[string]json.RawMessage{}}
+	c.viewLocked("session").state = "running"
 	for _, raw := range []string{
 		`{"sessionUpdate":"tool_call_update","toolCallId":"call","kind":"execute","status":"in_progress","rawOutput":"old output","content":[{"type":"content","content":{"type":"text","text":"old content"}}]}`,
 		`{"sessionUpdate":"tool_call_update","toolCallId":"call","kind":null,"rawOutput":null,"content":null}`,

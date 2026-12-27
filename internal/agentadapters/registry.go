@@ -223,6 +223,11 @@ type RunRequest struct {
 	// the emitted cancellation authoritative: no transcript callbacks occur for
 	// that terminal after OnTerminalClosed returns. Callers must return promptly.
 	OnTerminalClosed func(terminalID string)
+	// Scoped activities can outlive a v2 prompt. The pair is bound to the
+	// originating assistant row. The opaque scope ID only tracks lifetime.
+	ActivityMessageID      string
+	OnScopedActivity       func(scopeID string, activity Activity)
+	OnScopedActivityClosed func(scopeID string)
 	// AllowNativeSessionReplacement is explicit host authority to replace a
 	// provider-native conversation that the adapter proves is missing. The
 	// zero value fails closed. OnNativeSessionReplaced must durably persist the
@@ -350,6 +355,8 @@ type Usage struct {
 }
 
 type Activity struct {
+	// Remove withdraws a previously published activity with this ID.
+	Remove bool
 	// ReplaceToolFields marks a complete tool snapshot, including cleared fields.
 	ReplaceToolFields bool
 	ID                string

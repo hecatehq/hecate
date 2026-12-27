@@ -45,13 +45,27 @@ type acpAuthActionResult struct {
 	DurationMS int64
 }
 
-type acpAuthAction func(context.Context, *acp.ClientSideConnection, acp.InitializeResponse) error
+type acpProbeConnection interface {
+	Initialize(context.Context, acp.InitializeRequest) (acp.InitializeResponse, error)
+	Authenticate(context.Context, acp.AuthenticateRequest) (acp.AuthenticateResponse, error)
+	Logout(context.Context, acp.LogoutRequest) (acp.LogoutResponse, error)
+	NewSession(context.Context, acp.NewSessionRequest) (acp.NewSessionResponse, error)
+}
+
+func newAdapterProbeConnection(adapter Adapter, workspace string, peer *acpPeer) acpProbeConnection {
+	if useACPV2(adapter) {
+		return newACPV2Connection(&acpChatClient{adapterID: adapter.ID, workspace: workspace}, peer.stdin, peer.stdout, nil, nil)
+	}
+	return newGuardedACPProbeConnection(workspace, peer.stdin, peer.stdout)
+}
+
+type acpAuthAction func(context.Context, acpProbeConnection, acp.InitializeResponse) error
 
 func Authenticate(ctx context.Context, adapterID string) (AuthenticateResult, error) {
 	if _, ok := remoteruntime.FromContext(ctx); ok {
 		return AuthenticateResult{AdapterID: strings.TrimSpace(adapterID), MethodID: ACPAuthMethodAgentLogin}, fmt.Errorf("ACP authenticate is local-only in remote runtime mode; configure a remote-safe credential environment variable instead")
 	}
-	action, err := runACPAuthAction(ctx, adapterID, "authenticate", "hecate-adapter-authenticate-*", "hecate-authenticate", acpAuthenticateActionTimeout, func(ctx context.Context, conn *acp.ClientSideConnection, initResp acp.InitializeResponse) error {
+	action, err := runACPAuthAction(ctx, adapterID, "authenticate", "hecate-adapter-authenticate-*", "hecate-authenticate", acpAuthenticateActionTimeout, func(ctx context.Context, conn acpProbeConnection, initResp acp.InitializeResponse) error {
 		if !initializeSupportsHecateAuthenticate(initResp) {
 			return fmt.Errorf("adapter %q does not advertise ACP auth method %q", adapterID, ACPAuthMethodAgentLogin)
 		}
@@ -72,7 +86,7 @@ func Authenticate(ctx context.Context, adapterID string) (AuthenticateResult, er
 }
 
 func Logout(ctx context.Context, adapterID string) (LogoutResult, error) {
-	action, err := runACPAuthAction(ctx, adapterID, "logout", "hecate-adapter-logout-*", "hecate-logout", acpLogoutActionTimeout, func(ctx context.Context, conn *acp.ClientSideConnection, initResp acp.InitializeResponse) error {
+	action, err := runACPAuthAction(ctx, adapterID, "logout", "hecate-adapter-logout-*", "hecate-logout", acpLogoutActionTimeout, func(ctx context.Context, conn acpProbeConnection, initResp acp.InitializeResponse) error {
 		if initResp.AgentCapabilities.Auth.Logout == nil {
 			return fmt.Errorf("adapter %q does not advertise ACP logout", adapterID)
 		}
@@ -128,7 +142,7 @@ func runACPAuthAction(ctx context.Context, adapterID, operation, workspacePatter
 	}
 	defer cleanupPeer()
 
-	conn := newGuardedACPProbeConnection(workspace, peer.stdin, peer.stdout)
+	conn := newAdapterProbeConnection(adapter, workspace, peer)
 	initCtx, initCancel := context.WithTimeout(ctx, acpAuthInitializeTimeout)
 	initResp, err := conn.Initialize(initCtx, acp.InitializeRequest{
 		ProtocolVersion: acp.ProtocolVersionNumber,

@@ -301,7 +301,7 @@ func TestACPAuthActionsRestoreEmbeddedExecutableTrustErrors(t *testing.T) {
 				"hecate-trust-auth-*",
 				"hecate-trust-auth-test",
 				time.Second,
-				func(context.Context, *acp.ClientSideConnection, acp.InitializeResponse) error {
+				func(context.Context, acpProbeConnection, acp.InitializeResponse) error {
 					return &acp.RequestError{
 						Code:    -32000,
 						Message: test.operation + " command failed",
