@@ -465,3 +465,66 @@ func TestACPV2SetupCapabilitiesAndIdempotentRemoval(t *testing.T) {
 		t.Fatal("missing session did not confirm removal")
 	}
 }
+
+func TestACPV2LongMessageAndChildReplay(t *testing.T) {
+	question := strings.Repeat("x✓", 40000)
+	instruction := "Review: " + strings.Repeat("<&", 100000)
+	answer := strings.Repeat("ok✓", 33000)
+	client := &acpChatClient{}
+	local := newACPTurn(512<<10, nil)
+	client.setTurn(local)
+	childID := make(chan string, 1)
+	c := v2TestConnection(t, func(ctx context.Context, p v2.Prompt, turn *v2.Turn) (string, *kitacp.RPCError) {
+		var input struct{ Text string }
+		if len(p.Content) != 1 || json.Unmarshal(p.Content[0], &input) != nil || input.Text != question {
+			t.Error("original invocation changed")
+		}
+		id, err := turn.Subagent("Review", instruction, func(context.Context, *v2.Turn) error { return nil })
+		if err != nil {
+			t.Error(err)
+		}
+		childID <- id
+		if err := turn.Text(answer); err != nil {
+			t.Error(err)
+		}
+		return "", nil
+	}, client)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cwd := t.TempDir()
+	session, err := c.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := session.SessionId
+	if _, err := c.Prompt(ctx, acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock(question)}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := local.snapshot(); got != answer {
+		t.Fatalf("unexpected answer length %d", len(got))
+	}
+	child := <-childID
+	verify := func(phase string) {
+		t.Helper()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		view := c.views[child]
+		if view == nil || view.parent != string(id) || view.dormant || view.replaying || view.state != "idle" {
+			t.Fatalf("child not settled during %s", phase)
+		}
+		for _, m := range view.messages {
+			if m.kind == "session_message" && m.sender == string(id) && m.recipient == child && m.text.truncated && strings.HasPrefix(m.text.String(), "Review: ") && strings.HasPrefix(instruction, m.text.String()) {
+				return
+			}
+		}
+		t.Fatalf("missing bounded child instruction during %s", phase)
+	}
+	verify("live delivery")
+	if _, err := c.LoadSession(ctx, acp.LoadSessionRequest{Cwd: cwd, SessionId: id}); err != nil {
+		t.Fatal(err)
+	}
+	verify("replay")
+	if got, _, _ := local.snapshot(); got != answer {
+		t.Fatal("history replay duplicated the answer")
+	}
+}

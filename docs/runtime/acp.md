@@ -124,6 +124,10 @@ over the same local stdio transport.
 - `session/prompt` acknowledges insertion. Follow `session/update` for the
   user message, assistant output, tool activity and the final idle state.
   Reuse the insertion key for an identical retry in the same session.
+- For a long prompt, append `user_message_chunk` text in order by `messageId`
+  without inserting separators. During replay, a `user_message` with an empty
+  `content` array clears that message before its chunks arrive. Workspace file
+  links appear as `[attachment]` in both streams.
 - While a task waits for approval the session enters `requires_action`.
   Resolve the approval in the Hecate console. Cancelling or closing an active
   session signals the Hecate run. If the bridge cannot confirm cancellation
