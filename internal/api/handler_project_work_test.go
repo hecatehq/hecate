@@ -6772,6 +6772,40 @@ func TestProjectWorkAPI_AssignmentExecutionProjection(t *testing.T) {
 	}
 }
 
+func TestProjectWorkAPI_UnregisteredAgentChatIsMissingFromProjectLinks(t *testing.T) {
+	t.Parallel()
+	handler, server := newProjectWorkProjectionTestServer(t, "memory")
+	seedProjectWorkProjectionTest(t, handler)
+	stored, err := handler.agentChat.Create(t.Context(), chat.Session{
+		ID:        "chat_external_missing",
+		ProjectID: "proj_projection",
+		AgentID:   "retired_agent",
+		Title:     "Unlisted conversation",
+		Messages:  []chat.Message{{ID: "old_reply", Role: "assistant", Status: "completed", Content: "Old reply"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assignment := getProjectWorkAssignmentForTest(t, server, "work_external_chat", "asgn_missing_chat")
+	ref := assignmentExecutionRefForTest(t, assignment)
+	if !ref.Missing || ref.ChatSessionID != stored.ID || ref.MessageID != "" {
+		t.Fatalf("execution ref = %+v, want a missing link without message details", ref)
+	}
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/hecate/v1/projects/proj_projection/activity", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("activity status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var response ProjectActivityEnvelope
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	item := findProjectActivityItemForTest(t, allProjectActivityItemsForTest(response.Data), "asgn_missing_chat")
+	if item.LinkedChat == nil || !item.LinkedChat.Missing || item.LinkedChat.Title != "" || item.LinkedChat.LatestMessageID != "" {
+		t.Fatalf("activity link = %+v, want missing without conversation details", item.LinkedChat)
+	}
+}
+
 func TestProjectWorkAPI_ProjectActivity(t *testing.T) {
 	t.Parallel()
 	for _, backend := range []string{"memory"} {

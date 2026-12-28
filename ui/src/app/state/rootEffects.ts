@@ -439,6 +439,12 @@ export function RootEffects() {
           );
         } catch (error) {
           if (disposed || abortController.signal.aborted) return;
+          if (error instanceof ApiError && error.status === 410) {
+            // The runtime changed while this session was open. Reconcile
+            // selection and drafts through the list without a deletion fence.
+            await loadDashboardRef.current();
+            return;
+          }
           if (error instanceof ApiError && error.status === 404) {
             const currentActions = externalAgentObserverActionsRef.current;
             currentActions.invalidatePendingApprovals(sessionID);

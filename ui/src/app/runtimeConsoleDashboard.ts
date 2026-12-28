@@ -56,6 +56,7 @@ export type DashboardSnapshot = {
   agentAdapters: AgentAdapterRecord[];
   chatSessions: ChatSessionsResponse["data"];
   chatSessionsFresh: boolean;
+  unlistedSessionIDs: ReadonlySet<string>;
   activeChatSessionID: string;
   activeChatSession: ChatSessionRecord | null;
   activeChatSessionFresh: boolean;
@@ -147,6 +148,7 @@ export async function resolveDashboardSnapshot(args: {
     agentAdapters,
     chatSessions: chatState.sessions,
     chatSessionsFresh: chatState.sessionsFresh,
+    unlistedSessionIDs: chatState.unlistedSessionIDs,
     activeChatSessionID: chatState.activeSessionID,
     activeChatSession: chatState.activeSession,
     activeChatSessionFresh: chatState.activeSessionFresh,
@@ -341,6 +343,7 @@ async function resolveChatDashboardState(args: {
 }): Promise<{
   sessions: ChatSessionsResponse["data"];
   sessionsFresh: boolean;
+  unlistedSessionIDs: ReadonlySet<string>;
   activeSessionID: string;
   activeSession: ChatSessionRecord | null;
   activeSessionFresh: boolean;
@@ -350,6 +353,7 @@ async function resolveChatDashboardState(args: {
     return {
       sessions: args.previousSessions,
       sessionsFresh: false,
+      unlistedSessionIDs: new Set(),
       activeSessionID: args.activeSessionID,
       activeSession: args.previousActiveSession,
       activeSessionFresh: false,
@@ -357,6 +361,7 @@ async function resolveChatDashboardState(args: {
     };
   }
 
+  const unlistedSessionIDs = new Set(args.result.value.unlisted_session_ids);
   const sessions = args.result.value.data ?? [];
   const activeSessionID =
     args.activeSessionID && sessions.some((entry) => entry.id === args.activeSessionID)
@@ -367,10 +372,12 @@ async function resolveChatDashboardState(args: {
     return {
       sessions,
       sessionsFresh: true,
+      unlistedSessionIDs,
       activeSessionID,
       activeSession: null,
       activeSessionFresh: false,
-      activeSessionMissing: Boolean(args.activeSessionID),
+      activeSessionMissing:
+        Boolean(args.activeSessionID) && !unlistedSessionIDs.has(args.activeSessionID),
     };
   }
 
@@ -380,29 +387,36 @@ async function resolveChatDashboardState(args: {
     return {
       sessions,
       sessionsFresh: true,
+      unlistedSessionIDs,
       activeSessionID,
       activeSession: sessionResult.data,
       activeSessionFresh: true,
       activeSessionMissing: false,
     };
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 404) {
+    if (!(error instanceof ApiError) || (error.status !== 404 && error.status !== 410)) {
       return {
         sessions,
         sessionsFresh: true,
+        unlistedSessionIDs,
         activeSessionID,
         activeSession: args.previousActiveSession,
         activeSessionFresh: false,
         activeSessionMissing: false,
       };
     }
+    if (error.status === 410) unlistedSessionIDs.add(activeSessionID);
     return {
-      sessions,
+      sessions:
+        error.status === 410
+          ? sessions.filter((session) => session.id !== activeSessionID)
+          : sessions,
       sessionsFresh: true,
+      unlistedSessionIDs,
       activeSessionID: "",
       activeSession: null,
       activeSessionFresh: false,
-      activeSessionMissing: true,
+      activeSessionMissing: error.status === 404,
     };
   }
 }

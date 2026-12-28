@@ -371,6 +371,8 @@ export type ChatSessionRecord = {
 export type ChatSessionsResponse = {
   object: string;
   data: ChatSessionSummaryRecord[];
+  // An unlisted owner still exists. Keep its browser queue untouched.
+  unlisted_session_ids?: string[];
 };
 
 export type ChatSessionResponse = {

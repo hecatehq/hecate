@@ -644,7 +644,7 @@ func TestAgentAdapterDevOverridesDriveCatalogAndProbeOnly(t *testing.T) {
 	t.Parallel()
 
 	base := gatewayServer(t,
-		"HECATE_AGENT_ADAPTER_DEV_OVERRIDES=codex=ready,claude_code=no_auth,cursor_agent=app_missing",
+		"HECATE_AGENT_ADAPTER_DEV_OVERRIDES=codex=ready,claude_code=no_auth,grok_build=app_missing",
 	)
 
 	adapters := getJSON[e2eAgentAdapterList](t, base+"/hecate/v1/agent-adapters")
@@ -656,9 +656,9 @@ func TestAgentAdapterDevOverridesDriveCatalogAndProbeOnly(t *testing.T) {
 	if !claude.Available || claude.AuthStatus != "unauthenticated" || !strings.Contains(claude.AuthError, "claude /login") {
 		t.Fatalf("claude catalog = %+v, want forced missing-auth guidance", claude)
 	}
-	cursor := findE2EAdapter(t, adapters.Data, "cursor_agent")
-	if !cursor.Available || !strings.HasPrefix(cursor.Path, "dev-override://") {
-		t.Fatalf("cursor catalog = %+v, want forced app-missing fixture path", cursor)
+	grok := findE2EAdapter(t, adapters.Data, "grok_build")
+	if !grok.Available || !strings.HasPrefix(grok.Path, "dev-override://") {
+		t.Fatalf("grok catalog = %+v, want forced app-missing fixture path", grok)
 	}
 
 	codexProbe := postJSONDecode[e2eAgentAdapterProbe](t, base+"/hecate/v1/agent-adapters/codex/probe", "")
@@ -669,12 +669,12 @@ func TestAgentAdapterDevOverridesDriveCatalogAndProbeOnly(t *testing.T) {
 	if claudeProbe.Data.Health.Status != "auth_required" || !strings.Contains(claudeProbe.Data.Health.Hint, "claude /login") {
 		t.Fatalf("claude probe = %+v, want auth_required with login hint", claudeProbe.Data.Health)
 	}
-	cursorProbe := postJSONDecode[e2eAgentAdapterProbe](t, base+"/hecate/v1/agent-adapters/cursor_agent/probe", "")
-	if cursorProbe.Data.Health.Status != "error" || !strings.Contains(cursorProbe.Data.Health.Hint, "cursor-agent") || !strings.Contains(cursorProbe.Data.Health.Hint, "Grok Build") {
-		t.Fatalf("cursor probe = %+v, want legacy CLI and new setup guidance", cursorProbe.Data.Health)
+	grokProbe := postJSONDecode[e2eAgentAdapterProbe](t, base+"/hecate/v1/agent-adapters/grok_build/probe", "")
+	if grokProbe.Data.Health.Status != "error" || !strings.Contains(grokProbe.Data.Health.Hint, "Grok Build") {
+		t.Fatalf("grok probe = %+v, want Grok Build installation guidance", grokProbe.Data.Health)
 	}
-	if strings.Contains(cursorProbe.Data.Health.Path, "cursor-agent") && !strings.HasPrefix(cursorProbe.Data.Health.Path, "dev-override://") {
-		t.Fatalf("cursor probe path = %q, fixture should not resolve a real adapter process", cursorProbe.Data.Health.Path)
+	if !strings.HasPrefix(grokProbe.Data.Health.Path, "dev-override://") {
+		t.Fatalf("grok probe path = %q, fixture should not resolve a real adapter process", grokProbe.Data.Health.Path)
 	}
 }
 
@@ -684,15 +684,15 @@ func TestAgentAdapterDevOverridesDoNotBypassRealAdapterStartup(t *testing.T) {
 	base := gatewayServer(t,
 		"HOME="+t.TempDir(),
 		"PATH="+t.TempDir(),
-		"HECATE_AGENT_ADAPTER_DEV_OVERRIDES=cursor_agent=ready",
+		"HECATE_AGENT_ADAPTER_DEV_OVERRIDES=grok_build=ready",
 	)
 
-	probe := postJSONDecode[e2eAgentAdapterProbe](t, base+"/hecate/v1/agent-adapters/cursor_agent/probe", "")
+	probe := postJSONDecode[e2eAgentAdapterProbe](t, base+"/hecate/v1/agent-adapters/grok_build/probe", "")
 	if probe.Data.Health.Status != "ready" || !strings.HasPrefix(probe.Data.Health.Path, "dev-override://") {
 		t.Fatalf("probe = %+v, want forced ready dev override", probe.Data.Health)
 	}
 
-	body := fmt.Sprintf(`{"agent_id":"cursor_agent","workspace":%q}`, t.TempDir())
+	body := fmt.Sprintf(`{"agent_id":"grok_build","workspace":%q}`, t.TempDir())
 	resp := postJSON(t, base+"/hecate/v1/chat/sessions", body, nil)
 	if resp.StatusCode != http.StatusOK {
 		_ = readBody(t, resp)

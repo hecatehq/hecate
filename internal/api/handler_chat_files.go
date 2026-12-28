@@ -60,7 +60,7 @@ type chatWorkspaceGitRunner interface {
 }
 
 func (h *Handler) HandleChatMessageFiles(w http.ResponseWriter, r *http.Request) {
-	_, message, ok := h.loadChatMessage(r.Context(), w, r)
+	_, message, ok := h.loadChatMessage(w, r)
 	if !ok {
 		return
 	}
@@ -76,7 +76,7 @@ func (h *Handler) HandleChatMessageFiles(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *Handler) HandleChatMessageFileDiff(w http.ResponseWriter, r *http.Request) {
-	_, message, ok := h.loadChatMessage(r.Context(), w, r)
+	_, message, ok := h.loadChatMessage(w, r)
 	if !ok {
 		return
 	}
@@ -100,7 +100,7 @@ func (h *Handler) HandleChatMessageFileDiff(w http.ResponseWriter, r *http.Reque
 
 func (h *Handler) HandleChatWorkspaceDiff(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	session, ok := h.loadChatSession(r.Context(), w, r)
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
 		return
 	}
@@ -116,7 +116,7 @@ func (h *Handler) HandleChatWorkspaceDiff(w http.ResponseWriter, r *http.Request
 
 func (h *Handler) HandleChatWorkspaceFiles(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	session, ok := h.loadChatSession(r.Context(), w, r)
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
 		return
 	}
@@ -132,7 +132,7 @@ func (h *Handler) HandleChatWorkspaceFiles(w http.ResponseWriter, r *http.Reques
 
 func (h *Handler) HandleChatWorkspaceFileDiff(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	session, ok := h.loadChatSession(r.Context(), w, r)
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
 		return
 	}
@@ -227,7 +227,7 @@ func (h *Handler) HandleRevertChatWorkspaceFiles(w http.ResponseWriter, r *http.
 	defer span.End()
 	r = r.WithContext(ctx)
 	w.Header().Set("Cache-Control", "private, no-store")
-	session, ok := h.loadChatSession(r.Context(), w, r)
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
 		return
 	}
@@ -327,7 +327,7 @@ func (h *Handler) HandleRevertChatWorkspaceFiles(w http.ResponseWriter, r *http.
 	// Re-read every durable owner after both admission domains are closed. A
 	// browser confirmation is not authority to discard edits while another chat
 	// or Task has queued, running, or approval-blocked work for the same path.
-	latestSession, ok := h.loadChatSession(r.Context(), w, r)
+	latestSession, ok := h.listedChatSession(w, r)
 	if !ok {
 		return
 	}
@@ -510,24 +510,6 @@ func writeChatWorkspaceDiscardCaptureError(w http.ResponseWriter, err error) {
 	default:
 		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, "failed to capture workspace discard capability")
 	}
-}
-
-func (h *Handler) loadChatSession(ctx context.Context, w http.ResponseWriter, r *http.Request) (chat.Session, bool) {
-	sessionID := strings.TrimSpace(r.PathValue("id"))
-	if sessionID == "" {
-		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "session id is required")
-		return chat.Session{}, false
-	}
-	session, ok, err := h.agentChat.Get(ctx, sessionID)
-	if err != nil {
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
-		return chat.Session{}, false
-	}
-	if !ok {
-		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
-		return chat.Session{}, false
-	}
-	return session, true
 }
 
 func (h *Handler) currentChatWorkspaceDiff(ctx context.Context, w http.ResponseWriter, session chat.Session) (ChatWorkspaceDiffItem, bool) {
@@ -1503,20 +1485,15 @@ func workspaceStatusLabel(code string) string {
 	}
 }
 
-func (h *Handler) loadChatMessage(ctx context.Context, w http.ResponseWriter, r *http.Request) (chat.Session, chat.Message, bool) {
+func (h *Handler) loadChatMessage(w http.ResponseWriter, r *http.Request) (chat.Session, chat.Message, bool) {
 	sessionID := strings.TrimSpace(r.PathValue("id"))
 	messageID := strings.TrimSpace(r.PathValue("message_id"))
 	if sessionID == "" || messageID == "" {
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "session id and message id are required")
 		return chat.Session{}, chat.Message{}, false
 	}
-	session, ok, err := h.agentChat.Get(ctx, sessionID)
-	if err != nil {
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
-		return chat.Session{}, chat.Message{}, false
-	}
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
-		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return chat.Session{}, chat.Message{}, false
 	}
 	for _, message := range session.Messages {

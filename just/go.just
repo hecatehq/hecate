@@ -132,7 +132,7 @@ test-projects-cairnline: _go-cache
 # surfaces but does not create fake adapter processes or make chat sends
 # succeed. Example:
 #   just dev-agent-adapters 'all=missing'
-#   just dev-agent-adapters 'claude_code=no_auth,codex=ready,cursor_agent=app_missing,grok_build=ready'
+#   just dev-agent-adapters 'claude_code=no_auth,codex=ready,gemini_cli=app_missing,grok_build=ready'
 # Optional arg after the override: --reset.
 # Run gateway with overridden agent-adapter readiness states.
 dev-agent-adapters overrides *args: _go-cache

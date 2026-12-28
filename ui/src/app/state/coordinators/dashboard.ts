@@ -138,6 +138,8 @@ export function useDashboardActions(params: UseDashboardActionsParams) {
       // Models and External Agent adapters were already committed by their
       // generation-aware catalog loaders above. Do not publish unfenced
       // snapshot copies here.
+      if (snapshot.chatSessionsFresh)
+        chat.actions.setUnlistedSessionIDs(snapshot.unlistedSessionIDs);
       const liveChatSessions = snapshot.chatSessions.filter(
         (session: ChatSessionRecord) => !isChatSessionDeleted(session.id, session.project_id),
       );
@@ -187,7 +189,10 @@ export function useDashboardActions(params: UseDashboardActionsParams) {
           );
         }
 
-        const authoritativeSessionIDs = new Set(liveChatSessions.map((session) => session.id));
+        // The list also distinguishes existing, hidden owners from deleted ones.
+        // Deletion fencing must never discard those owners' browser queues.
+        const authoritativeSessionIDs = new Set(snapshot.unlistedSessionIDs);
+        for (const session of liveChatSessions) authoritativeSessionIDs.add(session.id);
         const authoritativeOmissionStopTokens = snapshot.chatSessionsFresh
           ? new Map(chatSessionsReadStopTokens)
           : new Map<string, number>();
@@ -245,6 +250,15 @@ export function useDashboardActions(params: UseDashboardActionsParams) {
             ? activeSnapshotAllowedBeforeDeletion
             : !chatStopFenceProtectsSession(dashboardActiveChatSessionID));
         if (activeSnapshotAllowed) {
+          if (snapshot.unlistedSessionIDs.has(dashboardActiveChatSessionID)) {
+            const { content } = runtime.actions.getMessageSnapshot();
+            if (content) {
+              chat.actions.setComposerDraftsBySessionID((current) =>
+                new Map(current).set(dashboardActiveChatSessionID, content),
+              );
+              runtime.actions.setMessage("");
+            }
+          }
           setActiveChatSessionID(snapshotActiveDeleted ? "" : snapshot.activeChatSessionID);
           setActiveChatSession(nextActiveSession);
           params.syncHecateSelectionFromSession(nextActiveSession);

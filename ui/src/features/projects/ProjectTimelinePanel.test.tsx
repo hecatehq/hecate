@@ -233,6 +233,48 @@ describe("ProjectTimelinePanel", () => {
     expect(handlers.onSelectWorkItem).toHaveBeenCalledWith("work_1");
   });
 
+  it("keeps handoffs visible and omits the chat action only for unlisted sources", () => {
+    const handoffs = ["visible", "unlisted"].map((id) => ({
+      id,
+      project_id: "proj_1",
+      work_item_id: "work_1",
+      source_chat_session_id: `chat_${id}`,
+      title: `Handoff ${id}`,
+      summary: "Ready for review",
+      recommended_next_action: "Review the change",
+      status: "pending",
+      provenance_kind: "operator",
+      trust_label: "operator",
+      created_at: "2026-06-13T08:00:00Z",
+      updated_at: "2026-06-13T08:00:00Z",
+      status_changed_at: "2026-06-13T08:00:00Z",
+    }));
+    render(
+      <ProjectTimelinePanel
+        activity={null}
+        artifacts={[]}
+        handoffs={handoffs}
+        memoryCandidates={[]}
+        memoryEntries={[]}
+        onEditMemory={vi.fn()}
+        onOpenChat={vi.fn()}
+        onSelectWorkItem={vi.fn()}
+        project={project()}
+        roles={[role()]}
+        unlistedSessionIDs={new Set(["chat_unlisted"])}
+        workItems={[workItem()]}
+      />,
+    );
+
+    expect(screen.getByText("Handoff unlisted")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Open timeline chat for Handoff unlisted" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Open timeline chat for Handoff visible" }),
+    ).toBeTruthy();
+  });
+
   it("reopens a canonical linked chat without requiring a model", async () => {
     const onOpenChat = vi.fn();
     const linkedAssignment = assignment({

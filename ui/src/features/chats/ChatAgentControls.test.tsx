@@ -138,38 +138,38 @@ describe("NewChatAgentButton", () => {
 
   it("labels passive discovery available and explains launch-time ACP verification", () => {
     const discovered = chatAgentOptionStatus(
-      "cursor_agent",
+      "grok_build",
       makeAdapter({
-        id: "cursor_agent",
-        name: "Cursor Agent",
-        command: "cursor-agent",
-        path: "/Users/test/.local/bin/cursor-agent",
+        id: "grok_build",
+        name: "Grok Build",
+        command: "grok",
+        path: "/Users/test/.local/bin/grok",
       }),
       undefined,
     );
     expect(discovered.label).toBe("available");
-    expect(discovered.title).toContain("Cursor Agent is available");
+    expect(discovered.title).toContain("Grok Build is available");
     expect(discovered.title).toContain("New chat re-resolves the executable");
     expect(discovered.title).toContain(
       "first message verifies any deferred prompt-serving vendor invocation",
     );
-    expect(discovered.title).toContain("/Users/test/.local/bin/cursor-agent");
+    expect(discovered.title).toContain("/Users/test/.local/bin/grok");
 
     const probed = chatAgentOptionStatus(
-      "cursor_agent",
-      makeAdapter({ id: "cursor_agent", name: "Cursor Agent" }),
+      "grok_build",
+      makeAdapter({ id: "grok_build", name: "Grok Build" }),
       {
-        adapter_id: "cursor_agent",
+        adapter_id: "grok_build",
         status: "ready",
         stage: "ready",
-        path: "/Users/test/.local/bin/cursor-agent",
+        path: "/Users/test/.local/bin/grok",
         duration_ms: 80,
       },
     );
     expect(probed.label).toBe("checked");
-    expect(probed.title).toContain("last Cursor Agent check completed ACP startup");
+    expect(probed.title).toContain("last Grok Build check completed ACP startup");
     expect(probed.title).toContain("without sending a prompt");
-    expect(probed.title).toContain("/Users/test/.local/bin/cursor-agent");
+    expect(probed.title).toContain("/Users/test/.local/bin/grok");
     expect(probed.title).toContain(
       "first message checks any deferred prompt-serving vendor invocation",
     );
@@ -204,7 +204,7 @@ describe("NewChatAgentButton", () => {
     {
       status: "auth_required",
       stage: "initialize",
-      hint: "Run cursor-agent login.",
+      hint: "Run grok login.",
       expectedLabel: "auth",
     },
     {
@@ -223,15 +223,15 @@ describe("NewChatAgentButton", () => {
     "keeps a discovered agent selectable after a cached $status check",
     ({ status, stage, hint, expectedLabel }) => {
       const result = chatAgentOptionStatus(
-        "cursor_agent",
+        "grok_build",
         makeAdapter({
-          id: "cursor_agent",
-          name: "Cursor Agent",
-          command: "cursor-agent",
+          id: "grok_build",
+          name: "Grok Build",
+          command: "grok",
           available: true,
         }),
         {
-          adapter_id: "cursor_agent",
+          adapter_id: "grok_build",
           status,
           stage,
           hint,
@@ -248,16 +248,16 @@ describe("NewChatAgentButton", () => {
 
   it("keeps current passive discovery authoritative over a stale ready check", () => {
     const result = chatAgentOptionStatus(
-      "cursor_agent",
+      "grok_build",
       makeAdapter({
-        id: "cursor_agent",
-        name: "Cursor Agent",
-        command: "cursor-agent",
+        id: "grok_build",
+        name: "Grok Build",
+        command: "grok",
         available: false,
         status: "missing",
       }),
       {
-        adapter_id: "cursor_agent",
+        adapter_id: "grok_build",
         status: "ready",
         stage: "session",
         duration_ms: 80,
@@ -272,21 +272,21 @@ describe("NewChatAgentButton", () => {
 
   it("blocks launch when the current remote credential gate fails", () => {
     const result = chatAgentOptionStatus(
-      "cursor_agent",
+      "grok_build",
       makeAdapter({
-        id: "cursor_agent",
-        name: "Cursor Agent",
-        command: "cursor-agent",
+        id: "grok_build",
+        name: "Grok Build",
+        command: "grok",
         available: false,
         status: "missing",
         auth_status: "unauthenticated",
-        auth_error: "Set CURSOR_API_KEY for the runtime.",
+        auth_error: "Set XAI_API_KEY for the runtime.",
         remote_credential_mode: "api_key",
         remote_credential_ok: false,
-        remote_credential_hint: "Set CURSOR_API_KEY for the runtime.",
+        remote_credential_hint: "Set XAI_API_KEY for the runtime.",
       }),
       {
-        adapter_id: "cursor_agent",
+        adapter_id: "grok_build",
         status: "ready",
         stage: "session",
         duration_ms: 80,
@@ -297,9 +297,9 @@ describe("NewChatAgentButton", () => {
       label: "auth",
       ready: false,
     });
-    expect(result.title).toContain("Set CURSOR_API_KEY");
+    expect(result.title).toContain("Set XAI_API_KEY");
     expect(result.title).toContain("required remote credential");
-    expect(result.title).not.toContain("cursor-agent login");
+    expect(result.title).not.toContain("grok login");
   });
 
   it("blocks selection until the exact external app identity is approved", () => {
@@ -345,7 +345,7 @@ describe("NewChatAgentButton", () => {
     const option = chatAgentOption("grok_build", []);
 
     expect(option.id).toBe("grok_build");
-    expect(option.label).toBe("Grok Build");
+    expect(option.label).toBe("Coding agent");
     expect(option.title).toContain("agent catalog");
   });
 
@@ -463,25 +463,25 @@ describe("NewChatAgentButton", () => {
     const onCreate = vi.fn();
     render(
       <NewChatAgentButton
-        value="cursor_agent"
+        value="grok_build"
         adapters={[
           makeAdapter({
-            id: "cursor_agent",
-            name: "Cursor Agent",
-            command: "cursor-agent",
+            id: "grok_build",
+            name: "Grok Build",
+            command: "grok",
             available: true,
           }),
         ]}
         healthByID={
           new Map([
             [
-              "cursor_agent",
+              "grok_build",
               {
-                adapter_id: "cursor_agent",
+                adapter_id: "grok_build",
                 status: "error",
                 stage: "ready",
                 error: "forced app CLI missing by HECATE_AGENT_ADAPTER_DEV_OVERRIDES",
-                hint: "Install Cursor with Agent support, then sign in with Cursor Agent.",
+                hint: "Install Grok Build, then sign in with grok login.",
                 duration_ms: 0,
               },
             ],
@@ -493,13 +493,13 @@ describe("NewChatAgentButton", () => {
       />,
     );
 
-    const create = screen.getByRole("button", { name: "New Cursor Agent chat" });
+    const create = screen.getByRole("button", { name: "New Grok Build chat" });
     expect(create).not.toBeDisabled();
     expect(create).toHaveStyle({ color: "var(--accent-fg)" });
     expect(onChange).not.toHaveBeenCalled();
 
     await userEvent.setup().click(create);
-    expect(onCreate).toHaveBeenCalledWith("cursor_agent");
+    expect(onCreate).toHaveBeenCalledWith("grok_build");
   });
 
   it("opens focused setup from disabled agent options", async () => {
@@ -611,21 +611,13 @@ describe("NewChatAgentButton", () => {
     expect(onChange).toHaveBeenCalledWith("codex");
   });
 
-  it("drops a remembered alias without silently selecting the new agent", async () => {
+  it("resets a missing new-conversation preference without launching another agent", async () => {
     const onChange = vi.fn();
     const onCreate = vi.fn();
     render(
       <NewChatAgentButton
-        value="cursor_agent"
-        adapters={[
-          makeAdapter({ id: "grok_build", name: "Grok Build", command: "grok" }),
-          makeAdapter({
-            id: "cursor_agent",
-            name: "Cursor Agent (legacy)",
-            command: "cursor-agent",
-            alias_of: "grok_build",
-          }),
-        ]}
+        value="removed_agent"
+        adapters={[makeAdapter({ id: "grok_build", name: "Grok Build", command: "grok" })]}
         healthByID={new Map()}
         disableUnavailable
         onChange={onChange}
@@ -636,7 +628,7 @@ describe("NewChatAgentButton", () => {
     expect(screen.getByRole("button", { name: "New conversation" })).toBeVisible();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Choose agent for new conversation" }));
-    expect(screen.queryByRole("option", { name: /Cursor Agent/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /Removed Agent/ })).toBeNull();
     await user.click(screen.getByRole("option", { name: /Grok Build/ }));
     expect(onChange).toHaveBeenLastCalledWith("grok_build");
     expect(onCreate).not.toHaveBeenCalled();
@@ -644,21 +636,22 @@ describe("NewChatAgentButton", () => {
 
   it("does not keep requesting a blocked fallback when the sidebar rerenders", () => {
     const change = vi.fn();
-    const button = (alias?: string) => (
+    const button = (available = true) => (
       <NewChatAgentButton
-        value="cursor_agent"
-        adapters={[makeAdapter({ id: "cursor_agent", alias_of: alias })]}
+        value="removed_agent"
+        adapters={available ? [makeAdapter({ id: "removed_agent" })] : []}
+        disableUnavailable
         healthByID={new Map()}
         onChange={(id) => change(id)}
         onCreate={vi.fn()}
       />
     );
     const { rerender } = render(button());
-    rerender(button("grok_build"));
-    rerender(button("grok_build"));
+    rerender(button(false));
+    rerender(button(false));
     expect(change).toHaveBeenCalledExactlyOnceWith("hecate");
     rerender(button());
-    rerender(button("grok_build"));
+    rerender(button(false));
     expect(change).toHaveBeenCalledTimes(2);
   });
 
@@ -675,9 +668,9 @@ describe("NewChatAgentButton", () => {
             command: "grok",
           }),
           makeAdapter({
-            id: "cursor_agent",
-            name: "Cursor Agent (legacy)",
-            command: "cursor-agent",
+            id: "gemini_cli",
+            name: "Gemini CLI",
+            command: "gemini",
           }),
         ]}
         healthByID={new Map()}
@@ -689,7 +682,7 @@ describe("NewChatAgentButton", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Choose agent for new conversation" }));
     expect(screen.getByRole("option", { name: /Grok Build/ })).toBeTruthy();
-    expect(screen.getByRole("option", { name: /Cursor Agent \(legacy\)/ })).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Gemini CLI/ })).toBeTruthy();
 
     await user.click(screen.getByRole("option", { name: /Grok Build/ }));
     expect(onChange).toHaveBeenCalledWith("grok_build");
@@ -734,7 +727,7 @@ describe("ExternalAgentConfigControls", () => {
   });
 
   it("keeps ACP model and thinking controls prominent for every external agent", () => {
-    const agentIDs = ["codex", "claude_code", "cursor_agent", "grok_build"];
+    const agentIDs = ["codex", "claude_code", "grok_build", "gemini_cli"];
 
     for (const agentID of agentIDs) {
       const view = render(

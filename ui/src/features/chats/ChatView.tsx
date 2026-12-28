@@ -493,14 +493,16 @@ function ChatWorkspace({
       ? state.activeChatSession.agent_id
       : state.agentAdapterID;
   const selectedAgent = state.agentAdapters.find((adapter) => adapter.id === activeAgentAdapterID);
-  const externalAgentConfigOptions: ChatConfigOptionRecord[] = isExternalAgentChat
-    ? mergeAgentConfigOptions(
-        selectedAgent?.config_options ?? [],
-        state.activeChatSession
-          ? (state.activeChatSession.config_options ?? [])
-          : state.agentConfigOptions,
-      )
-    : [];
+  const unregisteredAgentSession = activeSessionIsExternal && !selectedAgent;
+  const externalAgentConfigOptions: ChatConfigOptionRecord[] =
+    isExternalAgentChat && selectedAgent
+      ? mergeAgentConfigOptions(
+          selectedAgent.config_options ?? [],
+          state.activeChatSession
+            ? (state.activeChatSession.config_options ?? [])
+            : state.agentConfigOptions,
+        )
+      : [];
   const externalAgentHasConfigControls = externalAgentConfigOptions.length > 0;
   const selectedAgentHealth = activeAgentAdapterID
     ? (state.agentAdapterHealthByID.get(activeAgentAdapterID) ?? null)
@@ -766,7 +768,7 @@ function ChatWorkspace({
     selectedModelIssue,
     workspace: workspaceForTurn,
     selectedAgentID: selectedAgent?.id,
-    selectedAgentName: selectedAgent?.name,
+    selectedAgentName: unregisteredAgentSession ? activeHeaderFallback : selectedAgent?.name,
     selectedAgentAvailable: Boolean(selectedAgent?.available),
     anyAgentAvailable: availableAgents.length > 0,
     externalAgentSetupRequired: externalAgentLaunchBlocked,
@@ -1016,10 +1018,10 @@ function ChatWorkspace({
     messageSendBlocked ||
     (!agentBusy && streaming) ||
     (!isAgentChat && modelRouteUnavailable) ||
-    (!agentBusy &&
-      isExternalAgentChat &&
-      (!workspaceForTurn.trim() || !selectedAgent?.available)) ||
-    (!agentBusy && isExternalAgentChat && externalAgentLaunchBlocked) ||
+    // A saved busy status cannot authorize a follow-up for an unregistered agent.
+    (isExternalAgentChat &&
+      (!selectedAgent ||
+        (!agentBusy && (!workspaceForTurn.trim() || externalAgentLaunchBlocked)))) ||
     (!agentBusy &&
       isHecateAgentChat &&
       (!hecateChatModelReady || (workspaceRequired && !state.agentWorkspace.trim())));
@@ -1797,6 +1799,7 @@ function ChatWorkspace({
                 onOpenWorkspaceChanges={openWorkspaceChangesPanel}
                 canOpenProject={canOpenProject}
                 onOpenProject={openProject}
+                setupAgent={selectedAgent}
                 openExternalAgentSetup={openAgentSetup}
                 emptyState={
                   <ChatEmptyState
@@ -2173,6 +2176,7 @@ function ChatWorkspace({
                   isHecateAgentChat={isHecateAgentChat}
                   instructionsLocked={messages.length > 0}
                   mutationsDisabled={
+                    unregisteredAgentSession ||
                     selectedChatCancelling ||
                     agentBusy ||
                     workspaceModePending ||
@@ -2399,11 +2403,7 @@ function formatAgentSessionLabel(
   session: ChatSessionRecord | null,
   adapter?: AgentAdapterRecord,
 ): string {
-  const agentName =
-    adapter?.name ||
-    (session?.agent_id && session.agent_id !== "hecate"
-      ? chatAgentOption(session.agent_id, []).label
-      : "Coding agent");
+  const agentName = adapter?.name || "Coding agent";
   if (!session) {
     return adapter?.available ? `${agentName} · New chat` : `${agentName} · Not ready`;
   }

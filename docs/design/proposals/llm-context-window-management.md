@@ -53,7 +53,7 @@ flowchart LR
 - **Source eligibility and prompt-injection boundaries.** Those are owned by
   context assembly.
 - **External-agent private context management.** Hecate cannot count or trim
-  Codex/Claude Code/Cursor internal model calls through ACP today.
+  a coding agent’s internal model calls through ACP today.
 - **Exact tokenization for every provider.** Approximate estimates are enough
   for warnings and Hecate-side caps. Exact vendor count APIs can be added later
   only where they are cheap and useful.

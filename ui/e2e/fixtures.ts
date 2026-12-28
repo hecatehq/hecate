@@ -211,16 +211,18 @@ export const MOCK_AGENT_ADAPTERS = [
     docs_url: "https://docs.grok.com/build/overview",
   },
   {
-    id: "cursor_agent",
-    name: "Cursor Agent (legacy)",
+    id: "gemini_cli",
+    name: "Gemini CLI",
     kind: "acp",
-    command: "cursor-agent",
+    command: "gemini",
+    args: ["--acp", "--approval-mode", "default"],
     available: false,
     status: "missing",
-    error: "cursor-agent executable not found in PATH",
-    description: "Use a separately installed Cursor Agent CLI with existing chats.",
+    error: "gemini executable not found in PATH",
+    description:
+      "Run the installed Gemini CLI in its native ACP mode with separate CLI credentials.",
     cost_mode: "external",
-    docs_url: "https://docs.grok.com/build/whats-new",
+    docs_url: "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/acp-mode.md",
   },
 ];
 

@@ -1173,7 +1173,6 @@ func TestAgentAdaptersReturnsBuiltIns(t *testing.T) {
 
 	foundCodex := false
 	foundClaude := false
-	foundCursor := false
 	foundGrok := false
 	for _, item := range response.Data {
 		if item.ExecutableTrust == nil || item.ExecutableTrust.SchemaVersion != agentadapters.ExecutableIdentitySchemaVersion {
@@ -1195,15 +1194,6 @@ func TestAgentAdaptersReturnsBuiltIns(t *testing.T) {
 			}
 			if !item.SupportsLogout {
 				t.Fatalf("claude_code supports_logout = false, want true")
-			}
-		}
-		if item.ID == "cursor_agent" && item.Kind == "acp" && item.Command == "cursor-agent" && !item.Embedded && item.CostMode == "external" {
-			foundCursor = true
-			if item.SupportsAuthenticate {
-				t.Fatalf("cursor_agent supports_authenticate = true, want false")
-			}
-			if item.SupportsLogout {
-				t.Fatalf("cursor_agent supports_logout = true, want false")
 			}
 		}
 		if item.ID == "grok_build" && item.Kind == "acp" && item.Command == "grok" && !item.Embedded && item.CostMode == "external" {
@@ -1234,9 +1224,6 @@ func TestAgentAdaptersReturnsBuiltIns(t *testing.T) {
 	}
 	if !foundClaude {
 		t.Fatalf("missing claude_code adapter: %#v", response.Data)
-	}
-	if !foundCursor {
-		t.Fatalf("missing cursor_agent adapter: %#v", response.Data)
 	}
 	if !foundGrok {
 		t.Fatalf("missing grok_build adapter: %#v", response.Data)
@@ -1271,7 +1258,6 @@ func TestAgentAdaptersListDoesNotRunAdapterDiagnostics(t *testing.T) {
 		"codex",
 		"claude-code-acp-adapter",
 		"claude",
-		"cursor-agent",
 		"grok",
 		"gemini",
 	} {
@@ -1352,6 +1338,94 @@ func TestAgentAdaptersHonorsDiscoveryOverride(t *testing.T) {
 		if !strings.Contains(item.Error, "HECATE_AGENT_ADAPTER_DISCOVERY_OVERRIDES") {
 			t.Fatalf("adapter %q error = %q, want discovery override marker", item.ID, item.Error)
 		}
+	}
+}
+
+func TestRetiredAgentSessionsStayOutOfHistory(t *testing.T) {
+	t.Parallel()
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	handler := NewHandler(config.Config{}, logger, nil, nil, nil, nil)
+	sessions := chat.NewMemoryStore()
+	approvals := agentadapters.NewMemoryApprovalStore()
+	handler.SetAgentChatStore(sessions)
+	handler.SetAgentApprovalStore(approvals)
+	client := newAPITestClient(t, NewServer(logger, handler))
+
+	const retired = "retired_agent"
+	const path = "/hecate/v1/chat/sessions/history"
+	if _, err := sessions.Create(t.Context(), chat.Session{
+		ID: "history", AgentID: retired, Workspace: t.TempDir(),
+		ConfigOptions: []agentcontrols.ConfigOption{{
+			ID: "model", Name: "Model", Type: agentcontrols.ConfigOptionTypeSelect, CurrentValue: "fast",
+			Options: []agentcontrols.ConfigSelectOption{{Value: "fast", Name: "Fast"}, {Value: "smart", Name: "Smart"}},
+		}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sessions.AppendMessage(t.Context(), "history", chat.Message{
+		ID: "reply", Role: "assistant", AgentID: retired, Content: "Saved reply",
+		ExecutionMode: chat.ExecutionModeExternalAgent, Status: "completed",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	approval := mustCreateApproval(t, approvals, agentadapters.Approval{
+		SessionID: "history", AdapterID: retired, Status: agentadapters.ApprovalStatusApproved,
+	})
+
+	create := client.mustRequestStatus(http.StatusBadRequest, http.MethodPost, "/hecate/v1/chat/sessions", fmt.Sprintf(`{"agent_id":%q}`, retired))
+	if !strings.Contains(create.Body.String(), errCodeAgentIDInvalid) {
+		t.Fatalf("new conversation with retired agent: %s", create.Body.String())
+	}
+	// Supported sessions remain listed even if none of the CLIs are installed.
+	for _, adapter := range agentadapters.BuiltIns() {
+		if _, err := sessions.Create(t.Context(), chat.Session{ID: adapter.ID, AgentID: adapter.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := sessions.Create(t.Context(), chat.Session{ID: "native"}); err != nil {
+		t.Fatal(err)
+	}
+	listed := mustRequestJSON[ChatSessionsResponse](client, http.MethodGet, "/hecate/v1/chat/sessions", "")
+	if len(listed.Data) != len(agentadapters.BuiltIns())+1 || len(listed.UnlistedSessionIDs) != 1 || listed.UnlistedSessionIDs[0] != "history" {
+		t.Fatalf("unexpected history: %+v", listed)
+	}
+	for _, item := range listed.Data {
+		if item.ID == "history" || item.AgentID == retired {
+			t.Fatalf("retired session still listed: %+v", item)
+		}
+	}
+	for _, req := range []struct{ method, suffix, body string }{
+		{http.MethodGet, "", ""},
+		{http.MethodGet, "/stream", ""},
+		{http.MethodGet, "/workspace-files", ""},
+		{http.MethodGet, "/workspace-diff", ""},
+		{http.MethodPost, "/workspace-diff/revert", "{}"},
+		{http.MethodGet, "/messages/reply/files", ""},
+		{http.MethodGet, "/messages/reply/context", ""},
+		{http.MethodPatch, "", `{"title":"Updated"}`},
+		{http.MethodPost, "/close", ""},
+		{http.MethodPost, "/cancel", ""},
+		{http.MethodPost, "/messages", `{"content":"continue","client_request_id":"saved"}`},
+		{http.MethodPost, "/config-options/model", `{"value":"smart"}`},
+	} {
+		resp := client.mustRequestStatus(http.StatusGone, req.method, path+req.suffix, req.body)
+		if !strings.Contains(resp.Body.String(), errCodeAgentAdapterNotFound) || strings.Contains(resp.Body.String(), "Saved reply") {
+			t.Fatalf("%s %s: %s", req.method, req.suffix, resp.Body.String())
+		}
+	}
+	history, found, err := sessions.Get(t.Context(), "history")
+	if err != nil || !found || history.Title == "Updated" {
+		t.Fatalf("stored conversation changed: %+v, %v", history, err)
+	}
+	if len(history.ConfigOptions) != 1 || history.ConfigOptions[0].CurrentValue != "fast" {
+		t.Fatalf("saved settings changed: %+v", history.ConfigOptions)
+	}
+	if history.AgentID != retired || len(history.Messages) != 1 || history.Messages[0].AgentID != retired || history.Messages[0].Content != "Saved reply" {
+		t.Fatalf("conversation changed: %+v", history)
+	}
+	record := mustRequestJSON[agentApprovalResponse](client, http.MethodGet, path+"/approvals/"+approval.ID, "").Data
+	if record.AdapterID != retired || record.Status != string(agentadapters.ApprovalStatusApproved) {
+		t.Fatalf("approval changed: %+v", record)
 	}
 }
 
@@ -4441,6 +4515,14 @@ func TestAgentChatIdleSweepCancelsStaleSession(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
+	hidden, err := store.Create(t.Context(), chat.Session{
+		ID: "hidden_idle", AgentID: "retired_agent", Workspace: workspace,
+		NativeSessionID: "original", Status: "completed", CreatedAt: old,
+		Messages: []chat.Message{{ID: "hidden_reply", Role: "assistant", Content: "saved", Status: "completed", CreatedAt: old}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	runner := &fakeAgentChatRunner{}
 	apiHandler := newTestAPIHandlerWithSettings(logger, []providers.Provider{&fakeProvider{}}, config.Config{}, nil)
@@ -4450,6 +4532,10 @@ func TestAgentChatIdleSweepCancelsStaleSession(t *testing.T) {
 
 	apiHandler.closeIdleChatSessions(context.Background(), time.Hour, now)
 
+	saved, found, err := store.Get(t.Context(), hidden.ID)
+	if err != nil || !found || saved.NativeSessionID != "original" || saved.Status != "completed" || len(saved.Messages) != 1 || saved.Messages[0].Status != "completed" {
+		t.Fatalf("idle sweep touched unlisted session: %+v, %v", saved, err)
+	}
 	got := mustRequestJSON[ChatSessionResponse](client, http.MethodGet, "/hecate/v1/chat/sessions/"+session.ID, "")
 	if got.Data.Status != "cancelled" {
 		t.Fatalf("session status = %q, want cancelled", got.Data.Status)

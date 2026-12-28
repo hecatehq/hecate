@@ -16,10 +16,10 @@ test-docker-smoke: _go-cache
 test-acp-real-embedded adapters='codex,claude_code': _go-cache
 	HECATE_ACP_REAL_CLI_SMOKE=1 HECATE_ACP_REAL_ADAPTERS='{{adapters}}' {{go_env}} go test -tags real_cli -count=1 -run TestRealACPCLIsSmoke -timeout 10m ./internal/agentadapters
 
-# Exercise Cursor and Grok's direct ACP modes with authenticated local CLIs.
+# Exercise Grok Build over ACP with an authenticated local CLI.
 # Successful prompts may consume operator quota, so this stays opt-in.
 # Smoke test authenticated direct ACP vendor CLIs.
-test-acp-real-direct adapters='cursor_agent,grok_build': _go-cache
+test-acp-real-direct adapters='grok_build': _go-cache
 	HECATE_ACP_REAL_CLI_SMOKE=1 HECATE_ACP_REAL_ADAPTERS='{{adapters}}' {{go_env}} go test -tags real_cli -count=1 -run TestRealACPCLIsSmoke -timeout 10m ./internal/agentadapters
 
 # Run the real Chromium transport, isolation, and accessibility-action matrix.

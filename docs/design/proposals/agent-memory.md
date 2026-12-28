@@ -76,8 +76,8 @@ flowchart LR
   behavior in v1.
 - **Semantic recall or vector retrieval.** Exact scope matching first. Embedding
   search can become a later retrieval design record.
-- **Owning external-agent private memory.** Codex, Claude Code, Cursor, and
-  Grok Build have their own memory/settings layers. Hecate can provide project
+- **Owning external-agent private memory.** Supervised coding agents have
+  their own memory and settings. Hecate can provide project
   memory to an external-agent session through supported prompt/config surfaces,
   but it should not pretend to read, rewrite, or synchronize the agent's private
   memory.
@@ -187,9 +187,8 @@ External memory provider rules:
 Hecate Chat can inject project memory directly into the provider prompt because
 Hecate owns that model call.
 
-External agents are different: Codex, Claude Code, Cursor, and Grok Build own
-their private prompt/history internals. Hecate should still let them use
-project memory, but only through explicit surfaces:
+Coding agents manage their own prompts and conversation history. Hecate
+should share project memory only through the following explicit controls.
 
 - ACP config/session options when an adapter exposes a suitable field.
 - Hecate-authored session preamble or instruction text when the adapter accepts

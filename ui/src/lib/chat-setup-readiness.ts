@@ -219,8 +219,6 @@ function externalAgentSetupMessage(
   }
 
   switch (agentID) {
-    case "cursor_agent":
-      return "For new chats, set up Grok Build. Existing Cursor Agent chats need the legacy CLI and cursor-agent login.";
     case "grok_build":
       return "Install the Grok Build CLI in a standard location or on PATH, then run grok login.";
     case "claude_code":

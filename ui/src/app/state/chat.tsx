@@ -216,6 +216,7 @@ export type ChatState = {
   // task-backed segment starts.
   agentWorkspaceMode: ChatWorkspaceMode;
   chatSessions: ChatSessionsResponse["data"];
+  unlistedSessionIDs: ReadonlySet<string>;
   activeChatSessionID: string;
   activeChatSession: ChatSessionRecord | null;
   projectChatRecipient: ProjectChatRecipient | null;
@@ -303,6 +304,7 @@ export type ChatActions = {
   setAgentWorkspaceBranch: Setter<string>;
   setAgentWorkspaceMode: Setter<ChatWorkspaceMode>;
   setChatSessions: Setter<ChatSessionsResponse["data"]>;
+  setUnlistedSessionIDs: Setter<ReadonlySet<string>>;
   setActiveChatSessionID: Setter<string>;
   setActiveChatSession: Setter<ChatSessionRecord | null>;
   setProjectChatRecipient: Setter<ProjectChatRecipient | null>;
@@ -471,6 +473,9 @@ export function ChatProvider({
   // detail responses that began before a delete completed.
   const deletedChatSessionIDsRef = useRef(new Set<string>());
   const deletedChatProjectIDsRef = useRef(new Set<string>());
+  const [unlistedSessionIDs, setUnlistedSessionIDs] = useState<ReadonlySet<string>>(
+    () => initialState?.unlistedSessionIDs ?? new Set<string>(),
+  );
   const [chatSessions, setChatSessionsState] = useState<ChatSessionsResponse["data"]>(
     initialState?.chatSessions ?? [],
   );
@@ -1759,6 +1764,7 @@ export function ChatProvider({
       agentWorkspaceBranch,
       agentWorkspaceMode,
       chatSessions,
+      unlistedSessionIDs,
       activeChatSessionID,
       activeChatSession,
       projectChatRecipient,
@@ -1809,6 +1815,7 @@ export function ChatProvider({
       agentWorkspaceBranch,
       agentWorkspaceMode,
       chatSessions,
+      unlistedSessionIDs,
       activeChatSessionID,
       activeChatSession,
       projectChatRecipient,
@@ -1880,6 +1887,7 @@ export function ChatProvider({
       setAgentWorkspaceBranch,
       setAgentWorkspaceMode,
       setChatSessions,
+      setUnlistedSessionIDs,
       setActiveChatSessionID,
       setActiveChatSession,
       setProjectChatRecipient,
@@ -2011,6 +2019,7 @@ export function ChatProvider({
       setAgentWorkspaceBranch,
       setAgentWorkspaceMode,
       setChatSessions,
+      setUnlistedSessionIDs,
       setActiveChatSessionID,
       beginWorkspaceModeMutation,
       currentWorkspaceModeMutation,

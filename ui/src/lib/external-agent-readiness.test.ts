@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { isExternalAgentChoice, resolveExternalAgentReadiness } from "./external-agent-readiness";
+import { resolveExternalAgentReadiness } from "./external-agent-readiness";
 import type { AgentAdapterRecord } from "../types/agent-adapter";
 
 function adapter(overrides: Partial<AgentAdapterRecord> = {}): AgentAdapterRecord {
   return {
-    id: "cursor_agent",
-    name: "Cursor Agent (legacy)",
+    id: "grok_build",
+    name: "Grok Build",
     kind: "acp",
-    command: "cursor-agent",
+    command: "grok",
     available: true,
     status: "available",
     cost_mode: "external",
@@ -23,29 +23,9 @@ function adapter(overrides: Partial<AgentAdapterRecord> = {}): AgentAdapterRecor
   };
 }
 
-describe("isExternalAgentChoice", () => {
-  it("hides missing local legacy installs, but preserves remote setup and distinct CLIs", () => {
-    expect(isExternalAgentChoice(adapter({ available: false }))).toBe(false);
-    expect(isExternalAgentChoice(adapter({ available: false, remote_credential_ok: false }))).toBe(
-      true,
-    );
-    expect(isExternalAgentChoice(adapter())).toBe(true);
-  });
-
-  it("hides launch aliases without changing existing session readiness or credentials", () => {
-    const alias = adapter({ alias_of: "grok_build" });
-    expect(isExternalAgentChoice(alias)).toBe(false);
-    expect(resolveExternalAgentReadiness(alias, null)).toMatchObject({
-      loginCommand: "cursor-agent login",
-      launchBlocked: false,
-    });
-  });
-});
-
 describe("resolveExternalAgentReadiness", () => {
   it("uses the CLI identity and its own sign-in without requiring a probe", () => {
     const gemini = adapter({ id: "gemini_cli", name: "Gemini CLI", command: "gemini" });
-    expect(isExternalAgentChoice(gemini)).toBe(true);
     expect(resolveExternalAgentReadiness(gemini, null)).toMatchObject({
       kind: "unverified",
       launchBlocked: false,
@@ -67,7 +47,7 @@ describe("resolveExternalAgentReadiness", () => {
     const readiness = resolveExternalAgentReadiness(
       adapter({ auth_status: "unauthenticated", auth_error: "old auth error" }),
       {
-        adapter_id: "cursor_agent",
+        adapter_id: "grok_build",
         status: "ready",
         stage: "session",
         duration_ms: 200,
@@ -87,7 +67,7 @@ describe("resolveExternalAgentReadiness", () => {
 
   it("labels a ready ACP diagnostic as checked without claiming verified auth", () => {
     const readiness = resolveExternalAgentReadiness(adapter({ auth_status: "unknown" }), {
-      adapter_id: "cursor_agent",
+      adapter_id: "grok_build",
       status: "ready",
       stage: "session",
       duration_ms: 200,
@@ -105,17 +85,17 @@ describe("resolveExternalAgentReadiness", () => {
 
   it("shows cached auth diagnostics without blocking a currently discovered agent", () => {
     const readiness = resolveExternalAgentReadiness(adapter(), {
-      adapter_id: "cursor_agent",
+      adapter_id: "grok_build",
       status: "auth_required",
       stage: "initialize",
-      hint: "Run cursor-agent login.",
+      hint: "Run grok login.",
       duration_ms: 200,
     });
 
     expect(readiness).toMatchObject({
       kind: "sign_in",
-      loginCommand: "cursor-agent login",
-      detail: "Run cursor-agent login.",
+      loginCommand: "grok login",
+      detail: "Run grok login.",
       needsRepair: true,
       launchBlocked: false,
       checkedByProbe: false,
@@ -143,7 +123,7 @@ describe("resolveExternalAgentReadiness", () => {
     "keeps a currently discovered agent launchable after a cached $status diagnostic",
     ({ status, stage, hint, expectedKind, expectedLabel, expectedTone }) => {
       const readiness = resolveExternalAgentReadiness(adapter(), {
-        adapter_id: "cursor_agent",
+        adapter_id: "grok_build",
         status,
         stage,
         hint,
@@ -170,7 +150,7 @@ describe("resolveExternalAgentReadiness", () => {
     expect(readiness).toMatchObject({
       kind: "sign_in",
       detail:
-        "Run cursor-agent login, or set CURSOR_API_KEY for the adapter environment, then retry the chat.",
+        "Run grok login, or set XAI_API_KEY for the adapter environment, then retry the chat.",
       needsRepair: true,
       launchBlocked: false,
     });
@@ -241,7 +221,7 @@ describe("resolveExternalAgentReadiness", () => {
     const readiness = resolveExternalAgentReadiness(
       adapter({ available: false, status: "missing" }),
       {
-        adapter_id: "cursor_agent",
+        adapter_id: "grok_build",
         status: "ready",
         stage: "session",
         duration_ms: 200,
@@ -267,7 +247,7 @@ describe("resolveExternalAgentReadiness", () => {
         remote_credential_hint: "Set the credential in the runtime environment.",
       }),
       {
-        adapter_id: "cursor_agent",
+        adapter_id: "grok_build",
         status: "ready",
         stage: "session",
         duration_ms: 200,
@@ -316,7 +296,7 @@ describe("resolveExternalAgentReadiness", () => {
         },
       }),
       {
-        adapter_id: "cursor_agent",
+        adapter_id: "grok_build",
         status: "ready",
         stage: "session",
         duration_ms: 25,
@@ -354,7 +334,7 @@ describe("resolveExternalAgentReadiness", () => {
   it("preserves a catalog-approved development override without an identity payload", () => {
     const readiness = resolveExternalAgentReadiness(
       adapter({
-        path: "dev-override://cursor-agent",
+        path: "dev-override://grok",
         executable_trust: {
           schema_version: "hecate.external-agent-executable.v1",
           state: "approved",
@@ -373,7 +353,7 @@ describe("resolveExternalAgentReadiness", () => {
   it("does not let a development override path authorize itself", () => {
     const readiness = resolveExternalAgentReadiness(
       adapter({
-        path: "dev-override://cursor-agent",
+        path: "dev-override://grok",
         executable_trust: {
           schema_version: "hecate.external-agent-executable.v1",
           state: "unapproved",

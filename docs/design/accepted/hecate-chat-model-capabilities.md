@@ -19,11 +19,11 @@
 Chats exposes one agent picker. Hecate-owned execution is nested inside the
 Hecate Chat choice as a tools-enabled mode:
 
-| UI surface                   | Runtime mode   | Who owns execution                                                                                               |
-| ---------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Hecate, tools off            | Model          | A selected provider/model answers directly through the gateway.                                                  |
-| Hecate, tools on             | Hecate Agent   | Hecate creates and continues a visible `agent_loop` task with Hecate tools, approvals, artifacts, and telemetry. |
-| Codex / Claude Code / Cursor | External Agent | The adapter owns the native session; Hecate supervises it.                                                       |
+| UI surface                                    | Runtime mode   | Who owns execution                                                                                               |
+| --------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Hecate, tools off                             | Model          | A selected provider/model answers directly through the gateway.                                                  |
+| Hecate, tools on                              | Hecate Agent   | Hecate creates and continues a visible `agent_loop` task with Hecate tools, approvals, artifacts, and telemetry. |
+| Codex / Claude Code / Grok Build / Gemini CLI | External Agent | The adapter owns the native session; Hecate supervises it.                                                       |
 
 Use **Hecate Agent** as the product name. "Model + tools" is only an
 internal shorthand for the implementation idea; it should not appear in the UI
@@ -60,9 +60,8 @@ approvals, artifacts, resumable runs, and telemetry, but there was no chat UX
 that used it directly. Hecate Agent fills that gap without creating a second
 lightweight tool-loop runtime.
 
-The session model follows the continuity users expect from Claude Code, Codex,
-and Cursor: one chat session maps to one visible conversation, while each
-message records the runtime segment that produced it. For Hecate Agent, a
+Each chat session maps to one visible conversation. Each message records
+the runtime segment that produced it. For Hecate Agent, a
 tools-enabled segment is one Hecate-owned task. The first prompt in a
 tools-enabled segment creates the task and starts the first run; follow-up
 prompts continue the latest terminal run on the same task until the operator
@@ -227,7 +226,7 @@ Chat sessions use a stable `agent_id` for ownership, while each message
 records the execution mode that produced that turn:
 
 ```ts
-type ChatAgentID = "hecate" | "codex" | "claude_code" | "cursor_agent" | string;
+type ChatAgentID = "hecate" | "codex" | "claude_code" | "grok_build" | "gemini_cli" | string;
 type ChatExecutionMode = "hecate_task" | "external_agent";
 ```
 
@@ -431,7 +430,7 @@ task runtime.
 The Chats agent picker is:
 
 ```text
-Hecate | Codex | Claude Code | Cursor
+Hecate | Codex | Claude Code | Grok Build | Gemini CLI
 ```
 
 `Hecate` contains a tools toggle:
@@ -489,9 +488,9 @@ Tasks rather than a new parallel agent runtime.
 
 ### External Agent
 
-Keeps the Codex / Claude Code / Cursor Agent / Grok Build flow. It remains unsandboxed and
-adapter-owned; Hecate supervises the session, records transcript/diagnostics,
-and exposes external-agent approvals.
+The coding agent owns the session and runs outside Hecate's Task sandbox.
+Hecate supervises it, records transcripts and diagnostics, and presents
+approval requests.
 
 ## Storage
 

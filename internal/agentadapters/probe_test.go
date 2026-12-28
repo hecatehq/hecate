@@ -24,12 +24,12 @@ func TestClassifyAdapterError(t *testing.T) {
 		err    string
 		stderr string
 	}{
-		{"cursor authentication required", "Authentication required", ""},
+		{"authentication required", "Authentication required", ""},
 		{"explicit unauthenticated", "user is unauthenticated", ""},
 		{"unauthorized verb", "request was unauthorized", ""},
 		{"please log in", "Please log in to continue", ""},
 		{"please sign in", "Please sign in before using this command", ""},
-		{"login required", "Login required: run `cursor-agent login`", ""},
+		{"login required", "Login required: run `grok login`", ""},
 		{"sign in required", "Sign in required to continue", ""},
 		{"not logged in", "you are not logged in", ""},
 		{"missing api key", "missing api key for provider anthropic", ""},
@@ -431,7 +431,7 @@ func TestProbeRecordsCounterWithFinalStatus(t *testing.T) {
 func TestFindAdapter(t *testing.T) {
 	t.Parallel()
 
-	for _, id := range []string{"codex", "claude_code", "cursor_agent"} {
+	for _, id := range []string{"codex", "claude_code", "grok_build", "gemini_cli"} {
 		if a, ok := FindAdapter(id); !ok || a.ID != id {
 			t.Fatalf("FindAdapter(%q) = (%+v, %v), want hit", id, a, ok)
 		}

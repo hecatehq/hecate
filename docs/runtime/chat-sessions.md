@@ -8,7 +8,7 @@ conversation, [choose a roster member](#project-teammate-conversations).
 All chat persistence in Hecate today goes through chat sessions under
 `/hecate/v1/chat/sessions`. The same store backs two session-owner categories
 in the Teammates workspace: Hecate-owned chats and supervised coding agent
-sessions (Codex, Claude Code, Grok Build, Gemini CLI, or legacy Cursor Agent).
+sessions (Codex, Claude Code, Grok Build or Gemini CLI).
 Hecate-owned chats can contain
 direct-model turns and task-backed tools-on turns with a backing `agent_loop` task — see
 [agent-runtime.md](agent-runtime.md) for the runtime.
@@ -26,14 +26,16 @@ You can also inspect raw agent output or copy the turn's debug bundle there.
 Review a bundle before sharing it because it includes your prompt and reply.
 File changes, approvals, live activity and failure notices stay in the conversation.
 
-Choose **Grok Build** for the unified CLI. Selecting a saved
-**Cursor Agent (legacy)** conversation keeps its original owner; Hecate does not
-[change agents on upgrade](external-agents.md#grok-build-and-legacy-cursor-agent).
+A conversation stays with the agent that started it. If you uninstall a
+supported coding agent, its conversations still appear in history. If Hecate
+drops support for an agent, its conversations disappear from history and
+old links stop opening them. The stored records stay intact. Start a new
+conversation to work with another agent.
 
 ## Teammate profiles
 
 Open **Teammates** at `/teammates`. Existing links such as
-`/chats?chat=…&message=…` still work. **Conversations** opens by default
+`/chats?chat=…&message=…` still work for listed conversations. **Conversations** opens by default
 and includes existing Hecate and coding agent sessions. Switch to
 **Profiles** to find someone without leaving your current conversation.
 
@@ -570,8 +572,8 @@ Queued messages cannot opt into a task's private selection.
 The Teammates workspace has one shell and an agent picker. **Hecate** starts
 teammate conversations. Existing ordinary sessions and those created by API
 clients without a teammate keep the tools toggle and direct-model behavior.
-Codex, Claude Code, Gemini CLI, legacy Cursor Agent, and Grok Build entries in the same picker
-create **Coding agent** sessions.
+Choose Codex, Claude Code, Grok Build or Gemini CLI from the same picker
+to start a **Coding agent** session.
 
 For Hecate, the operator may choose a tools-enabled Agent Preset
 whose `surface` is `hecate_chat` or `any`. Hecate stores a narrow immutable

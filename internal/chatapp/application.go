@@ -28,6 +28,7 @@ var (
 	ErrExecutionModeInvalid     = errors.New("execution_mode must be hecate_task or external_agent")
 	ErrExternalCannotRunHecate  = errors.New("external agent sessions cannot run Hecate Chat turns")
 	ErrHecateCannotRunExternal  = errors.New("Hecate Chat sessions cannot run external-agent turns")
+	ErrSessionUnlisted          = errors.New("conversation is no longer available")
 	ErrSessionNotFound          = errors.New("agent chat session not found")
 	ErrSessionIDRequired        = errors.New("session id is required")
 	ErrNativeSessionIDRequired  = errors.New("native session ids are required")
@@ -271,7 +272,8 @@ type SessionResult struct {
 }
 
 type ListSessionsResult struct {
-	Sessions []chat.Session
+	UnlistedSessionIDs []string
+	Sessions           []chat.Session
 }
 
 type MessageLimits struct {
@@ -408,6 +410,21 @@ func New(opts Options) *Application {
 	}
 }
 
+// Only the build's catalog determines which conversations can be opened.
+// Losing a local executable or signing out must never hide history.
+var listedAgentIDs = func() map[string]bool {
+	ids := map[string]bool{"": true, chat.DefaultAgentID: true}
+	for _, adapter := range agentadapters.BuiltIns() {
+		ids[adapter.ID] = true
+	}
+	return ids
+}()
+
+// IsSessionListed applies the same ownership rule to history and project links.
+func IsSessionListed(session chat.Session) bool {
+	return listedAgentIDs[session.AgentID]
+}
+
 func (app *Application) ListSessions(ctx context.Context) (*ListSessionsResult, error) {
 	if app == nil || app.store == nil {
 		return nil, ErrStoreNotConfigured
@@ -416,7 +433,16 @@ func (app *Application) ListSessions(ctx context.Context) (*ListSessionsResult, 
 	if err != nil {
 		return nil, err
 	}
-	return &ListSessionsResult{Sessions: sessions}, nil
+	result := &ListSessionsResult{}
+	for _, session := range sessions {
+		if !IsSessionListed(session) {
+			// Clients distinguish hidden sessions from deletion to retain queued prompts.
+			result.UnlistedSessionIDs = append(result.UnlistedSessionIDs, session.ID)
+			continue
+		}
+		result.Sessions = append(result.Sessions, session)
+	}
+	return result, nil
 }
 
 func (app *Application) GetSession(ctx context.Context, id string) (*SessionResult, error) {
@@ -437,6 +463,19 @@ func (app *Application) GetSession(ctx context.Context, id string) (*SessionResu
 	return &SessionResult{Session: session}, nil
 }
 
+// GetListedSession gates interactive access. Storage and attachment reconciliation
+// still use GetSession, which must distinguish an existing owner from deletion.
+func (app *Application) GetListedSession(ctx context.Context, id string) (*SessionResult, error) {
+	result, err := app.GetSession(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !IsSessionListed(result.Session) {
+		return nil, ErrSessionUnlisted
+	}
+	return result, nil
+}
+
 func (app *Application) RenameSession(ctx context.Context, cmd RenameSessionCommand) (*SessionResult, error) {
 	if app == nil || app.store == nil {
 		return nil, ErrStoreNotConfigured
@@ -452,10 +491,8 @@ func (app *Application) RenameSession(ctx context.Context, cmd RenameSessionComm
 	if title == "" {
 		return nil, Validation(ErrTitleEmpty)
 	}
-	if _, ok, err := app.store.Get(ctx, id); err != nil {
+	if _, err := app.GetListedSession(ctx, id); err != nil {
 		return nil, err
-	} else if !ok {
-		return nil, ErrSessionNotFound
 	}
 	updated, err := app.store.UpdateSession(ctx, id, func(item *chat.Session) {
 		item.Title = title

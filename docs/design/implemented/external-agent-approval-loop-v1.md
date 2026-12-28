@@ -9,8 +9,7 @@
 > before beta.
 
 This design record defines how Hecate handles the `RequestPermission` reverse-RPC that
-external ACP adapters (Codex, Claude Code, Cursor Agent, Grok Build, future ACP
-CLIs) emit when they want to do something the operator should sign off on —
+external ACP adapters emit when they want to do something the operator should sign off on —
 write a file, run a shell command, hit the network, take a destructive action.
 Earlier alpha builds auto-selected the first allow option in the adapter's
 option list. The current alpha records approvals, defaults to prompt mode,
@@ -55,9 +54,9 @@ func (c *acpChatClient) RequestPermission(_ context.Context, params acp.RequestP
 }
 ```
 
-For every adapter request, Hecate picks the first allow option in the list —
-including `allow_always`, which the operator never sees, never authored, and
-can't audit. Codex / Claude Code / Cursor / Grok Build can:
+Earlier builds picked the first allow option for each adapter request.
+That could include `allow_always` without the operator's knowledge.
+An agent could then
 
 - write or replace any file in the configured workspace,
 - shell out to anything on `PATH`,
@@ -83,7 +82,7 @@ chat_approval
   id              ULID
   session_id      ULID  (FK → chat_sessions)
   message_id      ULID  (the prompt turn that triggered it)
-  adapter_id      string ("codex" | "claude_code" | "cursor_agent" | …)
+  adapter_id      string ("codex" | "claude_code" | "grok_build" | "gemini_cli" | …)
   status          string ("pending" | "approved" | "denied" | "timed_out" | "cancelled")
   acp_payload     json   (the original RequestPermissionRequest, verbatim)
   acp_options     json   ([{option_id, kind, name}, …] from the adapter)

@@ -53,13 +53,8 @@ func (h *Handler) HandleChatMessageContext(w http.ResponseWriter, r *http.Reques
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "message id is required")
 		return
 	}
-	session, ok, err := h.agentChat.Get(r.Context(), sessionID)
-	if err != nil {
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
-		return
-	}
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
-		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return
 	}
 	for _, message := range session.Messages {

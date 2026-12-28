@@ -833,7 +833,7 @@ describe("TranscriptMessageRow", () => {
       sources: [
         {
           kind: "adapter_session",
-          label: "Cursor Agent ACP session",
+          label: "Gemini CLI ACP session",
           detail: "The adapter owns model packing inside its native session",
           trust: "adapter",
         },
@@ -845,7 +845,7 @@ describe("TranscriptMessageRow", () => {
     await user.click(summary);
 
     expect(screen.getByText("Legacy sources")).toBeInTheDocument();
-    expect(screen.getByText("Cursor Agent ACP session")).toBeInTheDocument();
+    expect(screen.getByText("Gemini CLI ACP session")).toBeInTheDocument();
     expect(
       screen.getByText("The adapter owns model packing inside its native session"),
     ).toBeInTheDocument();

@@ -634,8 +634,9 @@ type AgentAdapterResponse struct {
 }
 
 type ChatSessionsResponse struct {
-	Object string                   `json:"object"`
-	Data   []ChatSessionSummaryItem `json:"data"`
+	UnlistedSessionIDs []string                 `json:"unlisted_session_ids,omitempty"`
+	Object             string                   `json:"object"`
+	Data               []ChatSessionSummaryItem `json:"data"`
 }
 
 type ChatSessionResponse struct {
@@ -874,7 +875,6 @@ type LocalProviderDiscoveryResponseItem struct {
 
 type AgentAdapterResponseItem struct {
 	ID                   string                               `json:"id"`
-	AliasOf              string                               `json:"alias_of,omitempty"`
 	Name                 string                               `json:"name"`
 	Kind                 string                               `json:"kind"`
 	Command              string                               `json:"command"`

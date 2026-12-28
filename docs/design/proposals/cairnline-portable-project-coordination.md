@@ -209,7 +209,7 @@ Assignment {
   execution_mode: "manual" | "mcp_pull" | "external_adapter" | "orchestrated"
   status: "queued" | "claimed" | "running" | "awaiting_approval" | "awaiting_review" | "completed" | "failed" | "cancelled"
   desired_agent?: {
-    kind: "codex" | "claude" | "cursor" | "hecate" | "human" | "any"
+    kind: "codex" | "claude" | "hecate" | "human" | "any"
     skill_ids?: string[]
   }
   claimed_by?

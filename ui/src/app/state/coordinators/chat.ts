@@ -4349,7 +4349,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     id: string,
     options: SelectChatSessionOptions = {},
   ): Promise<boolean> {
-    if (options.signal?.aborted) return false;
+    if (options.signal?.aborted || chat.state.unlistedSessionIDs.has(id)) return false;
     if (blockWhileChatOwnershipMutationRuns("switching chats")) return false;
     if (blockWhileChatCancellationOwnsSession(id, "opening this chat")) return false;
     const attachmentTurnSessionID = chatAttachmentTurnSessionID();
@@ -4480,19 +4480,28 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       if (options.signal?.aborted) return false;
       if (!isCurrentActiveChatTransition(selectionGeneration)) return false;
       if (isChatSessionDeleted(id)) return false;
+      const unlisted = error instanceof ApiError && error.status === 410;
+      if (unlisted) {
+        chat.actions.setUnlistedSessionIDs((current) => new Set(current).add(id));
+        setChatSessions((current) => current.filter((session) => session.id !== id));
+      }
       if (hasPendingChatAttachments() || hasChatAttachmentTurn()) {
         restoreSourceSelection();
-        setChatErrorState(error, "failed to load agent chat");
+        if (!unlisted) setChatErrorState(error, "failed to load agent chat");
         return false;
       }
-      const msg = error instanceof Error ? error.message : "failed to load agent chat";
       rememberChatComposerDraft(id, getMessageSnapshot().content);
       setActiveChatSessionID("");
       setActiveChatSession(null);
       setAgentWorkspaceBranch("");
       setMessage("");
-      setChatErrorState(error, "failed to load agent chat");
-      params.setNoticeMessage("error", msg);
+      if (unlisted) {
+        clearChatErrorState();
+      } else {
+        const msg = error instanceof Error ? error.message : "failed to load agent chat";
+        setChatErrorState(error, "failed to load agent chat");
+        params.setNoticeMessage("error", msg);
+      }
       completeActiveChatTransition(selectionGeneration);
       return false;
     } finally {

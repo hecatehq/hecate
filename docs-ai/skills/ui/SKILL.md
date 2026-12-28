@@ -271,10 +271,8 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   setup or the sidebar action (such as **New Claude Code chat**) starts
   a coding agent session.
   Keep adapter, folder and native session diagnostics with that session.
-  Use the catalog's
-  `alias_of` hint to avoid duplicate Grok Build and Cursor Agent (legacy)
-  choices. Keep the original `cursor_agent` owner for existing chats and
-  presets; never transfer approvals, credentials or selection to `grok_build`.
+  Keep the original owner on saved conversations. If the adapter is
+  missing, never select another agent on the user's behalf.
 - Hecate-owned chats store provider/model state on the session and durable
   runtime snapshots on each message. Tools-on turns create or continue a backing
   task and should show per-turn task links in the transcript. Hecate may resolve
@@ -369,6 +367,9 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   orphan immediately before the new POST registers its turn.
   Treat a session GET `404` as authoritative deletion: install the durable
   deletion fence and remove the ghost session instead of retrying indefinitely.
+  For `unlisted_session_ids` or a session `410`, drop selection and links,
+  stop observing and keep each draft and queued prompt with its original
+  owner. Never apply the deletion fence or send them to a different owner.
 - Observe live External Agent activities even after foreground completion
   without blocking the next prompt. Only show a scoped Stop when the current
   activity has a live cancel token. Send the original message and activity
@@ -697,8 +698,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   and project teammates from a separately authenticated External Agent.
   Show discovered apps before optional integrations. Group missing local
   alternatives only when another app is detected. Keep credential repairs,
-  prior approvals and explicit setup targets accessible, including the
-  existing Legacy agents disclosure for duplicate or retired choices.
+  prior approvals and explicit setup targets accessible.
   Keep paths, identity evidence, warnings and actions visible when Technical
   details is closed. Expanding adapter diagnostics must remain passive.
 - Connections is the executable-identity review surface. Render
@@ -738,7 +738,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   setter.
 - To smoke-test adapter states without uninstalling local tools, use
   `just dev-no-agent-adapters` or
-  `just dev-agent-adapters 'claude_code=no_auth,codex=ready,cursor_agent=app_missing'`.
+  `just dev-agent-adapters 'claude_code=no_auth,codex=ready,gemini_cli=app_missing'`.
   These fixture env vars are test/development-only and intentionally absent from
   `.env.example`; do not write tests that expect a forced-ready adapter to run a
   real session.

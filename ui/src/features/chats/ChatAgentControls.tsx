@@ -11,7 +11,6 @@ import type {
 import {
   externalAgentExecutableTrustApproved,
   externalAgentLoginCommand,
-  isExternalAgentChoice,
   resolveExternalAgentReadiness,
 } from "../../lib/external-agent-readiness";
 import { providerDisplayName } from "../../lib/provider-utils";
@@ -86,9 +85,7 @@ export function NewChatAgentButton({
   const selectedHealth = selected.id === "hecate" ? undefined : healthByID.get(selected.id);
   const selectedStatus = chatAgentOptionStatus(selected.id, selectedAdapter, selectedHealth);
   const options = chatAgentPickerOptions(adapters, healthByID, disableUnavailable);
-  const selectedDisabled =
-    (selectedAdapter && !isExternalAgentChoice(selectedAdapter)) ||
-    (disableUnavailable && !selectedStatus.ready);
+  const selectedDisabled = disableUnavailable && !selectedStatus.ready;
   const blockedFallback = selectedDisabled && selected.id !== "hecate" && fallbackBlockReason;
   const createDisabled = creationBlocked || Boolean(blockedFallback);
   const effectiveSelected =
@@ -341,9 +338,7 @@ function chatAgentPickerOptions(
 ): DropdownPickerOption<ChatAgentOptionID>[] {
   const options = [
     HECATE_CHAT_AGENT_OPTION,
-    ...adapters
-      .filter(isExternalAgentChoice)
-      .map((adapter) => ({ id: adapter.id, label: adapter.name || adapter.id })),
+    ...adapters.map((adapter) => ({ id: adapter.id, label: adapter.name || adapter.id })),
   ];
   return options.map((option) => {
     const adapter =
@@ -371,11 +366,12 @@ export function chatAgentOption(
   if (value !== "hecate") {
     const adapter = adapters.find((item) => item.id === value);
     if (!adapter) {
-      const label = adapterDisplayName(value, undefined);
+      // A stored preference may refer to a retired agent. Keep its identity
+      // for discovery without using an unverified ID as a display name.
       return {
         id: value,
-        label,
-        title: `Coding agent ${label} is selected. Hecate is still loading or refreshing its agent catalog.`,
+        label: "Coding agent",
+        title: "Hecate is loading or refreshing its agent catalog.",
       };
     }
     return {
@@ -583,21 +579,7 @@ function sanitizedAdapterDetail(detail: string | undefined): string {
 }
 
 function adapterDisplayName(optionID: ChatAgentOptionID, adapter?: AgentAdapterRecord): string {
-  if (optionID === "cursor_agent" && !adapter?.name) return "Cursor Agent (legacy)";
-  return (
-    adapter?.name ||
-    (optionID === "hecate" ? HECATE_CHAT_AGENT_OPTION.label : humanizeAgentID(optionID)) ||
-    "Coding agent"
-  );
-}
-
-function humanizeAgentID(value: string): string {
-  return value
-    .trim()
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+  return adapter?.name || (optionID === "hecate" ? HECATE_CHAT_AGENT_OPTION.label : "Coding agent");
 }
 
 function adapterCheckedTitle(

@@ -262,7 +262,7 @@ launches the command; Hecate maps each ACP session to its own durable
 
 This is the inverse of the existing External Agent direction. Hecate remains an
 ACP **client** in [`internal/agentadapters`](../../../internal/agentadapters/)
-when it supervises Codex, Claude Code, Cursor Agent, or Grok Build. `acp serve`
+when it supervises Codex, Claude Code, Grok Build or Gemini CLI. `acp serve`
 makes Hecate the ACP **agent** for an editor/client and does not launch or proxy
 one of those external CLIs.
 

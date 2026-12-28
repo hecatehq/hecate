@@ -47,11 +47,6 @@ func detectAuthStatus(ctx context.Context, adapter Adapter) (string, string) {
 			return AuthStatusUnknown, "Claude Code config is present on disk. After approving the app, use Check in Connections; Hecate also verifies CLI auth when Claude Code handles the first message."
 		}
 		return AuthStatusUnknown, "Approve the app and use Check in Connections to verify it. If it reports a sign-in error, run `claude /login` in Terminal or set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN for the adapter environment."
-	case "cursor_agent":
-		if envAny("CURSOR_API_KEY") || fileAny("${HOME}/.cursor", "${HOME}/Library/Application Support/Cursor") {
-			return AuthStatusOK, ""
-		}
-		return AuthStatusUnauthenticated, "Run cursor-agent login, or set CURSOR_API_KEY for the adapter environment."
 	case "gemini_cli":
 		// CLI settings and the desktop app can both create ~/.gemini.
 		// Let the ACP session establish whether this account can sign in.
@@ -78,8 +73,6 @@ func adapterSignInHint(adapter Adapter) string {
 		return "Run codex login, or set OPENAI_API_KEY for the adapter environment."
 	case "claude_code":
 		return "Run `claude /login` in Terminal, or set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN for the adapter environment."
-	case "cursor_agent":
-		return "Run cursor-agent login, or set CURSOR_API_KEY for the adapter environment."
 	case "grok_build":
 		return "Run grok login, or set XAI_API_KEY for the adapter environment."
 	default:
@@ -95,8 +88,6 @@ func adapterAppMissingHint(adapter Adapter) string {
 		return "Install Codex CLI, then sign in with Codex."
 	case "claude_code":
 		return "Install Claude Code, then sign in with Claude Code."
-	case "cursor_agent":
-		return "Cursor Agent (legacy) requires the separate cursor-agent CLI. Use Grok Build for new setups."
 	case "grok_build":
 		return "Install Grok Build, then sign in with Grok."
 	default:

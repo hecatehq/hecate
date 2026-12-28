@@ -422,66 +422,9 @@ just test-docker-smoke
 Any new runtime package, `ENV` var, volume, or default needs to land in both
 files; otherwise local dev and the published image diverge silently.
 
-The bundled External Agent packages are pinned with Docker build args in both
-Dockerfiles. When bumping Codex, Claude Code, Cursor Agent, or Grok Build
-support, update the package version args in both files. Cursor Agent is fetched
-from its official versioned Linux archives instead of executing Cursor's
-mutable installer. The Dockerfiles pin separate x64 and arm64 SHA-256 values,
-verify the selected archive before extraction, and fail on an unsupported
-architecture.
-
-Run `just cursor-agent-update` to prepare a Cursor Agent pin update. The command
-downloads the installer as bounded metadata but never executes it, requires one
-strict official artifact URL, validates both archives' paths, size, package
-identity, architecture, and executable shape, then rewrites both Dockerfiles
-together. It refuses advertised release dates older than the current pin and
-fails closed if an existing version's archive bytes change in place. Review the
-JSON report and Dockerfile diff before committing; these hashes establish the
-reviewed bytes but are not a vendor signature or attestation.
-
-Version suffixes are opaque, so two distinct versions with the same date have
-no trustworthy ordering. The updater rejects that transition by default. After
-confirming the same-day release is intentional, rerun
-`go run ./scripts/cursoragentupdate --allow-same-date-transition`; scheduled
-automation never supplies this override.
-
-The weekly `cursor-agent-update.yml` workflow always performs the same artifact
-validation. When neither `CURSOR_UPDATE_APP_CLIENT_ID` nor
-`CURSOR_UPDATE_APP_PRIVATE_KEY` is configured, it runs in **check-only** mode:
-the run warns and summarizes any available update, but creates no write token,
-push, or PR. Prepare a manual review PR with `just cursor-agent-update` if
-publication is not enabled. Configuring only one App value is an error, not a
-silent fallback; artifact validation failures also remain failures in check-only
-mode.
-
-When both App values are configured, the workflow opens or refreshes a PR from
-`automation/cursor-agent-update` when a new version is available and publication
-protections pass. Generated PRs go through normal CI and are never auto-approved
-or auto-merged. An open proposal is immutable release evidence: neither changed
-bytes for the same version nor a later advertised version may replace it.
-Review and merge or close that PR before automation can propose another
-release. An identical proposal on the same `master` parent is not rewritten,
-avoiding needless CI and review-state churn.
-
-Publication requires the explicit setup in
-[`development.md`](development.md#cursor-agent-update-publication): classic
-`master` protection must require PRs and strict `Required checks`, block deletion
-and force-pushes, enforce protection for administrators, and configure an
-explicit human/team push allowlist with no Apps. Together with the updater's
-verified non-administrative permissions, this prevents the updater from updating
-or merging into `master`. The empty App allowlist also affects other
-non-administrative Apps relying on allowlisted push or merge access, but does not
-establish a boundary against administrative Apps. Zero required approving reviews
-is accepted; no additional second-human approval requirement is imposed. Existing
-rulesets continue to apply alongside classic protection.
-
-The dedicated App has Administration read, Contents write, Pull requests write,
-and automatic Metadata read only. A separate read-only App token verifies the
-App registration and full classic protection before the publication token is
-minted. The workflow does not configure GitHub settings or choose the maintainer
-allowlist. Trusted administrators can still change protection after inspection.
-To return to check-only mode, remove both `CURSOR_UPDATE_APP_CLIENT_ID` and
-`CURSOR_UPDATE_APP_PRIVATE_KEY`; removing only one remains an error.
+Both Dockerfiles pin the Codex, Claude Code and Grok Build CLI packages.
+When updating a CLI, change the package version in both files. Gemini CLI
+requires a separate installation on the runtime host.
 
 For published images, pin by tag in deployment examples and release notes.
 Avoid recommending `latest` for anything beyond quick experiments.

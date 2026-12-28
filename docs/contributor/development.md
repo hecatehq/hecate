@@ -281,16 +281,15 @@ Oxfmt for formatting; lychee still validates links and fragments.
 GitHub Actions is split by surface so small changes do not wake the whole
 project:
 
-| Workflow                  | Trigger                                                                    | Purpose                                                                                                               |
-| ------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `test.yml`                | Every PR; pushes to `master` except markdown-only and website-only changes | Main quality gate: Go, UI, e2e, Docker smoke, Tauri Rust tests, and gated desktop bundle validation.                  |
-| `website.yml`             | Website changes                                                            | Lint, format, Astro/TypeScript build, browser/accessibility tests, and [hecate.sh](https://hecate.sh) deploy.         |
-| `links.yml`               | PRs and pushes                                                             | Markdown formatting, link, fragment, and Mermaid validation.                                                          |
-| `maintenance.yml`         | Nightly and manual dispatch                                                | Repeatable maintenance and race-test report, with external link drift kept informational.                             |
-| `cursor-agent-update.yml` | Weekly and manual dispatch                                                 | Validate official Cursor Agent artifacts; check-only without App configuration, otherwise open a protected review PR. |
-| `release.yml`             | `v*` tags and manual dispatch                                              | Goreleaser artifacts, Docker images, signed desktop bundles, updater manifest, delivery proposal.                     |
-| `release-delivery.yml`    | Release workflow call and manual recovery                                  | Validate a published manifest and upload a bounded documentation patch for review.                                    |
-| `tauri-build.yml`         | Manual dispatch only                                                       | Explicit desktop bundle rebuild/debug run from the Actions tab.                                                       |
+| Workflow               | Trigger                                                                    | Purpose                                                                                                       |
+| ---------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `test.yml`             | Every PR; pushes to `master` except markdown-only and website-only changes | Main quality gate: Go, UI, e2e, Docker smoke, Tauri Rust tests, and gated desktop bundle validation.          |
+| `website.yml`          | Website changes                                                            | Lint, format, Astro/TypeScript build, browser/accessibility tests, and [hecate.sh](https://hecate.sh) deploy. |
+| `links.yml`            | PRs and pushes                                                             | Markdown formatting, link, fragment, and Mermaid validation.                                                  |
+| `maintenance.yml`      | Nightly and manual dispatch                                                | Repeatable maintenance and race-test report, with external link drift kept informational.                     |
+| `release.yml`          | `v*` tags and manual dispatch                                              | Goreleaser artifacts, Docker images, signed desktop bundles, updater manifest, delivery proposal.             |
+| `release-delivery.yml` | Release workflow call and manual recovery                                  | Validate a published manifest and upload a bounded documentation patch for review.                            |
+| `tauri-build.yml`      | Manual dispatch only                                                       | Explicit desktop bundle rebuild/debug run from the Actions tab.                                               |
 
 The nightly job installs `ripgrep` explicitly. `just docs-env-check` accepts
 only a successful search with no obsolete variables found; missing tools and
@@ -311,66 +310,6 @@ lightweight detector and aggregator so that required context is never absent.
 
 The Website workflow runs Oxc lint and Oxfmt format checks before Astro /
 TypeScript checks and the production build.
-
-### Cursor Agent update publication
-
-The Cursor Agent updater uses a dedicated GitHub App so its PRs trigger the
-same CI as maintainer-authored PRs without enabling the repository-wide Actions
-setting that also permits workflow tokens to approve PRs. Publication is
-optional: with neither App setting configured, follow the check-only behavior
-documented in [the release guide](release.md#image-build). Configuring only one
-App value fails with setup guidance.
-
-Before installing the App or storing its key, a repository administrator must
-configure classic
-[branch protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
-for `master` that:
-
-- requires a pull request; zero required approving reviews is accepted;
-- requires strict status checks, including the stable `Required checks` job
-  from `test.yml`;
-- blocks branch deletion and force-pushes;
-- enables **Do not allow bypassing the above settings**, including administrator
-  enforcement; and
-- restricts pushes to an explicit, nonempty allowlist of maintainer users or
-  teams, with **no Apps** allowed.
-
-Choosing the maintainer allowlist is an operator decision, not something the
-workflow changes. The empty App allowlist, together with the updater's verified
-non-administrative permissions, prevents the updater from updating `master`,
-including through PR merges. This also affects other non-administrative Apps
-that rely on allowlisted push or merge access; it does not establish a boundary
-against administrative Apps. Human maintainers on the allowlist can review and
-merge updater PRs. This does not require a second human to approve every
-maintainer-authored PR. Existing
-rulesets are left unchanged and
-[continue to layer with classic protection](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
-Rulesets alone do not satisfy the updater's publication gate: its read-only
-inspection cannot prove exclusion from private ruleset bypass lists.
-
-Install a dedicated App only on `hecatehq/hecate`, with exactly these repository
-permissions: **Administration: read-only**, **Contents: read/write**,
-**Pull requests: read/write**, and the automatic **Metadata: read-only**.
-Do not grant Administration write or any additional permissions. Store its
-client ID as repository variable `CURSOR_UPDATE_APP_CLIENT_ID` and one private
-key as repository secret `CURSOR_UPDATE_APP_PRIVATE_KEY`.
-
-After artifact validation identifies an update to publish, the workflow mints
-a separate repository-scoped App token narrowed to Administration read (plus
-automatic Metadata read). It checks the App registration against the configured client ID
-and permission allowlist, then inspects the full classic `master` protection.
-Missing, malformed, inaccessible, or insufficient protection fails closed;
-missing allowlist data is never treated as an empty App list. Only after that
-gate passes does it mint the separate Contents-write/Pull-requests-write token
-used to push the proposal and open its PR. The workflow pins its actions to
-immutable commits and never approves or merges its generated PR.
-
-The workflow never changes repository settings, installs an App, or creates its
-credentials. Trusted administrators can change protection after inspection;
-the gate is not a defense against repository administrators. To disable
-publication, remove **both** the client-ID variable and private-key secret.
-The next run returns to check-only mode; removing just one value is a setup
-error. Revoke the App key or uninstall the dedicated App when retiring it.
 
 ### Release delivery and desktop packaging
 
@@ -425,7 +364,7 @@ pkg/types/              # public types shared with external Go code
 Internal packages (each `internal/<name>/` is a single Go package):
 
 ```
-agentadapters           # external coding-agent adapter framework (Codex, Claude Code, Grok Build, legacy Cursor Agent)
+agentadapters           # external coding-agent adapter framework (Codex, Claude Code, Grok Build, Gemini CLI)
 api                     # HTTP handlers — chat, messages, tasks, settings, telemetry
 bootstrap               # first-run secret-key generation and persistence
 catalog                 # provider/model discovery and registration
@@ -458,7 +397,7 @@ version                 # build-time version metadata
 ## Coding agent adapter smoke states
 
 Coding agent onboarding depends on vendor CLIs (`codex`, `claude`,
-`grok`, `gemini`, legacy `cursor-agent`) and their local authentication.
+`grok`, `gemini`) and their local authentication.
 The Codex and Claude ACP adapters are Go libraries compiled into Hecate. For manual UI smoke
 tests and Playwright fixtures, you can force the visual state without
 uninstalling anything. These
@@ -475,7 +414,7 @@ missing, which is useful for checking first-run onboarding copy.
 For finer control, pass a comma-separated override list:
 
 ```bash
-just dev-agent-adapters 'codex=ready,claude_code=no_auth,cursor_agent=app_missing,grok_build=ready'
+just dev-agent-adapters 'codex=ready,claude_code=no_auth,gemini_cli=app_missing,grok_build=ready'
 ```
 
 The backing env var is `HECATE_AGENT_ADAPTER_DEV_OVERRIDES`. It accepts
@@ -535,7 +474,6 @@ reuse with the installed Grok Build CLI, run:
 just test-acp-real-direct grok_build
 ```
 
-Pass `cursor_agent` instead to test a separate legacy installation.
 This smoke uses the operator's local CLI authentication and sends a minimal text
 turn followed by a privately staged text-file turn on the same native session
 for each selected adapter, so it may consume provider quota and remains outside

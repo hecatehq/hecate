@@ -108,7 +108,7 @@ runtime boundaries.
 | Evidence provider      | External artifacts/links such as GitHub PRs, CI runs, Linear issues, support tickets.                 | The truth of project completion by itself; evidence remains trust-labelled and inspectable.         |
 | Project mapper         | Mapping external work into Hecate proposals, work items, assignments, handoffs, or memory candidates. | Direct durable project mutation without operator review/apply.                                      |
 | UI surface             | Optional Hecate-rendered panel/action/modal declared by a plugin.                                     | Arbitrary unreviewed web execution in the alpha line.                                               |
-| External Agent adapter | A supervised native agent runtime such as Claude Code ACP or Cursor Agent ACP.                        | Plugin behavior; agent adapters stay under `internal/agentadapters` and their runtime contract.     |
+| External Agent adapter | A supervised native agent runtime such as Claude Code ACP or Grok Build ACP.                          | Plugin behavior; agent adapters stay under `internal/agentadapters` and their runtime contract.     |
 
 Short version:
 

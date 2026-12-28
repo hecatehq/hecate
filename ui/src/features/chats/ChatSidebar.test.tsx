@@ -32,6 +32,17 @@ vi.mock("../../lib/api", () => ({
 
 const mockedGetAgentPresets = vi.mocked(getAgentPresets);
 
+const grokBuild = {
+  id: "grok_build",
+  name: "Grok Build",
+  command: "grok",
+  kind: "acp",
+  status: "available",
+  available: true,
+  supports_authenticate: false,
+  supports_logout: false,
+};
+
 function AtomicCreationHarness({
   onCreateChat,
   onSelectSession,
@@ -78,6 +89,7 @@ describe("ChatSidebar new-chat creation", () => {
       })),
     });
     const state = createRuntimeConsoleFixture({
+      agentAdapters: [grokBuild],
       chatSessions: [
         {
           id: "earlier",
@@ -270,25 +282,15 @@ describe("ChatSidebar new-chat creation", () => {
               agentAdapters:
                 loading || status === "unknown"
                   ? []
-                  : [
-                      {
-                        id: "grok_build",
-                        name: "Grok Build",
-                        command: "grok",
-                        kind: "acp",
-                        status,
-                        available: status === "available",
-                        supports_authenticate: false,
-                        supports_logout: false,
-                      },
-                    ],
+                  : [{ ...grokBuild, status, available: status === "available" }],
             }),
             actions,
           },
         );
       const { rerender } = render(sidebar(true));
-      const folder = screen.getByRole("button", { name: "Choose folder for Grok Build" });
+      const folder = screen.getByRole("button", { name: "Looking for coding agents…" });
       expect(folder).toBeDisabled();
+      expect(screen.queryByText(/Grok Build/)).toBeNull();
       expect(actions.setNewChatAgent).not.toHaveBeenCalled();
       expect(
         screen.getByRole("button", { name: "Choose agent for new conversation" }),
@@ -299,6 +301,9 @@ describe("ChatSidebar new-chat creation", () => {
       );
       // The mock records the fallback instead of rerendering with the new target.
       expect(folder).toBeEnabled();
+      expect(folder).toHaveAccessibleName(
+        status === "unknown" ? /^(?!.*Grok Build)/ : "Choose folder for Grok Build",
+      );
       expect(onChooseWorkspace).not.toHaveBeenCalled();
       expect(onCreateChat).not.toHaveBeenCalled();
     },
@@ -375,18 +380,7 @@ describe("ChatSidebar new-chat creation", () => {
               activeProjectID: project.id,
               projects: [project],
               newChatAgentID,
-              agentAdapters: [
-                {
-                  id: "grok_build",
-                  name: "Grok Build",
-                  command: "grok",
-                  kind: "acp",
-                  status: "available",
-                  available: true,
-                  supports_authenticate: false,
-                  supports_logout: false,
-                },
-              ],
+              agentAdapters: [grokBuild],
             }),
             actions: createRuntimeConsoleActions(),
           },

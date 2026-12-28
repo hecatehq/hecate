@@ -481,6 +481,20 @@ function mockTextareaScrollHeight(textarea: HTMLTextAreaElement, initial: number
   };
 }
 
+const approvedGrokBuild = {
+  id: "grok_build",
+  name: "Grok Build",
+  kind: "acp",
+  command: "grok",
+  available: true,
+  status: "available",
+  cost_mode: "external",
+  executable_trust: {
+    schema_version: "hecate.external-agent-executable.v1",
+    state: "approved",
+  },
+};
+
 describe("ChatView input", () => {
   it("renders Hecate first in the unified agent picker", async () => {
     const { state, actions } = setup({
@@ -505,19 +519,19 @@ describe("ChatView input", () => {
           cost_mode: "external",
         },
         {
-          id: "cursor_agent",
-          name: "Cursor Agent (legacy)",
+          id: "grok_build",
+          name: "Grok Build",
           kind: "acp",
-          command: "cursor-agent",
+          command: "grok",
           available: false,
           status: "missing",
           cost_mode: "external",
         },
         {
-          id: "grok_build",
-          name: "Grok Build",
+          id: "gemini_cli",
+          name: "Gemini CLI",
           kind: "acp",
-          command: "grok",
+          command: "gemini",
           available: false,
           status: "missing",
           cost_mode: "external",
@@ -536,6 +550,7 @@ describe("ChatView input", () => {
       "Codexsetup",
       "Claude Codesetup",
       "Grok Buildsetup",
+      "Gemini CLIsetup",
     ]);
   }, 10_000);
 
@@ -660,21 +675,7 @@ describe("ChatView input", () => {
     expect(createChatSession).not.toHaveBeenCalled();
   });
 
-  const approvedGrokBuild = {
-    id: "grok_build",
-    name: "Grok Build",
-    kind: "acp",
-    command: "grok",
-    available: true,
-    status: "available",
-    cost_mode: "external",
-    executable_trust: {
-      schema_version: "hecate.external-agent-executable.v1",
-      state: "approved",
-    },
-  };
-
-  it("offers only distinct detected agents and separates identity review from selection", async () => {
+  it("offers only detected agents and separates identity review from selection", async () => {
     const onNavigate = vi.fn();
     const setNewChatAgent = vi.fn();
     const fixture = setup(
@@ -684,7 +685,6 @@ describe("ChatView input", () => {
         providerScopedModels: [],
         agentAdapters: [
           approvedGrokBuild,
-          { ...approvedGrokBuild, id: "cursor_agent", name: "Alias", alias_of: "grok_build" },
           { ...approvedGrokBuild, id: "missing", name: "Missing", available: false },
           {
             ...approvedGrokBuild,
@@ -701,7 +701,6 @@ describe("ChatView input", () => {
     const guide = within(screen.getByRole("region", { name: "Connection options" }));
     expect(guide.queryByText("Claude Code")).toBeNull();
     await user.click(guide.getByRole("button", { name: "Coding agent" }));
-    expect(guide.queryByText("Alias")).toBeNull();
     expect(guide.queryByText("Missing")).toBeNull();
     await user.click(guide.getByRole("button", { name: "Review Claude Code" }));
     expect(onNavigate).toHaveBeenCalledWith("connections");
@@ -1441,6 +1440,7 @@ describe("ChatView input", () => {
               agentAdapters: [],
               chatSessions: [session],
               chatSessionsFresh: true,
+              unlistedSessionIDs: new Set<string>(),
               activeChatSessionID: session.id,
               activeChatSession: session,
               activeChatSessionFresh: true,
@@ -7811,6 +7811,83 @@ describe("ChatView teammates sidebar", () => {
     expect(screen.queryByText("Release notes cleanup")).toBeNull();
   });
 
+  it.each([
+    ["completed", "Send message"],
+    ["running", "Queue message"],
+  ])(
+    "blocks sending a %s conversation to a different agent during catalog changes",
+    async (status, action) => {
+      const submitChat = vi.fn();
+      const createChatSession = vi.fn();
+      const session = {
+        id: "archive",
+        title: "Archived work",
+        agent_id: "removed_agent",
+        workspace: "/tmp/hecate",
+        status,
+        config_options: [
+          { id: "auto_approve", name: "Auto approve", type: "boolean", current_bool: false },
+          {
+            id: "system_prompt",
+            name: "System prompt",
+            type: "text",
+            current_value: "Saved instructions.",
+          },
+        ],
+        messages: [
+          {
+            id: "reply",
+            role: "assistant",
+            turn_kind: "external_agent",
+            agent_id: "removed_agent",
+            agent_name: "Former assistant",
+            content: "Saved response.",
+          },
+          {
+            id: "failure",
+            role: "assistant",
+            turn_kind: "external_agent",
+            agent_id: "removed_agent",
+            agent_name: "Former assistant",
+            status: "failed",
+            agent_failure_kind: "auth_required",
+            content: "",
+            error: "Authentication failed.",
+          },
+        ],
+      };
+      const fixture = setup(
+        {
+          chatTarget: "external_agent",
+          agentAdapterID: approvedGrokBuild.id,
+          newChatAgentID: approvedGrokBuild.id,
+          agentAdapters: [approvedGrokBuild],
+          chatSessions: [session],
+          activeChatSession: session,
+          message: "Unsent draft",
+        },
+        { submitChat, createChatSession },
+      );
+      render(withRuntimeConsole(<ChatView />, fixture));
+
+      expect(screen.getByText("Saved response.")).toBeVisible();
+      expect(screen.queryByText(/Removed Agent/)).toBeNull();
+      expect(screen.getByText(/Coding agent is unavailable/)).toBeVisible();
+      expect(screen.queryByLabelText("Coding agent message controls")).toBeNull();
+      expect(screen.getByRole("button", { name: action })).toBeDisabled();
+      expect(screen.queryByRole("button", { name: /Open Former assistant sign-in/ })).toBeNull();
+      const draft = screen.getByDisplayValue("Unsent draft");
+      await userEvent.type(draft, "{Enter}");
+      expect(submitChat).not.toHaveBeenCalled();
+      expect(createChatSession).not.toHaveBeenCalled();
+      expect(draft).toHaveValue("Unsent draft");
+      await userEvent.click(screen.getByRole("button", { name: "Chat settings" }));
+      const panel = within(screen.getByLabelText("Chat settings panel"));
+      expect(panel.getByDisplayValue("Saved instructions.")).toBeDisabled();
+      expect(panel.getByRole("button", { name: "Save" })).toBeDisabled();
+    },
+  );
+
   it("filters agent history by adapter and status metadata", async () => {
     const { state, actions } = setup({
       chatTarget: "external_agent",
@@ -7825,8 +7902,8 @@ describe("ChatView teammates sidebar", () => {
         } as any,
         {
           id: "a2",
-          title: "Cursor repro",
-          agent_id: "cursor_agent",
+          title: "Archived repro",
+          agent_id: "removed_agent",
           status: "failed",
           message_count: 2,
           updated_at: daysAgo(0),
@@ -7836,7 +7913,7 @@ describe("ChatView teammates sidebar", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Search conversations"), "failed");
-    expect(screen.getByText("Cursor repro")).toBeTruthy();
+    expect(screen.getByText("Archived repro")).toBeTruthy();
     expect(screen.queryByText("Codex refactor")).toBeNull();
   });
 
@@ -8213,7 +8290,7 @@ describe("ChatView external-agent target", () => {
     await waitFor(() => expect(workspaceButton).not.toBeDisabled());
   });
 
-  it("recovers the project roster when a draft stops blocking the Cursor fallback", async () => {
+  it("recovers the project roster when a draft stops blocking the missing agent fallback", async () => {
     const project = linkedProjectFixture();
     const onNavigate = vi.fn();
     const view = <ChatView onNavigate={onNavigate} />;
@@ -8225,17 +8302,9 @@ describe("ChatView external-agent target", () => {
         activeProjectID: project.id,
         activeChatSessionID: "",
         projects: [project],
-        newChatAgentID: "cursor_agent",
-        agentAdapterID: "cursor_agent",
-        agentAdapters: [
-          {
-            id: "cursor_agent",
-            name: "Cursor Agent",
-            alias_of: "grok_build",
-            available: true,
-            status: "available",
-          },
-        ],
+        newChatAgentID: "removed_agent",
+        agentAdapterID: "removed_agent",
+        agentAdapters: [approvedGrokBuild],
         pendingChatAttachments: [{ id: "draft", file: new File(["data"], "draft.zip") }],
       },
       { setNewChatAgent },
@@ -10386,11 +10455,11 @@ describe("ChatView external-agent target", () => {
   });
 
   it.each([
-    ["app_changed", "Review Cursor app"],
-    ["app_unapproved", "Review Cursor app"],
-    ["auth_required", "Open Cursor sign-in settings"],
-    ["remote_credential_required", "Open Cursor setup"],
-    ["app_unavailable", "Open Cursor setup"],
+    ["app_changed", "Review Gemini CLI app"],
+    ["app_unapproved", "Review Gemini CLI app"],
+    ["auth_required", "Open Gemini CLI sign-in settings"],
+    ["remote_credential_required", "Open Gemini CLI setup"],
+    ["app_unavailable", "Open Gemini CLI setup"],
     ["native_session_missing", null],
     ["unexpected", null],
     [undefined, null],
@@ -10400,11 +10469,21 @@ describe("ChatView external-agent target", () => {
     const { state, actions } = setup({
       chatTarget: "external_agent",
       agentWorkspace: "/tmp/hecate",
-      activeChatSessionID: "cursor-recovery",
+      agentAdapters: [
+        {
+          id: "gemini_cli",
+          name: "Gemini CLI",
+          kind: "acp",
+          command: "gemini",
+          available: false,
+          status: "missing",
+        },
+      ],
+      activeChatSessionID: "gemini-recovery",
       activeChatSession: {
-        id: "cursor-recovery",
+        id: "gemini-recovery",
         title: "Failed work",
-        agent_id: "cursor_agent",
+        agent_id: "gemini_cli",
         driver_kind: "acp",
         workspace: "/tmp/hecate",
         status: "failed",
@@ -10414,8 +10493,7 @@ describe("ChatView external-agent target", () => {
             role: "assistant",
             turn_kind: "external_agent",
             status: "failed",
-            agent_id: "cursor_agent",
-            agent_name: "Cursor",
+            agent_id: "gemini_cli",
             agent_failure_kind: kind,
             content: "",
             error: label ? "Check the app." : "Authentication required (claude_code_auth_required)",
@@ -10425,14 +10503,16 @@ describe("ChatView external-agent target", () => {
     });
     render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, { state, actions }));
     expect(screen.getByText("agent turn failed")).toBeVisible();
-    const action = screen.queryByRole("button", { name: /^(Review Cursor app|Open Cursor )/ });
+    const action = screen.queryByRole("button", {
+      name: /^(Review Gemini CLI app|Open Gemini CLI )/,
+    });
     expect(action?.textContent ?? null).toBe(label);
     expect(onNavigate).not.toHaveBeenCalled();
     if (!action) return;
     await user.click(action);
     expect(onNavigate).toHaveBeenCalledWith("connections");
     expect(sessionStorage.getItem("hecate.connectionsFocus")).toBe(
-      "external-agents-adapter-cursor_agent",
+      "external-agents-adapter-gemini_cli",
     );
   });
 
