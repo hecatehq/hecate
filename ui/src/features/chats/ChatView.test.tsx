@@ -8687,6 +8687,35 @@ describe("ChatView external-agent target", () => {
     expect(screen.getByText(/Measured by Hecate/i)).toBeTruthy();
   });
 
+  it("keeps the workspace link when a saved reply has a diff without a stat", () => {
+    const fixture = setup({
+      chatTarget: "external_agent",
+      activeChatSession: {
+        id: "a1",
+        title: "Review files",
+        agent_id: "codex",
+        workspace: "/tmp/hecate",
+        status: "completed",
+        messages: [
+          {
+            id: "m1",
+            role: "assistant",
+            content: "Updated the docs.",
+            diff: "diff --git a/README.md b/README.md\n@@ -0,0 +1 @@\n+captured line",
+            created_at: "2026-05-03T10:00:01Z",
+          },
+        ],
+      },
+    });
+    render(withRuntimeConsole(<ChatView />, fixture));
+
+    expect(screen.getByRole("button", { name: "Open Files changed" })).toHaveAttribute(
+      "title",
+      "Workspace changes",
+    );
+    expect(screen.queryByText(/captured line/)).toBeNull();
+  });
+
   it("shows the current workspace diff in the workspace changes panel", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     const readmeWorkspacePatch = [
