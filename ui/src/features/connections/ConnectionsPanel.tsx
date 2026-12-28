@@ -452,7 +452,7 @@ export function ConnectionsPanel({
       />
 
       <SectionHeader
-        title="External agent grants"
+        title="Coding agent grants"
         description="Durable “always allow / always deny” rules persisted by the approval coordinator. Revoke removes a grant immediately and doesn't undo decisions already applied to in-flight calls."
         meta={`${chatGrants.length} grant${chatGrants.length === 1 ? "" : "s"}`}
         actions={
@@ -939,7 +939,7 @@ function AdapterStatusSection({
   return (
     <div style={{ marginBottom: 24 }} data-testid="external-agents-adapters">
       <SectionHeader
-        title="External agents"
+        title="Coding agents"
         description="Review the path and fingerprint before you approve an app. Refresh finds installed apps without running them. Check is optional and may run the approved app in a temporary ACP session without sending a prompt."
         meta={remoteRuntime ? undefined : `${detected} detected`}
         actions={
@@ -950,11 +950,11 @@ function AdapterStatusSection({
             disabled={catalogRefreshing}
             aria-label={
               catalogRefreshing
-                ? "Refreshing external-agent discovery"
-                : "Refresh external-agent discovery"
+                ? "Refreshing coding agent discovery"
+                : "Refresh coding agent discovery"
             }
             aria-live="polite"
-            title="Refresh installed-agent paths without running external apps"
+            title="Find installed coding agents without running them"
           >
             <Icon d={Icons.refresh} size={13} />
             {catalogRefreshing ? "Refreshing…" : "Refresh"}
@@ -1748,7 +1748,7 @@ function AdapterCapabilitiesSummary({
               and <code>HECATE_REMOTE_ALLOW_ACP_TERMINALS=1</code>
             </>
           )}
-          <span>. Terminal creation still requires External Agent approval.</span>
+          <span>. Terminal creation still requires coding agent approval.</span>
         </div>
       )}
     </>
