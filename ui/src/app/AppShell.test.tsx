@@ -570,7 +570,33 @@ describe("ConsoleShell mobile instance navigation", () => {
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("keeps the full navigation and no instance switcher in an ordinary browser", () => {
+  it("uses More without enabling native controls in a narrow browser", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 640px)" }));
+    try {
+      render(
+        withRuntimeConsole(<ConsoleShell activeWorkspace="usage" onSelectWorkspace={() => {}} />, {
+          state: createRuntimeConsoleFixture(),
+          actions: createRuntimeConsoleActions(),
+        }),
+      );
+      const nav = within(screen.getByRole("navigation", { name: "Workspace navigation" }));
+      expect(nav.getAllByRole("link")).toHaveLength(3);
+      const more = nav.getByRole("button", { name: "More" });
+      expect(more).toHaveAttribute("aria-current", "page");
+      expect(screen.queryByRole("link", { name: "Switch Hecate instance" })).toBeNull();
+      fireEvent.click(more);
+      const menu = within(screen.getByRole("dialog", { name: "More Hecate screens" }));
+      expect(menu.getByRole("link", { name: "Usage" })).toHaveAttribute("aria-current", "page");
+      expect(menu.getByRole("link", { name: "Connections" })).toHaveAttribute(
+        "href",
+        "/connections",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps the full navigation and no instance switcher in a wide browser", () => {
     const state = createRuntimeConsoleFixture();
     render(
       withRuntimeConsole(<ConsoleShell activeWorkspace="chats" onSelectWorkspace={() => {}} />, {
@@ -583,9 +609,7 @@ describe("ConsoleShell mobile instance navigation", () => {
     const navigation = screen.getByRole("navigation", { name: "Workspace navigation" });
     expect(within(navigation).getAllByRole("link")).toHaveLength(7);
     expect(within(navigation).getByRole("link", { name: "Connections" })).toBeInTheDocument();
-    expect(
-      within(navigation).getByRole("button", { name: /switch to .* theme/i }),
-    ).toBeInTheDocument();
+    expect(within(navigation).queryByRole("button", { name: /theme/i })).toBeNull();
     expect(within(navigation).queryByRole("button", { name: "More" })).toBeNull();
   });
 
@@ -2616,7 +2640,7 @@ describe("ConsoleShell navigation", () => {
   });
 });
 
-describe("ConsoleShell theme toggle", () => {
+describe("ConsoleShell theme preference", () => {
   function stubColorScheme(matchesLight: boolean) {
     const listeners = new Set<() => void>();
     const query = {
@@ -2635,7 +2659,7 @@ describe("ConsoleShell theme toggle", () => {
     } as unknown as MediaQueryList;
     vi.stubGlobal(
       "matchMedia",
-      vi.fn(() => query),
+      vi.fn((media: string) => (media === query.media ? query : { matches: false })),
     );
     return query;
   }
@@ -2666,23 +2690,23 @@ describe("ConsoleShell theme toggle", () => {
     expect(localStorage.getItem("hecate.theme")).toBeNull();
   });
 
-  it("toggles the document theme and persists the choice", () => {
-    stubColorScheme(false);
-    document.documentElement.setAttribute("data-theme", "dark");
-    const state = createRuntimeConsoleFixture();
-
+  it("honors existing saved themes and clears the override from Settings", async () => {
+    stubColorScheme(true);
+    localStorage.setItem("hecate.theme", "dark");
     render(
       withRuntimeConsole(<ConsoleShell activeWorkspace="settings" onSelectWorkspace={() => {}} />, {
-        state,
+        state: createRuntimeConsoleFixture(),
         actions: createRuntimeConsoleActions(),
       }),
     );
-
-    fireEvent.click(screen.getByRole("button", { name: /switch to light theme/i }));
-
-    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    const options = within(await screen.findByRole("radiogroup", { name: "Theme" }));
+    expect(options.getByRole("radio", { name: "Dark" })).toBeChecked();
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    fireEvent.click(options.getByRole("radio", { name: "Light" }));
+    expect(document.documentElement).toHaveAttribute("data-theme", "light");
     expect(localStorage.getItem("hecate.theme")).toBe("light");
-    expect(screen.getByRole("button", { name: /switch to dark theme/i })).toBeInTheDocument();
+    fireEvent.click(options.getByRole("radio", { name: "System" }));
+    expect(localStorage.getItem("hecate.theme")).toBeNull();
   });
 });
 

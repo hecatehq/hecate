@@ -156,10 +156,8 @@ html[data-tauri-os="macos"] .hecate-shell {
   outline-offset: -2px;
 }
 
-.mobile-more-theme {
-  justify-content: flex-start;
-  min-height: 44px;
-  width: 100%;
+#mobile-more-navigation-dialog .dialog-footer:empty {
+  display: none;
 }
 
 /* Main content area */
@@ -543,6 +541,14 @@ html[data-tauri-os="macos"] .hecate-shell {
   justify-content: flex-end;
 }
 
+@media (forced-colors: active) {
+  .hecate-activitybtn--active,
+  .mobile-more-navigation__link[aria-current="page"] {
+    box-sizing: border-box;
+    border-bottom: 3px solid Highlight;
+  }
+}
+
 @media (max-width: 640px) {
   .hecate-shell {
     height: 100dvh;
@@ -579,54 +585,47 @@ html[data-tauri-os="macos"] .hecate-shell {
   .hecate-activitybar {
     grid-column: 1;
     grid-row: 2;
-    align-items: center;
-    background: color-mix(in oklch, var(--bg1) 94%, transparent);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: var(--bg1);
     border-right: 0;
     border-top: 1px solid var(--border);
-    flex-direction: row;
     gap: 0;
-    justify-content: space-around;
-    min-height: calc(52px + env(safe-area-inset-bottom, 0px));
-    overflow-x: auto;
-    padding: 4px max(4px, env(safe-area-inset-right, 0px))
-      max(4px, env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
-    scrollbar-width: none;
-  }
-
-  .hecate-activitybar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .hecate-activitybar > span {
-    display: none !important;
+    padding: 3px max(4px, env(safe-area-inset-right, 0px))
+      max(3px, env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px));
   }
 
   .hecate-activitybtn {
+    width: 100%;
+    height: 48px;
+    gap: 4px;
     border-radius: 8px;
-    flex: 0 0 44px;
-    height: 44px;
-    min-width: 44px;
     touch-action: manipulation;
   }
 
-  .hecate-activitybar[data-mobile-runtime="true"] {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    justify-content: stretch;
-    overflow: hidden;
+  .hecate-activitybtn:not(.hecate-activitybtn--active) {
+    color: var(--t2);
   }
 
-  .hecate-activitybar[data-mobile-runtime="true"] .hecate-activitybtn {
-    flex: initial;
-    height: 52px;
-    min-width: 0;
-    width: 100%;
+  .hecate-activitybtn svg {
+    height: 20px;
+    width: 20px;
   }
 
-  .hecate-activitybar[data-mobile-runtime="true"] .hecate-activitybtn__label {
+  .hecate-activitybtn[aria-haspopup="dialog"] svg {
+    stroke-width: 3.2;
+  }
+
+  .hecate-activitybtn__label {
     display: block;
-    font-size: 10px;
-    line-height: 1;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.15;
+  }
+
+  #mobile-more-navigation-dialog {
+    align-self: flex-end;
+    margin-bottom: max(12px, env(safe-area-inset-bottom, 0px));
   }
 
   .hecate-shell .dialog-close {

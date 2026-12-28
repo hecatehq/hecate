@@ -67,6 +67,7 @@ import { AgentApprovalModal } from "./AgentApprovalModal";
 import { AddProviderModal } from "../providers/AddProviderModal";
 import { EntityDetailPane, MasterDetailWorkspace } from "../shared/EntityWorkspace";
 import { Modal } from "../shared/ui";
+import { useMediaQuery } from "../shared/useMediaQuery";
 import { ChatComposer } from "./ChatComposer";
 import { ChatEmptyState } from "./ChatEmptyState";
 import { ChatHeader } from "./ChatHeader";
@@ -121,24 +122,6 @@ const WORKSPACE_DISCARD_PENDING_MESSAGE =
   "Wait for the workspace discard to finish before leaving this review or starting other workspace work.";
 const PHONE_MASTER_DETAIL_QUERY =
   "(max-width: 720px), (max-width: 960px) and (max-height: 520px) and (hover: none) and (pointer: coarse)";
-
-function usePhoneMasterDetailLayout(): boolean {
-  const [matches, setMatches] = useState(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-    return window.matchMedia(PHONE_MASTER_DETAIL_QUERY).matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia(PHONE_MASTER_DETAIL_QUERY);
-    const update = () => setMatches(query.matches);
-    update();
-    query.addEventListener?.("change", update);
-    return () => query.removeEventListener?.("change", update);
-  }, []);
-
-  return matches;
-}
 
 function chatAttachmentsDisabledReason({
   ownershipMutationInFlight,
@@ -219,7 +202,7 @@ function ChatWorkspace({
   const hecateChatToolsEnabled = useChatToolsEnabled();
   const newChatAgentID = useNewChatAgentID();
   const derived = useRuntimeDerivedState();
-  const phoneMasterDetailLayout = usePhoneMasterDetailLayout();
+  const phoneMasterDetailLayout = useMediaQuery(PHONE_MASTER_DETAIL_QUERY);
   const { actions: settingsActions } = useWiredSettingsActions();
   const chatActions = useChatActions({
     chatTarget,

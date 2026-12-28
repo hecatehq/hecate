@@ -11,6 +11,7 @@ import { DesktopCloudSettings } from "./DesktopCloudSettings";
 import { SettingsSectionHeader as SectionHeader } from "./SettingsSectionHeader";
 import { WorkPoliciesSettings } from "./WorkPoliciesSettings";
 import { BrowserSettings } from "./BrowserSettings";
+import "./Appearance.css";
 
 export function SettingsView() {
   const retention = useRetention();
@@ -75,6 +76,7 @@ export function SettingsView() {
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div className="settings-view__scroll" style={{ flex: 1, overflowY: "auto", padding: 16 }}>
+        <AppearanceSettings />
         <DesktopCloudSettings remoteRuntime={remoteRuntime} />
         <BrowserSettings remoteRuntime={remoteRuntime} />
         <WorkPoliciesSettings browserEvidenceReadiness={settings.state.config?.browser_evidence} />
@@ -99,6 +101,32 @@ export function SettingsView() {
         />
       </div>
     </div>
+  );
+}
+
+function AppearanceSettings() {
+  const { theme, setTheme } = useSettings();
+  return (
+    <section aria-label="Appearance" className="appearance-settings">
+      <SectionHeader title="Appearance" />
+      <div className="appearance-settings__row">
+        <span id="theme-label">Theme</span>
+        <div className="theme-choices" role="radiogroup" aria-labelledby="theme-label">
+          {(["system", "light", "dark"] as const).map((value) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="theme"
+                value={value}
+                checked={theme === value}
+                onChange={() => setTheme(value)}
+              />
+              <span>{value === "system" ? "System" : value === "light" ? "Light" : "Dark"}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
