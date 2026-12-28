@@ -145,7 +145,7 @@ describe("AgentApprovalModal", () => {
     const user = userEvent.setup();
     await user.click(screen.getByTestId("agent-approval-modal-scope-session"));
     expect(screen.getByTestId("agent-approval-modal-scope-description").textContent).toContain(
-      "external-agent chat session",
+      "coding agent chat session",
     );
   });
 

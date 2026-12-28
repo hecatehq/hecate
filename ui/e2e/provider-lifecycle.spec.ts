@@ -28,7 +28,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   await page.waitForSelector(".hecate-activitybar");
 
   // Provider setup is available before creating a conversation.
-  await expect(page.getByRole("button", { name: "Connect a model" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set up Hecate" })).toBeVisible();
   await expect(page.getByText(/Hi, I’m Hecate/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Open Connections/i })).toBeVisible();
   await expectComposerNotRunnable(page);
@@ -82,12 +82,15 @@ test("first-run setup stays reachable on a phone and adds a provider in place", 
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/teammates");
-  const add = page.getByRole("button", { name: "Add provider", exact: true });
+  const add = page.getByRole("button", { name: "Local model", exact: true });
   await expect(add).toBeInViewport();
   await page.getByRole("button", { name: "Back to teammates" }).click();
-  await expect(page.getByRole("button", { name: "Connect a model" })).toBeVisible();
-  await page.getByRole("button", { name: "Close teammates sidebar" }).click();
+  await expect(page.getByRole("button", { name: "Set up Hecate" })).toBeVisible();
+  await page.getByRole("button", { name: "Set up Hecate" }).click();
+  await expect(page.getByRole("heading", { name: "Hi, I’m Hecate" })).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await add.click();
+  await page.getByRole("button", { name: "Browse local providers" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByText("Ollama", { exact: true }).click();
   await dialog.getByRole("button", { name: "Add provider", exact: true }).click();
@@ -160,7 +163,7 @@ test("first-run agent choices lead to the exact app review or folder without lau
     }),
   );
   await page.goto("/teammates");
-  const agents = page.getByText("Use a coding agent instead");
+  const agents = page.getByRole("button", { name: "Coding agent", exact: true });
   await expect(page.getByRole("button", { name: "Review Claude Code" })).toHaveCount(0);
   await agents.press("Enter");
   await page.getByRole("button", { name: "Review Claude Code" }).click();
@@ -170,7 +173,212 @@ test("first-run agent choices lead to the exact app review or folder without lau
   await agents.click();
   await page.getByRole("button", { name: "Select Grok Build" }).click();
   await expect(page.getByRole("button", { name: "Choose folder for Grok Build" })).toBeVisible();
+  await expect(page.getByText("Powered by Grok Build")).toBeVisible();
+  let resume!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route("/hecate/v1/agent-adapters*", async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("link", { name: "Teammates", exact: true })).toBeVisible();
+  resume();
+  await expect(page.getByText("Powered by Grok Build")).toBeVisible();
+  await page.route("/hecate/v1/workspace-dialog", (route) =>
+    route.fulfill({ json: { object: "workspace_dialog", data: { path: "/tmp/agent-first" } } }),
+  );
+  await page.getByRole("button", { name: "Choose folder", exact: true }).click();
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(composer).toBeVisible();
+  await expect(page.getByText("/tmp/agent-first", { exact: true }).first()).toBeVisible();
+  await composer.fill("Help me plan this change");
+  await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Change setup" })).toHaveCount(0);
+  await composer.fill("");
+  await page.getByRole("button", { name: "Change setup" }).click();
+  await expect(agents).toBeVisible();
+  await agents.click();
+  await page.getByRole("button", { name: "Select Grok Build" }).click();
+  await expect(page.getByRole("button", { name: "Choose folder", exact: true })).toBeVisible();
   expect(writes).toEqual([]);
+});
+
+async function routeApprovedGrok(page: Page) {
+  await page.route("/hecate/v1/agent-adapters*", (route) =>
+    route.fulfill({
+      json: {
+        object: "agent_adapters",
+        data: [
+          {
+            id: "grok_build",
+            name: "Grok Build",
+            command: "grok",
+            kind: "acp",
+            available: true,
+            status: "available",
+            cost_mode: "external",
+            executable_trust: mockExecutableTrust("grok_build", "/usr/local/bin/grok", "approved"),
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("/hecate/v1/workspace-dialog", (route) =>
+    route.fulfill({ json: { object: "workspace_dialog", data: { path: "/tmp/work" } } }),
+  );
+}
+
+test("a failed discovery on reload keeps the chosen coding agent", async ({ page }) => {
+  await routeApprovedGrok(page);
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Coding agent", exact: true }).click();
+  await page.getByRole("button", { name: "Select Grok Build" }).click();
+  await expect(page.getByText("Powered by Grok Build")).toBeVisible();
+  let offline = true;
+  await page.route("/hecate/v1/agent-adapters*", (route) =>
+    offline ? route.fulfill({ status: 503 }) : route.fallback(),
+  );
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Couldn’t load coding agents" })).toBeVisible();
+  offline = false;
+  await page.reload();
+  await expect(page.getByText("Powered by Grok Build")).toBeVisible();
+});
+
+test("starting a coding agent from the sidebar keeps the first draft without sending", async ({
+  page,
+}) => {
+  await routeApprovedGrok(page);
+  const posts: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/messages")) posts.push(req.url());
+  });
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Coding agent", exact: true }).click();
+  await page.getByRole("button", { name: "Select Grok Build" }).click();
+  await page.getByRole("button", { name: "Choose folder", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Remember the unsent draft");
+  const create = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/chat/sessions"),
+  );
+  await page.getByRole("button", { name: "New Grok Build chat", exact: true }).click();
+  const session = (await create).postDataJSON();
+  expect(session).toMatchObject({ agent_id: "grok_build", workspace: "/tmp/work" });
+  expect(session.title).not.toContain("Remember the unsent draft");
+  await expect(page.getByText(/^Powered by Grok Build ·/)).toBeVisible();
+  await expect(box).toHaveValue("Remember the unsent draft");
+  expect(posts).toEqual([]);
+});
+
+test("phone sends its first message through the chosen coding agent with no provider", async ({
+  page,
+}) => {
+  const unexpected: string[] = [];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("/hecate/v1/agent-adapters*", (route) =>
+    route.fulfill({
+      json: {
+        object: "agent_adapters",
+        data: [
+          {
+            id: "claude_code",
+            name: "Claude Code",
+            command: "claude",
+            kind: "acp",
+            available: true,
+            status: "available",
+            cost_mode: "external",
+            executable_trust: mockExecutableTrust(
+              "claude_code",
+              "/usr/local/bin/claude",
+              "approved",
+            ),
+          },
+        ],
+      },
+    }),
+  );
+  let folder = "/tmp/wrong-folder";
+  await page.route("/hecate/v1/workspace-dialog", (route) =>
+    route.fulfill({ json: { object: "workspace_dialog", data: { path: folder } } }),
+  );
+  page.on("request", (req) => {
+    if (
+      req.method() === "POST" &&
+      /settings\/providers|agent-adapters|\/v1\/(chat\/completions|messages)/.test(req.url())
+    )
+      unexpected.push(req.url());
+  });
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Coding agent", exact: true }).click();
+  await page.getByRole("button", { name: "Select Claude Code" }).click();
+  await page.getByRole("button", { name: "Choose folder", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(box).toBeInViewport();
+  await expect(page.getByText("/tmp/wrong-folder", { exact: true }).first()).toBeVisible();
+  folder = "/tmp/selected-folder";
+  await page.getByRole("button", { name: "Change folder", exact: true }).click();
+  await expect(page.getByText("/tmp/selected-folder", { exact: true }).first()).toBeVisible();
+  await box.fill("Summarize this folder");
+  await expect(page.getByRole("button", { name: "Change folder", exact: true })).toHaveCount(0);
+  const create = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/chat/sessions"),
+  );
+  const message = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/messages"),
+  );
+  await page.getByRole("button", { name: "Send message" }).click();
+  const session = (await create).postDataJSON();
+  expect(session).toMatchObject({ agent_id: "claude_code", workspace: "/tmp/selected-folder" });
+  expect(session).not.toHaveProperty("teammate_id");
+  expect((await message).postDataJSON()).toMatchObject({
+    content: "Summarize this folder",
+    execution_mode: "external_agent",
+  });
+  await expect(page.getByText(/^Powered by Claude Code ·/)).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
+
+test("first send keeps the draft and files local if the runtime returns another coding agent", async ({
+  page,
+}) => {
+  const posts: string[] = [];
+  await routeApprovedGrok(page);
+  await page.route("/hecate/v1/chat/sessions", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          json: {
+            object: "chat_session",
+            data: { id: "other", agent_id: "claude_code", workspace: "/tmp/work" },
+          },
+        })
+      : route.fallback(),
+  );
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().includes("/chat/sessions"))
+      posts.push(req.url() + " " + req.postData());
+  });
+  await page.goto("/teammates");
+  await page.getByRole("button", { name: "Coding agent", exact: true }).click();
+  await page.getByRole("button", { name: "Select Grok Build" }).click();
+  await page.getByRole("button", { name: "Choose folder", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message", exact: true });
+  await box.fill("Keep the notes private");
+  await page.getByLabel("Choose files").setInputFiles({
+    name: "notes.md",
+    mimeType: "text/plain",
+    buffer: Buffer.from("private file"),
+  });
+  await expect(page.getByRole("button", { name: "Remove notes.md" })).toBeVisible();
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText(/did not confirm the selected coding agent/).first()).toBeVisible();
+  await expect(box).toHaveValue("Keep the notes private");
+  await expect(page.getByRole("button", { name: "Remove notes.md" })).toBeVisible();
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).not.toMatch(/Keep the notes|notes.md|private file/);
 });
 
 test("saving a tool-capable cloud provider returns to the first message without sending it", async ({
@@ -194,9 +402,9 @@ test("saving a tool-capable cloud provider returns to the first message without 
     }),
   );
   await page.goto("/teammates");
-  await page.getByRole("button", { name: "Add provider", exact: true }).click();
+  await page.getByRole("button", { name: "Cloud model", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Cloud", exact: true }).click();
+  await expect(dialog.getByRole("searchbox", { name: "Search providers" })).toBeVisible();
   await dialog.getByText("Anthropic", { exact: true }).click();
   await dialog.locator("input[type='password']").fill("fixture-key");
   await dialog.getByRole("button", { name: "Add provider", exact: true }).click();

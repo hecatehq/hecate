@@ -223,8 +223,8 @@ export function ProjectSettingsPanel({
           <fieldset disabled={pending} style={settingsFieldsetStyle}>
             <ProjectSettingsSection title="Launch defaults">
               <div style={{ ...subtleTextStyle, marginBottom: 12 }}>
-                Used for future Hecate Task and External Agent assignments. Human work does not need
-                a provider or model.
+                Used for future Hecate Task and coding agent assignments. Human work does not need a
+                provider or model.
               </div>
               <div style={{ display: "grid", gap: 12 }}>
                 <div style={fieldStyle}>

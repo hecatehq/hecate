@@ -5,6 +5,7 @@ import { composerDraftScope, composerDraftScopesMatch, useChat } from "../../app
 import { queuedChatSessionDeletionFenceStatus } from "../../app/state/queuedChatStorage";
 import { useProvidersAndModels } from "../../app/state/providersAndModels";
 import { useProjects } from "../../app/state/projects";
+import { useRuntime } from "../../app/state/runtime";
 import { useSettings } from "../../app/state/settings";
 import { useChatActions } from "../../app/state/coordinators/chat";
 import { useNewChatAgentID, useChatTarget } from "../../app/state/derived";
@@ -69,7 +70,7 @@ type Props = {
   onChooseWorkspace: () => void;
   onClose?: () => void;
   closeButtonRef?: Ref<HTMLButtonElement>;
-  onAddProvider?: () => void;
+  onOpenSetup?: () => void;
   onOpenAgentSetup: (adapterID: string) => void;
   onOpenProjectRoster?: (projectID: string) => void;
   onOpenTask?: (taskID: string, runID?: string) => void;
@@ -83,7 +84,7 @@ export function ChatSidebar({
   onChooseWorkspace,
   onClose,
   closeButtonRef,
-  onAddProvider,
+  onOpenSetup,
   onOpenAgentSetup,
   onOpenProjectRoster,
   onOpenTask,
@@ -92,6 +93,7 @@ export function ChatSidebar({
   const chat = useChat();
   const providersAndModels = useProvidersAndModels();
   const projects = useProjects();
+  const runtime = useRuntime();
   const settings = useSettings();
   const chatTarget = useChatTarget();
   const { actions: settingsActions } = useWiredSettingsActions();
@@ -113,6 +115,14 @@ export function ChatSidebar({
   const activeChatSessionID = chat.state.activeChatSessionID;
   const cancellingSessionID = chat.state.chatCancelling ? chat.state.chatCancellingSessionID : "";
   const agentAdapters = providersAndModels.state.agentAdapters;
+  // The initial empty catalog is not evidence that a remembered agent disappeared.
+  const discoveryBlock = agentAdapters.length
+    ? undefined
+    : runtime.state.loading
+      ? "Looking for coding agents…"
+      : providersAndModels.state.agentCatalogFailed
+        ? "Refresh coding agent discovery in Connections"
+        : undefined;
   const agentAdapterHealthByID = providersAndModels.state.agentAdapterHealthByID;
   const [sidebarQuery, setSidebarQuery] = useState("");
   const [profiles, setProfiles] = useState(false);
@@ -231,7 +241,7 @@ export function ChatSidebar({
     : chat.state.agentWorkspace.trim();
   const useRosterButton = newChatAgentID === "hecate" && Boolean(projects.activeProjectID);
   const personalLaunch = newChatAgentID === "hecate" && !projects.activeProjectID;
-  const connectPersonal = personalLaunch && onAddProvider;
+  const connectPersonal = personalLaunch && onOpenSetup;
   const showPersonalPolicy =
     personalLaunch && (!connectPersonal || selectedHecatePreset || recoverableComposerDraft);
   const policyNeedsReview = Boolean(selectedHecatePreset || recoverableComposerDraft);
@@ -359,11 +369,11 @@ export function ChatSidebar({
             ? "Wait for the current chat operation to finish before switching agents"
             : chat.state.pendingChatAttachments.length
               ? "Choose an agent or clear the attached files before switching automatically"
-              : undefined
+              : discoveryBlock
         }
         createLabel={
           connectPersonal
-            ? "Connect a model"
+            ? "Set up Hecate"
             : roster
               ? "New project teammate conversation"
               : workspaceRequiredForNewChat && !projectRepair
@@ -377,7 +387,7 @@ export function ChatSidebar({
           workspaceMutationPending
             ? "Wait for the workspace discard to finish"
             : connectPersonal
-              ? "Connect a model to Hecate"
+              ? "Choose what powers Hecate"
               : workspaceRequiredForNewChat
                 ? (projectRepair?.message ??
                   `${chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder on the selected runtime`)
@@ -415,7 +425,9 @@ export function ChatSidebar({
           }
           if (hasAttachmentDrafts()) return;
           if (agentID !== newChatAgentID) chatActions.setNewChatAgent(agentID);
-          void onSelectSession("");
+          // An unsent first draft already belongs to this agent. Deselecting
+          // an empty session here would clear it before creation captures it.
+          if (activeSessionID) void onSelectSession("");
           onCreateChat({ agentID, projectID: projects.activeProjectID });
         }}
       />

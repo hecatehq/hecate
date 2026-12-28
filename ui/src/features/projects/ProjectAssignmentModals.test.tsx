@@ -113,7 +113,7 @@ describe("ProjectAssignmentModals", () => {
       /On the roster: Athena, Hermes/,
     );
     expect(within(plan).getByText("Researcher")).toBeTruthy();
-    expect(within(plan).getByText("External Agent")).toBeTruthy();
+    expect(within(plan).getByText("Coding agent")).toBeTruthy();
     expect(within(plan).queryByText("external_agent")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Add assignment" }));
 

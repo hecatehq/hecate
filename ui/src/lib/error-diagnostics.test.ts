@@ -24,11 +24,11 @@ describe("describeGatewayError", () => {
 
   it("turns launch-time executable trust failures into Connections repair guidance", () => {
     expect(describeGatewayError("agent_adapter.executable_trust_required")).toMatchObject({
-      title: "External agent app needs approval",
+      title: "Coding agent needs approval",
       action: expect.stringContaining("review the exact executable identity"),
     });
     expect(describeGatewayError("agent_adapter.executable_identity_changed")).toMatchObject({
-      title: "External agent app changed",
+      title: "Coding agent changed",
       action: expect.stringContaining("review the new executable identity"),
     });
     expect(describeGatewayError("agent_adapter.executable_identity_unavailable")?.action).toContain(

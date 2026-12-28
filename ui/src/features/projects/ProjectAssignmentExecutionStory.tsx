@@ -295,7 +295,7 @@ export function ProjectAssignmentExecutionStory({
       {!runtimeMissing && external && !startable && !execution.chatSessionID && (
         <div aria-live="polite" role="status" style={attentionStyle}>
           <Icon d={Icons.warning} size={13} />
-          <span>No prepared External Agent chat is linked to this assignment.</span>
+          <span>No prepared coding agent chat is linked to this assignment.</span>
         </div>
       )}
       {assignment.execution?.last_error && (
@@ -714,25 +714,25 @@ function projectExternalAgentStatusSummary(
 ): string {
   switch (phase) {
     case "queued":
-      return "Review launch context before preparing this External Agent chat.";
+      return "Review launch context before preparing this coding agent chat.";
     case "prepared":
       return "Chat is prepared; no agent response is recorded yet.";
     case "working":
-      return "External Agent work is continuing in the linked chat.";
+      return "Coding agent work is continuing in the linked chat.";
     case "needs_review":
       return pendingApprovalCount > 0
         ? `${pendingApprovalCount} approval${pendingApprovalCount === 1 ? "" : "s"} ${pendingApprovalCount === 1 ? "needs" : "need"} operator review in the linked chat.`
-        : "External Agent work needs operator review in the linked chat.";
+        : "Coding agent work needs operator review in the linked chat.";
     case "failed":
-      return "External Agent work failed. Inspect the linked chat.";
+      return "Coding agent work failed. Inspect the linked chat.";
     case "cancelled":
-      return "External Agent work was cancelled. Inspect the linked chat.";
+      return "Coding agent work was cancelled. Inspect the linked chat.";
     case "completed":
-      return "External Agent work completed. Review the outcome and choose the follow-through.";
+      return "Coding agent work completed. Review the outcome and choose the follow-through.";
     case "unlinked":
-      return "No linked External Agent chat is available for this assignment.";
+      return "No linked coding agent chat is available for this assignment.";
     default:
-      return projectAssignmentStatusSummary(assignment, "External Agent", pendingApprovalCount);
+      return projectAssignmentStatusSummary(assignment, "Coding agent", pendingApprovalCount);
   }
 }
 
@@ -848,21 +848,21 @@ function projectExternalAgentCurrentMilestoneDetail(
     case "prepared":
       return "The supervised chat is ready for the first prompt.";
     case "working":
-      return "The External Agent is working in the linked chat.";
+      return "The coding agent is working in the linked chat.";
     case "needs_review":
       return pendingApprovalCount > 0
         ? "The linked chat is paused for operator approval."
         : "The linked chat is waiting for operator review.";
     case "failed":
-      return "External Agent work is currently failed; no finish time was recorded.";
+      return "Coding agent work failed without a recorded finish time.";
     case "cancelled":
-      return "External Agent work is currently cancelled; no finish time was recorded.";
+      return "Coding agent work was cancelled without a recorded finish time.";
     case "completed":
-      return "External Agent work is currently complete; no finish time was recorded.";
+      return "Coding agent work finished without a recorded finish time.";
     case "unlinked":
-      return "No linked External Agent chat is available.";
+      return "No linked coding agent chat is available.";
     default:
-      return "External Agent execution state is unavailable.";
+      return "Coding agent execution state is unavailable.";
   }
 }
 

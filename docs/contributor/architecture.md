@@ -232,8 +232,16 @@ storing recipient grants as the session's Work policy.
 
 ```mermaid
 flowchart LR
-    New["New or first send"] --> Native{"Native?"}
-    Native -->|"External Agent"| ACP["Existing ACP setup"]
+    New{"What powers Hecate?"} -->|"Coding agent"| Review["Review app identity and choose folder"]
+    Review --> ACP["Start supervised ACP session"]
+    ACP --> Confirm{"Agent and project confirmed?"}
+    Confirm -->|"No"| Hold
+    Confirm -->|"Yes"| Send["Send draft to selected agent"]
+    New -->|"Cloud model"| Cloud["Choose provider and add key"]
+    New -->|"Local model"| Local["Add detected app or local endpoint"]
+    Cloud --> Model["Select model with tool support"]
+    Local --> Model
+    Model --> Native{"Project selected?"}
     Native -->|"No project"| Personal["Hecate by default · optional Profiles selection"]
     Native -->|"Project"| Roster["Choose current member and revision"]
     Personal --> Create["Create persistent teammate session"]

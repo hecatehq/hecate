@@ -910,7 +910,7 @@ function WorkItemStartPanel({
         <div style={titleStyle}>{role ? "Choose who does this work" : "Add a responsibility"}</div>
         <div style={{ ...subtleTextStyle, marginTop: 5 }}>
           {role
-            ? `${role.name || role.id} is preselected. Choose a Human, Hecate Task, or External Agent destination; nothing starts until you review it.`
+            ? `${role.name || role.id} is preselected. Choose a human, a Hecate Task, or a coding agent. Nothing starts until you review the assignment.`
             : "Assignments need a project responsibility. Add one now; instructions and execution defaults can be set later."}
         </div>
       </div>
@@ -2519,10 +2519,10 @@ function assignmentLaunchPostureRows(
     readiness.external_agent_id
   ) {
     rows.push({
-      label: "External Agent",
+      label: "Coding agent",
       value: firstNonEmpty(
         labelWithID(readiness.external_agent, readiness.external_agent_id ?? ""),
-        "Unresolved External Agent",
+        "Unresolved coding agent",
       ),
     });
   }
@@ -2537,7 +2537,7 @@ function assignmentLaunchDriverLabel(kind: string): string {
     case "hecate_task":
       return "Hecate task";
     case "external_agent":
-      return "External Agent";
+      return "Coding agent";
     default:
       return kind || "unknown";
   }
@@ -2589,7 +2589,7 @@ function assignmentLaunchBrowserEvidencePosture(
     posture.browser_evidence_status === "not_applicable" ||
     readiness.driver_kind === "external_agent"
   ) {
-    return "Not available for External Agent assignments";
+    return "Not available for coding agent assignments";
   }
   if (!posture.browser_allowed || posture.browser_evidence_status === "disabled") return "Disabled";
   if (posture.approval_policy === "block") {
@@ -2611,7 +2611,7 @@ function assignmentLaunchBrowserInteractionPosture(
     posture.browser_interaction_status === "not_applicable" ||
     readiness.driver_kind === "external_agent"
   ) {
-    return "Not available for External Agent assignments";
+    return "Not available for coding agent assignments";
   }
   if (!posture.browser_interactions_allowed || posture.browser_interaction_status === "disabled")
     return "Disabled";

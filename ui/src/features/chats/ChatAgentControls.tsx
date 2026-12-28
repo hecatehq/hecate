@@ -376,7 +376,7 @@ export function chatAgentOption(
       return {
         id: value,
         label,
-        title: `External agent ${label} is selected. Hecate is still loading or refreshing its agent catalog.`,
+        title: `Coding agent ${label} is selected. Hecate is still loading or refreshing its agent catalog.`,
       };
     }
     return {
@@ -588,7 +588,7 @@ function adapterDisplayName(optionID: ChatAgentOptionID, adapter?: AgentAdapterR
   return (
     adapter?.name ||
     (optionID === "hecate" ? HECATE_CHAT_AGENT_OPTION.label : humanizeAgentID(optionID)) ||
-    "External agent"
+    "Coding agent"
   );
 }
 
@@ -1005,7 +1005,7 @@ function ExternalAgentTextConfigControl({
         <div style={{ color: "var(--t0)", fontSize: 12, fontWeight: 650 }}>{label}</div>
         <div style={{ color: "var(--t3)", fontSize: 11, lineHeight: 1.45 }}>
           {option.description ||
-            "Agent-provided text setting for future messages in this External Agent chat."}
+            "Agent-provided text setting for future messages in this coding agent chat."}
         </div>
       </div>
       <textarea

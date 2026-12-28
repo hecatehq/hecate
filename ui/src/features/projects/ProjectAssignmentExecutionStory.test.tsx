@@ -313,7 +313,7 @@ describe("ProjectAssignmentExecutionStory", () => {
       assignment({ driver_kind: "external_agent", execution_ref: { kind: "none" } }),
     );
 
-    expect(screen.getByText("External Agent")).toBeTruthy();
+    expect(screen.getByText("Coding agent")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open chat" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Review & prepare chat" }));
     expect(handlers.onReviewLaunch).toHaveBeenCalledTimes(1);
@@ -336,7 +336,7 @@ describe("ProjectAssignmentExecutionStory", () => {
 
     expect(screen.getByText("Chat ready")).toBeTruthy();
     expect(screen.getByText("Chat is prepared; no agent response is recorded yet.")).toBeTruthy();
-    expect(screen.queryByText("External Agent is running.")).toBeNull();
+    expect(screen.queryByText("Coding agent is running.")).toBeNull();
     expect(container.querySelectorAll(".btn-primary")).toHaveLength(1);
 
     const milestones = screen.getByRole("list", { name: "Execution milestones" });
@@ -388,7 +388,7 @@ describe("ProjectAssignmentExecutionStory", () => {
     );
 
     expect(
-      screen.getByText("No linked External Agent chat is available for this assignment."),
+      screen.getByText("No linked coding agent chat is available for this assignment."),
     ).toBeTruthy();
     expect(screen.getByText("The linked runtime record is missing or unavailable.")).toBeTruthy();
     expect(screen.queryByText("Chat ready")).toBeNull();
@@ -412,7 +412,7 @@ describe("ProjectAssignmentExecutionStory", () => {
     );
 
     expect(
-      screen.getByText("No linked External Agent chat is available for this assignment."),
+      screen.getByText("No linked coding agent chat is available for this assignment."),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Review & prepare chat" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Continue in chat" })).toBeNull();
@@ -434,12 +434,12 @@ describe("ProjectAssignmentExecutionStory", () => {
       }),
     );
 
-    expect(screen.getByText("External Agent work is continuing in the linked chat.")).toBeTruthy();
+    expect(screen.getByText("Coding agent work is continuing in the linked chat.")).toBeTruthy();
     const milestones = screen.getByRole("list", { name: "Execution milestones" });
     expect(within(milestones).getByText("Chat prepared")).toBeTruthy();
     expect(within(milestones).getByText("Agent working")).toBeTruthy();
     expect(
-      within(milestones).getByText("The External Agent is working in the linked chat."),
+      within(milestones).getByText("The coding agent is working in the linked chat."),
     ).toBeTruthy();
 
     await userEvent.click(screen.getByRole("button", { name: "Open chat" }));
@@ -457,13 +457,13 @@ describe("ProjectAssignmentExecutionStory", () => {
       status: "failed",
       pendingApprovalCount: 0,
       action: "Inspect chat",
-      summary: "External Agent work failed. Inspect the linked chat.",
+      summary: "Coding agent work failed. Inspect the linked chat.",
     },
     {
       status: "cancelled",
       pendingApprovalCount: 0,
       action: "Inspect chat",
-      summary: "External Agent work was cancelled. Inspect the linked chat.",
+      summary: "Coding agent work was cancelled. Inspect the linked chat.",
     },
   ])("routes External Agent $status attention to the linked chat", async (state) => {
     const { handlers } = renderStory(

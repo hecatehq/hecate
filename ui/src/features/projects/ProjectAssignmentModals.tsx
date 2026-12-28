@@ -236,7 +236,7 @@ export function NewAssignmentModal({
         />
         {form.driverKind === "external_agent" && (
           <div style={projectWorkSubtleTextStyle}>
-            External Agent work starts in Teammates and progress is recorded here.
+            Coding agent work starts in Teammates and progress is recorded here.
           </div>
         )}
       </form>

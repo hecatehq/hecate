@@ -26,13 +26,13 @@
 <p align="center">
   <strong>AI workspace and runtime for projects, chats, providers, and supervised agents.</strong><br>
   Run Hecate on your machine as the personal control plane for agent work:
-  create projects, chat with models, supervise external agents, use Hecate from
+  create projects, chat with models, supervise coding agents, use Hecate from
   ACP-capable clients, approve risky actions, inspect diffs, and trace what
   happened.
 </p>
 
 > **Status: pre-1.0.** Hecate is useful today as an AI workspace for
-> model-provider routing, Hecate Chat, External Agent sessions,
+> model-provider routing, Hecate Chat, coding agent sessions,
 > project-scoped work, approvals, artifacts, usage, and observability. It is not
 > production-stable infrastructure yet: the bounded report-only QA runbook is
 > available, while additional workflow modes, broader browser interaction and visual
@@ -59,7 +59,7 @@
 Hecate is an AI workspace and runtime for people who want one place for
 projects, chats, model providers, memory, approvals, and supervised agent work.
 It gives you a product surface to talk to models, run Hecate-native agent tasks,
-supervise external agent CLIs, inspect project context, approve risky actions,
+supervise coding agent CLIs, inspect project context, approve risky actions,
 collect evidence, and see what happened after the run.
 
 The open-source runtime can run as a desktop app, from source, in Docker, or
@@ -80,7 +80,7 @@ The short version:
   Usage, Observability, and Settings.
 - **Native runtime:** queued task runs, tool-calling `agent_loop`, approvals,
   per-call sandbox policy, artifacts, retries, resumes, and event streams.
-- **External Agent supervision:** long-lived local ACP sessions for coding-agent
+- **Coding agent supervision:** long-lived local ACP sessions for coding-agent
   CLIs, with passive discovery, fresh ACP session setup, first-message vendor
   readiness, optional diagnostics, approvals, and Git diff review.
 - **ACP agent:** a local stdio endpoint that lets an ACP-capable editor use
@@ -108,7 +108,7 @@ them.
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Is Hecate a personal assistant?**      | It can be the runtime and memory base for one, but it stays grounded in visible chats, projects, tools, approvals, and evidence rather than a hidden bot. |
 | **Is Hecate an agent?**                  | It includes a native task agent loop, but Hecate itself is the operator console and runtime boundary around agent work, not a single autonomous persona.  |
-| **Is Hecate an orchestrator?**           | Yes, when it coordinates projects, assignments, native tasks, external-agent sessions, approvals, handoffs, and reviews. The operator remains in control. |
+| **Is Hecate an orchestrator?**           | Yes, when it coordinates projects, assignments, native tasks, coding agent sessions, approvals, handoffs, and reviews. The operator remains in control.   |
 | **Is Hecate an agent framework?**        | Not primarily. Hecate exposes APIs and runtime contracts, but it does not require teams to rewrite their agents into a Hecate SDK.                        |
 | **Is Hecate a model gateway?**           | Yes, but the gateway is one subsystem. It exists so chats, tasks, external tools, and compatible clients share routing, policy, usage, and observability. |
 | **Is Hecate a project-management tool?** | No. Projects are a coordination graph for AI work: context, assignments, evidence, memory candidates, reviews, handoffs, and runtime links.               |
@@ -121,7 +121,7 @@ operator
   -> Hecate console / runtime control plane
     -> model gateway
     -> Hecate-native task agent loop
-    -> supervised external agent CLIs
+    -> supervised coding agent CLIs
     -> portable project coordination state
     -> approvals, artifacts, traces, and review evidence
 ```
@@ -144,7 +144,7 @@ flowchart LR
         HTTP["Loopback HTTP server<br/>embedded UI assets<br/>/v1 · /hecate/v1"]
         Gateway["Model gateway<br/>routing · failover · usage"]
         TaskRuntime["Hecate task runtime<br/>Work policy snapshots · queue · agent_loop<br/>retry/resume"]
-        AgentSupervisor["External Agent supervisor<br/>identity trust · ACP sessions · diagnostics"]
+        AgentSupervisor["Coding agent supervisor<br/>identity trust · ACP sessions · diagnostics"]
         State["Local state<br/>chats · tasks · settings<br/>runtime overlays"]
         Projects["Portable project coordination<br/>embedded Cairnline"]
         Evidence["Evidence + observability<br/>approvals · artifacts · events<br/>route reports · trace export"]
@@ -291,27 +291,27 @@ export them before starting the binary or use `just serve` to load a local
 
 ## Use The Console
 
-### Add a provider
+### Choose what powers Hecate
 
-On first boot, the Teammates workspace opens immediately. If Hecate detects a local runtime
-such as Ollama or LM Studio, the first-run card can add it in one click. For
-manual setup, open **Connections -> Add provider**.
+Open **Teammates**. Hecate is your default assistant. You can start without
+creating a teammate or a project.
 
-![Hecate setup with a model provider button and detected local apps](docs/screenshots/chat-empty.png)
+- **Coding agent** uses an installed CLI and its own sign-in and billing.
+  Choose **Review** to check the app in **Connections**. Once approved,
+  return to **Teammates**, select the app and choose a folder you trust it
+  to read and edit. Send your first message without adding a model provider.
+- **Cloud model** opens the provider list. Search for a provider such as
+  OpenRouter or Fireworks AI, add your key and choose a model with tool support.
+- **Local model** lets you add a detected app such as Ollama or LM Studio,
+  or **Browse local providers** to enter a server address. If the app has no
+  models, load one with tool support there and choose **Refresh models**.
 
-Hecate is your default assistant. You can start without creating a teammate,
-selecting a project or choosing a folder.
+![Choose what powers Hecate](docs/screenshots/chat-empty.png)
 
-- Choose **Add** beside a local app or **Add provider** for a local or cloud
-  connection. Pick a model with tool support. If your local app reports no
-  models, load one there and choose **Refresh models** in Hecate.
-- For a separate agent session, expand **Use a coding agent instead**.
-  Choose **Review** to check its identity in **Connections**, then return
-  and select the approved app. Coding agents use their own sign-in and folder.
+For either model option, Hecate manages a workspace for you. To add or
+change connections later, open **Connections**.
 
-Cloud providers need an API key. Local providers need a running local server
-URL, usually the preset default. Custom OpenAI-compatible endpoints can be added
-from the same modal when the preset catalog is not enough.
+Use **Add provider** there for custom OpenAI-compatible endpoints.
 
 See [Providers](docs/operator/providers.md) for all providers, environment
 variables, custom endpoints and credential rotation.
@@ -471,13 +471,13 @@ transcript as having disclosed the file. File drafts never enter the local busy-
 the UI keeps submitted in-memory `File` values owned by their turn until it
 settles.
 
-External Agent chats accept up to four non-empty files of any type, with the
+Coding agent chats accept up to four non-empty files of any type, with the
 same 5 MiB per-file and 12 MiB per-message limits. Hecate resolves those inputs
 through the live ACP session: it uses supported inline image or embedded
 resource forms when available and otherwise supplies a private staged resource
 link. Transcript images keep their guarded previews; every other file stays
 inert until the operator chooses its explicit **Download** action. Malformed
-image-like inputs remain available to an External Agent as opaque files rather
+image-like inputs remain available to a coding agent as opaque files rather
 than becoming inline previews. Staged path aliases are removed from
 operator-visible output and approvals, and staged-turn raw ACP diagnostics are
 withheld when present.
@@ -497,7 +497,7 @@ service. Hecate does not invoke experimental on-device language-pack probes and
 never silently moves dictation between routes after a failure.
 
 Every route inserts the returned transcript at the cursor as an editable draft
-and is independent of the selected chat model or External Agent, so it works
+and is independent of the selected chat model or coding agent, so it works
 with Claude, Codex, and every other target. Connections reports provider-route
 readiness; client speech support is detected in the composer. macOS Dictation
 and Windows voice typing (`Win+H`) can also type directly into the focused
@@ -511,7 +511,7 @@ text-to-speech/read-aloud is a separate capability.
 Settled assistant responses also expose **Read aloud** when the current browser
 or desktop webview reports an installed local text-to-speech voice. Hecate uses
 that explicit device voice without calling a model, adapter, or Hecate backend
-speech route, so the same control works for Hecate and every External Agent.
+speech route, so the same control works for Hecate and every coding agent.
 Only the visible response text is spoken: Markdown formatting is flattened,
 literal JSX/HTML-like examples and entity spellings remain audible, URI-shaped
 text—including link labels, inline code, and tag-like attribute values—becomes
@@ -539,7 +539,9 @@ its checkmark on refresh and labels it **Changed since review**.
 
 ![Teammates workspace with the Workspace changes panel open, file tree filtering, and a rich per-file diff](docs/screenshots/chat-workspace-diff.png)
 
-### Supervise External Agents
+<a id="supervise-external-agents"></a>
+
+### Supervise coding agents
 
 Hecate embeds ACP adapters for Codex and Claude Code. For **Grok Build**
 (formerly Cursor), install the [unified CLI](https://docs.grok.com/build/overview)
@@ -563,14 +565,14 @@ connection does not stop the agent; reopen the chat to follow it, or use
 **Stop** when it should not continue. Quitting the desktop app is different:
 the app shuts down the Hecate runtime and cancels and drains active agents.
 
-![Teammates workspace with an external-agent file-write approval waiting for operator review](docs/screenshots/chat-agent-approval.png)
+![Teammates workspace with a coding agent file-write approval waiting for operator review](docs/screenshots/chat-agent-approval.png)
 
 Approvals surface as blocking operator prompts before gated actions can proceed.
 
 ![Agent approval modal with ACP options, scope choices, and audit note](docs/screenshots/chat-agent-approval-modal.png)
 
 See [Chat sessions](docs/runtime/chat-sessions.md), [Agent runtime](docs/runtime/agent-runtime.md),
-and [External Agents](docs/runtime/external-agents.md)
+and [Coding agents](docs/runtime/external-agents.md)
 for the deeper contracts.
 
 ### Review pending approvals
@@ -578,13 +580,13 @@ for the deeper contracts.
 While working across chats and Tasks, use **Approvals** in the status bar.
 **Waiting for you** shows the pending count. Open it to see the oldest requests
 and their wait times, then select a row to review the actual decision in its
-Task or External Agent chat. The list refreshes while the app is visible;
+Task or coding agent chat. The list refreshes while the app is visible;
 **Refresh** checks again without approving anything. A request may have
 expired or been handled elsewhere before you open it.
 
 ### Use Hecate as an ACP agent
 
-`hecate acp serve` is the opposite direction from External Agent supervision:
+`hecate acp serve` is the opposite direction from coding agent supervision:
 an ACP-capable editor launches Hecate over local stdio, and Hecate maps the
 session to its native durable `agent_loop` tasks. That keeps provider routing,
 task sandbox/tool policy, approvals, artifacts, and traces in Hecate rather
@@ -605,14 +607,14 @@ boundary, and local security model.
 The newer Hecate shape starts with projects. A project is the durable local
 identity for a work area: code, research, writing, design, ops, planning, or
 support. A project can start without a workspace; a workspace is the concrete
-filesystem root used later by a chat, task, or external-agent session when local
+filesystem root used later by a chat, task, or coding agent session when local
 files matter.
 
 Hecate ships the operator cockpit and runtime integration for this flow.
 [Cairnline](https://github.com/hecatehq/cairnline), embedded in the current
 runtime, is the agent-neutral authority for durable project, work, memory, and
 evidence coordination. Hecate owns runtime launch, model routing, approvals,
-sandboxing, traces, External Agent supervision, context snapshots, and the
+sandboxing, traces, coding agent supervision, context snapshots, and the
 richer operator UI. A separately installed Cairnline connector may replace the
 embedded package boundary later without changing the Projects experience.
 
@@ -629,7 +631,7 @@ flowchart LR
     Roster -.->|Select at launch| Owner["Native task attribution"]
     Work --> Owner
 
-    Roots --> Session["Chat · task · external-agent session"]
+    Roots --> Session["Chat · task · coding agent session"]
     Sources --> Packet["Context packet snapshot"]
     Memory --> Packet
     Work --> Packet
@@ -658,7 +660,7 @@ Important boundaries:
   path explicitly does so.
 - Memory candidates can be proposed by chats, tasks, handoffs, or future
   workflows. They stay out of context until the operator promotes them.
-- External-agent private memory stays outside Hecate unless the operator imports
+- Coding agent private memory stays outside Hecate unless the operator imports
   or writes Hecate memory explicitly.
 
 Read the implemented contract in [Runtime API](docs/runtime/runtime-api.md#project-endpoints),
@@ -677,7 +679,7 @@ bucket that matches your job.
 | Running Hecate locally             | [Desktop app](docs/operator/desktop-app.md), [Deployment](docs/operator/deployment.md), [Security](docs/operator/security.md), [Providers](docs/operator/providers.md)       |
 | Calling Hecate from a client       | [Runtime API](docs/runtime/runtime-api.md), [Chat sessions](docs/runtime/chat-sessions.md), [Agent runtime](docs/runtime/agent-runtime.md), [Events](docs/runtime/events.md) |
 | Connecting an ACP client to Hecate | [ACP agent](docs/runtime/acp.md), [Agent runtime](docs/runtime/agent-runtime.md), [Events](docs/runtime/events.md)                                                           |
-| Building coding-agent integrations | [External Agents](docs/runtime/external-agents.md), [ACP agent](docs/runtime/acp.md), [MCP integration](docs/runtime/mcp.md), [Events](docs/runtime/events.md)               |
+| Building coding-agent integrations | [Coding agents](docs/runtime/external-agents.md), [ACP agent](docs/runtime/acp.md), [MCP integration](docs/runtime/mcp.md), [Events](docs/runtime/events.md)                 |
 | Changing the codebase              | [Architecture](docs/contributor/architecture.md), [Development](docs/contributor/development.md), [Release](docs/contributor/release.md), [docs-ai](docs-ai/README.md)       |
 | Planning future runtime behavior   | [Design records](docs/design/README.md), especially the proposal/accepted/candidate bucket before implementation starts.                                                     |
 
@@ -688,7 +690,7 @@ Runtime references:
 - [Agent runtime](docs/runtime/agent-runtime.md) - `agent_loop`, tools, costs,
   retry-from-model-call, stdout/stderr, and system prompt layers.
 - [Chat sessions](docs/runtime/chat-sessions.md) - transcript segments, direct
-  turns, task-backed turns, queued prompts, context packets, and External Agent
+  turns, task-backed turns, queued prompts, context packets, and coding agent
   chats.
 - [ACP agent](docs/runtime/acp.md) - `hecate acp serve`, its local stdio
   contract, task mapping, capability boundary, and security posture.
@@ -710,7 +712,7 @@ Operator guides:
 ## Status And Roadmap
 
 Hecate ships stable pre-1.0 releases. The fastest-moving areas are supervised agent
-execution, memory/context visibility, External Agent ergonomics, desktop
+execution, memory/context visibility, coding agent ergonomics, desktop
 packaging, the report-only QA runbook experiment, and sandbox hardening.
 
 Near-term design direction:

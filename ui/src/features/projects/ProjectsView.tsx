@@ -4444,7 +4444,7 @@ export function ProjectsView({
                     currentDeleteAssignment.role_id}
                 </strong>
                 , including assignment-scoped evidence, reviews, and collaboration records. Linked
-                tasks, runs, chats, and external-agent executions are not deleted or cancelled.
+                tasks, runs, chats, and coding agent executions are not deleted or cancelled.
               </>
             }
           />

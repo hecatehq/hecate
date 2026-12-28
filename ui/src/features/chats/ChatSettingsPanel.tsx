@@ -138,7 +138,7 @@ export function ChatSettingsPanel({
           <div style={{ marginTop: 4, fontSize: 11, color: "var(--t3)", lineHeight: 1.45 }}>
             {showHecateControls
               ? "Controls for future messages in this Hecate Chat. Active Task work keeps the settings it started with."
-              : "Chat details and agent-provided text settings for this External Agent chat."}
+              : "Chat details and agent-provided text settings for this coding agent chat."}
           </div>
         </div>
       </div>
@@ -280,7 +280,7 @@ export function ChatSettingsPanel({
               <div style={{ fontSize: 11, color: "var(--t3)", lineHeight: 1.45 }}>
                 {usageSource === "hecate"
                   ? "Measured by Hecate when it controls the provider or task-backed turn. Values can be empty for local providers or older turns."
-                  : "Reported by the agent for orientation. Hecate does not enforce external-agent billing."}
+                  : "Reported by the agent for orientation. Hecate does not enforce coding agent billing."}
               </div>
             </div>
           </ChatSettingsSection>
@@ -296,7 +296,7 @@ export function ChatSettingsPanel({
               </>
             ) : (
               <>
-                <ChatSettingsField label="Agent" value={agentName || "External agent"} />
+                <ChatSettingsField label="Agent" value={agentName || "Coding agent"} />
                 {externalAgentInfoLabel && (
                   <ChatSettingsField label="Implementation" value={externalAgentInfoLabel} mono />
                 )}
@@ -843,7 +843,7 @@ function ChatSettingsExternalRTKRow({
         )}
       </div>
       <div style={{ fontSize: 11, color: "var(--t3)", lineHeight: 1.45 }}>
-        Run setup once where the external agent reads its settings, then restart that agent if RTK
+        Run setup once where the coding agent reads its settings, then restart that agent if RTK
         requires it.
       </div>
     </div>

@@ -501,13 +501,13 @@ export function ChatComposer(props: ChatComposerProps) {
   const anotherChatCancelling = rawChatCancelling && !chatCancelling;
   const stopActionLabel =
     activeTurnKind === "external_agent"
-      ? "Stop external agent"
+      ? "Stop coding agent"
       : activeTurnKind === "direct_model"
         ? "Stop model response"
         : "Stop active task";
   const stoppingStatusText =
     activeTurnKind === "external_agent"
-      ? "Stopping external agent..."
+      ? "Stopping coding agent..."
       : activeTurnKind === "direct_model"
         ? "Stopping model response..."
         : "Stopping active task...";
@@ -544,11 +544,11 @@ export function ChatComposer(props: ChatComposerProps) {
     ? "Chat is processing attached files. New text stays in the composer until the response finishes."
     : agentBusy
       ? isExternalAgentChat
-        ? "External Agent is working. New messages will queue."
+        ? "Coding agent is working. New messages will queue."
         : "Hecate Chat is working. New messages will queue."
       : "";
   const baselineComposerStatus = isExternalAgentChat
-    ? "External agents run as your OS user in the selected workspace — no sandbox"
+    ? "Coding agents run as your OS user in the selected workspace — no sandbox"
     : hecateTaskToolsAvailable
       ? activeChatSession?.teammate
         ? "Tools use task approvals and per-call sandboxing in this conversation’s managed workspace."
@@ -656,7 +656,7 @@ export function ChatComposer(props: ChatComposerProps) {
             name: externalAgentCommandName(command),
             description: command.description,
             inputHint: command.input_hint,
-            sourceLabel: "External Agent",
+            sourceLabel: "Coding agent",
           }))
           .filter((command) => command.name !== "")
           .filter((command) => command.name.toLowerCase().startsWith(query)),
@@ -1192,7 +1192,7 @@ export function ChatComposer(props: ChatComposerProps) {
       {(messageControlsVisible || recipient || teammate) && (
         <fieldset
           aria-label={
-            isExternalAgentChat ? "External agent message controls" : "Hecate message controls"
+            isExternalAgentChat ? "Coding agent message controls" : "Hecate message controls"
           }
           disabled={composerRouteControlsDisabled}
           style={{

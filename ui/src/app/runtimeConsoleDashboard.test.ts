@@ -83,7 +83,7 @@ describe("deriveSessionState", () => {
     });
 
     expect(state.label).toBe("On MacBook");
-    expect(state.title).toContain("Files, tasks, and External Agents run on this host");
+    expect(state.title).toContain("Files, tasks, and coding agents run on this host");
     expect(state.title).toContain("Runtime ID: runtime_1");
   });
 
@@ -106,7 +106,7 @@ describe("deriveSessionState", () => {
     });
 
     expect(state.label).toBe("Supervising MacBook");
-    expect(state.title).toContain("Files, tasks, and External Agents run on that host");
+    expect(state.title).toContain("Files, tasks, and coding agents run on that host");
     expect(state.title).toContain("Host-local actions are unavailable");
     expect(state.title).toContain("Public URL: https://hecate.example.test");
   });

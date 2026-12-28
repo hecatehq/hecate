@@ -30,7 +30,7 @@ describe("UsageView", () => {
     expect(screen.queryByText(/balance/i)).toBeNull();
     expect(screen.queryByText(/top up/i)).toBeNull();
     expect(screen.queryByText(/reset/i)).toBeNull();
-    expect(screen.queryByText(/External agent context/i)).toBeNull();
+    expect(screen.queryByText(/Coding agent context/i)).toBeNull();
     expect(screen.queryByText(/No agent-reported usage/i)).toBeNull();
   });
 
@@ -177,7 +177,7 @@ describe("UsageView", () => {
 
     expect(screen.queryByText("12,345 / 258,400")).toBeNull();
     expect(screen.queryByText("0.42 USD")).toBeNull();
-    expect(screen.queryByText("Active external-agent usage")).toBeNull();
-    expect(screen.getByText(/external-agent usage is shown in the chat/i)).toBeInTheDocument();
+    expect(screen.queryByText("Active coding agent usage")).toBeNull();
+    expect(screen.getByText(/coding agent usage is shown in the chat/i)).toBeInTheDocument();
   });
 });

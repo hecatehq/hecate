@@ -296,8 +296,8 @@ test("empty Teammates workspace explains setup before the first send", async ({ 
   await page.waitForSelector(".hecate-activitybar");
 
   await expect(page.getByText("Hi, I’m Hecate")).toBeVisible();
-  await expect(page.getByText(/Connect a local or cloud model with tool support/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Connect a model" })).toBeVisible();
+  await expect(page.getByText(/Choose what powers Hecate/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set up Hecate" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New Hecate chat" })).toHaveCount(0);
   await page.getByRole("button", { name: "Open Connections" }).click();
   await expect(page.locator(".hecate-activitybar [aria-current='page']")).toHaveAttribute(
@@ -1075,17 +1075,17 @@ test("external-agent running turns keep controls stable and request cancel throu
     page.getByRole("button", { name: "Choose agent for new conversation" }),
   ).toBeVisible();
   await expect(page.locator("textarea")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stop external agent" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop coding agent" })).toBeVisible();
 
-  const stop = page.getByRole("button", { name: "Stop external agent" });
+  const stop = page.getByRole("button", { name: "Stop coding agent" });
   await stop.click();
-  const stopping = page.getByRole("button", { name: "Stopping external agent..." });
-  const stoppingStatus = page.getByRole("status").filter({ hasText: "Stopping external agent..." });
+  const stopping = page.getByRole("button", { name: "Stopping coding agent..." });
+  const stoppingStatus = page.getByRole("status").filter({ hasText: "Stopping coding agent..." });
 
   try {
     await expect.poll(() => cancelPosts).toBe(1);
     await expect(stopping).toBeDisabled();
-    await expect(stopping).toHaveAttribute("title", "Stopping external agent...");
+    await expect(stopping).toHaveAttribute("title", "Stopping coding agent...");
     await expect(stoppingStatus).toBeVisible();
   } finally {
     releaseCancel();
@@ -2067,6 +2067,8 @@ for (const start of ["before", "after"] as const) {
     if (start === "after")
       await page.getByText("Existing Hecate chat", { exact: true }).first().click();
 
+    if (start === "before")
+      await page.getByRole("button", { name: "Local model", exact: true }).click();
     await expect(page.getByText("Detected locally")).toBeVisible();
     await expect(page.getByText("Ollama", { exact: true })).toBeVisible();
     await expect(page.getByText("LM Studio", { exact: true })).toBeVisible();
@@ -2203,6 +2205,7 @@ test("local provider quick-add makes the Personal teammate ready to work", async
 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
+  await page.getByRole("button", { name: "Local model", exact: true }).click();
   await expect(page.getByText("Detected locally")).toBeVisible();
 
   await page.getByRole("button", { name: "Add Ollama" }).click();
