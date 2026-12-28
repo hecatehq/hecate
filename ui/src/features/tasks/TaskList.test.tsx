@@ -238,6 +238,41 @@ describe("TaskList", () => {
     expect(onFilterChange).toHaveBeenCalledWith("attention");
   });
 
+  it("keeps the compact picker in sync while schedules refresh or fail", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    try {
+      const onFilterChange = vi.fn();
+      const { props, user, render } = setup({
+        filter: "scheduled",
+        onFilterChange,
+        scheduleLoadState: "loading",
+      });
+      const { rerender } = render();
+      const picker = screen.getByRole("combobox", { name: "Filter tasks" });
+      expect(screen.queryByRole("group", { name: "Filter tasks" })).toBeNull();
+      expect(picker).toHaveValue("scheduled");
+      expect(picker).toHaveAccessibleDescription(/Loading Schedule data/);
+      expect(screen.getByRole("option", { name: "Scheduled" })).toBeDisabled();
+
+      rerender(
+        <TaskList {...props} scheduleLoadState="error" scheduleLoadError="Failed to load" />,
+      );
+      expect(picker).toHaveValue("all");
+      expect(picker).toHaveAccessibleDescription(/Failed to load/);
+      await user.selectOptions(picker, "scheduled");
+      expect(onFilterChange).not.toHaveBeenCalled();
+      await user.selectOptions(picker, "chat");
+      expect(onFilterChange).toHaveBeenCalledWith("chat");
+
+      rerender(<TaskList {...props} filter="all" scheduleLoadState="loaded" />);
+      expect(picker).not.toHaveAttribute("aria-describedby");
+      await user.selectOptions(picker, "scheduled");
+      expect(onFilterChange).toHaveBeenLastCalledWith("scheduled");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("gates Scheduled filtering while Schedule data is unavailable", async () => {
     const onFilterChange = vi.fn();
     const { render, user } = setup({

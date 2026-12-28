@@ -36,6 +36,14 @@ for conversations, **Projects** for shared work and **Tasks** for runs.
 stays at the top for approvals. Wider browser windows show the full navigation
 on the left. **Instances** belongs to the mobile app only.
 
+In **Tasks**, open **All tasks** next to **New task** to filter the list.
+**Needs attention** shows failed tasks and pending approvals. **Scheduled**
+includes paused schedules. **Conversations** shows tasks started from
+conversations. If a task is already open, tap **Tasks** in its header to
+return to the list.
+
+<img src="../screenshots/tasks-mobile.png" width="260" alt="The Tasks list in a narrow browser with All tasks and New task on the same row">
+
 Under **Settings → Appearance**, choose **System**, **Light** or **Dark**.
 System follows your device as it changes. The app or browser remembers
 your choice locally for this Hecate address.
