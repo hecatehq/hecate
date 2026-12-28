@@ -283,10 +283,6 @@ func launchSelectUnsetValue(config LaunchSelectConfig) string {
 	return fmt.Sprintf("__hecate_no_%s_selected__", strings.TrimSpace(config.ConfigID))
 }
 
-func expandLaunchModelArgs(template []string, model string) []string {
-	return expandLaunchSelectArgs(template, "model", model)
-}
-
 func expandLaunchSelectArgs(template []string, configID, value string) []string {
 	args := make([]string, len(template))
 	for i, arg := range template {
@@ -508,10 +504,6 @@ func defaultLaunchModel(models []LaunchModel) string {
 		}
 	}
 	return ""
-}
-
-func launchModelSelectOptions(models []LaunchModel, current string) []agentcontrols.ConfigSelectOption {
-	return launchSelectOptions(launchModelSelectConfig(LaunchModelConfig{ConfigID: "model"}), launchModelsToSelectOptions(models), current)
 }
 
 func launchSelectOptions(config LaunchSelectConfig, options []LaunchSelectOption, current string) []agentcontrols.ConfigSelectOption {

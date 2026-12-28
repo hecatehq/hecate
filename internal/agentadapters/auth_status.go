@@ -105,10 +105,6 @@ type claudeAuthStatusPayload struct {
 	LoggedIn bool `json:"loggedIn"`
 }
 
-func detectClaudeCLIAuthStatus() (ok bool, checked bool) {
-	return detectClaudeCLIAuthStatusWithContext(context.Background())
-}
-
 func detectClaudeCLIAuthStatusWithContext(ctx context.Context) (ok bool, checked bool) {
 	var out string
 	if trustManager, _ := executableTrustFromContext(ctx); trustManager != nil {
