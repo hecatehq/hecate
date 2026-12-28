@@ -398,23 +398,62 @@ func (h *Handler) liveChatSession(session chat.Session) chat.Session {
 	return session
 }
 
+type liveChatRead struct {
+	session         chat.Session
+	observedRunning bool
+}
+
+// A task can look terminal before its goal or delegation writes the final
+// checkpoint. Don't pair a row from that window with a later, inactive turn.
+// Retry only when coordination changed across the read and its projection.
+func (h *Handler) readLiveChatSession(ctx context.Context, id string) (liveChatRead, error) {
+	app := h.chatApplication()
+	id = strings.TrimSpace(id)
+	lease := h.agentChatLive.snapshotLifecycle(id)
+	defer lease.release()
+	revision := lease.coordinationRevision()
+	var read liveChatRead
+	for {
+		if err := ctx.Err(); err != nil {
+			return liveChatRead{}, err
+		}
+		result, err := app.GetListedSession(ctx, id)
+		if err != nil {
+			return liveChatRead{}, err
+		}
+		// A retry can replace the stream's only observation of a running
+		// turn. Retain the observation, never the stale payload.
+		read.observedRunning = read.observedRunning || result.Session.Status == "running"
+		read.session = h.liveChatSession(result.Session)
+		current := lease.coordinationRevision()
+		if current == revision {
+			return read, nil
+		}
+		revision = current
+	}
+}
+
 func (h *Handler) listedChatSession(w http.ResponseWriter, r *http.Request) (chat.Session, bool) {
 	result, err := h.chatApplication().GetListedSession(r.Context(), r.PathValue("id"))
-	if err != nil {
-		if !writeChatAppError(w, err) {
-			WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
-		}
+	if !chatSessionReadOK(w, err) {
 		return chat.Session{}, false
 	}
 	return result.Session, true
 }
 
+func chatSessionReadOK(w http.ResponseWriter, err error) bool {
+	if err != nil && !writeChatAppError(w, err) {
+		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
+	}
+	return err == nil
+}
+
 func (h *Handler) HandleChatSession(w http.ResponseWriter, r *http.Request) {
-	session, ok := h.listedChatSession(w, r)
-	if !ok {
+	read, err := h.readLiveChatSession(r.Context(), r.PathValue("id"))
+	if !chatSessionReadOK(w, err) {
 		return
 	}
-	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(h.liveChatSession(session), h.agentChatSnapshotConfig())})
+	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(read.session, h.agentChatSnapshotConfig())})
 }
 
 func (h *Handler) HandleUpdateChatSession(w http.ResponseWriter, r *http.Request) {
@@ -470,10 +509,11 @@ func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request
 	updates, observedLiveTurn, unsubscribe := h.agentChatLive.subscribeWithTurnState(sessionID)
 	defer unsubscribe()
 
-	session, ok := h.listedChatSession(w, r)
-	if !ok {
+	initialRead, err := h.readLiveChatSession(r.Context(), sessionID)
+	if !chatSessionReadOK(w, err) {
 		return
 	}
+	session := initialRead.session
 	// Admission can begin after subscribeWithTurnState snapshots the registry
 	// but before the durable read observes the appended user row. Recheck only
 	// in the positive direction so that window is live, while a trailing user
@@ -489,9 +529,8 @@ func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request
 
 	writeSSEHeaders(w)
 	snapshotConfig := h.agentChatSnapshotConfig()
-	session = h.liveChatSession(session)
 	projector := newAgentChatStreamProjector(session, snapshotConfig)
-	if observedLiveTurn {
+	if observedLiveTurn || initialRead.observedRunning {
 		projector.observeTurn()
 	}
 	externalSettlementPending := isExternalChatSession(session) && observedLiveTurn
@@ -509,7 +548,16 @@ func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request
 		return false
 	}
 	readAuthoritativeUpdate := func(payload AgentChatLiveEvent) (AgentChatLiveEvent, bool) {
-		authoritative, found, reconcileErr := h.agentChat.Get(r.Context(), sessionID)
+		authoritative, reconcileErr := h.readLiveChatSession(r.Context(), sessionID)
+		if errors.Is(reconcileErr, chatapp.ErrSessionNotFound) || errors.Is(reconcileErr, chatapp.ErrSessionUnlisted) {
+			sendAgentChatSSE(w, flusher, "error", map[string]any{
+				"error": map[string]any{
+					"type":    errCodeNotFound,
+					"message": "chat session no longer exists",
+				},
+			})
+			return AgentChatLiveEvent{}, false
+		}
 		if reconcileErr != nil {
 			if r.Context().Err() != nil {
 				return AgentChatLiveEvent{}, false
@@ -528,19 +576,12 @@ func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request
 			})
 			return AgentChatLiveEvent{}, false
 		}
-		if !found {
-			sendAgentChatSSE(w, flusher, "error", map[string]any{
-				"error": map[string]any{
-					"type":    errCodeNotFound,
-					"message": "chat session no longer exists",
-				},
-			})
-			return AgentChatLiveEvent{}, false
+		if authoritative.observedRunning {
+			projector.observeTurn()
 		}
-		authoritative = h.liveChatSession(authoritative)
 		reconciled := ChatSessionResponse{
 			Object: "chat_session",
-			Data:   renderChatSession(authoritative, snapshotConfig),
+			Data:   renderChatSession(authoritative.session, snapshotConfig),
 		}
 		payload.Type = AgentChatLiveEventSessionUpdate
 		payload.SessionUpdate = &reconciled

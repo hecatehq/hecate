@@ -107,6 +107,10 @@ type agentChatLifecycleState struct {
 	snapshots         int
 	operationsDrained chan struct{}
 	destructive       chan struct{}
+
+	// Separate from the admission epoch. A handoff can invalidate a read
+	// without revoking the worker's authority to finish its turn.
+	coordinationRevision uint64
 }
 
 type agentChatLifecycleLease struct {
@@ -610,6 +614,9 @@ func (l *agentChatLive) clearTurn(sessionID string) {
 	l.mu.Lock()
 	turn, ok := l.activeTurns[sessionID]
 	if ok {
+		if turn.goalTurnID != "" || turn.delegating {
+			l.lifecycles[sessionID].coordinationRevision++
+		}
 		delete(l.activeTurns, sessionID)
 		close(turn.done)
 	}
@@ -627,7 +634,8 @@ func (l *agentChatLive) delegationMayStart(snapshot agentChatLifecycleSnapshot) 
 func (l *agentChatLive) setDelegating(sessionID string, active bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if turn := l.activeTurns[sessionID]; turn != nil {
+	if turn := l.activeTurns[sessionID]; turn != nil && turn.delegating != active {
+		l.lifecycles[sessionID].coordinationRevision++
 		turn.delegating = active
 	}
 }
@@ -635,9 +643,19 @@ func (l *agentChatLive) setDelegating(sessionID string, active bool) {
 func (l *agentChatLive) setGoal(sessionID, turnID string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if turn := l.activeTurns[sessionID]; turn != nil {
+	if turn := l.activeTurns[sessionID]; turn != nil && turn.goalTurnID != turnID {
+		l.lifecycles[sessionID].coordinationRevision++
 		turn.goalTurnID = turnID
 	}
+}
+
+// A lifecycle snapshot keeps the per-session revision alive even when
+// a whole turn starts and ends while the reader is waiting on storage.
+func (s agentChatLifecycleSnapshot) coordinationRevision() uint64 {
+	live := s.lease.live
+	live.mu.Lock()
+	defer live.mu.Unlock()
+	return live.lifecycles[s.sessionID].coordinationRevision
 }
 
 func (l *agentChatLive) overlayGoal(session chat.Session) chat.Session {

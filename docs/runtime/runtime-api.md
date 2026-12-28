@@ -8018,6 +8018,12 @@ event: done
 data: {"object":"chat_session","data":{"status":"completed",...}}
 ```
 
+For a background goal or delegated turn, a single Task can finish while the
+conversation is still running. The session GET and stream check whether the
+goal or delegation changed during a read. If so, they reload the session
+before reporting the result. A `done` event reflects the end of the enclosing
+turn, including its final checkpoint.
+
 Clients should subscribe before sending a message so they can receive live
 updates. A client that loads or reconnects to an authoritatively busy External
 Agent session should subscribe again, apply the stream's initial full snapshot,
