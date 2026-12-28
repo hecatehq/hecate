@@ -45,14 +45,14 @@ authenticating reverse proxy is your access-control boundary.
 - [Resetting state](#resetting-state)
 - [Bootstrap key and backups](#bootstrap-key-and-backups)
 - [Storage backend](#storage-backend)
-- [External-agent startup knobs](#external-agent-startup-knobs)
+- [Coding agent startup settings](#coding-agent-startup-settings)
 - [Rate limiting](#rate-limiting)
 
 ## Remote runtime mode
 
 The Docker runtime image is shared by local/self-host deployments and remote
 runtimes. It includes the Hecate binary, embedded UI, git/ssh, and selected
-External Agent CLIs. To use Gemini CLI in Docker, install it separately in your
+coding agent CLIs. To use Gemini CLI in Docker, install it separately in your
 runtime image. Hecate-owned ACP adapters are compiled into the binary.
 The image defaults to local/self-host mode;
 remote deployments opt into the remote security posture with runtime env. Start
@@ -65,7 +65,7 @@ HECATE_REMOTE_RUNTIME_SECRET=replace-with-at-least-24-random-characters
 
 Treat this mode as a single-operator personal remote runtime boundary unless
 the surrounding product has its own account model, authorization checks, audit,
-credential separation, and vendor-supported External Agent credentials. Remote
+credential separation, and vendor-supported coding agent credentials. Remote
 runtime mode is not multi-user authentication by itself.
 
 In this mode every non-`/healthz` request must arrive through the trusted
@@ -87,7 +87,7 @@ registered route is not explicitly marked remote-safe or local-only. Keep the
 runtime network-private even with this mode enabled; the header secret is the
 internal proxy contract, not a public internet authentication system.
 
-External Agent executable approval and revocation are remote-safe after that
+Coding agent executable approval and revocation are remote-safe after that
 trusted proxy identity is established. They measure and authorize the app on
 the supervised runtime host, not on the browser device. The managed
 agent-adapter `authenticate` endpoint remains local-only.
@@ -99,15 +99,15 @@ Cloud owner identity, and leaves ordinary loopback requests local. Both
 postures enter the same remote endpoint guard after identity validation.
 Because the native companion is a single-user personal runtime, it also enables
 `HECATE_PERSONAL_REMOTE_EXTERNAL_AGENT_LOGINS=1` for its sidecar. Authenticated
-relayed work may use that desktop user's configured External Agent CLI login;
-the login files remain on the desktop and ordinary hosted runtimes keep the
+relayed work may use that desktop user's configured coding agent CLI login.
+The login files remain on the desktop and ordinary hosted runtimes keep the
 fail-closed default described below.
 
 Remote deployments using the published image must supply container- or
 VM-level isolation around each instance. The image intentionally includes a
 POSIX shell, git/ssh, common project-dependency tools (`build-essential`,
 Python/pip/venv, `pkg-config`, `ripgrep`, `jq`, and archive/process helpers),
-and External Agent CLIs. The Codex and Claude Code ACP bridges are compiled
+and coding agent CLIs. The Codex and Claude Code ACP bridges are compiled
 into the Hecate binary; the image only needs their vendor CLIs. The image does
 not bundle language servers or `ast-grep`; native `code_intelligence` reports
 those optional capabilities as missing until the operator adds trusted global
@@ -139,16 +139,16 @@ The local-provider switch is based on Hecate provider `kind`, not URL
 classification. A custom `kind=cloud` provider keeps its configured `base_url`;
 network destination policy belongs in the remote deployment boundary.
 
-External Agent sessions in remote mode use a fail-closed credential policy.
+Coding agent sessions in remote mode use a fail-closed credential policy.
 By default, Hecate accepts only the [remote credentials listed for each agent](../runtime/external-agents.md#supported-external-agents).
 The adapter catalog reports the declared credential modes and marks an adapter
 unauthenticated until one of its remote-safe env keys is present. When Hecate
-starts an External Agent for a remote request, the child process receives only
+starts a coding agent for a remote request, the child process receives only
 runtime essentials, the matching credential family, and an ephemeral `HOME` /
 XDG config directory.
 
 For a single-user personal remote runtime, an operator may opt into
-runtime-local External Agent login state:
+a coding agent's local login on that runtime.
 
 ```bash
 HECATE_PERSONAL_REMOTE_EXTERNAL_AGENT_LOGINS=1
@@ -157,7 +157,7 @@ HECATE_PERSONAL_REMOTE_EXTERNAL_AGENT_LOGINS=1
 Only use this when the runtime's `HOME` / XDG config/cache/data directories live
 on that runtime's persistent volume and the runtime is owned by one person. The
 login should be created inside that runtime through Terminal or SSH. Keep this
-unset unless that one-person ownership boundary is true. External Agent vendors
+unset unless that one-person ownership boundary is true. Coding agent vendors
 may restrict or forbid shared/account-delegated use of browser or CLI login
 state; Hecate does not interpret, bypass, or relax those terms. For anything
 beyond personal remote use, use vendor-supported API keys, team/project
@@ -176,8 +176,8 @@ Phone or remote browser
         | authenticated operator request
         v
 Hecate runtime host: MacBook
-        +-- chats, tasks, approvals, and traces
-        +-- workspaces, credentials, and External Agents
+        +-- conversations, tasks, approvals, and traces
+        +-- workspaces, credentials, and coding agents
         +-- embedded Cairnline project coordination
 ```
 
@@ -198,11 +198,11 @@ non-loopback bind with shared tokens remains an operator-managed deployment and
 does not activate trusted remote-runtime identity or its local-only route
 blocks.
 
-This is remote supervision of one runtime host, not process migration. Chats,
-tasks, approvals, credentials, workspaces, execution references, and running
-External Agents remain attached to that host. Cairnline owns the portable
-project coordination model, but Hecate currently uses its embedded local store;
-moving or sharing that graph between runtime hosts still requires an explicit
+Remote supervision keeps conversations, tasks, approvals, credentials,
+workspaces, execution references, and running coding agents on the selected
+runtime host. Cairnline owns the portable project coordination model. Hecate
+currently uses its embedded local store. Moving or sharing that graph between
+runtime hosts still requires an explicit
 coordination transport and host-readiness checks.
 
 ## Image pinning
@@ -212,7 +212,7 @@ coordination transport and host-readiness checks.
 `v*` tag. A fresh host can `docker compose pull` and start without a build step.
 The published image has the same runtime posture as local source builds from
 `Dockerfile`: Hecate plus a shell, git/ssh, common dependency-install tooling,
-and selected External Agent CLIs. Hecate-owned ACP adapters are compiled
+and selected coding agent CLIs. Hecate-owned ACP adapters are compiled
 into that binary. Local/self-host behavior
 remains the default unless `HECATE_REMOTE_RUNTIME_MODE=1` is set.
 
@@ -257,12 +257,12 @@ the persisted settings UI/API, or your deployment platform's own administrative
 shell (`ssh`, `docker exec`, `kubectl exec`, provider console, or equivalent).
 Direct platform shells bypass Hecate approvals and audit trails; use
 task-runtime tools when command execution should remain governed by Hecate.
-External Agent ACP terminal callbacks are separate: they are scoped to the
+ACP terminal callbacks from coding agents are scoped to the
 selected workspace, owned by the supervised adapter session, disabled unless
 `HECATE_AGENT_ADAPTER_TERMINALS=1`, and approval-gated before command spawn.
 Remote runtime mode also requires `HECATE_REMOTE_ALLOW_ACP_TERMINALS=1`.
 
-The bundled External Agent CLIs are pinned by Docker build args so a Hecate
+The bundled coding agent CLIs are pinned by Docker build args so a Hecate
 release does not silently move to a newer top-level agent package. The Cursor
 Agent package is downloaded directly from Cursor's official versioned archive
 for the image architecture and verified against an architecture-specific
@@ -354,10 +354,12 @@ Desktop app distinct from `docker run` / bare binary:
 
 Full state, footguns, and roadmap: [`desktop-app.md`](desktop-app.md).
 
-## External Agent startup knobs
+<a id="external-agent-startup-knobs"></a>
+
+## Coding agent startup settings
 
 Web, Docker, tarball, and native-app launches use the same gateway env vars for
-chat sessions and External Agent integrations. The native app spawns the bundled
+chat sessions and coding agent integrations. The native app spawns the bundled
 `hecate` runtime in gateway mode with these env vars inherited from the app
 process; Docker reads them from `.env` / compose; bare binaries read the shell
 environment.
@@ -372,16 +374,18 @@ Codex and Claude Code use Hecate's built-in Go ACP adapter libraries, which
 launch their vendor CLIs as supervised child processes. Grok Build, Gemini CLI,
 and the legacy Cursor CLI expose ACP directly. Install Gemini CLI separately
 on the runtime host. A Google Gemini model connection does not install or sign
-in the agent. See [External Agents](../runtime/external-agents.md) for setup
+in the agent. See [Coding agents](../runtime/external-agents.md) for setup
 and upgrade guidance.
-Opening Connections performs passive path discovery and identity measurement
-without executing the app. The operator must review and approve the exact
-identity in Connections. Only an explicit **Check** calls
-`POST /hecate/v1/agent-adapters/{id}/probe`; that short-lived diagnostic starts
+
+Opening **Connections** discovers paths and measures executable identities
+without running the apps. Review and approve the exact identity under
+**Coding agents**. Only an explicit **Check** calls
+`POST /hecate/v1/agent-adapters/{id}/probe`. That short-lived diagnostic starts
 the approved app and opens a disposable ACP session without sending a prompt.
-**Check again** repeats it after a local repair or sign-in. **New chat**
-re-resolves and revalidates the approved executable before preparing the real
-ACP session. Direct ACP peers start during setup. Embedded bridges may run
+**Check again** repeats it after a local repair or sign-in. When you start a
+coding agent chat in **Teammates**, Hecate resolves and revalidates the approved
+executable before preparing the ACP session. Direct ACP peers start during
+setup. Embedded bridges may run
 bounded provider discovery during setup while deferring their prompt-serving
 vendor invocation and prompt-time auth result until the first message.
 
@@ -416,7 +420,7 @@ Encrypted local credentials depend on two pieces of state:
   `HECATE_CONTROL_PLANE_SECRET_KEY`, `HECATE_BOOTSTRAP_FILE`, or
   `hecate.bootstrap.json` in the data directory.
 
-Back up and restore those pieces together when you want provider keys, external
+Back up and restore those pieces together when you want provider keys, coding
 agent credentials, or encrypted MCP literals to remain usable. Restoring the
 database without the matching bootstrap key leaves encrypted secrets
 undecryptable; restore the old key or re-enter the credentials from the
@@ -437,7 +441,7 @@ Runtime host identity is separate, non-secret state in
 `HECATE_DATA_DIR/hecate.runtime-host.json`. Include that file when restoring the
 same named runtime host. Omitting it creates a new runtime ID on the next start
 without changing the bootstrap encryption key or stored credentials. Because
-External Agent executable approvals are scoped to runtime host plus adapter, a
+coding agent executable approvals are scoped to runtime host plus adapter, a
 new runtime ID requires those identities to be reviewed and approved again.
 
 ## Storage backend
@@ -450,9 +454,8 @@ Hecate keeps one process-wide backend selector for Hecate-owned state.
 
 This backend covers settings, encrypted provider credentials, audit and usage
 history, Work policies (stored/API field: `agent_preset`), chat sessions,
-external-agent action approvals and grants, External Agent executable identity
-approvals,
-chat attachment bodies, Tasks, the task queue, Task Schedules and their
+coding agent action approvals and grants, coding agent executable identity
+approvals, chat attachment bodies, Tasks, the task queue, Task Schedules and their
 occurrence ledger, the teammate directory, project rosters, and Hecate's
 other project-runtime overlays.
 
@@ -482,7 +485,7 @@ Deployment-specific notes:
   `DATABASE_URL`). Cairnline remains an embedded local SQLite dependency in
   the current integration.
 - When `HECATE_BACKEND=sqlite` or `postgres`, Hecate reconciles pending
-  external-agent approvals from a prior process to `status=timed_out`,
+  coding agent approvals from a prior process to `status=timed_out`,
   `path=startup_reconcile` before serving requests.
 - Task Schedules use the same backend as their Tasks. SQLite and Postgres keep
   Schedule configuration and occurrence claims across restarts; memory loses
@@ -535,12 +538,12 @@ Deployment-specific notes:
   Additional image turns fail before claim or transcript mutation with
   `429 chat.image_turn_busy`, `Retry-After: 1`, and typed concurrency/retry
   fields. Text-only turns remain outside this gate.
-- File-bearing External Agent turns have their own fixed two-request admission
+- Coding agent turns with files have their own fixed two-request admission
   gate per Hecate process. The permit spans attachment claim, hydration,
   private staging, and the synchronous ACP prompt. Additional file turns fail
   before claim or transcript mutation with
   `429 chat.external_file_turn_busy`, `Retry-After: 1`, and typed
-  concurrency/retry fields. Text-only External Agent turns remain outside this
+  concurrency/retry fields. Text-only coding agent turns remain outside this
   gate.
 - Hecate does not encrypt attachment blobs at the application layer. Protect
   `/data`, SQLite files, Postgres roles and transport, snapshots, and backups

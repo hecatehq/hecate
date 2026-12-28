@@ -91,7 +91,7 @@ What works:
 - Capability-gated Chat read aloud through the platform webview's Web Speech
   synthesis engine. Hecate enables the action only when the webview reports an
   installed local voice, uses that voice explicitly, and never sends response
-  text through the gateway, model route, or External Agent adapter. It requires
+  text through the gateway, model route, or coding agent adapter. It requires
   no microphone permission. Voice availability still varies by operating
   system and webview installation, so unsupported hosts keep the action
   available for system-voice setup guidance.
@@ -114,7 +114,7 @@ What works:
   startup, gateway sidecar spawn/readiness/shutdown, update-check dispatch,
   badge failures, and fallback sidecar termination. Use `gateway.log` for the
   gateway process stderr and `app.log` for the desktop wrapper lifecycle.
-- Chats with a workspace show an **Open workspace** menu in the header. In the
+- Conversations with a workspace show an **Open workspace** menu in the header. In the
   desktop app it launches common local editors, Terminal/iTerm2, or
   Finder/folder via Tauri commands; in the browser UI the local gateway handles
   the same action for loopback clients.
@@ -135,9 +135,9 @@ What works:
   reachable, so an old host record never looks actionable. Opening an
   available entry creates a short-lived browser session and shows that
   runtime's normal Hecate UI in a separate window of the same native app. It
-  does not launch or install a second Hecate app. Chats, Tasks, and Projects
-  created there remain owned by that selected runtime; opening it is remote
-  supervision, not process, workspace, or session migration.
+  does not launch or install a second Hecate app. The selected runtime owns
+  the conversations, Tasks, and Projects you create there. Remote supervision
+  keeps processes, workspaces, and sessions on that runtime.
 - If Cloud is temporarily unavailable (`503`) or limiting requests (`429`),
   sign-in polling and connection-list/readiness checks honor its `Retry-After`
   waiting period. Settings shows the temporary condition, keeps the signed-in
@@ -166,8 +166,8 @@ What works:
   Cloud connection and plugin-registry controls are intentionally hidden there;
   maintenance actions continue to operate on the controlled runtime itself.
 - Phone and remote-browser requests execute against this same running Hecate
-  and its laptop-local projects, chats, Task Runs, providers, and External
-  Agents. Hecate does not copy that state into Cloud or move a live process to
+  and its local projects, conversations, Task Runs, providers, and coding
+  agents. Hecate does not copy that state into Cloud or move a live process to
   the phone. The runtime status identifies the laptop being supervised.
 - The desktop companion is a single-user personal runtime: authenticated
   remote sessions may launch External Agents with the Codex, Claude Code,
@@ -175,7 +175,7 @@ What works:
   system account. Credentials and login files stay on the computer and are
   never copied to the phone, but remotely supervised work can use the associated
   account or subscription. Turn Remote access off when you do not want
-  authenticated Cloud sessions to start External Agent work on this computer.
+  authenticated Cloud sessions to start coding agent work on this computer.
 - Cloud session and computer credentials are stored in the operating system's
   credential store. `<data_dir>/cloud-connection.json` contains only reconnect
   posture and non-secret account/host identifiers. Credential and reconnect

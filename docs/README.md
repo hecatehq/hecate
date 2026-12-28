@@ -1,27 +1,51 @@
-# Hecate Documentation
+# Hecate documentation
 
-The [project README](../README.md) is the product on-ramp. This directory is
-the reference shelf for operators, integrators, contributors, and design work.
-
-Docs are organized by audience and stability:
-
-- [Operator guides](operator/) describe how to run and configure Hecate.
-- [Runtime references](runtime/) describe implemented APIs, events, adapters,
-  sandbox behavior, and observability.
-- [Contributor docs](contributor/) describe the architecture, development
-  workflow, release process, and beta roadmap.
-- [Design records](design/) describe proposed, accepted, candidate,
-  implemented, and parked architecture direction.
+Hecate is an open-source AI assistant for project work. It runs on your
+computer by default. You can start with one conversation and add teammates
+when you want help with a particular part of a project.
 
 ## Start Here
 
+1. [Install Hecate](../README.md#quick-start) and open **Teammates**.
+   Leave **No project** selected to work directly with Hecate.
+2. **Choose what powers Hecate.** A [coding agent](runtime/external-agents.md#quick-start-from-the-operator-ui)
+   uses its own sign-in and a folder you choose. For a cloud or local model,
+   [connect a provider](operator/providers.md#adding-a-provider) and choose a
+   model with tool support. Hecate prepares the workspace for you.
+3. **Try a small edit.** Ask for a checklist in `RELEASE.md`. Review requests
+   for approval in the conversation or **Inbox**. Open **Workspace changes →
+   Files** to find the checklist. In a Git workspace, **Review** shows
+   available diffs. Reopen the conversation to continue with the same files.
+
+[Profiles](runtime/chat-sessions.md#teammate-profiles) lets you add another
+teammate. For a shared project, [set up its roster](operator/projects.md#teammates-and-project-rosters)
+and choose who should receive the next conversation.
+
+### On a small screen
+
+The bottom bar keeps **Teammates**, **Projects** and **Tasks** in reach.
+Choose **More** for Connections, Observability, Usage and Settings.
+Change the theme in **Settings → Appearance**.
+
+<p>
+  <img src="screenshots/teammates-mobile.png" width="245" alt="Hecate setup in a narrow browser with three choices and a four-item navigation bar">
+  <img src="screenshots/more-mobile.png" width="245" alt="More opens Connections, Observability, Usage and Settings">
+</p>
+
+These browser examples show Hecate running locally. The
+[mobile companion](operator/mobile-app.md) connects to another machine.
+It can use models already configured there. Local model discovery runs
+on that machine and is unavailable from a remote session.
+
+### Find a guide
+
 | You are...                                  | Read in this order                                                                                                                                                                                            |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Starting a conversation                     | [Teammates](runtime/chat-sessions.md#teammate-profiles), [Model providers](operator/providers.md), [External Agents](runtime/external-agents.md#quick-start-from-the-operator-ui)                             |
+| Starting a conversation                     | [Talking to Hecate](runtime/chat-sessions.md#personal-teammate-conversations), [Model providers](operator/providers.md), [Coding agents](runtime/external-agents.md#quick-start-from-the-operator-ui)         |
 | Running or supervising Hecate               | [Desktop app](operator/desktop-app.md), [Mobile companion](operator/mobile-app.md), [Projects](operator/projects.md), [Deployment](operator/deployment.md), [Security](operator/security.md)                  |
-| Calling Hecate from a client                | [Runtime API](runtime/runtime-api.md), [Chat sessions](runtime/chat-sessions.md), [Agent runtime](runtime/agent-runtime.md), [Events](runtime/events.md)                                                      |
+| Calling Hecate from a client                | [Runtime API](runtime/runtime-api.md), [Conversations](runtime/chat-sessions.md), [Agent runtime](runtime/agent-runtime.md), [Events](runtime/events.md)                                                      |
 | Connecting an ACP client to Hecate          | [ACP agent](runtime/acp.md), [Agent runtime](runtime/agent-runtime.md), [Events](runtime/events.md)                                                                                                           |
-| Building or using coding-agent integrations | [External Agents](runtime/external-agents.md), [ACP agent](runtime/acp.md), [Runtime API](runtime/runtime-api.md), [Events](runtime/events.md), [MCP integration](runtime/mcp.md)                             |
+| Building or using coding-agent integrations | [Coding agents](runtime/external-agents.md), [ACP agent](runtime/acp.md), [Runtime API](runtime/runtime-api.md), [Events](runtime/events.md), [MCP integration](runtime/mcp.md)                               |
 | Changing the codebase                       | [Architecture](contributor/architecture.md), [Development](contributor/development.md), [Pre-1.0 roadmap](contributor/beta-roadmap.md), [`docs-ai/`](../docs-ai/README.md), [Release](contributor/release.md) |
 | Planning future behavior                    | [Design records](design/), especially the relevant lifecycle bucket before implementation starts.                                                                                                             |
 | Working as an AI agent                      | [`AGENTS.md`](../AGENTS.md), [`docs-ai/README.md`](../docs-ai/README.md), then the relevant `docs-ai/skills/*/SKILL.md`.                                                                                      |
@@ -42,17 +66,17 @@ Docs are organized by audience and stability:
 
 ## Runtime References
 
-| Doc                                           | What it answers                                                                                                                           |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| [Runtime API](runtime/runtime-api.md)         | `/hecate/v1/tasks/*`, Task Schedules, `/hecate/v1/chat/*`, approvals, Run streaming, queue/lease semantics, health/discovery endpoints.   |
-| [Agent runtime](runtime/agent-runtime.md)     | `agent_loop` configuration, built-in tools, stdout/stderr handling, system prompt layers, approvals, cost ceiling, retry-from-model-call. |
-| [Chat sessions](runtime/chat-sessions.md)     | Teammate profiles, project conversations, workspace reuse, task-backed turns, approvals, queued prompts, and existing sessions.           |
-| [External Agents](runtime/external-agents.md) | Installed coding agents in Teammates, executable trust, sign-in, session persistence, and troubleshooting.                                |
-| [ACP agent](runtime/acp.md)                   | `hecate acp serve`: use Hecate's native task runtime from an ACP-capable editor or client over local stdio.                               |
-| [Events](runtime/events.md)                   | Implemented event names, payloads, stdout/stderr stream chunks, and when each is emitted.                                                 |
-| [MCP integration](runtime/mcp.md)             | Hecate as an MCP server and external MCP servers as task tools.                                                                           |
-| [Sandbox](runtime/sandbox.md)                 | Per-call subprocess execution, policy validation, env sanitisation, output cap, timeout, and OS wrappers.                                 |
-| [Telemetry](runtime/telemetry.md)             | OpenTelemetry traces, metrics, logs, response headers, local trace view, runtime stats, retention.                                        |
+| Doc                                         | What it answers                                                                                                                           |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| [Runtime API](runtime/runtime-api.md)       | `/hecate/v1/tasks/*`, Task Schedules, `/hecate/v1/chat/*`, approvals, Run streaming, queue/lease semantics, health/discovery endpoints.   |
+| [Agent runtime](runtime/agent-runtime.md)   | `agent_loop` configuration, built-in tools, stdout/stderr handling, system prompt layers, approvals, cost ceiling, retry-from-model-call. |
+| [Conversations](runtime/chat-sessions.md)   | Teammate profiles, project conversations, workspace reuse, task-backed turns, approvals, queued prompts, and existing sessions.           |
+| [Coding agents](runtime/external-agents.md) | Installed coding agents in Teammates, executable trust, sign-in, session persistence, and troubleshooting.                                |
+| [ACP agent](runtime/acp.md)                 | `hecate acp serve`: use Hecate's native task runtime from an ACP-capable editor or client over local stdio.                               |
+| [Events](runtime/events.md)                 | Implemented event names, payloads, stdout/stderr stream chunks, and when each is emitted.                                                 |
+| [MCP integration](runtime/mcp.md)           | Hecate as an MCP server and external MCP servers as task tools.                                                                           |
+| [Sandbox](runtime/sandbox.md)               | Per-call subprocess execution, policy validation, env sanitisation, output cap, timeout, and OS wrappers.                                 |
+| [Telemetry](runtime/telemetry.md)           | OpenTelemetry traces, metrics, logs, response headers, local trace view, runtime stats, retention.                                        |
 
 ## Contributor Docs
 

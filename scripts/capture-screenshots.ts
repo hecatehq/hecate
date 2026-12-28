@@ -1869,6 +1869,7 @@ async function routeTaskDiagnosticsDocsFixture(page: Page) {
     model: "ministral-3:latest",
     step_count: 3,
     approval_count: 0,
+    model_call_count: 1,
     artifact_count: 3,
     total_cost_micros_usd: 0,
     last_error: "git_exec failed: not a git repository",
@@ -2070,6 +2071,12 @@ async function routeTaskDiagnosticsDocsFixture(page: Page) {
   const fulfillJSON = (route: Route, data: unknown) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(data) });
 
+  await page.route(`${HECATE_API}/task-schedules?*`, (route) =>
+    fulfillJSON(route, { object: "task_schedules", data: [] }),
+  );
+  await page.route(`${HECATE_API}/tasks/${docsTaskID}`, (route) =>
+    fulfillJSON(route, { object: "task", data: task }),
+  );
   await page.route(`${HECATE_API}/tasks?*`, (route) =>
     fulfillJSON(route, { object: "tasks", data: [task] }),
   );
@@ -2101,6 +2108,8 @@ async function routeTaskDiagnosticsDocsFixture(page: Page) {
 }
 
 async function unrouteTaskDiagnosticsDocsFixture(page: Page) {
+  await page.unroute(`${HECATE_API}/task-schedules?*`);
+  await page.unroute(`${HECATE_API}/tasks/${docsTaskID}`);
   await page.unroute(`${HECATE_API}/tasks?*`);
   await page.unroute(`${HECATE_API}/tasks/${docsTaskID}/runs`);
   await page.unroute(`${HECATE_API}/tasks/${docsTaskID}/approvals`);
@@ -2634,19 +2643,10 @@ async function main() {
   // ── 9. Tasks ────────────────────────────────────────────────────────────────
   console.log("→ tasks (failed tool diagnostics fixture)");
   await routeTaskDiagnosticsDocsFixture(page);
-  await openWorkspace(page, "tasks");
-  await page.waitForSelector("text=git_exec", { timeout: 5_000 });
-  await page.locator("details").evaluateAll((nodes) => {
-    for (const node of nodes) {
-      const text = node.parentElement?.textContent ?? "";
-      (node as HTMLDetailsElement).open = text.includes("Ran git") || text.includes("git_exec");
-    }
-  });
-  await page
-    .locator("pre", { hasText: "fatal: not a git repository" })
-    .last()
-    .waitFor({ state: "visible", timeout: 5_000 });
-  await page.waitForTimeout(700);
+  await page.goto(`${BASE_URL}${WORKSPACE_PATHS.tasks}?task=${docsTaskID}&run=${docsRunID}`);
+  await page.getByText("git_exec failed: not a git repository", { exact: true }).first().waitFor();
+  await page.getByText("Model calls", { exact: true }).waitFor();
+  await page.getByText("Run timeline", { exact: true }).waitFor();
   await snap(page, "tasks");
   await unrouteTaskDiagnosticsDocsFixture(page);
 
@@ -2672,20 +2672,6 @@ async function main() {
     .getByText(/approval pending|Open approval|Review pending approval/i)
     .first()
     .waitFor({ state: "visible", timeout: 8_000 });
-  await page.goto(
-    `${BASE_URL}${WORKSPACE_PATHS.projects}?project=${encodeURIComponent(docsProjectID)}&view=work&work=${encodeURIComponent(docsProjectWorkItemID)}`,
-  );
-  await page.waitForSelector("text=Project Assistant", { timeout: 5_000 });
-  await page.waitForSelector("text=Assignments", { timeout: 5_000 });
-  // Prefer the native-task action when present; external review uses Open chat.
-  const openTask = page.getByRole("button", { name: "Open task" }).first();
-  const openChat = page.getByRole("button", { name: "Open chat" }).first();
-  if (await openTask.count()) {
-    await openTask.scrollIntoViewIfNeeded();
-  } else if (await openChat.count()) {
-    await openChat.scrollIntoViewIfNeeded();
-  }
-  await page.waitForTimeout(700);
   await snap(page, "projects");
   await unrouteProjectDocsFixture(page);
 
@@ -2761,11 +2747,10 @@ async function main() {
   await page.waitForTimeout(500);
   await snap(page, "usage");
 
-  // ── 13. Settings — Retention ───────────────────────────────────────
-  console.log("→ settings / retention");
+  // ── 13. Settings — Appearance ───────────────────────────────────────
+  console.log("→ settings / appearance");
   await openWorkspace(page, "settings");
-  await page.waitForTimeout(500);
-  await page.waitForTimeout(500);
+  await page.getByRole("radiogroup", { name: "Theme" }).waitFor();
   await snap(page, "settings");
 
   // ── 14. New external-agent surfaces ────────────────────────────────────────
