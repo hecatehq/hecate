@@ -222,15 +222,15 @@ describe("ChatSidebar new-chat creation", () => {
     });
   });
 
-  it("opens model setup without creating a conversation or loading optional teammates", () => {
-    const onAddProvider = vi.fn();
+  it("opens Hecate setup without creating a conversation or loading optional teammates", () => {
+    const onOpenSetup = vi.fn();
     const onCreateChat = vi.fn();
     render(
       withRuntimeConsole(
         <ChatSidebar
           onSelectSession={async () => true}
           onCreateChat={onCreateChat}
-          onAddProvider={onAddProvider}
+          onOpenSetup={onOpenSetup}
           onChooseWorkspace={() => undefined}
           onOpenAgentSetup={() => undefined}
         />,
@@ -240,14 +240,69 @@ describe("ChatSidebar new-chat creation", () => {
     expect(screen.queryByRole("button", { name: "New teammate conversation" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Work policy · Default" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Search conversations" })).toBeNull();
-    const setup = screen.getByRole("button", { name: "Connect a model" });
-    expect(setup).toHaveAttribute("title", "Connect a model to Hecate");
+    const setup = screen.getByRole("button", { name: "Set up Hecate" });
+    expect(setup).toHaveAttribute("title", "Choose what powers Hecate");
     fireEvent.click(setup);
-    expect(onAddProvider).toHaveBeenCalledTimes(1);
+    expect(onOpenSetup).toHaveBeenCalledTimes(1);
     expect(onCreateChat).not.toHaveBeenCalled();
     expect(getTeammates).not.toHaveBeenCalled();
     expect(getTeammateActivity).not.toHaveBeenCalled();
   });
+
+  it.each(["available", "missing", "unknown"] as const)(
+    "waits for discovery before handling a remembered coding agent (%s)",
+    (status) => {
+      const actions = { ...createRuntimeConsoleActions(), setNewChatAgent: vi.fn() };
+      const onCreateChat = vi.fn();
+      const onChooseWorkspace = vi.fn();
+      const sidebar = (loading: boolean) =>
+        withRuntimeConsole(
+          <ChatSidebar
+            onSelectSession={async () => true}
+            onCreateChat={onCreateChat}
+            onChooseWorkspace={onChooseWorkspace}
+            onOpenAgentSetup={() => undefined}
+          />,
+          {
+            state: createRuntimeConsoleFixture({
+              loading,
+              newChatAgentID: "grok_build",
+              agentAdapters:
+                loading || status === "unknown"
+                  ? []
+                  : [
+                      {
+                        id: "grok_build",
+                        name: "Grok Build",
+                        command: "grok",
+                        kind: "acp",
+                        status,
+                        available: status === "available",
+                        supports_authenticate: false,
+                        supports_logout: false,
+                      },
+                    ],
+            }),
+            actions,
+          },
+        );
+      const { rerender } = render(sidebar(true));
+      const folder = screen.getByRole("button", { name: "Choose folder for Grok Build" });
+      expect(folder).toBeDisabled();
+      expect(actions.setNewChatAgent).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("button", { name: "Choose agent for new conversation" }),
+      ).toBeEnabled();
+      rerender(sidebar(false));
+      expect(actions.setNewChatAgent.mock.calls).toEqual(
+        status === "available" ? [] : [["hecate"]],
+      );
+      // The mock records the fallback instead of rerendering with the new target.
+      expect(folder).toBeEnabled();
+      expect(onChooseWorkspace).not.toHaveBeenCalled();
+      expect(onCreateChat).not.toHaveBeenCalled();
+    },
+  );
 
   it("starts Hecate without a directory lookup or inherited workspace skills", () => {
     const onCreateChat = vi.fn();

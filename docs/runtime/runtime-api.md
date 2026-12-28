@@ -2271,9 +2271,9 @@ include `remote_credential_mode`, `remote_credential_ok`, and
 are reported as `available=false`, `auth_status="unauthenticated"` before
 Hecate attempts command discovery.
 
-These are **external agents**, not model providers. They run ACP-compatible
-coding agents under Hecate supervision; cost is reported as `external`
-until an agent can supply structured usage.
+The UI calls these **coding agents**. Hecate supervises the CLI through ACP.
+Each agent uses its own account without a Hecate model provider. Cost is
+reported as `external` until an agent can supply structured usage.
 
 ACP terminal callbacks are not advertised by default. Operators must set
 `HECATE_AGENT_ADAPTER_TERMINALS=1` before External Agent sessions include
@@ -6009,6 +6009,12 @@ The operator UI displays the built-in assistant as **Hecate**. It requests
 another teammate in **Profiles**. In projects the UI
 requires a roster selection and membership revision. Both paths check the
 returned teammate and workspace mode before sending the first message.
+
+Choosing **Coding agent** instead creates a supervised session with the
+selected `agent_id` and `workspace`. Omit `teammate_id`. The client checks
+for a nonempty session ID, the requested agent and project, and the absence
+of a teammate before sending the draft or files. The first message uses
+`execution_mode="external_agent"`. No model gateway credentials are required.
 
 For **both personal and project** session creation, check the selected
 [directory entry](#teammates-and-project-rosters). If it has a Chat profile,

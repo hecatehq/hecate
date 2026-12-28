@@ -239,18 +239,25 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   same-name directory members. Use the session owner for personal replies
   and the message recipient for project turns. **Profiles** owns optional
   named launches. **New conversation** and implicit first send use Hecate
-  unless the operator has selected an External Agent.
+  unless the operator has selected a coding agent.
   Keep a fresh phone on setup or the composer, with the sidebar accessible.
   Only add the selected local app. Do not select an unconfigured provider
   from runtime status on an empty draft. Use the guarded model catalog loader
   for **Refresh models** and reserve forced discovery for explicit requests.
   Keep the provider picker available if another provider can be selected.
   Preserve drafts, existing routes and reviewed work policies.
-  Optional coding agents share the agent picker's eligibility and launch
-  blockers. Direct identity review to the matching Connections row.
-  Selecting an approved app must never probe or launch it.
+  Show **Coding agent**, **Cloud model** and **Local model** on first use.
+  Open the corresponding provider tab directly. Hide local setup on remote
+  runtimes. Respect a saved agent while the catalog loads. Use the same
+  eligibility and launch blockers as the agent picker. Route identity
+  review to the matching Connections row. Selecting an approved app must
+  never probe or launch it. Enable drafting after folder selection without
+  requiring a model provider. Keep the `external_agent` wire contract.
+  Confirm the new session ID, agent and project with no teammate before
+  forwarding any draft or attachment. Keep draft text out of session titles
+  until the owner has been confirmed.
   **New project teammate conversation** requires a roster pick. Pass the
-  reviewed teammate selection or an explicit External Agent through the sidebar.
+  reviewed teammate selection or an explicit coding agent through the sidebar.
   Confirm the owner and persistent mode before sending text or files.
   Bind recovery to the same contact, revisions, route, policy and workspace.
   Refresh Personal policy options without replacing the selected snapshot.

@@ -68,12 +68,12 @@ export function useAgentAdapterActions(params: UseAgentAdapterActionsParams) {
     try {
       await logoutAgentAdapterRequest(adapterID);
       providersAndModels.actions.applyAgentAdapterAuthResult(adapterID, "unauthenticated");
-      params.setNoticeMessage("success", "External agent signed out.");
+      params.setNoticeMessage("success", "Coding agent signed out.");
       return true;
     } catch (error) {
       params.setNoticeMessage(
         "error",
-        error instanceof Error ? error.message : "Failed to sign out external agent.",
+        error instanceof Error ? error.message : "Failed to sign out of the coding agent.",
       );
       return false;
     }
@@ -87,12 +87,12 @@ export function useAgentAdapterActions(params: UseAgentAdapterActionsParams) {
     try {
       await authenticateAgentAdapterRequest(adapterID);
       providersAndModels.actions.applyAgentAdapterAuthResult(adapterID, "ok");
-      params.setNoticeMessage("success", "External agent sign-in completed.");
+      params.setNoticeMessage("success", "Coding agent sign-in completed.");
       return true;
     } catch (error) {
       params.setNoticeMessage(
         "error",
-        error instanceof Error ? error.message : "Failed to sign in external agent.",
+        error instanceof Error ? error.message : "Failed to sign in to the coding agent.",
       );
       return false;
     }
@@ -120,7 +120,7 @@ export function useAgentAdapterActions(params: UseAgentAdapterActionsParams) {
         params.setNoticeMessage("error", executableApprovalNotConfirmedMessage(finalTrust));
         return false;
       }
-      params.setNoticeMessage("success", "External agent app approved.");
+      params.setNoticeMessage("success", "Coding agent approved.");
       return true;
     } catch (error) {
       // The reviewed token can become stale between catalog read and approval.
@@ -134,12 +134,12 @@ export function useAgentAdapterActions(params: UseAgentAdapterActionsParams) {
           ? refresh.adapters.find((adapter) => adapter.id === adapterID)?.executable_trust
           : undefined;
       if (executableApprovalMatches(trust, expectedIdentity)) {
-        params.setNoticeMessage("success", "External agent app approved.");
+        params.setNoticeMessage("success", "Coding agent approved.");
         return true;
       }
       params.setNoticeMessage(
         "error",
-        error instanceof Error ? error.message : "Failed to approve external agent app.",
+        error instanceof Error ? error.message : "Failed to approve the coding agent.",
       );
       return false;
     }
@@ -163,7 +163,7 @@ export function useAgentAdapterActions(params: UseAgentAdapterActionsParams) {
       };
       providersAndModels.actions.applyAgentAdapterExecutableTrust(adapterID, revoked);
       await refreshAgentAdapters({ notify: false });
-      params.setNoticeMessage("success", "External agent app approval revoked.");
+      params.setNoticeMessage("success", "Coding agent approval revoked.");
       return true;
     } catch (error) {
       // DELETE may have committed even when its response was lost. Reconcile
@@ -175,12 +175,12 @@ export function useAgentAdapterActions(params: UseAgentAdapterActionsParams) {
           ? refresh.adapters.find((adapter) => adapter.id === adapterID)?.executable_trust
           : undefined;
       if (executableRevocationConfirmed(trust)) {
-        params.setNoticeMessage("success", "External agent app approval revoked.");
+        params.setNoticeMessage("success", "Coding agent approval revoked.");
         return true;
       }
       params.setNoticeMessage(
         "error",
-        error instanceof Error ? error.message : "Failed to revoke external agent app approval.",
+        error instanceof Error ? error.message : "Failed to revoke coding agent approval.",
       );
       return false;
     }
@@ -223,10 +223,10 @@ function executableApprovalNotConfirmedMessage(
 ): string {
   switch (trust?.state) {
     case "changed":
-      return "The external agent app changed before approval could be confirmed. Review and approve its current identity.";
+      return "The coding agent changed before approval could be confirmed. Review and approve its current identity.";
     case "unavailable":
-      return "The external agent app became unavailable before approval could be confirmed. Refresh discovery and try again.";
+      return "The coding agent became unavailable before approval could be confirmed. Refresh discovery and try again.";
     default:
-      return "The external agent app approval could not be confirmed. Review its current identity and try again.";
+      return "Hecate could not confirm approval for the coding agent. Review its current identity and try again.";
   }
 }

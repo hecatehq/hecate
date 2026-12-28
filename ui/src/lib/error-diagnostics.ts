@@ -44,7 +44,7 @@ const diagnostics: Record<string, GatewayErrorDiagnostic> = {
   },
   "chat.workspace_required": {
     title: "Choose a workspace",
-    action: "Choose a workspace before using Hecate Chat tools or an external agent.",
+    action: "Choose a workspace before using Hecate Chat tools or a coding agent.",
     tone: "warning",
   },
   "chat.model_required": {
@@ -81,34 +81,34 @@ const diagnostics: Record<string, GatewayErrorDiagnostic> = {
   },
   "chat.agent_id_invalid": {
     title: "Unsupported agent",
-    action: "Choose Hecate or a configured external agent from the chat sidebar.",
+    action: "Choose Hecate or a configured coding agent from the chat sidebar.",
     tone: "warning",
   },
   "chat.execution_mode_invalid": {
     title: "Unsupported chat mode",
-    action: "Use direct model chat, Hecate tools, or an external agent.",
+    action: "Use direct model chat, Hecate tools, or a coding agent.",
     tone: "warning",
   },
   "chat.adapter_not_found": {
-    title: "External agent is unavailable",
+    title: "Coding agent is unavailable",
     action:
       "Refresh agent discovery in Connections, install the selected app if needed, or choose another agent.",
     tone: "warning",
   },
   "agent_adapter.executable_trust_required": {
-    title: "External agent app needs approval",
+    title: "Coding agent needs approval",
     action:
       "Open Connections, review the exact executable identity, and approve it before retrying.",
     tone: "warning",
   },
   "agent_adapter.executable_identity_changed": {
-    title: "External agent app changed",
+    title: "Coding agent changed",
     action:
       "Open Connections, refresh discovery, and review the new executable identity before approving the update.",
     tone: "warning",
   },
   "agent_adapter.executable_identity_unavailable": {
-    title: "External agent identity unavailable",
+    title: "Coding agent identity unavailable",
     action:
       "Open Connections and refresh discovery. Check the app installation before trying to approve or run it.",
     tone: "warning",

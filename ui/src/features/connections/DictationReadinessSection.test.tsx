@@ -47,7 +47,7 @@ describe("DictationReadinessSection", () => {
     expect(within(section).getByTestId("connections-dictation-ready")).toHaveTextContent(
       "1 speech-to-text route is ready for every chat target.",
     );
-    expect(section).toHaveTextContent("Claude Code, Codex, and other External Agents");
+    expect(section).toHaveTextContent("Claude Code, Codex, and other coding agents");
     expect(section).toHaveTextContent("localai");
     expect(section).toHaveTextContent("local · whisper-1");
     expect(section).toHaveTextContent("provider credentials are missing");
@@ -73,7 +73,7 @@ describe("DictationReadinessSection", () => {
     expect(within(section).getByTestId("connections-dictation-unavailable")).toHaveTextContent(
       "No speech-to-text route is configured.",
     );
-    expect(section).toHaveTextContent("their sign-ins do not provide speech-to-text");
+    expect(section).toHaveTextContent("Their sign-ins do not provide speech-to-text");
     expect(section).toHaveTextContent("gpt-4o-mini-transcribe");
     expect(section).toHaveTextContent("whisper-large-v3-turbo");
 

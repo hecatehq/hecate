@@ -1,4 +1,4 @@
-import { type CSSProperties, useId, useState } from "react";
+import { type CSSProperties, type Ref, useId, useState } from "react";
 import "./TeammateStart.css";
 
 import { type ChatSetupRepairState } from "../../lib/chat-setup-readiness";
@@ -18,7 +18,8 @@ import { chatAgentOptionStatus } from "./ChatAgentControls";
 import { SelectedModelReadinessNotice, repairActionIcon } from "./ChatComposer";
 
 type FirstConnectionActions = {
-  onAddProvider: () => void;
+  headingRef: Ref<HTMLHeadingElement>;
+  onAddProvider: (kind: "cloud" | "local") => void;
   onSelectAgent: (adapterID: string) => void;
   agentHealth: ReadonlyMap<string, AgentAdapterHealthRecord>;
   busy: boolean;
@@ -38,9 +39,15 @@ type Props = {
   modelRouteUnavailable: boolean;
   selectedModelIssue: SelectedModelIssue | null;
   modelMutationDisabled?: boolean;
+  agentDiscoveryFailed?: boolean;
   agentRouteUnavailable: boolean;
   needsFirstConnection: boolean;
   firstConnection?: FirstConnectionActions;
+  codingSetup?: {
+    name: string;
+    folder: string;
+    onBack?: () => void;
+  };
   modelSetup?: {
     providerID: string;
     localApp?: string;
@@ -78,9 +85,11 @@ export function ChatEmptyState({
   modelRouteUnavailable,
   selectedModelIssue,
   modelMutationDisabled = false,
+  agentDiscoveryFailed,
   agentRouteUnavailable,
   needsFirstConnection,
   firstConnection,
+  codingSetup,
   modelSetup,
   agentAdapters,
   selectedAgent,
@@ -118,40 +127,53 @@ export function ChatEmptyState({
     ));
   if (firstConnection) {
     return (
-      <section className="teammate-start" aria-label="Connection options">
-        <div className="hecate-greeting">
-          <BrandAvatar brand="hecate" boxed={false} size={64} />
-          <h1 className="teammate-start-title">Hi, I’m Hecate</h1>
-          <p>
-            {isRemoteRuntime
-              ? "Connect a cloud model with tool support to get started."
-              : "Connect a local or cloud model with tool support. I can answer questions, draft files and help with tasks."}
-          </p>
+      <FirstConnection
+        agents={agentAdapters}
+        discoveryFailed={agentDiscoveryFailed}
+        actions={firstConnection}
+        remote={isRemoteRuntime}
+        onReview={onOpenAgentSetup}
+        onOpenProviders={onOpenProviders}
+        localSetup={providerSetup}
+        localNames={quickLocalProviders.map((item) => item.name)}
+      />
+    );
+  }
+  if (codingSetup && (!setupRepair || setupRepair.kind === "workspace_required")) {
+    const { name, folder, onBack } = codingSetup;
+    return (
+      <section className="teammate-start hecate-greeting" aria-label="Coding agent setup">
+        <BrandAvatar brand="hecate" boxed={false} size={56} />
+        <h1 className="teammate-start-title">
+          {folder ? "What should we work on?" : "Choose a folder"}
+        </h1>
+        <p>Powered by {name}</p>
+        {folder ? (
+          <div className="setup-folder">
+            <span>{folder}</span>
+            {onBack && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onChooseWorkspace}>
+                Change folder
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <p>{name} can read and edit files in the folder you choose.</p>
+            <button type="button" className="btn btn-primary" onClick={onChooseWorkspace}>
+              <Icon d={Icons.folder} size={16} /> Choose folder
+            </button>
+          </>
+        )}
+        {onBack && (
           <button
+            className="btn btn-ghost btn-sm teammate-connections"
             type="button"
-            className="btn btn-primary"
-            disabled={firstConnection.busy}
-            onClick={firstConnection.onAddProvider}
+            onClick={onBack}
           >
-            <Icon d={Icons.plus} size={15} /> Add provider
+            <Icon d={Icons.chevL} size={12} /> Change setup
           </button>
-        </div>
-        {providerSetup}
-        <OptionalAgents
-          actions={firstConnection}
-          agents={agentAdapters}
-          remote={isRemoteRuntime}
-          onReview={onOpenAgentSetup}
-        />
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm teammate-connections"
-          disabled={firstConnection.busy}
-          onClick={onOpenProviders}
-        >
-          Open Connections
-          <Icon d={Icons.chevR} size={12} />
-        </button>
+        )}
       </section>
     );
   }
@@ -164,8 +186,8 @@ export function ChatEmptyState({
     isHecateChat && (modelRouteUnavailable || Boolean(selectedModelIssue));
   const readyTitle = isExternalAgentChat
     ? externalAgentSessionPrepared
-      ? `${selectedAgent?.name || "External agent"} session ready`
-      : `${selectedAgent?.name || "External agent"} found`
+      ? `${selectedAgent?.name || "Coding agent"} session ready`
+      : `${selectedAgent?.name || "Coding agent"} found`
     : needsRoster
       ? "Choose a project teammate"
       : newNative
@@ -189,7 +211,9 @@ export function ChatEmptyState({
   const title = selectedAgentUnavailable
     ? `${selectedAgent?.name || "Selected agent"} is unavailable`
     : isExternalAgentChat && agentRouteUnavailable
-      ? "No available coding agent"
+      ? agentDiscoveryFailed
+        ? "Couldn’t load coding agents"
+        : "No available coding agent"
       : needsFirstConnection
         ? "Connect a model or agent"
         : selectedModelIssue
@@ -202,9 +226,11 @@ export function ChatEmptyState({
   const detail = selectedAgentUnavailable
     ? `Hecate could not start ${selectedAgent?.name || "the selected agent"} because its CLI is not ready in this environment.`
     : isExternalAgentChat && agentRouteUnavailable
-      ? "Hecate did not find any supported coding-agent CLI in the known operator locations."
+      ? agentDiscoveryFailed
+        ? "Open Connections and refresh discovery to try again."
+        : "Hecate did not find any supported coding-agent CLI in the known operator locations."
       : needsFirstConnection
-        ? "Open Connections to add a model with tool support for your teammates or set up an external agent."
+        ? "Open Connections to add a model with tool support for your teammates or set up a coding agent."
         : selectedModelIssue
           ? selectedModelIssue.message
           : setupRepair
@@ -243,7 +269,7 @@ export function ChatEmptyState({
         <h1 className="teammate-start-title">{title}</h1>
         <div style={emptyStateDetailStyle}>{detail}</div>
       </div>
-      {(agentRouteUnavailable || selectedAgentUnavailable) && (
+      {!agentDiscoveryFailed && (agentRouteUnavailable || selectedAgentUnavailable) && (
         <AgentSetupHints adapters={agentAdapters} selectedID={selectedAgent?.id} />
       )}
       {isHecateChat && selectedModelIssue && (
@@ -342,64 +368,206 @@ function ModelSetup({
   );
 }
 
-function OptionalAgents({
+function SetupChoice({
+  label,
+  detail,
+  icon,
+  disabled,
+  expanded,
+  onClick,
+}: {
+  label: string;
+  detail: string;
+  icon: string | string[];
+  disabled: boolean;
+  expanded?: boolean;
+  onClick: () => void;
+}) {
+  const hint = useId();
+  return (
+    <button
+      type="button"
+      className="teammate-choice setup-choice"
+      aria-label={label}
+      aria-describedby={hint}
+      aria-expanded={expanded}
+      aria-haspopup={expanded === undefined ? "dialog" : undefined}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span className="setup-icon">
+        <Icon d={icon} size={20} />
+      </span>
+      <span>
+        <strong>{label}</strong>
+        <small id={hint}>{detail}</small>
+      </span>
+      <Icon d={expanded ? Icons.chevD : Icons.chevR} size={16} />
+    </button>
+  );
+}
+
+function FirstConnection({
+  discoveryFailed,
   agents,
   actions,
   remote,
   onReview,
+  onOpenProviders,
+  localSetup,
+  localNames,
 }: {
   agents: AgentAdapterRecord[];
+  discoveryFailed?: boolean;
   actions: FirstConnectionActions;
   remote: boolean;
   onReview: (adapterID: string) => void;
+  onOpenProviders: () => void;
+  localSetup: React.ReactNode;
+  localNames: string[];
 }) {
-  const id = useId();
+  const [expanded, setExpanded] = useState<"agents" | "local" | null>(null);
   const detected = agents.filter(
     (agent) =>
       isExternalAgentChoice(agent) && (agent.available || agent.remote_credential_ok === false),
   );
-  if (!detected.length) return null;
+  const agentHint = remote
+    ? "Use an agent on your connected runtime."
+    : detected.length
+      ? `Use an app’s own sign-in · ${detected.length} detected`
+      : "Set up an app with its own sign-in.";
   return (
-    <details className="teammate-agents">
-      <summary>Use a coding agent instead</summary>
-      <p>
-        {remote
-          ? "These agents run on the connected runtime."
-          : "Installed agents use their own sign-in and need a folder."}
-      </p>
-      {detected.map((agent) => {
-        const status = chatAgentOptionStatus(agent.id, agent, actions.agentHealth.get(agent.id));
-        const name = agent.name || agent.id;
-        const action = status.ready ? "Select" : "Review";
-        return (
-          <button
-            key={agent.id}
-            type="button"
-            className="teammate-choice"
+    <section className="teammate-start" aria-label="Connection options">
+      <div className="hecate-greeting">
+        <BrandAvatar brand="hecate" boxed={false} size={64} />
+        <h1 className="teammate-start-title" ref={actions.headingRef} tabIndex={-1}>
+          Hi, I’m Hecate
+        </h1>
+        <p>Choose what powers Hecate.</p>
+      </div>
+      <div className="setup-path">
+        <SetupChoice
+          label="Coding agent"
+          icon={Icons.terminal}
+          detail={agentHint}
+          expanded={expanded === "agents"}
+          disabled={actions.busy}
+          onClick={() => setExpanded(expanded === "agents" ? null : "agents")}
+        />
+        {expanded === "agents" && (
+          <div className="setup-options">
+            {detected.length ? (
+              <>
+                <p>Choose an app and a folder. No model provider needed.</p>
+                <AgentChoices actions={actions} agents={detected} onReview={onReview} />
+              </>
+            ) : (
+              <p>
+                {discoveryFailed
+                  ? "Couldn’t load coding agents. Open Connections and refresh discovery."
+                  : remote
+                    ? "No coding agents found on the connected runtime. Check Connections for setup help."
+                    : "No coding agents found. Install a supported CLI, sign in, then refresh in Connections."}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="setup-path">
+        <SetupChoice
+          label="Cloud model"
+          icon={Icons.cloud}
+          detail="OpenRouter, Fireworks AI and more · API key"
+          disabled={actions.busy}
+          onClick={() => actions.onAddProvider("cloud")}
+        />
+      </div>
+      {remote ? (
+        localSetup
+      ) : (
+        <div className="setup-path">
+          <SetupChoice
+            label="Local model"
+            icon={Icons.computer}
+            detail={
+              localNames.length
+                ? "Detected " + localNames.join(", ")
+                : "Connect Ollama, LM Studio or a local server."
+            }
+            expanded={expanded === "local"}
             disabled={actions.busy}
-            title={status.title}
-            aria-describedby={id + agent.id}
-            aria-label={action + " " + name}
-            onClick={() => (status.ready ? actions.onSelectAgent(agent.id) : onReview(agent.id))}
-          >
-            <BrandAvatar brand={agent.id} fallback={name} size={32} />
-            <span id={id + agent.id}>
-              <strong>{name}</strong>
-              {agent.remote_credential_ok === false ? (
-                <small>Credential required</small>
-              ) : agent.executable_trust?.state === "changed" ? (
-                <small style={{ color: "var(--amber)" }}>App changed</small>
-              ) : null}
-            </span>
-            <span className="teammate-choice-action">
-              {action}
-              <Icon d={Icons.chevR} size={12} />
-            </span>
-          </button>
-        );
-      })}
-    </details>
+            onClick={() => setExpanded(expanded === "local" ? null : "local")}
+          />
+          {expanded === "local" && (
+            <div className="setup-options">
+              {localSetup}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-haspopup="dialog"
+                disabled={actions.busy}
+                onClick={() => actions.onAddProvider("local")}
+              >
+                Browse local providers <Icon d={Icons.chevR} size={12} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm teammate-connections"
+        disabled={actions.busy}
+        onClick={onOpenProviders}
+      >
+        Open Connections
+        <Icon d={Icons.chevR} size={12} />
+      </button>
+    </section>
   );
+}
+
+function AgentChoices({
+  agents,
+  actions,
+  onReview,
+}: {
+  agents: AgentAdapterRecord[];
+  actions: FirstConnectionActions;
+  onReview: (adapterID: string) => void;
+}) {
+  const id = useId();
+  return agents.map((agent) => {
+    const status = chatAgentOptionStatus(agent.id, agent, actions.agentHealth.get(agent.id));
+    const name = agent.name || agent.id;
+    const action = status.ready ? "Select" : "Review";
+    return (
+      <button
+        key={agent.id}
+        type="button"
+        className="teammate-choice"
+        disabled={actions.busy}
+        title={status.title}
+        aria-describedby={id + agent.id}
+        aria-label={action + " " + name}
+        onClick={() => (status.ready ? actions.onSelectAgent(agent.id) : onReview(agent.id))}
+      >
+        <BrandAvatar brand={agent.id} fallback={name} size={32} />
+        <span id={id + agent.id}>
+          <strong>{name}</strong>
+          {agent.remote_credential_ok === false ? (
+            <small>Credential required</small>
+          ) : agent.executable_trust?.state === "changed" ? (
+            <small style={{ color: "var(--amber)" }}>App changed</small>
+          ) : null}
+        </span>
+        <span className="teammate-choice-action">
+          {action}
+          <Icon d={Icons.chevR} size={12} />
+        </span>
+      </button>
+    );
+  });
 }
 
 function AgentSetupHints({
@@ -431,7 +599,7 @@ function AgentSetupHints({
           lineHeight: 1.5,
         }}
       >
-        No external agents are registered by this Hecate build.
+        No coding agents are registered by this Hecate build.
       </div>
     );
   }

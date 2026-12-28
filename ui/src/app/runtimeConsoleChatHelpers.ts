@@ -36,7 +36,7 @@ export function humanizeChatError(raw: string): string {
     return "Hecate Chat is still working on this task. Open the task, resolve approval, or stop it before sending another message.";
   }
   if (/workspace (is )?(required|missing)|choose a workspace|workspace path/i.test(raw)) {
-    return "Choose a workspace before using Hecate Chat tools or External Agent.";
+    return "Choose a workspace before using Hecate Chat tools or a coding agent.";
   }
   if (
     /tool.?calling.*(unknown|none|unavailable|not supported)|model.*does not support.*tools?/i.test(
@@ -74,17 +74,6 @@ export function humanizeChatError(raw: string): string {
     return "The selected provider did not respond before the timeout. Check that it is running, reachable, and not overloaded.";
   }
   return raw;
-}
-
-export function deriveChatSessionTitle(message: string): string {
-  const normalized = message.trim().replace(/\s+/g, " ");
-  if (!normalized) {
-    return "New chat";
-  }
-  if (normalized.length <= 48) {
-    return normalized;
-  }
-  return `${normalized.slice(0, 45)}...`;
 }
 
 export function buildAssistantToolCallMessage(

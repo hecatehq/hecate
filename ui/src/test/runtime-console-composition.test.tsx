@@ -3846,7 +3846,7 @@ describe("useRuntimeConsole", () => {
     expect(createCalled).toBe(false);
     expect(result.current.state.activeChatSessionID).toBe("");
     expect(result.current.state.chatError).toBe(
-      "Choose a workspace before using Hecate Chat tools or External Agent.",
+      "Choose a workspace before using Hecate Chat tools or a coding agent.",
     );
     expect(result.current.state.chatErrorCode).toBe("chat.workspace_required");
     expect(result.current.state.chatErrorStatus).toBe(400);
@@ -4676,7 +4676,7 @@ describe("useRuntimeConsole", () => {
     expect(createCalled).toBe(false);
     expect(result.current.state.activeChatSessionID).toBe("");
     expect(result.current.state.chatError).toBe(
-      "Choose a workspace before using Hecate Chat tools or External Agent.",
+      "Choose a workspace before using Hecate Chat tools or a coding agent.",
     );
     expect(result.current.state.chatErrorCode).toBe("chat.workspace_required");
     expect(result.current.state.chatErrorStatus).toBe(400);
@@ -16155,7 +16155,7 @@ describe("humanizeChatError", () => {
       "Hecate Chat is still working on this task. Open the task, resolve approval, or stop it before sending another message.",
     );
     expect(humanizeChatError("workspace is required")).toBe(
-      "Choose a workspace before using Hecate Chat tools or External Agent.",
+      "Choose a workspace before using Hecate Chat tools or a coding agent.",
     );
     expect(humanizeChatError("tool calling support is unknown")).toBe(
       "This model is not marked as tool-capable. Hecate will send directly; choose a tool-capable model for task-backed Chat turns.",

@@ -12165,7 +12165,7 @@ describe("ProjectsView cockpit", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Delete assignment asgn_1" }));
     expect(
-      screen.getByText(/Linked tasks, runs, chats, and external-agent executions/i),
+      screen.getByText(/Linked tasks, runs, chats, and coding agent executions/i),
     ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Delete assignment" }));
 
@@ -13019,7 +13019,7 @@ describe("ProjectsView cockpit", () => {
       name: "Selected work item",
     });
     expect(within(detail).getByRole("button", { name: "Review & prepare chat" })).toBeTruthy();
-    expect(screen.queryByText(/No prepared External Agent chat is linked/)).toBeNull();
+    expect(screen.queryByText(/No prepared coding agent chat is linked/)).toBeNull();
   });
 });
 

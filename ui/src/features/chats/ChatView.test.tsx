@@ -616,7 +616,7 @@ describe("ChatView input", () => {
     await user.click(screen.getByRole("button", { name: "New Grok Build chat" }));
 
     expect(createChatSession).toHaveBeenCalledWith({ agentID: "grok_build", projectID: "" });
-    expect(selectChatSession).toHaveBeenCalledWith("");
+    expect(selectChatSession).not.toHaveBeenCalled();
   });
 
   it("opens folder selection before creating an external-agent chat", async () => {
@@ -697,8 +697,8 @@ describe("ChatView input", () => {
     const user = userEvent.setup();
     render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, fixture));
     const guide = within(screen.getByRole("region", { name: "Connection options" }));
-    expect(guide.getByText("Claude Code")).not.toBeVisible();
-    await user.click(guide.getByText("Use a coding agent instead"));
+    expect(guide.queryByText("Claude Code")).toBeNull();
+    await user.click(guide.getByRole("button", { name: "Coding agent" }));
     expect(guide.queryByText("Alias")).toBeNull();
     expect(guide.queryByText("Missing")).toBeNull();
     await user.click(guide.getByRole("button", { name: "Review Claude Code" }));
@@ -3652,7 +3652,7 @@ describe("ChatView input", () => {
     expect(screen.queryByText("GPT-5.5")).toBeNull();
     expect(screen.queryByText("reasoning")).toBeNull();
     expect(screen.queryByText("mode")).toBeNull();
-    expect(screen.queryByText("External agents run as your OS user")).toBeNull();
+    expect(screen.queryByText("Coding agents run as your OS user")).toBeNull();
   });
 
   it("surfaces agent-provided instructions in external-agent chat settings", async () => {
@@ -5107,17 +5107,28 @@ describe("ChatView input", () => {
     const guide = within(screen.getByRole("region", { name: "Connection options" }));
     expect(screen.queryByRole("textbox", { name: "Search conversations" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Hi, I’m Hecate" })).toBeVisible();
-    expect(guide.getByText(/Connect a local or cloud model with tool support/)).toBeVisible();
+    expect(guide.getByText("Choose what powers Hecate.")).toBeVisible();
     expect(screen.queryByText("Hecate chat")).toBeNull();
     expect(screen.queryByRole("button", { name: /Choose folder/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "New conversation" })).toBeNull();
-    expect(guide.queryByText("Use a coding agent instead")).toBeNull();
+    await user.click(guide.getByRole("button", { name: "Coding agent" }));
+    expect(guide.getByText(/No coding agents found/)).toBeVisible();
+    await user.click(guide.getByRole("button", { name: "Local model" }));
+    expect(guide.queryByText(/No coding agents found/)).toBeNull();
+    await user.click(guide.getByRole("button", { name: "Browse local providers" }));
+    expect(await screen.findByRole("button", { name: "Local" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.keyboard("{Escape}");
     expect(screen.queryByRole("button", { name: "New teammate conversation" })).toBeNull();
-    await user.click(guide.getByRole("button", { name: "Add provider" }));
+    await user.click(guide.getByRole("button", { name: "Cloud model" }));
+    expect(await screen.findByRole("searchbox", { name: "Search providers" })).toBeVisible();
     expect(await screen.findByRole("dialog", { name: "Add provider" })).toBeVisible();
     await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Connect a model" }));
-    expect(await screen.findByRole("dialog", { name: "Add provider" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Set up Hecate" }));
+    expect(guide.getByRole("heading", { name: "Hi, I’m Hecate" })).toHaveFocus();
+    expect(screen.queryByRole("dialog", { name: "Add provider" })).toBeNull();
     expect(actions.createChatSession).not.toHaveBeenCalled();
     expect(onNavigate).not.toHaveBeenCalled();
   });
@@ -6784,7 +6795,7 @@ describe("ChatView input", () => {
       "/web",
     );
     expect(within(commands).getByRole("option", { name: "Insert /web command" })).toHaveTextContent(
-      "External Agent",
+      "Coding agent",
     );
     expect(within(commands).getByRole("option", { selected: true })).toHaveAttribute(
       "aria-label",
@@ -7925,11 +7936,11 @@ describe("ChatView external-agent target", () => {
   it("shows the unsandboxed external-agent reminder in agent mode only", () => {
     const { state, actions } = setup({ chatTarget: "external_agent" });
     const { rerender } = render(withRuntimeConsole(<ChatView />, { state, actions }));
-    expect(screen.getByText(/External agents run as your OS user/)).toBeTruthy();
+    expect(screen.getByText(/Coding agents run as your OS user/)).toBeTruthy();
 
     const modelState = setup({ chatTarget: "agent", defaultChatToolsEnabled: false }).state;
     rerender(withRuntimeConsole(<ChatView />, { state: modelState, actions }));
-    expect(screen.queryByText(/External agents run as your OS user/)).toBeNull();
+    expect(screen.queryByText(/Coding agents run as your OS user/)).toBeNull();
   });
 
   it("shows official setup guidance without an in-app installer when no CLI is available", () => {
@@ -8062,7 +8073,7 @@ describe("ChatView external-agent target", () => {
                 {
                   type: "started",
                   status: "completed",
-                  title: "Starting external agent",
+                  title: "Starting coding agent",
                   detail: "Codex ACP session started",
                 },
                 {
@@ -8106,8 +8117,8 @@ describe("ChatView external-agent target", () => {
     expect(screen.queryByDisplayValue("/tmp/hecate")).toBeNull();
     expect(screen.getByRole("button", { name: "Workspace: /tmp/hecate" })).toBeTruthy();
     expect(screen.getAllByText("Codex work").length).toBeGreaterThan(0);
-    expect(screen.getByText("Codex · Completed · /tmp/hecate")).toBeTruthy();
-    expect(screen.getByLabelText("External agent message controls")).toBeTruthy();
+    expect(screen.getByText("Powered by Codex · Completed · /tmp/hecate")).toBeTruthy();
+    expect(screen.getByLabelText("Coding agent message controls")).toBeTruthy();
     const modelPicker = screen.getByRole("button", { name: "Model" });
     expect(modelPicker).toHaveTextContent("Fast");
     await userEvent.click(modelPicker);
@@ -8124,7 +8135,7 @@ describe("ChatView external-agent target", () => {
     expect(screen.getByTitle(/Turn ID turn_codex_c4 · Native session native_codex_1/)).toBeTruthy();
     const traceButton = screen.getByRole("button", { name: /Open Trace req_code/i });
     expect(traceButton).toBeTruthy();
-    expect(screen.queryByText("Starting external agent")).toBeNull();
+    expect(screen.queryByText("Starting coding agent")).toBeNull();
     expect(screen.getByText("completed · 1/2 plan · 1 tool")).toBeTruthy();
     expect(screen.getByText("Inspect changes")).toBeTruthy();
     expect(screen.getByText("Summarize result")).toBeTruthy();
@@ -8315,13 +8326,11 @@ describe("ChatView external-agent target", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     await screen.findByRole("button", { name: "Choose agent for new conversation" });
-    expect(screen.getByText("Codex found")).toBeTruthy();
+    const welcome = within(screen.getByRole("region", { name: "Coding agent setup" }));
+    expect(welcome.getByText("Powered by Codex")).toBeVisible();
+    expect(welcome.getByText("/tmp/hecate")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
     expect(screen.queryByText(/Choose a folder for this agent/)).toBeNull();
-    expect(
-      screen.getByText(
-        "Start a conversation in the selected folder. You may need to sign in on the first message.",
-      ),
-    ).toBeTruthy();
     expect(screen.getByText("/Users/alice/.local/bin/codex")).toBeVisible();
     expect(probeAgentAdapter).not.toHaveBeenCalled();
   });
@@ -8707,7 +8716,7 @@ describe("ChatView external-agent target", () => {
     expect(screen.getByText("Reported usage")).toBeTruthy();
     expect(screen.getByText("42,000 / 200,000")).toBeTruthy();
     expect(screen.getAllByText("0.1234 USD").length).toBeGreaterThan(1);
-    expect(screen.getByText(/Hecate does not enforce external-agent billing/i)).toBeTruthy();
+    expect(screen.getByText(/Hecate does not enforce coding agent billing/i)).toBeTruthy();
   });
 
   it("renders Hecate-measured usage in chat settings", async () => {
@@ -9951,11 +9960,11 @@ describe("ChatView external-agent target", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const stop = screen.getByRole("button", {
-      name: "Stopping external agent...",
+      name: "Stopping coding agent...",
     }) as HTMLButtonElement;
     expect(stop.disabled).toBe(true);
-    expect(stop.title).toBe("Stopping external agent...");
-    const stoppingStatus = screen.getByText("Stopping external agent...");
+    expect(stop.title).toBe("Stopping coding agent...");
+    const stoppingStatus = screen.getByText("Stopping coding agent...");
     expect(stoppingStatus).toHaveAttribute("role", "status");
     expect(stoppingStatus).toHaveAttribute("aria-live", "polite");
     expect(stoppingStatus).toHaveAttribute("aria-atomic", "true");
@@ -10279,7 +10288,7 @@ describe("ChatView external-agent target", () => {
     );
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
-    const stop = screen.getByRole("button", { name: "Stop external agent" }) as HTMLButtonElement;
+    const stop = screen.getByRole("button", { name: "Stop coding agent" }) as HTMLButtonElement;
     expect(stop.disabled).toBe(true);
     expect(stop.title).toBe("Another chat is stopping. Wait for that request to finish.");
     expect(screen.queryByText("Stopping...")).toBeNull();
@@ -10336,10 +10345,10 @@ describe("ChatView external-agent target", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    expect(screen.getByRole("button", { name: "Stop external agent" })).toBeTruthy();
-    expect(screen.getByText("External Agent is working. New messages will queue.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop coding agent" })).toBeTruthy();
+    expect(screen.getByText("Coding agent is working. New messages will queue.")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Stop external agent" }));
+    await user.click(screen.getByRole("button", { name: "Stop coding agent" }));
     expect(cancelAgentChat).toHaveBeenCalledTimes(1);
   });
 
@@ -10976,7 +10985,7 @@ describe("ChatView error display", () => {
   it("renders workspace-required as guidance instead of a red error", () => {
     const { state, actions } = setup({
       chatTarget: "agent",
-      chatError: "Choose a workspace before using Hecate Chat tools or External Agent.",
+      chatError: "Choose a workspace before using Hecate Chat tools or a coding agent.",
       chatErrorAction: "Choose a workspace, or turn tools off for direct model chat.",
       chatErrorCode: "chat.workspace_required",
       chatErrorStatus: 400,
@@ -10987,7 +10996,7 @@ describe("ChatView error display", () => {
     expect(panel).toBeTruthy();
     expectBefore(screen.getByLabelText("Message"), panel!);
     expect(panel).toHaveTextContent(
-      "Choose a workspace before using Hecate Chat tools or External Agent.",
+      "Choose a workspace before using Hecate Chat tools or a coding agent.",
     );
     expect(panel).toHaveTextContent("Choose a workspace, or turn tools off for direct model chat.");
     expect(panel).not.toHaveTextContent("400");
@@ -11312,10 +11321,10 @@ describe("ChatView session title", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
-    expect(screen.getByLabelText("External agent message controls")).toBeDisabled();
+    expect(screen.getByLabelText("Coding agent message controls")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Model" })).toBeDisabled();
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("readonly");
-    expect(screen.getByRole("button", { name: "Stop external agent" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Stop coding agent" })).toBeEnabled();
   });
 
   it("offers a saved unsent message without replacing the current draft", async () => {
@@ -12424,7 +12433,7 @@ describe("ChatView agent approvals", () => {
       activeChatSessionID: sessionID,
       activeChatSession: {
         id: sessionID,
-        title: "External agent",
+        title: "Coding agent",
         agent_id: "codex",
         driver_kind: "acp",
         workspace: "/tmp",
@@ -12435,7 +12444,7 @@ describe("ChatView agent approvals", () => {
       chatSessions: [
         {
           id: sessionID,
-          title: "External agent",
+          title: "Coding agent",
           agent_id: "codex",
           status: "running",
           message_count: 0,

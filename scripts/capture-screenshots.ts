@@ -2508,8 +2508,10 @@ async function main() {
   }, WORKSPACE_KEY);
   await openWorkspace(page, "chats");
   await page.getByRole("region", { name: "Connection options" }).waitFor();
-  await page.waitForSelector("text=Detected locally", { timeout: 5_000 });
-  await page.getByRole("button", { name: "Add Ollama" }).waitFor({ timeout: 5_000 });
+  await page.getByRole("button", { name: "Coding agent", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Cloud model", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Local model", exact: true }).waitFor();
+  await page.getByText(/Detected .*Ollama/).waitFor({ timeout: 5_000 });
   await page.waitForSelector("text=Open Connections", { timeout: 5_000 });
   await snap(page, "chat-empty");
   await page.unroute(missingAgentAdapters);

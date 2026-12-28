@@ -320,7 +320,7 @@ describe("AgentPresetsModal", () => {
     expect(screen.getByLabelText("Allow browser interaction")).not.toBeChecked();
     expect(screen.queryByLabelText("Allowed browser origins")).toBeNull();
     expect(
-      screen.getByText(/External Agents do not receive either browser capability/i),
+      screen.getByText(/Coding agents do not receive either browser capability/i),
     ).toBeInTheDocument();
   });
 

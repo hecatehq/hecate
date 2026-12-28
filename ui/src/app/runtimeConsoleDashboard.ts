@@ -168,8 +168,8 @@ export function deriveSessionState(sessionInfo: SessionResponse["data"] | null):
   const host = sessionInfo.runtime_host;
   const remote = host.operator_access === "remote_supervision";
   const executionBoundary = remote
-    ? `This browser supervises ${host.label}. Files, tasks, and External Agents run on that host.`
-    : `Hecate is running on ${host.label}. Files, tasks, and External Agents run on this host.`;
+    ? `This browser supervises ${host.label}. Files, tasks, and coding agents run on that host.`
+    : `Hecate is running on ${host.label}. Files, tasks, and coding agents run on this host.`;
   const localOnlyActions = host.local_only_actions_available
     ? "Host-local actions are available."
     : "Host-local actions are unavailable.";

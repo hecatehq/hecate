@@ -49,8 +49,8 @@ export function UsageView() {
               Usage
             </div>
             <div style={{ fontSize: 11, color: "var(--t3)", lineHeight: 1.45 }}>
-              Cloud-provider token usage measured by Hecate. Local providers are hidden.
-              External-agent reported usage appears in the active chat.
+              Cloud-provider token usage measured by Hecate. Local providers are hidden. Usage
+              reported by coding agents appears in the active chat.
             </div>
           </div>
         </div>
@@ -200,8 +200,8 @@ function EmptyUsageState() {
         }}
       >
         Send a Hecate-controlled request through a cloud provider to see token usage here. Local
-        models do not spend cloud-provider tokens, and external-agent usage is shown in the chat
-        where it was reported.
+        models do not spend cloud-provider tokens, and coding agent usage is shown in the chat where
+        it was reported.
       </div>
     </div>
   );

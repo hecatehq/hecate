@@ -53,7 +53,7 @@ export function agentApprovalScopeDescription(scope: string, toolKind?: string):
     case "once":
       return "Only this pending request will use the selected ACP option.";
     case "session":
-      return `Matching ${requestKind} requests in this external-agent chat session can reuse this decision.`;
+      return `Matching ${requestKind} requests in this coding agent chat session can reuse this decision.`;
     case "workspace_tool":
       return `Matching ${requestKind} requests in this workspace can reuse this decision.`;
     case "adapter_tool":

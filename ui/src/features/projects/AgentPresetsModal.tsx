@@ -25,7 +25,7 @@ const AGENT_PRESET_SURFACES = [
   { value: "any", label: "All Hecate work" },
   { value: "hecate_chat", label: "Hecate Chat" },
   { value: "hecate_task", label: "Hecate Task" },
-  { value: "external_agent", label: "External Agent" },
+  { value: "external_agent", label: "Coding agent" },
 ];
 const AGENT_PRESET_APPROVAL_POLICIES = [
   { value: "inherit", label: "Use runtime default" },
@@ -514,7 +514,7 @@ export function AgentPresetsModal({
                 access. A temporary profile does not override operating-system or enterprise browser
                 identity or network policy.
                 {!browserUsesNativeSurface &&
-                  " External Agents do not receive either browser capability. Select All Hecate work, Hecate Chat, or Hecate Task to enable them."}
+                  " Coding agents do not receive either browser capability. Select All Hecate work, Hecate Chat, or Hecate Task to enable them."}
                 {!form.toolsEnabled && " Select Allow tools to configure browser capabilities."}
               </div>
               {browserUsesNativeSurface && (
@@ -633,7 +633,7 @@ export function AgentPresetsModal({
                   </select>
                 </label>
                 <label style={presetRoleFieldStyle}>
-                  <span style={presetRoleFieldLabelStyle}>External agent</span>
+                  <span style={presetRoleFieldLabelStyle}>Coding agent</span>
                   <input
                     className="input"
                     value={form.externalAgentKind}
@@ -651,7 +651,7 @@ export function AgentPresetsModal({
                 otherwise-permitted tool call. Block converts agent-loop tool calls that global
                 runtime, mandatory browser, or per-MCP-server policy would otherwise send for
                 approval into denials. Allow never bypasses a stricter gate. Direct Chat turns have
-                no tool calls; External Agents keep their ACP permission controls.
+                no tool calls. Coding agents keep their ACP permission controls.
               </div>
               <div style={presetRoleSubtleTextStyle}>
                 Project memory, context-source, and skill settings activate only through Project

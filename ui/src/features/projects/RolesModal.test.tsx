@@ -222,7 +222,7 @@ describe("RolesModal", () => {
     const destination = screen.getByLabelText("Default destination");
     expect(screen.getByRole("option", { name: "Human" })).toBeTruthy();
     expect(screen.getByRole("option", { name: "Hecate Task" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "External Agent" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Coding agent" })).toBeTruthy();
     fireEvent.change(destination, {
       target: { value: "manual" },
     });

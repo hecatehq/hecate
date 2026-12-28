@@ -763,8 +763,7 @@ export async function mockGatewayAPIs(
         const session = {
           id: `chat-e2e-${chatSequence++}`,
           title:
-            body.title ||
-            (isExternal ? `${adapter?.name || "External agent"} chat` : "Hecate chat"),
+            body.title || (isExternal ? `${adapter?.name || "Coding agent"} chat` : "Hecate chat"),
           agent_id: body.agent_id || "hecate",
           agent_name: adapter?.name || "",
           driver_kind: isExternal ? "acp" : "",
@@ -1062,7 +1061,7 @@ export async function mockGatewayAPIs(
                 {
                   id: `started-${sequence}`,
                   type: "started",
-                  title: `${session.agent_name || "External agent"} started`,
+                  title: `${session.agent_name || "Coding agent"} started`,
                   status: "completed",
                   created_at: now(),
                 },

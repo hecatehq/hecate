@@ -11,7 +11,7 @@ direct-model turns and task-backed tools-on turns with a backing `agent_loop` ta
 Every admitted Chat turn has a stable `turn_id`. Its user and assistant
 messages carry that same identity, and assistant context packets repeat it in
 `refs.turn_id`. A task-backed turn additionally carries `task_id` and `run_id`,
-where `run_id` identifies the backing Task Run. Direct-model and External Agent
+where `run_id` identifies the backing Task Run. Direct-model and coding agent
 turns do not have a Task Run and therefore do not use `run_id`. Consumers must
 not infer a Turn identity from `run_id` when `turn_id` is absent.
 
@@ -29,7 +29,7 @@ Choose **Grok Build** for the unified CLI. Selecting a saved
 
 Open **Teammates** at `/teammates`. Existing links such as
 `/chats?chat=…&message=…` still work. **Conversations** opens by default
-and includes existing Hecate and External Agent sessions. Switch to
+and includes existing Hecate and coding agent sessions. Switch to
 **Profiles** to find someone without leaving your current conversation.
 
 When you return to an open conversation, the sidebar shows its project
@@ -86,27 +86,33 @@ missing, restore it or start fresh.
 
 ## Personal teammate conversations
 
-In **Teammates → No project**, Hecate is ready for your first message
-once you connect a tool-capable model. No other teammate or folder is
-required. If you previously chose a coding agent, use the arrow next to
-the new conversation button to switch back to **Hecate**.
+Open **Teammates → No project**. Hecate is your default assistant.
+Choose what powers it on first use.
 
-1. Choose **Add** beside one detected local app or **Add provider** for
-   another local or cloud connection. When apps share an endpoint, choose
-   the one you started. Saving a provider never sends a message.
-2. Check the model above the message box. If your local app has no models,
-   load one with tool support and choose **Refresh models**. You can change
-   providers here or open **Connections** to review credentials and access.
-3. Send a message. Reopen the conversation to continue with the same files,
-   or choose **New conversation** for a fresh workspace. On a phone,
-   **Back to teammates** opens the conversation list.
+- **Coding agent** uses the selected app's account and billing. Choose
+  **Review** to verify its identity in **Connections**. After approval,
+  return and choose **Select** beside the app, then **Choose folder**.
+  You can **Change folder** or **Change setup** before drafting. Send your
+  first message to start the supervised session. You don't need a model
+  provider. The agent owns this conversation and uses its own settings.
+- **Cloud model** opens the cloud provider picker. Search for your provider,
+  enter its API key and choose a model with tool support.
+- **Local model** shows detected apps on a local runtime. Choose **Add** for
+  the app you started or **Browse local providers** for a custom address.
+  If there are no models, load one with tool support in the app, then choose
+  **Refresh models** in Hecate.
 
-Expand **Work policy · Default** to change Hecate’s permissions before
-starting. To work with someone else, open **Profiles**, choose a
+Both model options use Hecate's managed workspace. Expand **Work policy ·
+Default** to review permissions before sending. Adding a provider or
+selecting an app never sends a message. The menu beside **New conversation**
+lets you switch between Hecate and a coding agent for future conversations.
+
+Reopen a conversation to continue with the same files, or choose **New
+conversation** to start fresh. On a phone, **Back to teammates** opens the
+conversation list. For another teammate, open **Profiles**, choose a
 [teammate](../operator/projects.md#teammates-and-project-rosters), review
 their permissions and select **New conversation**. Named teammates use
-their own policies. External coding agents are also optional. On first
-launch, expand **Use a coding agent instead** to review or select one.
+their own policies.
 
 - If Hecate’s selected policy changes or becomes unavailable, use
   **Refresh work policies** beside the selector. Check the updated permissions
@@ -409,7 +415,7 @@ Look for **Review memory** in place of Send before submitting. For example:
 These are shortcuts, not a model guessing your intent. Use `/remember`,
 `/correct` or `/forget` for unambiguous requests in any language. Other
 wording, such as “Remember to run the tests”, is an ordinary message.
-External Agent chats don't interpret these shortcuts as Hecate memory.
+Coding agent chats don't interpret these shortcuts as Hecate memory.
 
 Check the name and scope. In project chats the **@** picker selects the
 member's **project** notebook, never their personal lessons or shared
@@ -433,7 +439,7 @@ enter a short instruction, optionally choose an expiry in local time, then
 preview and confirm. Closing the preview without confirming saves nothing.
 This saves a private notebook on the connected runtime. Saving or previewing
 a lesson does not send it to a model. Hecate never adopts a suggestion
-or shares a lesson automatically. External Agents do not receive these lessons.
+or shares a lesson automatically. Coding agents do not receive these lessons.
 
 - A personal lesson belongs to this teammate, not just this conversation.
   Leave cross-project reuse off for private details. To approve a general
@@ -483,7 +489,7 @@ or in `ui`, `web`, `app`, `client`, `server`, `frontend`, `backend`, `api`,
 lockfile by name and file type, not contents. There is no background scan,
 new provider call or inference from conversation text. Empty and reused
 workspaces, personal work, retries, follow-ups, schedules, benchmarks and
-External Agents don't contribute.
+Coding agents don't contribute.
 
 A first observation lasts **7 days**. A second distinct Task makes a
 suggestion available for **14 days**; a third can extend that to **30
@@ -559,18 +565,18 @@ whose `surface` is `hecate_chat` or `any`. Hecate stores a narrow immutable
 snapshot on that Hecate-owned session; choosing no preset keeps the existing
 chat behavior. The selected preset is not a live reference: later edits or
 deletion cannot change the session, its prompt behavior, or a backing Task
-created from it. External Agent chats deliberately do not offer this control;
+created from it. Coding agent chats deliberately do not offer this control;
 their adapter owns its native session and configuration.
 
 Chats may also belong to a **Project**. Projects are optional durable identities
 for a work area, not only a codebase; **No project** remains a valid chat scope.
-When a project is selected in the Teammates sidebar, new Hecate and External Agent
+When a project is selected in the Teammates sidebar, new Hecate and coding agent
 chat sessions are created with that `project_id`, and the chat list shows only
 chats for the active project. When an open chat is linked to a project, the chat
 header exposes a compact project shortcut that selects that project and opens
 the Projects workspace.
 
-An External Agent started from the Teammates sidebar uses the selected
+A coding agent started from the Teammates sidebar uses the selected
 project's default folder. If the project has none, choose **Open project**
 and use **Project settings → Add folder → Save settings**. To work outside
 the project, select **No project** and choose a folder. An existing agent
@@ -601,7 +607,7 @@ review card preserves the originating request and chat session id for operator
 inspection and exposes an **Open source chat** action.
 The server makes the project-existence check and chat-session create one
 reserved operation relative to project deletion. This includes both direct chat
-creation and the supervised External Agent chat created while starting a
+creation and the supervised coding agent chat created while starting a
 project assignment. A delete closes new-chat admission before waiting for an
 already reserved create, then removes the completed session during cleanup. A
 not-yet-reserved create whose request predates or overlaps deletion cannot
@@ -613,10 +619,10 @@ also pause and return the same conflict. The same API composition gate covers
 both Hecate and embedded Cairnline project authority without moving portable
 project identity into Hecate storage.
 
-To set up your first model in **Teammates**, choose **Add provider** or
-add a detected local model app. If the provider is already
-configured but has no routable models, load a model in the provider and refresh
-Connections. External Agent sessions use the agent's own model settings.
+Choose **Cloud model** or **Local model** during setup, or open
+**Connections → Add provider** later. If the provider has no routable
+models, load one there and choose **Refresh models**. Coding agent
+sessions use the app's own model settings.
 If models exist but
 the currently selected model is no longer reported by the selected provider
 (for example after changing Ollama models), the composer is blocked with the
@@ -642,8 +648,8 @@ payloads.
 
 The empty state, composer notice and disabled-send copy share a readiness
 check. Follow the suggested action to open **Connections**, choose a workspace,
-use a suggested model or open setup for an External Agent. You don't need to
-choose a folder to start a Personal conversation.
+use a suggested model or open setup for a coding agent. You don't need to
+choose a folder for a model-backed Hecate conversation.
 
 Connections owns the provider repair workflow that backs those chat actions.
 If the chat CTA sends an operator to Connections, the summary card should show
@@ -678,13 +684,13 @@ on, the same text becomes the per-task system prompt for the Hecate-owned
 `AGENTS.md` / `CLAUDE.md` prompts. Once a chat has messages the field is locked
 so historical segments keep the instructions they were created with.
 For new conversations, choose a Work policy or teammate profile with the
-instructions you need. External Agent chats do not use this field because
-each agent owns its configuration. External-agent model, reasoning, and mode
+instructions you need. Coding agent chats do not use this field because
+each agent owns its configuration. Coding agent model, reasoning, and mode
 controls appear near the message composer when the agent exposes them.
-Hecate-managed launch controls can appear before the first External Agent chat
+Hecate-managed launch controls can appear before the first coding agent chat
 session exists when a local agent requires startup choices; the message input
 itself appears only after the chat session has been created.
-External-agent context and reported cost are intentionally shown in the active
+Coding agent context and reported cost are intentionally shown in the active
 chat, not the Usage workspace, because those values are agent-reported and
 only meaningful alongside the session that produced them.
 
@@ -724,7 +730,7 @@ Direct-model turns execute no tools, so there is nothing to approve.
 
 This Chat slice intentionally does **not** carry project-memory or
 context-source policy, project skills, MCP-server selection,
-or External Agent options from a preset. It neither creates nor changes Cairnline
+or coding agent options from a preset. It neither creates nor changes Cairnline
 project, assignment, role, or handoff records. Project-linked chat continues to
 use its separate bounded project prelude and Hecate resolves task execution
 under its normal policy and approval boundaries. Sessions created before the
@@ -762,7 +768,7 @@ retries, and continuations never reread the live files.
 Skills are instructions, not permission grants. Selecting one does not enable
 tools, writes, network access, browser permissions, scripts, or referenced-file
 autoload. Existing role/preset `skill_ids` and Cairnline's project registry remain
-coordination metadata and never implicitly activate bodies. External Agents
+coordination metadata and never implicitly activate bodies. Coding agents
 continue to own their native skill loading; this picker is Hecate-only.
 
 Frozen bodies are private Hecate runtime state, persisted with the Chat and
@@ -823,7 +829,7 @@ per action. Older interaction grants remain click/wait-only. Text reaches page
 scripts and tool-call history; never enter credentials or secrets. Hecate emits
 input/change events but no Enter or submit command; page handlers may still
 cause effects. There is no file upload/download, screenshot, or retained session.
-Private destinations require the separate runtime opt-in. External Agents and
+Private destinations require the separate runtime opt-in. Coding agents and
 remote runtimes do not receive these Hecate tools. See the full
 [browser boundary](agent-runtime.md#browser-capabilities) for network, identity,
 evidence, and cleanup limits.
@@ -854,10 +860,10 @@ cover system prompt presence, prompt-policy notes, transcript count, enabled
 project source metadata (workspace guidance, URLs, notes, local paths, or
 external references), enabled project skill metadata, current active project
 work metadata, accepted project memory, workspace path metadata, Hecate
-task-runtime state, and external-agent session metadata. Hecate-owned project
+task-runtime state, and coding agent session metadata. Hecate-owned project
 chat packets mark bounded project prelude content as included, but mark project
 context-source file bodies as visible-only because those bodies are not loaded
-into chat prompts. External Agent packets mark project memory and source records
+into chat prompts. Coding agent packets mark project memory and source records
 as visible-only and explicitly note that Hecate can show adapter metadata and
 transcript rows it receives but cannot inspect or control the agent's private
 prompt packing. Context packets deliberately do not persist full system prompts,
@@ -902,7 +908,7 @@ If a run reaches that local bound, retry the original text to check delivery,
 or stop the run and send a follow-up; uncertain identities are never evicted.
 Pending/applied/not-applied
 status is projected from durable run artifacts into the transcript. Awaiting
-approval, direct-model, External Agent, and QA turns do not accept live guidance.
+approval, direct-model, coding agent, and QA turns do not accept live guidance.
 Normal submission still enters
 the browser queue and drains in FIFO order after the active turn settles. The
 queue contains prompt and route snapshots only; it is local operator state, not
@@ -957,7 +963,7 @@ Review the selected route before choosing **Start dictation**. Opening
 options never records audio. Press Escape to close the options while idle.
 
 The chat composer can turn speech into editable draft text for Hecate Chat,
-direct-model chat, or an External Agent chat. Dictation is not part of the chat
+direct-model chat, or a coding agent chat. Dictation is not part of the chat
 execution route. The route selector can contain two route classes:
 
 1. **Transcription provider** is the existing cross-browser baseline. The
@@ -1035,7 +1041,7 @@ chunk and stops instead of switching voices if that identity disappears.
 Text-to-speech requires an operator click and no microphone permission.
 
 Read aloud is client playback, independent of the selected model, provider,
-Hecate task, or External Agent adapter. It does not call a Hecate API or persist
+Hecate task, or coding agent adapter. It does not call a Hecate API or persist
 speech state. The client converts only the visible assistant `content` from
 Markdown to speech text. It keeps non-URI link labels and inline code,
 preserves literal JSX/HTML-like source and entity spelling exactly as visible,
@@ -1072,7 +1078,7 @@ Chat attachments have two ownership-specific admission modes:
   first dispatch; a later chat prompt replaces or clears the reference. A
   failure before dispatch does not make the transcript eligible to rehydrate
   that file as prior provider context.
-- An External Agent turn accepts arbitrary non-empty files once its normal
+- A coding agent turn accepts arbitrary non-empty files once its normal
   workspace, adapter, and required launch controls are ready. ACP resource links
   are the baseline. Hecate uses an inline image or embedded resource only when
   the live ACP session reports that capability; otherwise it privately stages
@@ -1118,13 +1124,13 @@ files on one message are limited to 12 MiB. Hecate-owned
 images are also limited to 8000 pixels on either axis and 16 megapixels. Hecate
 checks their magic bytes, declared media type, and decoded dimensions, fully
 decodes the bounded image, then records a server-generated id and SHA-256
-digest. External Agent files retain their bounded bytes and declared media type
+digest. Coding agent files retain their bounded bytes and declared media type
 without being interpreted as active content by the operator UI. The composer
 supports file selection, drop, and browser/webview-provided clipboard files.
 The current Windows/Linux desktop Ctrl+V fallback reads text only; use the file
 picker or drop for file input on those desktop hosts. An attachment-bearing draft cannot be
-queued while the chat is busy. Switching between Hecate Tools modes or into an
-External Agent keeps compatible drafts; switching into a Hecate route that
+queued while the chat is busy. Switching between Hecate Tools modes or into a
+coding agent keeps compatible drafts; switching into a Hecate route that
 cannot accept every selected file remains blocked.
 Because the browser keeps those local `File` drafts in memory only, it also
 requests confirmation before a page reload or close would discard them. On
@@ -1200,7 +1206,7 @@ During unconfirmed message admission the control is withheld. It
 reappears on the server path only after a non-empty session ID is bound and an
 authoritative busy snapshot confirms admission. The composer announces stopping
 progress as a polite live status and uses mode-specific labels for direct model,
-task-backed, and External Agent turns.
+task-backed, and coding agent turns.
 
 After server admission, a successful Stop response means only that cancellation
 was signalled. Its point-in-time session body may still be non-terminal. The UI
@@ -1327,7 +1333,7 @@ A separate process-wide two-slot External file-turn gate bounds attachment
 claim, hydration, private staging, and the synchronous ACP prompt lifetime
 across workspaces. Saturation returns
 `429 chat.external_file_turn_busy` with `Retry-After: 1` before claiming a
-draft or mutating the transcript. Text-only External Agent turns do not consume
+draft or mutating the transcript. Text-only coding agent turns do not consume
 this slot.
 
 ```mermaid
@@ -1352,9 +1358,9 @@ flowchart LR
     AgentLoop -->|"atomic final-route record before I/O"| TaskFence["Durable rich-input dispatch fence"]
     TaskFence -->|"exact route on retry"| Provider
     AgentLoop -->|"artifact marker; no file body"| TaskArtifacts["Task conversation artifacts"]
-    API -->|"External Agent files"| ExternalGate["External file-turn admission"]
+    API -->|"Coding agent files"| ExternalGate["Coding agent file admission"]
     ExternalGate -->|"claim drafts"| Bodies
-    Transcript -->|"External Agent turn"| ACP["Live ACP session capabilities"]
+    Transcript -->|"Coding agent turn"| ACP["Live ACP session capabilities"]
     Bodies -->|"inline/embedded when supported"| ACP
     Bodies -->|"baseline fallback"| Resource["Private staged resource link"]
     Resource --> ACP
@@ -1362,18 +1368,18 @@ flowchart LR
     Bodies -->|"guarded content GET"| Preview["Image preview or explicit file download"]
 ```
 
-External Agent sessions may expose ACP-advertised `available_commands` on the
+Coding agent sessions may expose ACP-advertised `available_commands` on the
 session snapshot. This is the latest complete, provider-owned replacement
 snapshot, not a Hecate command registry: it can contain aliases or
 workspace-provided commands, and an explicit empty list clears older hints. A
 live ACP notification takes precedence over an older session-create,
 prompt-result, or config-result snapshot. These are agent-native slash command
 hints, not Hecate project commands; selecting one still sends ordinary prompt
-text to the external agent. The operator UI may show these hints while the
+text to the coding agent. The operator UI may show these hints while the
 composer starts with `/`; choosing a hint only inserts the slash command text.
 Hecate-owned chat commands are separate local shortcuts and must still route
 through Hecate's proposal, validation, and operator-apply boundaries.
-The composer picker labels command provenance as **External Agent** for
+The composer picker labels command provenance as **Coding agent** for
 ACP-advertised external commands, **Private memory** for teammate notebooks,
 **Project** for Hecate-owned project proposal
 shortcuts, and **Hecate** for local navigation/runtime shortcuts.
@@ -1381,7 +1387,7 @@ shortcuts, and **Hecate** for local navigation/runtime shortcuts.
 ### Hecate-owned chat commands
 
 Hecate-owned commands are local UI shortcuts in Hecate Chat. They are not ACP
-commands and they do not run when submitted to an External Agent chat. Project
+commands and they do not run when submitted to a coding agent chat. Project
 commands draft Project Assistant proposals; navigation commands open Hecate UI
 surfaces without sending a chat message.
 
@@ -1391,7 +1397,7 @@ and accepted project memory excerpts. Roots and skills are metadata only: the
 chat path does not read root files or inject `SKILL.md` bodies. When Cairnline
 is the configured read source, that prelude and its context-packet metadata are
 assembled from the active embedded or sidecar Cairnline project graph rather
-than requiring a native Hecate project row. External Agent sessions may share
+than requiring a native Hecate project row. Coding agent sessions may share
 the same project filter and sidebar scope, but their prompt packing remains
 agent-owned and does not receive this Hecate prelude.
 
@@ -1411,7 +1417,7 @@ agent-owned and does not receive this Hecate prelude.
 | `/status`             | Hecate Chat is open                     | Opens the chat settings/status details panel.                               |
 | `/task`               | Hecate Chat is open                     | Opens the active task when one exists; otherwise opens the Tasks workspace. |
 | `/project`            | Hecate Chat is linked to a project      | Opens the linked project in Projects.                                       |
-| `/connections`        | Hecate Chat is open with app navigation | Opens Connections for provider/model and External Agent setup.              |
+| `/connections`        | Hecate Chat is open with app navigation | Opens Connections for provider/model and coding agent setup.                |
 | `/context`            | Hecate Chat is open                     | Opens the chat context/settings panel without sending a chat message.       |
 | `/compact`            | Hecate Chat is open                     | Compacts older Hecate-owned transcript context without sending a message.   |
 
@@ -1431,7 +1437,7 @@ the UI intentionally renders both as one stable **Managed workspace** choice
 until their lifecycles differ. Existing `ephemeral` sessions retain that API
 intent while showing the same managed choice. Git-worktree provisioning can be
 added behind the managed-workspace contract without changing the operator
-choice. External Agent chats do not expose this control: their ACP sessions
+choice. Coding agent chats do not expose this control: their ACP sessions
 always own the selected workspace in place.
 
 New teammate conversations always use a persistent managed workspace.
@@ -1586,7 +1592,7 @@ instead of split across two execution-mode values:
   commits, separate bounded windows create the running assistant, attach
   task/run ownership, and settle terminal assistant/session state.
   Direct-model execution remains request-bound and persists a cancelled terminal
-  assistant after disconnect. An External Agent turn becomes server-owned once
+  assistant after disconnect. A coding agent turn becomes server-owned once
   its running assistant row is durable: losing the message POST or session SSE
   connection ends only that response/stream, while ACP execution, approvals,
   streaming persistence, and terminal settlement continue. The operator can
@@ -1599,7 +1605,7 @@ instead of split across two execution-mode values:
   chat watcher and terminalizes the chat turn; it does not cancel the
   orchestrator-owned Task. A Task that remains active, including one awaiting
   approval, stays visible and independently cancellable in Tasks. In-flight
-  External Agent turns are not resumed after a Hecate process restart; startup
+  coding agent turns are not resumed after a Hecate process restart; startup
   reconciliation marks their running assistant interrupted. Replaying the key
   observes the durable turn and never launches another provider, task, or ACP
   dispatch.
@@ -1643,9 +1649,9 @@ instead of split across two execution-mode values:
   controls may be ACP-owned session options or Hecate-managed launch options;
   they stay separate from Hecate provider/model routing.
 
-External Agent sessions persist Hecate's operator-facing shell plus the
+Coding agent sessions persist Hecate's operator-facing shell plus the
 agent-owned native session handle. Listing chat sessions does not start or
-reattach agents. Opening a single External Agent session, or subscribing to
+reattach agents. Opening a single coding agent session, or subscribing to
 its stream, attempts to load the stored ACP session handle so Hecate can refresh
 agent controls before the next prompt. If the agent cannot restore that
 native session, the transcript still opens from Hecate's store; the next send or
@@ -1654,8 +1660,8 @@ Opening a chat never silently replaces the stored native session handle with a
 fresh agent session.
 
 The chat session API shape used by the operator UI is in
-[`runtime-api.md`](runtime-api.md#get-hecatev1chatsessions), and external-agent
-behavior is in [External Agents](external-agents.md).
+[`runtime-api.md`](runtime-api.md#get-hecatev1chatsessions), and coding agent
+behavior is in [Coding agents](external-agents.md).
 
 ## Activity rendering
 
@@ -1743,7 +1749,7 @@ tracked Gitlinks, or a changed snapshot leave `discard.available=false`.
 For an available discard, Hecate first closes and drains the owning chat's
 session lifecycle, then attempts an exclusive closure in the shared
 process-local workspace registry. The registry treats canonical parent and
-child roots as overlapping, so active task admission/execution, External Agent
+child roots as overlapping, so active task admission/execution, coding agent
 turns and live ACP terminals, task-patch apply/revert, or an operator terminal
 on either root blocks the discard. A live ACP terminal keeps its own writer
 lease after its creating turn settles and releases it only after exit is
