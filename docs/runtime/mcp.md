@@ -2,7 +2,7 @@
 
 Hecate participates in MCP (Model Context Protocol) on both sides:
 
-1. **Hecate as MCP server** — exposes Hecate's task, chat-session, and observability surfaces to MCP-aware clients (Claude Desktop, Grok Build, Zed). Operators control the agent runtime from inside their editor.
+1. **Hecate as MCP server** — connect a local bot to one project's read-only guide, or give a trusted operator client access to tasks, approvals and observability.
 2. **Hecate as MCP client** — `agent_loop` tasks can configure external MCP servers whose tools become callable to the LLM alongside Hecate's built-ins. Lets an agent use, say, the GitHub MCP server (to open PRs) or the filesystem MCP server (typed file access) without baking those into Hecate itself.
 
 Both sides speak [MCP spec](https://modelcontextprotocol.io/) `2025-11-25`.
@@ -10,7 +10,8 @@ Both sides speak [MCP spec](https://modelcontextprotocol.io/) `2025-11-25`.
 ## Contents
 
 - [Hecate as MCP server](#hecate-as-mcp-server) — expose Hecate to Claude Desktop / Grok Build / Zed
-  - [What's available](#whats-available)
+  - [Read-only bot guide](#read-only-bot-guide)
+  - [Operator tools](#operator-tools)
   - [Resources](#resources)
   - [Prompts](#prompts)
   - [Local scenarios and built-in presets](#local-scenarios-and-built-in-presets)
@@ -35,12 +36,91 @@ Both sides speak [MCP spec](https://modelcontextprotocol.io/) `2025-11-25`.
 
 ## Hecate as MCP server
 
-The server runs as a subcommand of the `gateway` binary on stdio, talking back to a running gateway over its public REST API. Operators add it to their MCP client's config, and the agent runtime surfaces become callable from inside the editor.
-When the gateway is started with `HECATE_RUNTIME_TOKEN`, set the same environment variable on the MCP server entry so it can send `X-Hecate-Runtime-Token` to `/hecate/v1/*`.
+Run Hecate first. A local MCP client can then start a second `hecate`
+process over stdio. Choose the command according to what that client needs.
 
-### What's available
+### Read-only bot guide
 
-Seven tools — four reads and three writes:
+Use `hecate mcp bot` when a bot should answer questions such as “Do any
+reviews need follow-up?” without seeing the underlying work.
+
+1. In the web app, open **Projects**, select a project and copy the value
+   of `project` from the URL. Replace `proj_example` below with that ID.
+2. Preview what the bot will see. This reads the running project once,
+   prints the guide and exits. It makes no model calls.
+
+   ```sh
+   hecate mcp bot --project proj_example --preview
+   ```
+
+3. In a trusted local MCP client, configure the same command without
+   `--preview`. For clients that use an `mcpServers` map, add this entry.
+
+   ```json
+   {
+     "mcpServers": {
+       "hecate-project": {
+         "command": "hecate",
+         "args": ["mcp", "bot", "--project", "proj_example"]
+       }
+     }
+   }
+   ```
+
+The client receives instructions generated from the registered tools during
+[initialization](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult).
+Clients that ignore instructions can still discover the tools with
+`tools/list`. Both tools take `{}`. Neither accepts a project override.
+
+| Tool                 | What the bot receives                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `get_started`        | The same guide as the preview, with the current counts, access limits, tool descriptions and a suggested next step. |
+| `get_project_status` | The selected project ID, number of reviews needing follow-up and number of pending handoffs.                        |
+
+Both results include the same three fields in `structuredContent` —
+`project_id`, `review_follow_up_count` and `pending_handoff_count`.
+The counts come from [project health](runtime-api.md#get-hecatev1projectsidhealth).
+They describe review artifacts and handoffs. They do not measure outstanding
+tool approvals. Project names, descriptions, attention items, files, messages,
+credentials and raw gateway errors stay out of both results.
+
+```mermaid
+sequenceDiagram
+    participant Client as Local bot client
+    participant Bot as Hecate project bot
+    participant Runtime as Local Hecate runtime
+    Client->>Bot: Initialize
+    Bot-->>Client: Guide to the registered read tools
+    Client->>Bot: get_started or get_project_status
+    Bot->>Runtime: Read health for the configured project
+    alt Runtime accepts the request and project ID matches
+        Bot-->>Client: Current counts and requested guidance
+    else Access denied or project unavailable
+        Bot-->>Client: Error without cached results
+    end
+```
+
+**Connection boundary.** Bot mode uses a separate tool registry. It exposes
+no operator tools, resources or prompts. It checks project health on every
+call. Stop the process to disconnect, or restart with a different project ID
+to switch projects. If the project is deleted or the runtime rejects its
+credentials, the next call fails.
+
+The default runtime is `http://127.0.0.1:8765`. For another port, set
+`HECATE_BASE_URL` to an HTTP or HTTPS origin with a literal loopback IP.
+Redirects and hostnames are rejected. If the runtime requires
+`HECATE_RUNTIME_TOKEN`, supply it through the trusted local process environment.
+That token grants runtime-wide access. Keep it out of prompts, shared client
+configuration and remote services. The tool restriction applies only to
+this stdio connection. A local host with access to the token can still call
+the runtime directly. This command does not create a remote connector or
+a per-bot credential.
+
+### Operator tools
+
+`hecate mcp serve` exposes four reads and three writes. Use it only with
+trusted operator clients. If your gateway requires `HECATE_RUNTIME_TOKEN`,
+set it in the server process environment.
 
 | Tool                       | Kind                            | Description                                                                                                                             |
 | -------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,7 +184,7 @@ Preset configuration should be persisted like any other preset setting.
 | `security`      | Review local safety posture.            | Security warnings, grants, credential/config health, bootstrap-key health, bind-address checks, revoke grants.                 | Read-heavy with narrowly guarded writes. Revocation is destructive and should require confirmation. |
 | `support`       | Prepare a bug report or support bundle. | Version info, redacted config summary, recent errors, adapter/provider probes, redacted support bundle.                        | Must redact secrets and sensitive request bodies before returning or writing bundle contents.       |
 
-The server currently behaves closest to `operator`: all seven initial tools are
+The `hecate mcp serve` command behaves closest to `operator`: all seven initial tools are
 registered, with MCP annotations distinguishing read-only, write, destructive,
 and idempotent operations. Preset-scoped tool selection is roadmap work.
 
@@ -123,7 +203,7 @@ Each tool declares MCP `annotations` so clients know whether to auto-approve inv
 
 ### Configure it
 
-The MCP server is a stdio subprocess. One environment variable controls where it talks:
+The following examples configure **operator access**, including approval decisions. For read-only project counts, use the [bot guide](#read-only-bot-guide).
 
 | Variable          | Default                 | Notes                             |
 | ----------------- | ----------------------- | --------------------------------- |
@@ -176,7 +256,7 @@ Expected output: two JSON-RPC responses on stdout (initialize result + tools lis
 
 - **Protocol version**: `2025-11-25` (current MCP revision). We track the breaking-change-free surface and adopt the additive bits that improve client UX (`title`, `annotations`, server `description`, input-validation-as-tool-error). Negotiation downgrades to whatever the client speaks.
 - **Transport**: stdio with newline-delimited JSON-RPC 2.0 messages. Streamable HTTP is on the roadmap.
-- **Capabilities declared**: `tools`, `resources`, and `prompts`. Sampling, elicitation, and the new task primitive land later.
+- The operator server declares `tools`, `resources` and `prompts`. The project bot declares only `tools`.
 
 ---
 

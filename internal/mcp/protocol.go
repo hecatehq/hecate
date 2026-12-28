@@ -170,6 +170,7 @@ type ClientInfo struct {
 // is not declared (we don't emit MCP-formatted log notifications yet);
 // host stderr from the subprocess instead.
 type InitializeResult struct {
+	Instructions    string             `json:"instructions,omitempty"`
 	ProtocolVersion string             `json:"protocolVersion"`
 	Capabilities    ServerCapabilities `json:"capabilities"`
 	ServerInfo      ServerInfo         `json:"serverInfo"`
@@ -272,8 +273,7 @@ type CallToolParams struct {
 }
 
 // CallToolResult is the body of the tools/call response. MCP allows
-// rich content blocks (text, image, resource); we emit text-only
-// because every tool we ship returns string output.
+// text blocks alongside a machine-readable structured result.
 type CallToolResult struct {
 	Content []ContentBlock `json:"content"`
 	// StructuredContent is the MCP structuredContent field, kept raw so

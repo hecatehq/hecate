@@ -4496,6 +4496,11 @@ The five-item cap is applied after the server's attention derivation order. The
 summary reports returned, available, omitted, and limit counts so clients can
 show when lower-priority attention rows are hidden.
 
+The [local MCP bot guide](mcp.md#read-only-bot-guide) reads this endpoint
+on every tool call. It verifies `data.project_id` and projects only that ID,
+`summary.review_follow_up_count` and `summary.pending_handoff_count`.
+It never forwards the attention rows.
+
 ```json
 {
   "object": "project_health",

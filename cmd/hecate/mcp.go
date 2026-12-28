@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"strings"
@@ -27,12 +28,9 @@ import (
 // surface. Operators add this to Claude Desktop / Cursor / Zed by
 // pointing their `mcpServers` config at the hecate binary.
 func runMCPServer(commandName string) {
-	baseURL := strings.TrimSpace(os.Getenv("HECATE_BASE_URL"))
-	if baseURL == "" {
-		baseURL = "http://127.0.0.1:8765"
-	}
+	baseURL := mcpBaseURL()
 	srv := server.NewServer("hecate", version.Version)
-	srv.SetDescription("Hecate gateway: read-only inspection of tasks, chat sessions, and recent traffic.")
+	srv.SetDescription("Hecate operator tools can inspect tasks and traffic, create tasks, resolve approvals and cancel runs.")
 	client := server.NewGatewayClient(baseURL)
 	client.SetRuntimeToken(os.Getenv("HECATE_RUNTIME_TOKEN"))
 	server.RegisterDefaultTools(srv, client)
@@ -57,4 +55,29 @@ func runMCPServer(commandName string) {
 		fmt.Fprintln(os.Stderr, commandName+": "+err.Error())
 		os.Exit(1)
 	}
+}
+
+func mcpBaseURL() string {
+	if value := strings.TrimSpace(os.Getenv("HECATE_BASE_URL")); value != "" {
+		return value
+	}
+	return "http://127.0.0.1:8765"
+}
+
+func runProjectBot(parent context.Context, in io.Reader, out io.Writer, projectID string, preview bool) error {
+	bot, err := server.NewProjectBot(version.Version, mcpBaseURL(), os.Getenv("HECATE_RUNTIME_TOKEN"), projectID)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(parent, syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if preview {
+		guide, err := bot.Preview(ctx)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(out, guide)
+		return err
+	}
+	return bot.Serve(ctx, in, out)
 }

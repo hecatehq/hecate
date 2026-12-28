@@ -114,7 +114,7 @@ func TestCLI_BareCommandRunsInteractiveShellUntilQuit(t *testing.T) {
 	}
 }
 
-func TestCLI_MCPHelpListsServeOnly(t *testing.T) {
+func TestCLI_MCPHelpListsOperatorAndBot(t *testing.T) {
 	t.Parallel()
 
 	var stdout bytes.Buffer
@@ -127,8 +127,10 @@ func TestCLI_MCPHelpListsServeOnly(t *testing.T) {
 	}
 
 	help := stdout.String()
-	if !strings.Contains(help, "serve") {
-		t.Fatalf("mcp help output does not contain serve:\n%s", help)
+	for _, want := range []string{"serve", "bot", "read-only", "write tools"} {
+		if !strings.Contains(help, want) {
+			t.Fatalf("mcp help output does not contain %q:\n%s", want, help)
+		}
 	}
 	if strings.Contains(help, "acp") {
 		t.Fatalf("mcp help output contains acp:\n%s", help)
@@ -148,5 +150,22 @@ func TestCLI_LegacyMCPServerCommandIsHidden(t *testing.T) {
 	}
 	if !legacy.Hidden {
 		t.Fatal("legacy mcp-server command should be hidden from help")
+	}
+}
+
+func TestCLI_BotRequiresOneProject(t *testing.T) {
+	for _, args := range [][]string{
+		{"bot"}, {"bot", "--preview"}, {"bot", "--project="},
+		{"bot", "--project", "proj_test", "proj_other"},
+		{"serve", "--project", "proj_test"},
+	} {
+		var stdout bytes.Buffer
+		cmd := newRootCommand()
+		cmd.SetArgs(append([]string{"mcp"}, args...))
+		cmd.SetIn(strings.NewReader(""))
+		cmd.SetOut(&stdout)
+		if err := cmd.Execute(); err == nil || stdout.Len() != 0 {
+			t.Fatalf("%v should fail without exposing tools, got %v, %q", args, err, stdout.String())
+		}
 	}
 }

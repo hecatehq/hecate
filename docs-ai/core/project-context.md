@@ -542,7 +542,7 @@ internal/storage/          SQLite/Postgres SQL clients + dialect helpers
 internal/retention/        retention worker (subsystems: traces, usage_events, audit,
                              provider_history, model_call_events,
                              chat_approvals)
-internal/mcp/              stdio MCP server (read tools + write tools)
+internal/mcp/              stdio MCP server (operator tools or a read-only project bot)
 internal/agentadapters/    ACP/process adapters for Codex, Claude Code, Grok Build,
                              and Gemini CLI
 internal/acpserver/        local ACP agent bridge: ACP sessions to native tasks/runs

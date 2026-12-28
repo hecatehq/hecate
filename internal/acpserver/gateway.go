@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
-	"time"
+
+	"github.com/hecatehq/hecate/internal/localruntime"
 )
 
 const (
@@ -32,14 +32,14 @@ type HTTPRuntime struct {
 
 // NewHTTPRuntime validates and constructs a local Hecate runtime client.
 func NewHTTPRuntime(baseURL, runtimeToken string) (*HTTPRuntime, error) {
-	normalized, err := loopbackBaseURL(baseURL)
+	normalized, err := localruntime.Origin(baseURL)
 	if err != nil {
 		return nil, err
 	}
 	return &HTTPRuntime{
 		baseURL:      normalized,
 		runtimeToken: strings.TrimSpace(runtimeToken),
-		httpClient:   newHTTPClient(),
+		httpClient:   localruntime.NewHTTPClient(),
 	}, nil
 }
 
@@ -47,7 +47,7 @@ func NewHTTPRuntime(baseURL, runtimeToken string) (*HTTPRuntime, error) {
 // callers always use the redirect-blocking local-runtime client above.
 func (r *HTTPRuntime) setHTTPClient(client *http.Client) {
 	if client == nil {
-		r.httpClient = newHTTPClient()
+		r.httpClient = localruntime.NewHTTPClient()
 		return
 	}
 	r.httpClient = client
@@ -156,7 +156,7 @@ func (r *HTTPRuntime) do(ctx context.Context, method, endpoint string, body any,
 
 	client := r.httpClient
 	if client == nil {
-		client = newHTTPClient()
+		client = localruntime.NewHTTPClient()
 	}
 	response, err := client.Do(req)
 	if err != nil {
@@ -174,48 +174,6 @@ func (r *HTTPRuntime) do(ctx context.Context, method, endpoint string, body any,
 		return fmt.Errorf("decode Hecate response: %w", err)
 	}
 	return nil
-}
-
-func newHTTPClient() *http.Client {
-	return &http.Client{
-		Timeout: 30 * time.Second,
-		// Never follow a runtime redirect. A loopback base URL is a security
-		// boundary: forwarding its runtime token and editor workspace intent to
-		// a redirect target would defeat the local-only ACP contract.
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-}
-
-func loopbackBaseURL(raw string) (string, error) {
-	value := strings.TrimSpace(raw)
-	if value == "" {
-		return "", errors.New("HECATE_BASE_URL is required")
-	}
-	u, err := url.Parse(value)
-	if err != nil {
-		return "", fmt.Errorf("parse HECATE_BASE_URL: %w", err)
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return "", errors.New("HECATE_BASE_URL must use http or https")
-	}
-	if u.User != nil || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
-		return "", errors.New("HECATE_BASE_URL must be a plain loopback origin")
-	}
-	if !isLoopbackHost(u.Hostname()) {
-		return "", fmt.Errorf("HECATE_BASE_URL host %q is not loopback; ACP editor workspaces require a local Hecate runtime", u.Hostname())
-	}
-	return strings.TrimRight(u.String(), "/"), nil
-}
-
-func isLoopbackHost(host string) bool {
-	// Do not accept a hostname such as localhost here. A default HTTP
-	// transport resolves hostnames at dial time, so a hostile DNS answer could
-	// receive the runtime token and editor prompt after this preflight check.
-	// Literal loopback addresses have no resolver race.
-	ip := net.ParseIP(strings.TrimSpace(host))
-	return ip != nil && ip.IsLoopback()
 }
 
 func taskPath(taskID string, suffix string) string {

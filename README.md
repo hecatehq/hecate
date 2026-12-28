@@ -96,6 +96,12 @@ Choose a member when starting a project conversation. You can then
 [set a background goal](docs/runtime/chat-sessions.md#background-goals)
 or follow a run in **Tasks**.
 
+Want a local bot to check for pending handoffs or reviews? Preview the
+[read-only bot guide](docs/runtime/mcp.md#read-only-bot-guide) with
+`hecate mcp bot --project proj_example --preview`. Replace `proj_example`
+with the project ID from the URL. Hecate generates the guide from the
+tools the bot can call.
+
 ![Project overview with a pending review and a link to the work item](docs/screenshots/projects.png)
 
 ### Where work runs
