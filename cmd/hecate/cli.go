@@ -92,12 +92,26 @@ func newMCPCommand() *cobra.Command {
 	}
 	mcp.AddCommand(&cobra.Command{
 		Use:   "serve",
-		Short: "Start the Hecate MCP server over stdio",
+		Short: "Start the operator MCP server with read and write tools",
 		Args:  cobra.NoArgs,
 		Run: func(cmd *cobra.Command, args []string) {
 			runMCPServer("hecate mcp serve")
 		},
 	})
+	var projectID string
+	var preview bool
+	bot := &cobra.Command{
+		Use:     "bot --project ID",
+		Short:   "Connect a bot to one project's read-only guide over stdio",
+		Example: "  hecate mcp bot --project proj_example --preview",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runProjectBot(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), projectID, preview)
+		},
+	}
+	bot.Flags().StringVar(&projectID, "project", "", "project ID from the Hecate project URL (required)")
+	bot.Flags().BoolVar(&preview, "preview", false, "print the guide the bot would receive and exit")
+	mcp.AddCommand(bot)
 	return mcp
 }
 

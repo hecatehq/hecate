@@ -72,12 +72,7 @@ func (c *GatewayClient) do(ctx context.Context, method, path string, query url.V
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Accept", "application/json")
-	if c.RuntimeToken != "" {
-		req.Header.Set("X-Hecate-Runtime-Token", c.RuntimeToken)
-	}
-
-	resp, err := c.HTTPClient.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
 		return fmt.Errorf("call %s %s: %w", method, u, err)
 	}
@@ -98,6 +93,15 @@ func (c *GatewayClient) do(ctx context.Context, method, path string, query url.V
 		return fmt.Errorf("decode response: %w", err)
 	}
 	return nil
+}
+
+func (c *GatewayClient) send(req *http.Request) (*http.Response, error) {
+	req.Header.Set("Accept", "application/json")
+	if c.RuntimeToken != "" {
+		req.Header.Set("X-Hecate-Runtime-Token", c.RuntimeToken)
+	}
+
+	return c.HTTPClient.Do(req)
 }
 
 // cleanQuery drops empty values — callers pass "" for optional

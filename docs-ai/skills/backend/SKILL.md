@@ -322,7 +322,14 @@ The seven-step chain spans `pkg/types/` → `internal/api/` → `internal/provid
 
 ### Add an MCP tool
 
-`internal/mcp/server/tools.go`:
+For the read-only project bot, use `internal/mcp/server/bot.go`. Keep its
+registry separate from all operator tools, resources and prompts. Generate
+instructions and the CLI preview from the registered descriptors. Scope
+reads at process launch and verify the project and allowed counters on each
+call. Keep user-authored text and raw upstream errors out of the guide.
+Cover discovery, preview parity and loss of access in `e2e/mcp_bot_test.go`.
+
+For the operator server in `internal/mcp/server/tools.go`, follow these steps.
 
 1. Append a `s.RegisterTool(...)` call in `RegisterDefaultTools` with `Annotations` set (`ReadOnlyHint`, `DestructiveHint`, `IdempotentHint` as appropriate).
 2. Add a `<name>Handler` returning `ToolHandler` further down.

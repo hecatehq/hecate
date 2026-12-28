@@ -22,10 +22,11 @@ import (
 // the parent process kills us, we exit. That matches how Claude
 // Desktop / Cursor / Zed manage MCP subprocesses today.
 type Server struct {
-	info      mcp.ServerInfo
-	tools     toolRegistry
-	resources resourceRegistry
-	prompts   promptRegistry
+	instructions string
+	info         mcp.ServerInfo
+	tools        toolRegistry
+	resources    resourceRegistry
+	prompts      promptRegistry
 
 	// Mutex guards writes to the output stream — multiple goroutines
 	// produce responses concurrently and JSON-RPC framing requires an
@@ -234,6 +235,7 @@ func (s *Server) handleInitialize(req *mcp.Request) (any, *mcp.RPCError) {
 	// reply with our own — clients are expected to negotiate down if
 	// they support multiple versions.
 	return mcp.InitializeResult{
+		Instructions:    s.instructions,
 		ProtocolVersion: mcp.DeclaredProtocolVersion,
 		Capabilities:    s.capabilities(),
 		ServerInfo:      s.info,
@@ -376,10 +378,7 @@ type toolRegistry struct {
 	byName map[string]registeredTool
 }
 
-// list returns descriptors in registration order. We use a separate
-// `order` slice rather than relying on map iteration so the wire
-// output is stable across runs — clients cache lists and a churning
-// order would invalidate caches needlessly.
+// list returns the same name-sorted descriptors for discovery and guides.
 func (r toolRegistry) list() []mcp.Tool {
 	out := make([]mcp.Tool, 0, len(r.byName))
 	for _, t := range r.byName {
