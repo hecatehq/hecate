@@ -1,0 +1,129 @@
+.teammate-start,
+.teammate-intro {
+  margin: 0 auto;
+  padding: clamp(20px, 5vh, 44px) 16px 12px;
+  max-width: 680px;
+}
+
+.teammate-start {
+  max-width: 500px;
+  padding-top: clamp(16px, 6vh, 76px);
+}
+
+.teammate-start-title {
+  color: var(--t0);
+  font-size: clamp(21px, 2.4vw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  text-align: center;
+  margin: 0;
+}
+
+.teammate-start > h1 {
+  margin-bottom: 22px;
+}
+
+.teammate-choice-caption,
+.teammate-choice-action,
+.teammate-choice-icon {
+  display: flex;
+  align-items: center;
+}
+
+.teammate-choice {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: var(--t0);
+  text-align: left;
+  padding: 10px 8px;
+  overflow-wrap: anywhere;
+}
+
+.teammate-choice:not(:disabled):hover,
+.teammate-choice:focus-visible {
+  background: var(--bg2);
+}
+
+.teammate-choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.teammate-choice strong {
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.teammate-choice small,
+.teammate-choice-caption {
+  font-size: 12px;
+  color: var(--t2);
+  line-height: 1.45;
+}
+
+.teammate-choice small {
+  display: block;
+  margin-top: 2px;
+}
+
+.teammate-choice-caption {
+  justify-content: space-between;
+  margin: 14px 0 2px;
+  padding: 10px 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.teammate-choice-icon {
+  justify-content: center;
+  height: 32px;
+  background: var(--teal-bg);
+  border-radius: var(--radius);
+  color: var(--teal);
+}
+
+.teammate-start > .teammate-connections {
+  display: flex;
+  margin: 18px auto 0;
+  color: var(--t2);
+}
+
+.teammate-choice-action {
+  gap: 4px;
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+/* Balance the ready first message above the fold. A short window or an
+   on-screen keyboard needs the full height for the editor and its controls. */
+@media (min-height: 560px) {
+  .teammate-welcome::after {
+    content: "";
+    flex: 1;
+  }
+
+  .teammate-welcome .teammate-transcript > .cross-surface-focus-target {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .teammate-welcome .teammate-intro {
+    margin-top: auto;
+    padding: 8px 16px;
+  }
+
+  .teammate-welcome .chat-composer {
+    background: transparent !important;
+    border-top: none !important;
+  }
+}

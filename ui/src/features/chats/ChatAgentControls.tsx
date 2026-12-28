@@ -186,7 +186,7 @@ export function NewChatAgentButton({
             borderRadius: 0,
             justifyContent: "center",
             minHeight: 30,
-            padding: "4px 12px",
+            padding: "4px 5px",
             background: createDisabled ? "var(--bg3)" : "transparent",
             color: createDisabled ? "var(--t3)" : "var(--accent-fg)",
             cursor: createDisabled ? "not-allowed" : undefined,

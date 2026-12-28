@@ -396,7 +396,10 @@ export function ChatTranscript({
   ]);
 
   return (
-    <div style={{ flex: 1, overflow: "hidden", position: "relative" }}>
+    <div
+      className="teammate-transcript"
+      style={{ flex: 1, overflow: "hidden", position: "relative" }}
+    >
       <div aria-atomic="true" aria-live="polite" style={VISUALLY_HIDDEN_STATUS_STYLE}>
         {readAloud.announcement}
       </div>

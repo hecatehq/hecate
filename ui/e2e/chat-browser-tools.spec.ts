@@ -163,6 +163,7 @@ test("previews and freezes Hecate Chat browser grants before browser approval", 
     await route.fallback();
   });
 
+  await page.getByRole("button", { name: "Work policy · Default" }).click();
   const policySelect = page.getByRole("combobox", {
     name: "Personal teammate · Work policy",
   });

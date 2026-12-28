@@ -4704,122 +4704,10 @@ describe("ChatView input", () => {
     expect(screen.queryByText("No models discovered")).toBeNull();
     expect(screen.queryByText("Routing is blocked because no models are available.")).toBeNull();
     expect(screen.queryByText("Detected locally")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Add selected/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add Ollama" })).toBeNull();
   });
 
-  it("quick-adds all installed local providers from the model empty state", async () => {
-    vi.mocked(discoverLocalProviders).mockResolvedValueOnce({
-      object: "local_provider_discovery",
-      data: [
-        {
-          preset_id: "ollama",
-          name: "Ollama",
-          base_url: "http://127.0.0.1:11434/v1",
-          probe_url: "http://127.0.0.1:11434/api/tags",
-          status: "installed",
-          command: "ollama",
-          command_available: true,
-          command_path: "/usr/local/bin/ollama",
-          http_available: false,
-          model_count: 0,
-          models: [],
-        },
-        {
-          preset_id: "lmstudio",
-          name: "LM Studio",
-          base_url: "http://127.0.0.1:1234/v1",
-          probe_url: "http://127.0.0.1:1234/v1/models",
-          status: "running",
-          command: "lms",
-          command_available: true,
-          command_path: "/Users/alice/.lmstudio/bin/lms",
-          http_available: true,
-          model_count: 1,
-          models: ["qwen2.5"],
-        },
-      ],
-    });
-    const createProvider = vi.fn(async () => undefined);
-    const loadDashboard = vi.fn(async () => undefined);
-    const onNavigate = vi.fn();
-    const setProviderFilter = vi.fn();
-    const { state, actions } = setup(
-      {
-        chatTarget: "agent",
-        defaultChatToolsEnabled: false,
-        settingsConfig: { backend: "memory", providers: [], policy_rules: [], events: [] },
-        providerPresets: [
-          {
-            id: "ollama",
-            name: "Ollama",
-            kind: "local",
-            protocol: "openai",
-            base_url: "http://127.0.0.1:11434/v1",
-            description: "",
-          },
-          {
-            id: "lmstudio",
-            name: "LM Studio",
-            kind: "local",
-            protocol: "openai",
-            base_url: "http://127.0.0.1:1234/v1",
-            description: "",
-          },
-        ],
-        providerScopedModels: [],
-        agentAdapters: [
-          {
-            id: "codex",
-            name: "Codex",
-            kind: "acp",
-            command: "codex-acp-adapter",
-            available: true,
-            status: "available",
-            cost_mode: "external",
-          },
-        ],
-      },
-      { createProvider, loadDashboard, setProviderFilter },
-    );
-    render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, { state, actions }));
-
-    const user = userEvent.setup();
-    const quickAdd = await screen.findByRole("button", { name: /Add selected/i });
-    const connectionsActions = screen.getAllByRole("button", { name: "Open Connections" });
-    expect(connectionsActions).toHaveLength(1);
-    expect(screen.getByText("Ollama")).toBeTruthy();
-    expect(screen.getByText("LM Studio")).toBeTruthy();
-    await user.click(connectionsActions[0]);
-    expect(onNavigate).toHaveBeenCalledWith("connections");
-    await user.click(quickAdd);
-
-    expect(createProvider).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        name: "Ollama",
-        preset_id: "ollama",
-        base_url: "http://127.0.0.1:11434/v1",
-        kind: "local",
-        protocol: "openai",
-      }),
-      { refresh: false },
-    );
-    expect(createProvider).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        name: "LM Studio",
-        preset_id: "lmstudio",
-        base_url: "http://127.0.0.1:1234/v1",
-        kind: "local",
-        protocol: "openai",
-      }),
-      { refresh: false },
-    );
-    expect(loadDashboard).toHaveBeenCalledTimes(1);
-    expect(setProviderFilter).toHaveBeenCalledWith("lmstudio");
-  });
-
-  it("quick-adds only selected local providers", async () => {
+  it("only adds the chosen local app without selecting an unverified model", async () => {
     vi.mocked(discoverLocalProviders).mockResolvedValueOnce({
       object: "local_provider_discovery",
       data: [
@@ -4852,7 +4740,6 @@ describe("ChatView input", () => {
       ],
     });
     const createProvider = vi.fn(async () => undefined);
-    const loadDashboard = vi.fn(async () => undefined);
     const setProviderFilter = vi.fn();
     const { state, actions } = setup(
       {
@@ -4890,17 +4777,15 @@ describe("ChatView input", () => {
           },
         ],
       },
-      { createProvider, loadDashboard, setProviderFilter },
+      { createProvider, setProviderFilter },
     );
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    expect(await screen.findByRole("button", { name: "Deselect Ollama" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(screen.getByRole("button", { name: "Deselect LM Studio" }));
-    await user.click(screen.getByRole("button", { name: /Add selected/i }));
+    const add = await screen.findByRole("button", { name: "Add Ollama" });
+    expect(screen.getByRole("button", { name: "Add LM Studio" })).toBeEnabled();
+    expect(createProvider).not.toHaveBeenCalled();
+    await user.click(add);
 
     expect(createProvider).toHaveBeenCalledTimes(1);
     expect(createProvider).toHaveBeenCalledWith(
@@ -4908,10 +4793,8 @@ describe("ChatView input", () => {
         name: "Ollama",
         preset_id: "ollama",
       }),
-      { refresh: false },
     );
-    expect(loadDashboard).toHaveBeenCalledTimes(1);
-    expect(setProviderFilter).toHaveBeenCalledWith("ollama");
+    expect(setProviderFilter).not.toHaveBeenCalled();
   });
 
   it("shows one-click local provider onboarding from Hecate Chat", async () => {
@@ -4934,7 +4817,6 @@ describe("ChatView input", () => {
       ],
     });
     const createProvider = vi.fn(async () => undefined);
-    const loadDashboard = vi.fn(async () => undefined);
     const setProviderFilter = vi.fn();
     const { state, actions } = setup(
       {
@@ -4965,18 +4847,15 @@ describe("ChatView input", () => {
           },
         ],
       },
-      { createProvider, loadDashboard, setProviderFilter },
+      { createProvider, setProviderFilter },
     );
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     expect(await screen.findByText("Detected locally")).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "Deselect Ollama" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(await screen.findByRole("button", { name: "Add Ollama" })).toHaveTextContent("Ollama");
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /Add selected/i }));
+    await user.click(screen.getByRole("button", { name: "Add Ollama" }));
 
     await waitFor(() => {
       expect(createProvider).toHaveBeenCalledWith(
@@ -4985,14 +4864,12 @@ describe("ChatView input", () => {
           preset_id: "ollama",
           base_url: "http://127.0.0.1:11434/v1",
         }),
-        { refresh: false },
       );
     });
-    await waitFor(() => expect(loadDashboard).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(setProviderFilter).toHaveBeenCalledWith("ollama"));
+    expect(setProviderFilter).not.toHaveBeenCalled();
   });
 
-  it("quick-add asks which app owns a shared port and selects its saved ID", async () => {
+  it("requires an explicit choice on a shared port and defers routing to the catalog", async () => {
     vi.mocked(discoverLocalProviders).mockResolvedValueOnce({
       object: "local_provider_discovery",
       data: [
@@ -5025,7 +4902,6 @@ describe("ChatView input", () => {
       ],
     });
     const createProvider = vi.fn(async () => "llama-cpp");
-    const loadDashboard = vi.fn(async () => undefined);
     const setProviderFilter = vi.fn();
     const { state, actions } = setup(
       {
@@ -5063,20 +4939,16 @@ describe("ChatView input", () => {
           },
         ],
       },
-      { createProvider, loadDashboard, setProviderFilter },
+      { createProvider, setProviderFilter },
     );
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
     expect(await screen.findByText(/Several apps share an endpoint/)).toBeTruthy();
     expect(screen.getAllByText("Responding")).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "Select LocalAI" }));
-    await user.click(screen.getByRole("button", { name: "Select llama.cpp" }));
-    expect(screen.getByRole("button", { name: "Select LocalAI" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    await user.click(screen.getByRole("button", { name: /Add selected/i }));
+    expect(screen.getByRole("button", { name: "Add LocalAI" })).toBeEnabled();
+    expect(createProvider).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Add llama.cpp" }));
 
     await waitFor(() => expect(createProvider).toHaveBeenCalledTimes(1));
     await waitFor(() => {
@@ -5086,14 +4958,12 @@ describe("ChatView input", () => {
           preset_id: "llamacpp",
           base_url: "http://127.0.0.1:8080/v1",
         }),
-        { refresh: false },
       );
     });
-    await waitFor(() => expect(loadDashboard).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(setProviderFilter).toHaveBeenCalledWith("llama-cpp"));
+    expect(setProviderFilter).not.toHaveBeenCalled();
   });
 
-  it("quick-add refreshes dashboard after partial provider creation failures", async () => {
+  it("keeps other local apps available when adding one fails", async () => {
     vi.mocked(discoverLocalProviders).mockResolvedValueOnce({
       object: "local_provider_discovery",
       data: [
@@ -5130,7 +5000,6 @@ describe("ChatView input", () => {
         throw new Error("LM Studio endpoint already exists");
       }
     });
-    const loadDashboard = vi.fn(async () => undefined);
     const setProviderFilter = vi.fn();
     const { state, actions } = setup(
       {
@@ -5168,16 +5037,15 @@ describe("ChatView input", () => {
           },
         ],
       },
-      { createProvider, loadDashboard, setProviderFilter },
+      { createProvider, setProviderFilter },
     );
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /Add selected/i }));
-
-    await waitFor(() => expect(createProvider).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(loadDashboard).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(setProviderFilter).toHaveBeenCalledWith("ollama"));
+    await user.click(await screen.findByRole("button", { name: "Add LM Studio" }));
+    expect(createProvider).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Add Ollama" })).toBeEnabled();
+    expect(setProviderFilter).not.toHaveBeenCalled();
     expect(screen.getByText("LM Studio endpoint already exists")).toBeTruthy();
   });
 
@@ -5196,7 +5064,9 @@ describe("ChatView input", () => {
     const user = userEvent.setup();
     render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, { state, actions }));
     const guide = within(screen.getByRole("region", { name: "Connection options" }));
-    expect(guide.getByText(/Hecate creates a workspace for you/)).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Search conversations" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Choose a teammate" })).toBeVisible();
+    expect(guide.getByText(/Use a local or cloud model with tools/)).toBeVisible();
     expect(screen.queryByText("Hecate chat")).toBeNull();
     expect(screen.queryByRole("button", { name: /Choose folder/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "New personal conversation" })).toBeNull();
@@ -5229,10 +5099,7 @@ describe("ChatView input", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     expect(screen.getByText("Connect a model or agent")).toBeTruthy();
-    expect(screen.getByLabelText("Start checklist")).toBeTruthy();
-    expect(screen.getByText("Models")).toBeTruthy();
-    expect(screen.getByText("Workspace")).toBeTruthy();
-    expect(screen.getByText("Agents")).toBeTruthy();
+    expect(screen.queryByLabelText("Start checklist")).toBeNull();
     expect(screen.getByRole("button", { name: /Open Connections/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: "New personal conversation" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Choose agent for new conversation" })).toBeTruthy();
@@ -5268,15 +5135,12 @@ describe("ChatView input", () => {
 
     expect(await screen.findByText("Hosted runtime")).toBeTruthy();
     expect(screen.getByText(/Add an API-key provider or agent credential/i)).toBeTruthy();
-    expect(
-      screen.getByText("Configure a remote-safe agent credential in Connections."),
-    ).toBeTruthy();
     expect(screen.queryByText("Detected locally")).toBeNull();
     expect(screen.queryByText(/request was blocked/i)).toBeNull();
     expect(discoverLocalProviders).not.toHaveBeenCalled();
   });
 
-  it("explains personal Mac CLI sign-ins in the remote start checklist", async () => {
+  it("explains personal Mac CLI sign-ins in hosted setup", async () => {
     const { state, actions } = setup({
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
@@ -5314,7 +5178,7 @@ describe("ChatView input", () => {
 
     expect(
       await screen.findByText(
-        "Use this Mac's configured CLI sign-ins; credentials stay on the Mac.",
+        "Use this Mac's configured CLI sign-ins. Credentials stay on the Mac.",
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/external agents after API-key setup/i)).toBeNull();
@@ -7797,14 +7661,15 @@ describe("ChatView teammates sidebar", () => {
     return date.toISOString();
   }
 
-  it("shows 'No conversations yet' when chatSessions is empty", () => {
+  it("omits search and the empty history when there are no conversations", () => {
     const { state, actions } = setup({
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
       chatSessions: [],
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    expect(screen.getByText(/No conversations yet/i)).toBeTruthy();
+    expect(screen.queryByText(/No conversations yet/i)).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Search conversations" })).toBeNull();
   });
 
   it("renders one row per chat with title", () => {
@@ -8053,7 +7918,7 @@ describe("ChatView external-agent target", () => {
     expect(screen.getByRole("button", { name: /Auth/ })).toBeTruthy();
     expect(screen.getByText(/codex not found/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Open Connections/i })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Add selected/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add Ollama" })).toBeNull();
   });
 
   it("renders external agent controls and keeps agent choice scoped to new chats", async () => {
@@ -8408,9 +8273,10 @@ describe("ChatView external-agent target", () => {
 
     await screen.findByRole("button", { name: "Choose agent for new conversation" });
     expect(screen.getByText("Codex found")).toBeTruthy();
+    expect(screen.queryByText(/Choose a folder for this agent/)).toBeNull();
     expect(
       screen.getByText(
-        "Hecate found the installed app. New chat re-resolves it and prepares the ACP session; the first message starts any deferred prompt-serving vendor process.",
+        "Start a conversation in the selected folder. You may need to sign in on the first message.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("/Users/alice/.local/bin/codex")).toBeVisible();
@@ -8450,13 +8316,9 @@ describe("ChatView external-agent target", () => {
 
     expect(screen.getByText("Codex session ready")).toBeTruthy();
     expect(
-      screen.getByText(
-        "Hecate prepared the ACP session in this workspace. Send a message to start any deferred prompt-serving vendor process and verify its authentication.",
-      ),
+      screen.getByText("Send a message to start work in this folder. You may need to sign in."),
     ).toBeTruthy();
-    expect(
-      screen.getByText(/Send a message to start any deferred prompt-serving vendor process/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Send a message to start work in this folder/)).toBeTruthy();
   });
 
   it("keeps a discovered agent launchable when the last diagnostic reports auth required", () => {
@@ -11092,6 +10954,17 @@ describe("ChatView error display", () => {
 describe("ChatView session title", () => {
   it("offers a Personal teammate composer when no chat is selected", () => {
     const { state, actions } = setup({
+      providerScopedModels: [
+        {
+          id: "gpt-4o-mini",
+          owned_by: "openai",
+          metadata: {
+            provider: "openai",
+            provider_kind: "cloud",
+            capabilities: { tool_calling: "basic", source: "catalog" },
+          },
+        },
+      ],
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
       chatSessions: [],
@@ -11100,7 +10973,8 @@ describe("ChatView session title", () => {
       message: "",
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    expect(screen.queryByText(/Start your first .* chat from the sidebar/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "What should we work on?" })).toBeVisible();
+    expect(screen.queryByLabelText("Start checklist")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
   });
 
@@ -12168,6 +12042,9 @@ describe("ChatView session focus", () => {
 
   it("scrolls passive message addressing without moving focus", () => {
     const { state, actions } = setup({
+      chatSessions: [
+        { id: "s1", title: "Previous chat", message_count: 1, provider_call_count: 1 } as any,
+      ],
       activeChatSessionID: "s1",
       activeChatSession: linkedHecateChatFixture([
         { id: "message-present", role: "user", content: "Hello" },
@@ -12224,6 +12101,9 @@ describe("ChatView session focus", () => {
     // Initial-load and API-driven session arrivals must not steal
     // focus — page-level shortcuts depend on it. Asserts the negative.
     const { state, actions } = setup({
+      chatSessions: [
+        { id: "s1", title: "Previous chat", message_count: 1, provider_call_count: 1 } as any,
+      ],
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
       activeChatSessionID: "",

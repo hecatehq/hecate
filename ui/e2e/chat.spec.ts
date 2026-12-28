@@ -295,8 +295,8 @@ test("empty Teammates workspace explains setup before the first send", async ({ 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
 
-  await expect(page.getByText("Connect a model or agent")).toBeVisible();
-  await expect(page.getByText(/Hecate creates a workspace for you/)).toBeVisible();
+  await expect(page.getByText("Choose a teammate")).toBeVisible();
+  await expect(page.getByText(/Use a local or cloud model with tools/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Connect a model" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New Hecate chat" })).toHaveCount(0);
   await page.getByRole("button", { name: "Open Connections" }).click();
@@ -2058,7 +2058,7 @@ test("agent chat previews failed tool stdout and stderr in Advanced details", as
 });
 
 for (const start of ["before", "after"] as const) {
-  test(`add detected providers ${start} opening an existing conversation`, async ({ page }) => {
+  test(`add one detected provider ${start} opening an existing conversation`, async ({ page }) => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await mockGatewayAPIs(page, { existingChat: start === "after" ? legacyChat() : undefined });
     const created: Array<Record<string, unknown>> = [];
@@ -2077,19 +2077,19 @@ for (const start of ["before", "after"] as const) {
     await expect(page.getByText("Detected locally")).toBeVisible();
     await expect(page.getByText("Ollama", { exact: true })).toBeVisible();
     await expect(page.getByText("LM Studio", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Deselect Ollama" })).toContainText("Installed");
-    await expect(page.getByRole("button", { name: "Deselect LM Studio" })).toContainText("Running");
+    await expect(page.getByRole("button", { name: "Add Ollama" })).toContainText("Installed");
+    await expect(page.getByRole("button", { name: "Add LM Studio" })).toContainText("Running");
     await expect(page.getByRole("button", { name: "Open Connections" })).toHaveCount(1);
 
-    await page.getByRole("button", { name: "Add selected" }).click();
+    await page.getByRole("button", { name: "Add LM Studio" }).click();
 
     await expect
       .poll(() => created.map((body) => String(body.preset_id)).sort((a, b) => a.localeCompare(b)))
-      .toEqual(["lmstudio", "ollama"]);
+      .toEqual(["lmstudio"]);
     await expect(page.getByText("No routable model")).toBeVisible();
     await expect(page.getByText(/refresh Connections after loading a model/)).toBeVisible();
-    await expect(page.getByText("Connect a model or agent")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Add selected/i })).toHaveCount(0);
+    await expect(page.getByText("Choose a teammate")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add Ollama" })).toHaveCount(0);
   });
 }
 
@@ -2207,14 +2207,14 @@ test("local provider quick-add makes the Personal teammate ready to work", async
   await page.waitForSelector(".hecate-activitybar");
   await expect(page.getByText("Detected locally")).toBeVisible();
 
-  await page.getByRole("button", { name: "Add selected" }).click();
+  await page.getByRole("button", { name: "Add Ollama" }).click();
 
-  await expect.poll(() => [...createdPresets].sort()).toEqual(["lmstudio", "ollama"]);
-  await expect(page.getByText("Personal teammate", { exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeVisible();
+  await expect.poll(() => [...createdPresets]).toEqual(["ollama"]);
+  await expect(page.getByRole("heading", { name: "What should we work on?" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
   await expect(page.getByRole("button", { name: /model picker/i })).toContainText("llama3.1:8b");
   await expect(page.getByText("No routable model")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Add selected/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add Ollama" })).toHaveCount(0);
 });
 
 test("Existing Hecate Chat sends direct model turns when selected model lacks tools", async ({
@@ -2599,9 +2599,9 @@ test("Hecate Chat preserves exact Task Run and source Turn navigation", async ({
   await page.getByRole("link", { name: /Chat show diff/ }).click();
   await page.waitForSelector(".hecate-activitybar");
 
-  await page.getByRole("button", { name: "Add selected" }).click();
-  await expect(page.getByRole("button", { name: /Add selected/i })).toHaveCount(0);
-  await expect(page.getByText("2 configured")).toBeVisible();
+  await page.getByRole("button", { name: "Add LM Studio" }).click();
+  await expect(page.getByRole("button", { name: "Add Ollama" })).toHaveCount(0);
+  await expect(page.getByText("1 configured")).toBeVisible();
 
   await page.getByRole("button", { name: /model picker/i }).click();
   await page.locator(".dropdown-menu").locator("text=qwen2.5").first().click();
@@ -3786,9 +3786,9 @@ test("configured provider with no models shows troubleshooting, not detected-pro
 
   await expect(page.getByText("No routable model")).toBeVisible();
   await expect(page.getByText(/refresh Connections after loading a model/)).toBeVisible();
-  await expect(page.getByText("Connect a model or agent")).toHaveCount(0);
+  await expect(page.getByText("Choose a teammate")).toHaveCount(0);
   await expect(page.getByText("Detected locally")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Add selected/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add Ollama" })).toHaveCount(0);
 });
 
 test("selected-model readiness can switch to the backend-suggested fallback model", async ({

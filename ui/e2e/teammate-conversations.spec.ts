@@ -166,6 +166,7 @@ test("review a changed Personal work policy without losing or replaying the draf
   await page.goto("/");
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
+  await page.getByRole("button", { name: "Work policy · Default" }).click();
   const picker = page.getByRole("combobox", { name: "Personal teammate · Work policy" });
   await picker.focus();
   await picker.selectOption("review");
@@ -231,6 +232,7 @@ test("recover a removed Personal policy on a phone only after confirming the cha
   await page.goto("/");
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
+  await page.getByRole("button", { name: "Work policy · Default" }).click();
   const picker = page.getByRole("combobox", { name: "Personal teammate · Work policy" });
   await picker.focus();
   await picker.selectOption("review");

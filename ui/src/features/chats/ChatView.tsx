@@ -18,7 +18,6 @@ import {
 import {
   useWiredProviderActions,
   useWiredSettingsActions,
-  useWiredDashboardActions,
 } from "../../app/state/coordinators/wired";
 import { discoverLocalProviders, draftChatProjectAssistant } from "../../lib/api";
 import { writeProjectAssistantChatHandoff } from "../../lib/project-assistant-chat-handoff";
@@ -62,7 +61,7 @@ import type {
   ChatUsageRecord,
   ChatWorkspaceMode,
 } from "../../types/chat";
-import type { LocalProviderDiscoveryRecord, ProviderFilter } from "../../types/provider";
+import type { LocalProviderDiscoveryRecord } from "../../types/provider";
 import { AgentApprovalAutoModeBanner, AgentApprovalsBanner } from "./AgentApprovalBanner";
 import { AgentApprovalModal } from "./AgentApprovalModal";
 import { AddProviderModal } from "../providers/AddProviderModal";
@@ -230,7 +229,6 @@ function ChatWorkspace({
     setNoticeMessage: settingsActions.setNoticeMessage,
   });
   const providerActions = useWiredProviderActions();
-  const dashboardActions = useWiredDashboardActions();
   const activeProjectWorkspace = projectDefaultWorkspace(projects.activeProject);
   const newProjectAgent =
     chatTarget === "external_agent" &&
@@ -323,7 +321,6 @@ function ChatWorkspace({
     copyCommand: runtime.actions.copyCommand,
     createProvider: providerActions.createProvider,
     getChatApproval: chatActions.getChatApproval,
-    loadDashboard: dashboardActions.loadDashboard,
     probeAgentAdapter: agentAdapterActions.probeAgentAdapter,
     resolveChatApproval: chatActions.resolveChatApproval,
     resolveTaskApproval: chatActions.resolveTaskApproval,
@@ -371,7 +368,6 @@ function ChatWorkspace({
   const [rightPanelWidth, setRightPanelWidth] = useState(() => readStoredRightPanelWidth());
   const [draftChatStarted, setDraftChatStarted] = useState(false);
   const [startingTeammate, setStartingTeammate] = useState(false);
-  const [rtkOnboardingDismissed, setRTKOnboardingDismissed] = useState(false);
   const [addProviderOpen, setAddProviderOpen] = useState(false);
   const [workspacePathValue, setWorkspacePathValue] = useState("");
   const workspacePathInputRef = useRef<HTMLInputElement>(null);
@@ -395,6 +391,7 @@ function ChatWorkspace({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const goalDetailsRef = useRef<HTMLDetailsElement>(null);
   const focusComposerAfterNewChatRef = useRef(false);
+  const focusAfterLocalAdd = useRef(false);
   const createdChatNavigationPendingRef = useRef(false);
   const workspaceRefreshStateRef = useRef({ agentBusy: false, sessionID: "" });
 
@@ -774,16 +771,6 @@ function ChatWorkspace({
     newChatAgentID,
     adapters: state.agentAdapters,
   });
-  const showRTKOnboardingHint =
-    isHecateChat &&
-    !chatSettingsOpen &&
-    !rtkOnboardingDismissed &&
-    !selectedChatCancelling &&
-    !state.activeChatSessionID &&
-    visibleMessages.length === 0 &&
-    activeQueuedChatMessages.length === 0 &&
-    state.pendingToolCalls.length === 0 &&
-    state.message.trim() === "";
   const chatSetupRepair = resolveChatSetupRepairState({
     target: chatSetupRepairTarget,
     workspaceRequired,
@@ -846,6 +833,15 @@ function ChatWorkspace({
   // keep it reachable while a newly added provider is still waiting for models.
   const draftDetailAvailable =
     composerShellVisible || (newNative && !needsRoster && modelRouteUnavailable);
+  const personalWelcome =
+    newNative &&
+    composerVisible &&
+    composerShellVisible &&
+    !chatSetupRepair &&
+    !streaming &&
+    !state.pendingToolCalls.length &&
+    !visibleMessages.length &&
+    !state.chatError;
   const showInitialSetup = personalSetup && state.chatSessions.length === 0;
   const composerRepair =
     composerVisible && !emptyStateAlreadyShowsRepair(chatSetupRepair, visibleMessages.length)
@@ -1287,6 +1283,32 @@ function ChatWorkspace({
     }
   }, [activeSessionID, agentBusy, workspaceChangesPanelOpen]);
 
+  // The chosen app disappears on success. Return keyboard users to the
+  // same draft only when they have not moved to another control or view.
+  useEffect(() => {
+    if (!focusAfterLocalAdd.current) return;
+    if (!newNative || needsRoster || (phoneMasterDetailLayout && sidebarOpen)) {
+      focusAfterLocalAdd.current = false;
+      return;
+    }
+    if (quickAddingProviders) return;
+    if (document.activeElement !== document.body) {
+      focusAfterLocalAdd.current = false;
+      return;
+    }
+    // The catalog can arrive one render after the provider.
+    if (!personalWelcome || !textareaRef.current) return;
+    focusAfterLocalAdd.current = false;
+    textareaRef.current.focus();
+  }, [
+    newNative,
+    needsRoster,
+    personalWelcome,
+    phoneMasterDetailLayout,
+    quickAddingProviders,
+    sidebarOpen,
+  ]);
+
   useEffect(() => {
     if (
       !focusComposerAfterNewChatRef.current ||
@@ -1387,82 +1409,25 @@ function ChatWorkspace({
     }
   }
 
-  async function quickAddLocalProviders(discoveries: LocalProviderDiscoveryRecord[]) {
-    if (quickAddingProviders) return;
-    const seenBaseURLs = new Set<string>();
-    const addable = discoveries
-      .filter((discovery) => discovery.preset_id != null)
-      .filter((discovery) => {
-        const preset = state.providerPresets.find((p) => p.id === discovery.preset_id);
-        const baseURL = normalizeProviderBaseURL(discovery.base_url || preset?.base_url || "");
-        if (!baseURL) return true;
-        if (seenBaseURLs.has(baseURL)) return false;
-        seenBaseURLs.add(baseURL);
-        return true;
-      });
-    if (addable.length === 0) {
-      setQuickLocalError(
-        "No detected local providers are available to add. They may already be configured or share an endpoint with an existing provider.",
-      );
-      return;
-    }
-
+  async function quickAddLocalProvider(discovery: LocalProviderDiscoveryRecord) {
+    if (quickAddingProviders || isRemoteRuntime || !discovery.preset_id) return;
+    const preset = state.providerPresets.find((p) => p.id === discovery.preset_id);
+    focusAfterLocalAdd.current = personalSetup;
     setQuickAddingProviders(true);
     setQuickLocalError("");
-    let createdCount = 0;
-    let firstError: unknown = null;
-    const createdDiscoveries: Array<LocalProviderDiscoveryRecord & { route: string }> = [];
     try {
-      for (const discovery of addable) {
-        const preset = state.providerPresets.find((p) => p.id === discovery.preset_id);
-        try {
-          const route = await actions.createProvider(
-            {
-              name: preset?.name ?? discovery.name,
-              preset_id: discovery.preset_id ?? preset?.id,
-              base_url: discovery.base_url || preset?.base_url || "",
-              kind: preset?.kind ?? "local",
-              protocol: preset?.protocol ?? "openai",
-            },
-            { refresh: false },
-          );
-          createdCount++;
-          createdDiscoveries.push({ ...discovery, route: route || discovery.preset_id });
-        } catch (error) {
-          firstError ??= error;
-        }
-      }
-      if (createdCount > 0) {
-        try {
-          await actions.loadDashboard();
-        } catch (error) {
-          firstError ??= error;
-        }
-        const hasModels = (discovery: LocalProviderDiscoveryRecord) =>
-          (discovery.model_count ?? discovery.models?.length ?? 0) > 0;
-        const isHealthy = (discovery: LocalProviderDiscoveryRecord) =>
-          discovery.status === "running" || discovery.http_available;
-        const preferred =
-          createdDiscoveries.find((discovery) => isHealthy(discovery) && hasModels(discovery)) ??
-          createdDiscoveries.find(hasModels) ??
-          createdDiscoveries[0];
-        if (preferred?.route) {
-          actions.setProviderFilter(preferred.route as ProviderFilter);
-          const preferredModel = preferred.models?.[0];
-          if (preferredModel) {
-            actions.setModel(preferredModel);
-          }
-          setDraftChatStarted(true);
-          focusComposerWhenReady();
-        }
-      }
-      if (firstError) {
-        setQuickLocalError(
-          firstError instanceof Error
-            ? firstError.message
-            : "Some detected providers could not be added",
-        );
-      }
+      // The usual dashboard refresh chooses a compatible default once the
+      // catalog is ready. A discovery response alone cannot establish tools.
+      await actions.createProvider({
+        name: preset?.name ?? discovery.name,
+        preset_id: discovery.preset_id,
+        base_url: discovery.base_url || preset?.base_url || "",
+        kind: preset?.kind ?? "local",
+        protocol: preset?.protocol ?? "openai",
+      });
+    } catch (error) {
+      focusAfterLocalAdd.current = false;
+      setQuickLocalError(error instanceof Error ? error.message : "Could not add the provider.");
     } finally {
       setQuickAddingProviders(false);
     }
@@ -1481,9 +1446,6 @@ function ChatWorkspace({
 
   function handleRTKChange(enabled: boolean) {
     if (blockForWorkspaceDiscard()) return;
-    if (!enabled) {
-      setRTKOnboardingDismissed(true);
-    }
     void actions.setHecateRTKEnabled(enabled);
   }
 
@@ -1720,7 +1682,7 @@ function ChatWorkspace({
           style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}
         >
           <div
-            className="chat-main-content"
+            className={personalWelcome ? "chat-main-content teammate-welcome" : "chat-main-content"}
             style={{
               flex: 1,
               minWidth: 0,
@@ -1874,19 +1836,11 @@ function ChatWorkspace({
                           }
                         : undefined
                     }
-                    onQuickAddLocalProviders={(discoveries) => {
+                    onQuickAddLocalProvider={(discovery) => {
                       if (blockForWorkspaceDiscard()) return;
-                      void quickAddLocalProviders(discoveries);
+                      void quickAddLocalProvider(discovery);
                     }}
                     onRefreshQuickLocalProviders={refreshQuickLocalProviders}
-                    rtkAvailable={state.hecateRTKAvailable}
-                    rtkPath={state.hecateRTKPath}
-                    rtkEnabled={state.hecateRTKEnabled}
-                    showRTKOnboardingHint={showRTKOnboardingHint}
-                    onEnableRTK={() => {
-                      if (blockForWorkspaceDiscard()) return;
-                      void actions.setHecateRTKEnabled(true);
-                    }}
                   />
                 }
               />
@@ -2374,10 +2328,6 @@ function emptyStateAlreadyShowsModelRepair(
 
 function isQuickAddableLocalProvider(discovery: LocalProviderDiscoveryRecord): boolean {
   return discovery.http_available || discovery.command_available;
-}
-
-function normalizeProviderBaseURL(baseURL: string | undefined): string {
-  return (baseURL ?? "").trim();
 }
 
 function formatAgentSessionLabel(
