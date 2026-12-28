@@ -630,13 +630,13 @@ func acpCapabilityMatrix(authenticateStatus, logoutStatus string) []Capability {
 			ID:          CapabilityCancel,
 			Name:        "cancel",
 			Status:      CapabilityStatusSupported,
-			Description: "Stop active external-agent work and suppress late stream output after cancellation.",
+			Description: "Stop active coding agent work and suppress late stream output after cancellation.",
 		},
 		{
 			ID:          CapabilityPermissions,
 			Name:        "permissions",
 			Status:      CapabilityStatusSupported,
-			Description: "Turn ACP permission requests into External Agent approvals and reusable grants.",
+			Description: "Turn ACP permission requests into coding agent approvals and reusable grants.",
 		},
 		{
 			ID:          CapabilityMCPServers,

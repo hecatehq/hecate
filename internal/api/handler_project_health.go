@@ -266,7 +266,7 @@ func projectHealthAttentionItems(project projects.Project, activity ProjectActiv
 			ID:        projectHealthItemID(project.ID, "root"),
 			ProjectID: project.ID,
 			Title:     "No project root configured",
-			Detail:    "Agent and External Agent starts need an active local workspace root for files, tools, and guidance discovery.",
+			Detail:    "Hecate tasks and coding agents need an active local workspace root for files, tools, and guidance discovery.",
 			Status:    "stale_unknown",
 			Action:    newProjectActionOpenProjectSettings(project.ID),
 		})

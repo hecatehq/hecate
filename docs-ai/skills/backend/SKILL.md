@@ -62,6 +62,11 @@ Every endpoint, every config knob, every error message should answer:
 
 When choosing between "elegant" and "operationally explicit," choose explicit.
 
+Use **coding agent** in operator messages, activity titles and approval
+guidance for supervised CLIs. Keep `external_agent` on the wire and in
+storage. Preserve error codes, original diagnostic details and the adapter's
+own text. Route recovery by typed failure evidence.
+
 ## Hecate-specific backend rules
 
 - **No auth layer.** Every request is processed as the operator, and the gateway binds to `127.0.0.1` by default. Do not add token/tenant assumptions back into new endpoints.

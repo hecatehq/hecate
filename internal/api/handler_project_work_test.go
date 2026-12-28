@@ -5421,7 +5421,7 @@ func TestProjectWorkAPI_StartExternalAgentAssignmentPreparesLinkedSession(t *tes
 		t.Fatalf("packet execution/refs = %q/%+v, want external agent session refs", packetResp.Data.ExecutionMode, packetResp.Data.Refs)
 	}
 	profileItem := findRenderedContextItemByOrigin(packetResp.Data, "prof_external")
-	if profileItem == nil || profileItem.Section != contextSectionProfile || !strings.Contains(profileItem.Body, "External agent: codex") {
+	if profileItem == nil || profileItem.Section != contextSectionProfile || !strings.Contains(profileItem.Body, "Coding agent: codex") {
 		t.Fatalf("profile item = %+v, want external profile metadata", profileItem)
 	}
 	memoryItem := findRenderedContextItemByOrigin(packetResp.Data, "mem_external")
@@ -5676,7 +5676,7 @@ func TestProjectWorkAPI_PreflightExternalAgentAssignmentShowsSessionTargetWithou
 		}
 	}
 	profileItem := findRenderedContextItemByOrigin(packetResp.Data, "prof_external")
-	if profileItem == nil || !strings.Contains(profileItem.Body, "Browser evidence: not available for External Agent assignments") || !strings.Contains(profileItem.Body, "Browser interaction: not available for External Agent assignments") {
+	if profileItem == nil || !strings.Contains(profileItem.Body, "Browser evidence: not available for coding agent assignments") || !strings.Contains(profileItem.Body, "Browser interaction: not available for coding agent assignments") {
 		t.Fatalf("profile item = %+v, want external-agent browser boundary", profileItem)
 	}
 	if len(runner.prepareRequests) != 0 || len(runner.runRequests) != 0 {

@@ -352,12 +352,12 @@ func emitNativeSessionRecovery(onActivity func(Activity), replacement NativeSess
 		ID:     "native-session-replacement:" + replacement.NativeSessionID,
 		Type:   "session_recovery",
 		Status: "completed",
-		Title:  "Started fresh external session",
+		Title:  "Started a new coding agent session",
 		Detail: replacement.Reason,
 	})
 }
 
-const nativeSessionReplacementReason = "the native conversation was missing before any successful external-agent turn; Hecate persisted a fresh ACP session before retrying"
+const nativeSessionReplacementReason = "The native conversation was missing before the coding agent completed its first turn. Hecate saved a new ACP session before retrying."
 
 func decorateSessionRunResult(result RunResult, session *acpSession, started, resumed bool, recovery string) RunResult {
 	result.AgentInfo = session.agentInfoSnapshot()

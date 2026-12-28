@@ -479,7 +479,7 @@ func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request
 	observedLiveTurn = observedLiveTurn || h.agentChatLive.hasTurn(sessionID)
 	if isExternalChatSession(session) && chatSessionHasTrailingUserMessage(session) && !observedLiveTurn {
 		WriteErrorDetails(w, http.StatusConflict, errCodeSessionNotRunning, "external agent turn is no longer active", ErrorDetails{
-			UserMessage:    "This external-agent turn did not finish starting.",
+			UserMessage:    "The coding agent did not finish starting this turn.",
 			OperatorAction: "Retry the message after reviewing the last user entry.",
 		})
 		return
@@ -1040,22 +1040,22 @@ func writeAgentChatPrepareError(w http.ResponseWriter, adapterName string, err e
 	}
 	if errors.Is(err, agentadapters.ErrLaunchModelRequired) {
 		WriteErrorDetails(w, http.StatusBadRequest, errCodeModelRequired, err.Error(), ErrorDetails{
-			UserMessage:    "Choose a model before starting this external-agent chat.",
+			UserMessage:    "Choose a model for this coding agent before starting the conversation.",
 			OperatorAction: "Use the model picker in the composer, then start the chat again.",
 		})
 		return
 	}
 	if errors.Is(err, agentadapters.ErrRemoteCredentialRequired) {
 		WriteErrorDetails(w, http.StatusForbidden, errCodeForbidden, err.Error(), ErrorDetails{
-			UserMessage:    "This hosted runtime needs remote-safe credentials for the selected external agent.",
+			UserMessage:    "This hosted runtime needs remote-safe credentials for the selected coding agent.",
 			OperatorAction: "Set a scoped API key or enterprise token for this runtime instead of using local CLI login files.",
 		})
 		return
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		WriteErrorDetails(w, http.StatusGatewayTimeout, errCodeAgentAdapterUnavailable, err.Error(), ErrorDetails{
-			UserMessage:    "The external agent did not respond while starting the session.",
-			OperatorAction: "Retry New chat, or use Check in Connections if the issue persists.",
+			UserMessage:    "The coding agent did not respond while starting the session.",
+			OperatorAction: "Try starting the conversation again. If the problem persists, use Check in Connections.",
 		})
 		return
 	}
@@ -1069,17 +1069,17 @@ func writeAgentChatConfigOptionError(w http.ResponseWriter, session chat.Session
 	switch {
 	case errors.Is(err, agentadapters.ErrSessionNotActive):
 		WriteErrorDetails(w, http.StatusConflict, errCodeSessionNotRunning, err.Error(), ErrorDetails{
-			UserMessage:    "This external-agent session is not active anymore.",
-			OperatorAction: "Start a new external-agent chat before changing adapter controls.",
+			UserMessage:    "This coding agent session is no longer active.",
+			OperatorAction: "Start a new conversation with the coding agent before changing its settings.",
 		})
 	case errors.Is(err, context.DeadlineExceeded):
 		WriteErrorDetails(w, http.StatusGatewayTimeout, errCodeAgentAdapterUnavailable, err.Error(), ErrorDetails{
-			UserMessage:    "The external agent did not respond while changing that control.",
+			UserMessage:    "The coding agent did not respond while changing that control.",
 			OperatorAction: "Try again, or restart the adapter if it stays stuck.",
 		})
 	default:
 		WriteErrorDetails(w, http.StatusBadGateway, errCodeAgentAdapterUnavailable, agentadapters.NormalizeError(agentChatAdapterName(session.AgentID), err), ErrorDetails{
-			UserMessage:    "The external agent could not change that control.",
+			UserMessage:    "The coding agent could not change that control.",
 			OperatorAction: "Check the adapter status, then retry the control change.",
 		})
 	}
@@ -1731,11 +1731,11 @@ func (h *Handler) handleCreateExternalAgentChatMessage(w http.ResponseWriter, r 
 		message.AgentFailureKind = outcome.FailureKind
 		message.Usage = agentChatUsageFromResult(result.Usage)
 		if result.SessionResumed {
-			message.Activities = append([]chat.Activity{newChatActivity("resumed", "completed", "Resumed external session", adapter.Name+" restored "+result.NativeSessionID)}, message.Activities...)
+			message.Activities = append([]chat.Activity{newChatActivity("resumed", "completed", "Resumed coding agent session", adapter.Name+" restored "+result.NativeSessionID)}, message.Activities...)
 		} else if result.SessionStarted {
-			activities := []chat.Activity{newChatActivity("started", "completed", "Starting external agent", adapter.Name+" in "+session.Workspace)}
+			activities := []chat.Activity{newChatActivity("started", "completed", "Starting coding agent", adapter.Name+" in "+session.Workspace)}
 			if result.SessionRecovery != "" && !chatActivitiesContainType(message.Activities, "session_recovery") {
-				activities = append(activities, newChatActivity("session_recovery", "completed", "Started fresh external session", result.SessionRecovery))
+				activities = append(activities, newChatActivity("session_recovery", "completed", "Started a new coding agent session", result.SessionRecovery))
 			}
 			message.Activities = append(activities, message.Activities...)
 		}

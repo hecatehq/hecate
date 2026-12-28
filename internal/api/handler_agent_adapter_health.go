@@ -100,7 +100,7 @@ func passiveAgentAdapterHealth(status agentadapters.Status) agentadapters.ProbeR
 		return result
 	}
 	result.Status = agentadapters.ProbeStatusNotInstalled
-	result.Hint = "Install the external agent app in a recognized location or make its command available on PATH."
+	result.Hint = "Install the coding agent in a recognized location or make its command available on PATH."
 	return result
 }
 

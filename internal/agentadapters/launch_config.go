@@ -232,11 +232,11 @@ func launchModelSelectConfig(config LaunchModelConfig) LaunchSelectConfig {
 	return LaunchSelectConfig{
 		ConfigID:         launchModelConfigID(config),
 		Name:             "Model",
-		Description:      "Model passed to the external-agent process when Hecate starts or restarts it.",
+		Description:      "Model passed to the coding agent when Hecate starts or restarts it.",
 		Category:         "model",
 		UnsetValue:       launchModelUnsetValue,
 		UnsetName:        "Pick a model",
-		UnsetDescription: "Do not pass --model when starting the external agent.",
+		UnsetDescription: "Do not pass --model when starting the coding agent.",
 		ArgTemplate:      config.ArgTemplate,
 	}
 }

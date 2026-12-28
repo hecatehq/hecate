@@ -520,9 +520,9 @@ func (h *Handler) externalAgentContextPacket(ctx context.Context, session chat.S
 	packet := baseChatContextPacket(chat.ExecutionModeExternalAgent, "", "", session.Workspace)
 	packet.MessageCount = chatTranscriptMessageCount(session.Messages) + 1
 	populateProjectRefs(&packet, session.ProjectID)
-	appendProjectSummary(&packet, h.projectSummary(ctx, session.ProjectID), false, "Project linked to this external-agent chat session; not injected into the adapter prompt")
+	appendProjectSummary(&packet, h.projectSummary(ctx, session.ProjectID), false, "Project linked to this coding agent session and excluded from the adapter prompt")
 	appendExternalAgentChatPromptPolicy(&packet)
-	appendProjectMemoryWithInclusion(&packet, h.projectMemoryEntries(ctx, session), false, "Project memory is inspectable only; Hecate does not inject memory bodies into External Agent chat prompts in V1")
+	appendProjectMemoryWithInclusion(&packet, h.projectMemoryEntries(ctx, session), false, "Project memory is inspectable only. Hecate does not inject memory bodies into coding agent prompts in V1")
 	if strings.TrimSpace(session.Workspace) != "" {
 		appendContextPacketSourceWithSection(&packet, contextSectionWorkspace, chat.ContextSource{
 			Kind:   "workspace",
@@ -536,12 +536,15 @@ func (h *Handler) externalAgentContextPacket(ctx context.Context, session chat.S
 			Title:           "Workspace",
 			BodyRef:         strings.TrimSpace(session.Workspace),
 			Included:        true,
-			InclusionReason: "Workspace path selected for this external-agent session",
+			InclusionReason: "Workspace path selected for this coding agent session",
 		})
 	}
-	appendProjectContextSourcesWithInclusion(&packet, h.projectContextSources(ctx, session), false, "Project source metadata is inspectable only; Hecate does not inject source bodies into External Agent chat prompts in V1")
+	appendProjectContextSourcesWithInclusion(&packet, h.projectContextSources(ctx, session), false, "Project source metadata is inspectable only. Hecate does not inject source bodies into coding agent prompts in V1")
+	adapterOrigin := "adapter:" + adapterName
 	if strings.TrimSpace(adapterName) == "" {
-		adapterName = "External agent"
+		// Keep the stored source identifier independent of the display label.
+		adapterOrigin = "adapter:External agent"
+		adapterName = "Coding agent"
 	}
 	appendTranscriptContext(&packet, session.ContextSummary)
 	appendContextPacketSourceWithSection(&packet, contextSectionRuntime, chat.ContextSource{
@@ -552,11 +555,11 @@ func (h *Handler) externalAgentContextPacket(ctx context.Context, session chat.S
 	}, chat.ContextItem{
 		Kind:            "external_agent_session",
 		TrustLevel:      contextTrustRuntimeState,
-		Origin:          "adapter:" + adapterName,
+		Origin:          adapterOrigin,
 		Title:           adapterName + " ACP session",
-		Body:            "Hecate can show adapter/session metadata and transcript rows it receives, but cannot inspect the external agent's private prompt or packed model context.",
+		Body:            "Hecate can show adapter/session metadata and transcript rows it receives, but cannot inspect the coding agent's private prompt or packed model context.",
 		Included:        true,
-		InclusionReason: "Visible external-agent metadata for this turn",
+		InclusionReason: "Visible coding agent metadata for this turn",
 	})
 	return packet
 }
@@ -566,7 +569,7 @@ func (h *Handler) projectAssignmentContextPacket(ctx context.Context, project pr
 	driverKind := firstNonEmptyString(strings.TrimSpace(assignment.DriverKind), projectwork.AssignmentDriverHecateTask)
 	includedReason := "Included in the native project assignment launch context"
 	if driverKind == projectwork.AssignmentDriverExternalAgent {
-		includedReason = "Included in the external-agent assignment launch context"
+		includedReason = "Included in the coding agent assignment launch context"
 	}
 	packet.ID = newChatID("ctx")
 	packet.ExecutionProfile = strings.TrimSpace(executionProfile)
@@ -706,7 +709,7 @@ func (h *Handler) projectAssignmentContextPacket(ctx context.Context, project pr
 		if driverKind == projectwork.AssignmentDriverExternalAgent {
 			promptOrigin = "external_agent.assignment_instructions"
 			promptBodyRef = "external_agent_assignment_instructions"
-			promptReason = "Stored on the external-agent assignment context packet"
+			promptReason = "Stored on the coding agent assignment context packet"
 		}
 		appendContextPacketSourceWithSection(&packet, contextSectionInstructions, chat.ContextSource{
 			Kind:   "system_prompt",
@@ -740,8 +743,8 @@ func (h *Handler) projectAssignmentContextPacket(ctx context.Context, project pr
 		})
 	}
 	if driverKind == projectwork.AssignmentDriverExternalAgent {
-		appendProjectMemoryWithInclusion(&packet, h.enabledProjectMemoryEntries(ctx, project.ID), false, "External-agent assignment launch records memory metadata only; Hecate does not inject memory bodies into adapter prompts in V1")
-		appendProjectContextSourcesWithInclusion(&packet, projectContextSourcesFromProject(project), false, "External-agent assignment launch records source metadata only; Hecate does not inject source bodies into adapter prompts in V1")
+		appendProjectMemoryWithInclusion(&packet, h.enabledProjectMemoryEntries(ctx, project.ID), false, "Coding agent assignment launch records memory metadata only. Hecate does not inject memory bodies into adapter prompts in V1")
+		appendProjectContextSourcesWithInclusion(&packet, projectContextSourcesFromProject(project), false, "Coding agent assignment launch records source metadata only. Hecate does not inject source bodies into adapter prompts in V1")
 	} else {
 		appendProjectMemoryForProfilePolicy(&packet, h.enabledProjectMemoryEntries(ctx, project.ID), profile)
 		appendProjectContextSourcesForProfilePolicy(&packet, projectContextSourcesFromProject(project), profile)
@@ -1082,8 +1085,8 @@ func appendResolvedAgentProfile(packet *chat.ContextPacket, profile projectworka
 		"Context source policy: " + firstNonEmptyString(profile.ContextSourcePolicy, "inherit"),
 	}
 	if driverKind != projectwork.AssignmentDriverHecateTask {
-		body = append(body, "Browser evidence: not available for External Agent assignments")
-		body = append(body, "Browser interaction: not available for External Agent assignments")
+		body = append(body, "Browser evidence: not available for coding agent assignments")
+		body = append(body, "Browser interaction: not available for coding agent assignments")
 	} else {
 		body = append(body, "Browser evidence allowed: "+boolLabel(profile.BrowserAllowed))
 		body = append(body, "Browser interaction allowed: "+boolLabel(profile.BrowserInteractionsAllowed))
@@ -1099,7 +1102,7 @@ func appendResolvedAgentProfile(packet *chat.ContextPacket, profile projectworka
 		body = append(body, "Skills: "+strings.Join(profile.SkillIDs, ", "))
 	}
 	if externalAgent := strings.TrimSpace(profile.ExternalAgentKind); externalAgent != "" {
-		body = append(body, "External agent: "+externalAgent)
+		body = append(body, "Coding agent: "+externalAgent)
 	}
 	if len(profile.Warnings) > 0 {
 		body = append(body, "Warnings: "+strings.Join(profile.Warnings, " "))
@@ -1255,43 +1258,43 @@ func appendHecateChatPromptPolicy(packet *chat.ContextPacket) {
 func appendExternalAgentChatPromptPolicy(packet *chat.ContextPacket) {
 	appendContextPacketSourceWithSection(packet, contextSectionInstructions, chat.ContextSource{
 		Kind:   "prompt_context",
-		Label:  "External Agent prompt policy",
+		Label:  "Coding agent prompt policy",
 		Detail: "adapter-owned prompt packing",
 		Trust:  contextTrustRuntimeState,
 	}, chat.ContextItem{
 		Kind:       "prompt_context",
 		TrustLevel: contextTrustRuntimeState,
 		Origin:     "external_agent.prompt_context",
-		Title:      "External Agent prompt policy",
+		Title:      "Coding agent prompt policy",
 		Body: strings.Join([]string{
-			"Hecate sends the operator message to the External Agent adapter. When a project is linked, Hecate records project metadata for inspection.",
-			"Hecate does not inject project memory bodies, project source bodies, host-specific guidance file bodies, or SKILL.md bodies into External Agent chat prompts in V1.",
+			"Hecate sends the operator message to the coding agent adapter. When a project is linked, Hecate records project metadata for inspection.",
+			"Hecate does not inject project memory bodies, project source bodies, host-specific guidance file bodies, or SKILL.md bodies into coding agent chat prompts in V1.",
 			"The adapter owns any private prompt packing inside its native session.",
 		}, "\n"),
 		Included:        false,
-		InclusionReason: "Inspectable boundary note only; External Agent prompt packing is adapter-owned",
+		InclusionReason: "For inspection only. The adapter controls prompt packing for the coding agent",
 	})
 }
 
 func appendExternalAgentAssignmentPromptPolicy(packet *chat.ContextPacket, profile projectworkapp.ResolvedAgentProfile) {
 	appendContextPacketSourceWithSection(packet, contextSectionInstructions, chat.ContextSource{
 		Kind:   "prompt_context",
-		Label:  "External Agent assignment prompt policy",
+		Label:  "Coding agent assignment prompt policy",
 		Detail: "adapter-owned prompt packing",
 		Trust:  contextTrustRuntimeState,
 	}, chat.ContextItem{
 		Kind:       "prompt_context",
 		TrustLevel: contextTrustRuntimeState,
 		Origin:     "external_agent_assignment.prompt_context",
-		Title:      "External Agent assignment prompt policy",
+		Title:      "Coding agent assignment prompt policy",
 		Body: strings.Join([]string{
-			"External Agent assignment start prepares a supervised chat session; it does not dispatch an adapter prompt.",
+			"Starting a coding agent assignment prepares a supervised conversation. Hecate does not dispatch an adapter prompt.",
 			"Hecate records project launch metadata for inspection, but does not inject project memory bodies, project source bodies, host-specific guidance file bodies, or SKILL.md bodies into adapter prompts in V1.",
 			"Agent Preset project_memory_policy: " + firstNonEmptyString(strings.TrimSpace(profile.ProjectMemoryPolicy), agentprofiles.MemoryInherit),
 			"Agent Preset context_source_policy: " + firstNonEmptyString(strings.TrimSpace(profile.ContextSourcePolicy), agentprofiles.ContextInherit),
 		}, "\n"),
 		Included:        false,
-		InclusionReason: "Inspectable boundary note only; External Agent prompt packing is adapter-owned",
+		InclusionReason: "For inspection only. The adapter controls prompt packing for the coding agent",
 	})
 }
 
