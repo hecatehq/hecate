@@ -525,8 +525,7 @@ export function ProvidersAndModelsProvider({
     } catch (error) {
       return {
         ok: false,
-        error:
-          error instanceof Error ? error.message : "Failed to refresh external-agent discovery.",
+        error: error instanceof Error ? error.message : "Failed to refresh coding agent discovery.",
       };
     }
   }, [fetchAgentAdapterCatalog]);

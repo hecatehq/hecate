@@ -160,9 +160,11 @@ describe("ProvidersView empty state", () => {
 
     expect(screen.getByText("No model providers configured")).toBeTruthy();
     expect(
-      screen.getByText(/Personal and project teammates need a model that supports tools/),
+      screen.getByText(
+        /Hecate’s built-in assistant and teammates need a model that supports tools/,
+      ),
     ).toBeVisible();
-    expect(screen.getByText(/External agents use their own credentials/)).toBeVisible();
+    expect(screen.getByText(/Coding agents use their own credentials/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Add provider" })).toBeVisible();
   });
 });

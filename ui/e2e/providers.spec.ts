@@ -89,7 +89,7 @@ test("passive discovery and app approval unlock folder selection without a check
     await route.fulfill({ json: { object: "agent_adapter_executable_trust", data: trust } });
   });
 
-  await page.getByRole("button", { name: "Refresh external-agent discovery" }).click();
+  await page.getByRole("button", { name: "Refresh coding agent discovery" }).click();
   const found = page.getByRole("group", { name: "Codex", exact: true });
   await expect(page.getByText("1 detected", { exact: true })).toBeVisible();
   await expect(found.getByText(`last discovered path ${appPath}`)).toBeVisible();
