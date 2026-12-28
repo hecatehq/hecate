@@ -185,13 +185,7 @@ export function ChatSidebar({
   const projectSessions = filterSidebarSessionsByProject(sessions, projects.activeProjectID);
   const showSearch = sessions.length > 0 || Boolean(sidebarQuery);
   const filteredSessions = filterSidebarSessions(projectSessions, sidebarQuery);
-  const groupedSessions = groupSidebarSessions(
-    filteredSessions.filter((session) => !session.teammate),
-  );
-  groupedSessions.unshift({
-    label: "Teammates",
-    sessions: filteredSessions.filter((session) => session.teammate),
-  });
+  const groupedSessions = groupSidebarSessions(filteredSessions);
   const activeSessionID = activeChatSessionID;
   const activeProject =
     projects.activeProjectID === ""
@@ -383,7 +377,7 @@ export function ChatSidebar({
           workspaceMutationPending
             ? "Wait for the workspace discard to finish"
             : connectPersonal
-              ? "Add a model provider for your Personal teammate"
+              ? "Connect a model to Hecate"
               : workspaceRequiredForNewChat
                 ? (projectRepair?.message ??
                   `${chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder on the selected runtime`)
@@ -579,7 +573,7 @@ export function ChatSidebar({
                         justifyContent: "space-between",
                       }}
                     >
-                      <label htmlFor={newChatPolicySelectID}>Personal teammate · Work policy</label>
+                      <label htmlFor={newChatPolicySelectID}>Hecate · Work policy</label>
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
@@ -643,12 +637,12 @@ export function ChatSidebar({
                         <span style={{ color: "var(--amber)" }}>
                           {currentPreset
                             ? `Work policy changed. Review it in Settings → Work policies and select it again, or choose another. Updated: ${currentPreset.name} · ${teammatePermissions(currentPreset)}`
-                            : "This work policy is no longer available for Personal. Choose another policy."}
+                            : "This work policy is no longer available for Hecate. Choose another policy."}
                         </span>
                       ) : compatibleHecatePresets.length > 0 ? (
                         <span>
-                          Only the Personal teammate uses this selection. The policy is fixed when
-                          the conversation starts.
+                          This applies only to new conversations with Hecate. The policy is fixed
+                          when the conversation starts.
                         </span>
                       ) : hecatePresetsLoaded ? (
                         <span>No tools-enabled Chat policies are available yet.</span>
@@ -741,21 +735,19 @@ export function ChatSidebar({
           )
         ) : (
           <EntityIndexList style={{ padding: "2px 0 6px" }}>
+            {projects.activeProjectID && !useRosterButton && (
+              <ChatTeammatePicker
+                key={projects.activeProjectID}
+                projectID={projects.activeProjectID}
+                workspace={selectedProjectWorkspace}
+                disabled={createDisabled || !activeProject}
+                onCreate={startTeammate}
+                onOpenProjectRoster={onOpenProjectRoster}
+              />
+            )}
             {groupedSessions.map((group) => (
               <div key={group.label}>
-                {group.label === "Teammates" && !useRosterButton ? (
-                  <ChatTeammatePicker
-                    key={projects.activeProjectID}
-                    projectID={projects.activeProjectID}
-                    workspace={selectedProjectWorkspace}
-                    personalPolicy={selectedHecatePreset}
-                    disabled={createDisabled || Boolean(projects.activeProjectID && !activeProject)}
-                    onCreate={startTeammate}
-                    onOpenProjectRoster={onOpenProjectRoster}
-                  />
-                ) : (
-                  <EntityIndexGroupLabel>{group.label}</EntityIndexGroupLabel>
-                )}
+                <EntityIndexGroupLabel>{group.label}</EntityIndexGroupLabel>
                 {group.sessions.map((s) => {
                   const renaming = renamingId === s.id;
                   const title = s.title || "Untitled";
@@ -963,9 +955,9 @@ export function ChatSidebar({
           confirmDisabled={createDisabled || personalDraft !== policyChange.draft}
           message={
             <div style={{ overflowWrap: "anywhere" }}>
-              Keep your unsent text and files with the Personal teammate under{" "}
+              Keep your unsent text and files with Hecate under{" "}
               <strong>{policyChange.policy?.name || "Default policy"}</strong>? This may change what
-              the teammate can access. Nothing will be sent until you send the message.
+              Hecate can access. Nothing will be sent until you send the message.
               {policyChange.policy && <p>{teammatePermissions(policyChange.policy)}</p>}
             </div>
           }
@@ -1088,7 +1080,7 @@ export function sidebarSessionAgentLabel(
     return chatAgentOption(session.agent_id || "", adapters).label;
   }
   if (session.agent_id === "hecate") {
-    return "Hecate";
+    return "Hecate (legacy)";
   }
   return session.provider || session.model;
 }

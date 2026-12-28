@@ -234,17 +234,21 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   and never infer idle from missing or incomplete data. Project goals
   follow their owner, not the thread starter. Show the latest launch's
   Task count and link to the original conversation without taking action.
-- In Teammates, use the shared agent-picker shell. **Hecate** is the built-in
-  choice and owns provider/model selection. **New personal conversation** and
-  implicit first send start with the Personal teammate outside projects.
-  Before the first provider is configured, open the existing provider dialog
-  in place on an unscoped Personal draft. Keep setup and repair reachable on
-  phones without creating a conversation. Only add the local app the operator
-  selects. Use normal catalog refresh for routing. Keep the existing composer
-  for first send and surface selected or recovered policies before sending.
-  Use the same agent eligibility and
-  launch blockers as the picker. Direct identity review to the matching
-  Connections row. Selecting an approved app must never probe or launch it.
+- Hecate is the default assistant outside projects. Keep the reserved
+  `personal` ID, session snapshots and existing memory scope. Disambiguate
+  same-name directory members. Use the session owner for personal replies
+  and the message recipient for project turns. **Profiles** owns optional
+  named launches. **New conversation** and implicit first send use Hecate
+  unless the operator has selected an External Agent.
+  Keep a fresh phone on setup or the composer, with the sidebar accessible.
+  Only add the selected local app. Do not select an unconfigured provider
+  from runtime status on an empty draft. Use the guarded model catalog loader
+  for **Refresh models** and reserve forced discovery for explicit requests.
+  Keep the provider picker available if another provider can be selected.
+  Preserve drafts, existing routes and reviewed work policies.
+  Optional coding agents share the agent picker's eligibility and launch
+  blockers. Direct identity review to the matching Connections row.
+  Selecting an approved app must never probe or launch it.
   **New project teammate conversation** requires a roster pick. Pass the
   reviewed teammate selection or an explicit External Agent through the sidebar.
   Confirm the owner and persistent mode before sending text or files.

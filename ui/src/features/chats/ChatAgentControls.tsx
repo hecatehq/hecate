@@ -107,9 +107,7 @@ export function NewChatAgentButton({
   const createActionTitle =
     blockedFallback ||
     createTitle ||
-    (startsExternalAgent
-      ? externalAgentLaunchDisclosure
-      : "Start a conversation with your Personal teammate");
+    (startsExternalAgent ? externalAgentLaunchDisclosure : "New conversation with Hecate");
 
   const fallbackRequestedFor = useRef<string | null>(null);
   useEffect(() => {
@@ -200,9 +198,7 @@ export function NewChatAgentButton({
             }}
           >
             {createLabel ||
-              (startsExternalAgent
-                ? `New ${effectiveSelected.label} chat`
-                : "New personal conversation")}
+              (startsExternalAgent ? `New ${effectiveSelected.label} chat` : "New conversation")}
           </span>
         </button>
         <button

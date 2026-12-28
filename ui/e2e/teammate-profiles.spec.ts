@@ -311,6 +311,7 @@ test("phone profiles open the selected empty roster without starting work", asyn
     }
   });
   await page.goto("/teammates");
+  await page.getByRole("button", { name: "Back to teammates" }).click();
   await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Expand projects" }).click();
   await page.getByRole("button", { name: "Project Other project", exact: true }).click();

@@ -324,17 +324,18 @@ describe("RootEffects", () => {
 
   it.each([
     { tools: "basic", message: "", expected: "current" },
+    { tools: "basic", message: "", expected: "unselected", beforeSetup: true },
     { tools: "none", message: "", expected: "unselected" },
     { tools: "basic", message: "unsent draft", expected: "unselected" },
   ])(
-    "fills only an empty Personal route with a usable default ($tools, draft '$message')",
-    ({ tools, message, expected }) => {
+    "fills only an empty Hecate route with a configured default ($tools, draft '$message', $expected)",
+    ({ tools, message, expected, beforeSetup }) => {
       function Route() {
         const { state } = useChat();
         return <output aria-label="Model">{state.model || "unselected"}</output>;
       }
       const state = createRuntimeConsoleFixture({
-        providerFilter: "work",
+        providerFilter: beforeSetup ? "auto" : "work",
         model: "",
         message,
         models: [
@@ -348,16 +349,18 @@ describe("RootEffects", () => {
           backend: "memory",
           events: [],
           policy_rules: [],
-          providers: [
-            {
-              id: "work",
-              name: "Work",
-              kind: "cloud",
-              protocol: "openai",
-              base_url: "",
-              credential_configured: true,
-            },
-          ],
+          providers: beforeSetup
+            ? []
+            : [
+                {
+                  id: "work",
+                  name: "Work",
+                  kind: "cloud",
+                  protocol: "openai",
+                  base_url: "",
+                  credential_configured: true,
+                },
+              ],
         },
       });
       const actions = {

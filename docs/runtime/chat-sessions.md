@@ -38,7 +38,8 @@ To switch in **Teammates**, expand **Projects** in the sidebar and choose a
 project. Reopen the original conversation to continue an unsent text draft.
 
 - **No project** shows the built-in Personal teammate and the runtime's
-  named teammates. Use **New teammate** to create one, or open a named
+  named teammates. The built-in assistant appears as **Hecate**. Use
+  **New teammate** to create someone else, or open a named
   profile and choose **Edit teammate**. Changes apply across the directory,
   not just to one project. They don't rewrite existing conversation snapshots.
   If a save can't be confirmed, close the form and check the refreshed list
@@ -85,27 +86,29 @@ missing, restore it or start fresh.
 
 ## Personal teammate conversations
 
-On a fresh runtime, choose **Add** next to one detected local app or
-**Add provider** to open setup directly in **Teammates**. If several apps
-share an endpoint, choose the one you started.
-Choose a local or cloud provider with a tool-capable model. Saving the
-connection leaves you in Teammates without sending a message. If no model is
-available, load one in the provider app and refresh **Connections**.
-On a narrow screen, **Back to teammates** opens the conversation list.
-Close the sidebar to return to setup.
+In **Teammates → No project**, Hecate is ready for your first message
+once you connect a tool-capable model. No other teammate or folder is
+required. If you previously chose a coding agent, use the arrow next to
+the new conversation button to switch back to **Hecate**.
 
-In **Teammates**, select **No project** and choose **Hecate** in the agent
-menu. With no conversation selected, send your first message to start with
-the **Personal teammate**. You can also choose **New personal conversation**.
-Expand **Work policy · Default** to change the Personal work policy for either
-path. Use **New** beside **Teammates** to
-pick someone from the [teammate directory](../operator/projects.md#teammates-and-project-rosters)
-instead. A named teammate uses their own profile, not the personal selection.
-Check any **Chat profile** shown beside a name and choose a model that
-supports tools. For example, ask a teammate with write access to draft a
-checklist in `release.md`, then reopen that thread to revise it.
+1. Choose **Add** beside one detected local app or **Add provider** for
+   another local or cloud connection. When apps share an endpoint, choose
+   the one you started. Saving a provider never sends a message.
+2. Check the model above the message box. If your local app has no models,
+   load one with tool support and choose **Refresh models**. You can change
+   providers here or open **Connections** to review credentials and access.
+3. Send a message. Reopen the conversation to continue with the same files,
+   or choose **New conversation** for a fresh workspace. On a phone,
+   **Back to teammates** opens the conversation list.
 
-- If a selected Personal policy changes or becomes unavailable, use
+Expand **Work policy · Default** to change Hecate’s permissions before
+starting. To work with someone else, open **Profiles**, choose a
+[teammate](../operator/projects.md#teammates-and-project-rosters), review
+their permissions and select **New conversation**. Named teammates use
+their own policies. External coding agents are also optional. On first
+launch, expand **Use a coding agent instead** to review or select one.
+
+- If Hecate’s selected policy changes or becomes unavailable, use
   **Refresh work policies** beside the selector. Check the updated permissions
   and review the full policy in **Settings → Work policies**. Select it again
   or choose a different policy, then send when you're ready. Refreshing alone
@@ -551,7 +554,7 @@ clients without a teammate keep the tools toggle and direct-model behavior.
 Codex, Claude Code, Gemini CLI, legacy Cursor Agent, and Grok Build entries in the same picker
 create **Coding agent** sessions.
 
-For the Personal teammate the operator may choose a tools-enabled Agent Preset
+For Hecate, the operator may choose a tools-enabled Agent Preset
 whose `surface` is `hecate_chat` or `any`. Hecate stores a narrow immutable
 snapshot on that Hecate-owned session; choosing no preset keeps the existing
 chat behavior. The selected preset is not a live reference: later edits or
@@ -780,7 +783,7 @@ the first successful approved use confirms it as working. See
 overrides, and troubleshooting. Then create a Work policy for Hecate Chat
 (or Any) with Tools enabled.
 Enable **Static browser evidence**, **Browser interaction**, or both, and list
-the exact allowed HTTP(S) origins. Select it under **Personal teammate · Work policy**
+the exact allowed HTTP(S) origins. Select it under **Hecate · Work policy**
 or assign it to a named teammate's Chat profile. Personal conversations keep
 the grants and origins shown in Chat settings at creation. Start a new personal
 conversation to change them. For project conversations, review the recipient's

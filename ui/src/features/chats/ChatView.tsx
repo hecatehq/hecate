@@ -50,7 +50,7 @@ import {
 } from "../../lib/project-workspace";
 import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
 import { isMobileTauriRuntime } from "../../lib/tauri";
-import { chatTeammateLabeler, personalTeammateLabel } from "../../lib/teammate-labels";
+import { chatTeammateLabeler } from "../../lib/teammate-labels";
 import type { TeammateOutcomeTarget } from "../../types/teammate";
 import { teammateMemoryRequest } from "../../lib/teammate-memory-request";
 import { activeGoal } from "../../lib/project-chat-recipient";
@@ -391,7 +391,7 @@ function ChatWorkspace({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const goalDetailsRef = useRef<HTMLDetailsElement>(null);
   const focusComposerAfterNewChatRef = useRef(false);
-  const focusAfterLocalAdd = useRef(false);
+  const focusAfterModelSetup = useRef(false);
   const createdChatNavigationPendingRef = useRef(false);
   const workspaceRefreshStateRef = useRef({ agentBusy: false, sessionID: "" });
 
@@ -761,7 +761,7 @@ function ChatWorkspace({
     isExternalAgentChat || (hecateTaskToolsAvailable && !isTeammate && !newNative);
   const activeHeaderSubline = buildActiveChatHeaderSubline({
     linkedProjectName,
-    teammateLabel: activeTeammate?.id === "personal" ? activeTeammate.name : activeHeaderFallback,
+    teammateLabel: activeHeaderFallback,
     isAgentChat,
     isExternalAgentChat,
     isHecateAgentChat,
@@ -819,11 +819,15 @@ function ChatWorkspace({
     isExternalAgentChat &&
     externalAgentHasConfigControls &&
     (selectedChatReady || draftExternalAgentReadyForComposer);
+  // An old selection may still exist in the runtime catalog but have no
+  // matching saved connection. Keep a way to choose the configured one.
+  const canChangeProvider =
+    configuredProviders.length > 1 || (hasConfiguredProviders && !selectedConfiguredProvider);
   const messageControlsVisible =
     externalMessageControlsVisible ||
     ((selectedChatReady ||
       draftHecateReadyForComposer ||
-      (newNative && !needsRoster && selectableModels.length > 0)) &&
+      (newNative && !needsRoster && (selectableModels.length > 0 || canChangeProvider))) &&
       hecateHasMessageControls);
   // Until the server confirms the teammate, there is no safe owner for a draft.
   const confirmingTeammate = startingTeammate && state.chatCreating && !activeSessionID;
@@ -842,7 +846,12 @@ function ChatWorkspace({
     !state.pendingToolCalls.length &&
     !visibleMessages.length &&
     !state.chatError;
-  const showInitialSetup = personalSetup && state.chatSessions.length === 0;
+  const showInitialSetup =
+    newNative &&
+    !needsRoster &&
+    !state.loading &&
+    draftDetailAvailable &&
+    state.chatSessions.length === 0;
   const composerRepair =
     composerVisible && !emptyStateAlreadyShowsRepair(chatSetupRepair, visibleMessages.length)
       ? composerVisibleRepair(chatSetupRepair)
@@ -1286,19 +1295,19 @@ function ChatWorkspace({
   // The chosen app disappears on success. Return keyboard users to the
   // same draft only when they have not moved to another control or view.
   useEffect(() => {
-    if (!focusAfterLocalAdd.current) return;
+    if (!focusAfterModelSetup.current) return;
     if (!newNative || needsRoster || (phoneMasterDetailLayout && sidebarOpen)) {
-      focusAfterLocalAdd.current = false;
+      focusAfterModelSetup.current = false;
       return;
     }
     if (quickAddingProviders) return;
     if (document.activeElement !== document.body) {
-      focusAfterLocalAdd.current = false;
+      focusAfterModelSetup.current = false;
       return;
     }
     // The catalog can arrive one render after the provider.
     if (!personalWelcome || !textareaRef.current) return;
-    focusAfterLocalAdd.current = false;
+    focusAfterModelSetup.current = false;
     textareaRef.current.focus();
   }, [
     newNative,
@@ -1412,7 +1421,7 @@ function ChatWorkspace({
   async function quickAddLocalProvider(discovery: LocalProviderDiscoveryRecord) {
     if (quickAddingProviders || isRemoteRuntime || !discovery.preset_id) return;
     const preset = state.providerPresets.find((p) => p.id === discovery.preset_id);
-    focusAfterLocalAdd.current = personalSetup;
+    focusAfterModelSetup.current = personalSetup;
     setQuickAddingProviders(true);
     setQuickLocalError("");
     try {
@@ -1426,7 +1435,7 @@ function ChatWorkspace({
         protocol: preset?.protocol ?? "openai",
       });
     } catch (error) {
-      focusAfterLocalAdd.current = false;
+      focusAfterModelSetup.current = false;
       setQuickLocalError(error instanceof Error ? error.message : "Could not add the provider.");
     } finally {
       setQuickAddingProviders(false);
@@ -1818,6 +1827,21 @@ function ChatWorkspace({
                         onNavigate?.("projects", { projectID: projects.activeProjectID });
                     }}
                     onOpenAgentSetup={openAgentSetup}
+                    modelSetup={
+                      newNative && !needsRoster && chatSetupRepair?.kind === "no_routable_model"
+                        ? {
+                            providerID: selectedProviderRouteKey,
+                            localApp:
+                              !isRemoteRuntime && selectedConfiguredProvider?.kind === "local"
+                                ? selectedConfiguredProvider.name
+                                : undefined,
+                            onRefresh: async () => {
+                              await providersAndModels.actions.loadModelCatalog({ refresh: true });
+                              focusAfterModelSetup.current = true;
+                            },
+                          }
+                        : undefined
+                    }
                     firstConnection={
                       personalSetup
                         ? {
@@ -1977,7 +2001,7 @@ function ChatWorkspace({
                   overflowWrap: "anywhere",
                 }}
               >
-                Personal teammate · Work policy:{" "}
+                Hecate · Work policy:{" "}
                 {chat.state.personalChatPolicy.name || chat.state.personalChatPolicy.id}
               </div>
             )}
@@ -2281,7 +2305,7 @@ function buildActiveChatHeaderSubline({
   if (activeSession?.teammate) {
     const scope = activeSession.project_id
       ? `Project teammates · ${linkedProjectName}`
-      : `${personalTeammateLabel} · ${teammateLabel}`;
+      : teammateLabel;
     const shared = activeSession.teammate.workspace_origin_id ? " · Shared files" : "";
     return `${scope} · ${hecateTaskToolsAvailable ? "Tools on" : "Tools required"}${shared}`;
   }

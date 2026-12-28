@@ -29,13 +29,11 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
     localStorage.setItem("hecate.systemPrompt", "Do not copy this instruction");
   });
   await page.goto("/");
-  const start = page.getByRole("button", { name: "New teammate conversation" });
   const message = page.getByRole("textbox", { name: "Message", exact: true });
-  await start.click();
   const request = page.waitForRequest(
     (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
   );
-  await page.getByRole("button", { name: "Personal teammate", exact: true }).click();
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
   const create = (await request).postDataJSON();
   expect(create).toMatchObject({
     agent_id: "hecate",
@@ -44,10 +42,10 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
   });
   expect(create).not.toHaveProperty("project_id");
   expect(create).not.toHaveProperty("workspace");
-  await expect(page.getByText("Personal teammate · Hecate · Tools required")).toBeVisible();
+  await expect(page.getByText("Hecate · Tools required")).toBeVisible();
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
-  await expect(page.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
+  await expect(page.getByText("Hecate · Tools on")).toBeVisible();
   await message.fill("Keep these notes");
   await page.getByRole("button", { name: "Send message" }).click();
   const answer = page.getByText("Agent response to: Keep these notes", { exact: true });
@@ -60,18 +58,22 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
   expect(gateway.chatMessagePayloads[0]).not.toHaveProperty("workspace");
   expect(gateway.chatMessagePayloads[0].system_prompt).toBeFalsy();
   await message.fill("Private draft");
-  await start.click();
-  await page.getByRole("button", { name: "Athena", exact: true }).click();
-  await expect(page.getByText("Personal teammate · Athena · Tools on")).toBeVisible();
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Profile for Athena" }).click();
+  await page
+    .getByRole("dialog", { name: "Profile for Athena" })
+    .getByRole("button", { name: "New conversation" })
+    .click();
+  await expect(page.getByText("Athena · Tools on")).toBeVisible();
   await expect(message).toHaveValue("");
   await expect(answer).toHaveCount(0);
-  const personal = page.getByRole("link", { name: /Chat .*, Personal teammate/ });
+  const personal = page.getByRole("link", { name: /Chat .*, Hecate/ });
   await personal.click();
   await expect(answer).toBeVisible();
   await expect(message).toHaveValue("Private draft");
   await page.reload();
   await personal.click();
-  await expect(page.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
+  await expect(page.getByText("Hecate · Tools on")).toBeVisible();
   await expect(answer).toBeVisible();
   expect(gateway.chatMessagePayloads).toHaveLength(1);
   await message.fill("Continue in the same folder");
@@ -167,7 +169,7 @@ test("review a changed Personal work policy without losing or replaying the draf
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
   await page.getByRole("button", { name: "Work policy · Default" }).click();
-  const picker = page.getByRole("combobox", { name: "Personal teammate · Work policy" });
+  const picker = page.getByRole("combobox", { name: "Hecate · Work policy" });
   await picker.focus();
   await picker.selectOption("review");
   policy.writes_allowed = true;
@@ -233,7 +235,7 @@ test("recover a removed Personal policy on a phone only after confirming the cha
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
   await page.getByRole("button", { name: "Work policy · Default" }).click();
-  const picker = page.getByRole("combobox", { name: "Personal teammate · Work policy" });
+  const picker = page.getByRole("combobox", { name: "Hecate · Work policy" });
   await picker.focus();
   await picker.selectOption("review");
   policies.length = 0;
@@ -244,10 +246,11 @@ test("recover a removed Personal policy on a phone only after confirming the cha
     page.getByText(/Refresh work policies and select a policy again/).first(),
   ).toBeVisible();
   await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole("button", { name: "Back to teammates" }).click();
   await expect(page.getByRole("button", { name: "Close teammates sidebar" })).toBeVisible();
   await page.getByRole("button", { name: "Refresh work policies" }).click();
-  await expect(picker).toHaveAccessibleDescription(/no longer available for Personal/);
-  await expect(page.getByRole("button", { name: "New teammate conversation" })).toBeInViewport();
+  await expect(picker).toHaveAccessibleDescription(/no longer available for Hecate/);
+  await expect(picker).toBeInViewport();
   await page.keyboard.press("Tab");
   await expect(picker).toBeFocused();
   await picker.press("d");
@@ -332,9 +335,13 @@ test("inspect private teammate work history without sending a message", async ({
     });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "New teammate conversation" }).click();
-  await page.getByRole("button", { name: "Athena", exact: true }).click();
-  await expect(page.getByText("Personal teammate · Athena · Tools required")).toBeVisible();
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Profile for Athena" }).click();
+  await page
+    .getByRole("dialog", { name: "Profile for Athena" })
+    .getByRole("button", { name: "New conversation" })
+    .click();
+  await expect(page.getByText("Athena · Tools required")).toBeVisible();
   await page.getByRole("button", { name: "Chat settings" }).click();
   const toggle = page.getByRole("button", { name: "Work history for Athena" });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -406,9 +413,13 @@ async function openPersonalLessonChat(page: Page, text: string) {
     });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "New teammate conversation" }).click();
-  await page.getByRole("button", { name: "Athena", exact: true }).click();
-  await expect(page.getByText("Personal teammate · Athena · Tools required")).toBeVisible();
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Profile for Athena" }).click();
+  await page
+    .getByRole("dialog", { name: "Profile for Athena" })
+    .getByRole("button", { name: "New conversation" })
+    .click();
+  await expect(page.getByText("Athena · Tools required")).toBeVisible();
   return { gateway, requests };
 }
 
@@ -518,9 +529,12 @@ test("start a personal teammate chat using the reviewed profile and route", asyn
     route.fulfill({ json: { object: "teammates", data: [{ ...member, agent_preset: reviewer }] } }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "New teammate conversation" }).click();
-  const choice = page.getByRole("button", { name: /Sam.*Release review/ });
-  await expect(choice).toContainText("Read-only");
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Profile for Sam" }).click();
+  const profile = page.getByRole("dialog", { name: "Profile for Sam" });
+  await expect(profile).toContainText("Release review");
+  await expect(profile).toContainText("Read-only");
+  const choice = profile.getByRole("button", { name: "New conversation" });
   const request = page.waitForRequest(
     (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
   );
@@ -622,9 +636,7 @@ test("New in an empty project never falls back to personal or unowned chat", asy
   await page.goto("/");
   await page.getByRole("button", { name: "New project teammate conversation" }).click();
   await expect(page.getByText("Add a teammate to this project’s roster first.")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "New personal conversation", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New conversation", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Personal teammate", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Not on roster" })).toHaveCount(0);
   const setup = page.getByRole("button", { name: "Open project roster" });
@@ -913,12 +925,12 @@ test("start a personal conversation from the phone sidebar", async ({ page }) =>
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByRole("button", { name: "New teammate conversation" }).click();
-  await page.getByRole("button", { name: "Personal teammate", exact: true }).click();
+  await page.getByRole("button", { name: "Back to teammates" }).click();
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
   const message = page.getByRole("textbox", { name: "Message", exact: true });
   await expect(message).toBeVisible();
   await message.fill("Private phone draft");
   await page.getByRole("button", { name: "Open teammates sidebar" }).click();
-  await page.getByRole("link", { name: /Chat .*, Personal teammate/ }).click();
+  await page.getByRole("link", { name: /Chat .*, Hecate/ }).click();
   await expect(message).toHaveValue("Private phone draft");
 });

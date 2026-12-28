@@ -525,7 +525,7 @@ describe("ChatView input", () => {
       ],
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New conversation" })).toBeTruthy();
     const picker = screen.getByRole("button", { name: "Choose agent for new conversation" });
 
     const user = userEvent.setup();
@@ -697,6 +697,8 @@ describe("ChatView input", () => {
     const user = userEvent.setup();
     render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, fixture));
     const guide = within(screen.getByRole("region", { name: "Connection options" }));
+    expect(guide.getByText("Claude Code")).not.toBeVisible();
+    await user.click(guide.getByText("Use a coding agent instead"));
     expect(guide.queryByText("Alias")).toBeNull();
     expect(guide.queryByText("Missing")).toBeNull();
     await user.click(guide.getByRole("button", { name: "Review Claude Code" }));
@@ -854,7 +856,7 @@ describe("ChatView input", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    const newChatButton = screen.getByRole("button", { name: "New personal conversation" });
+    const newChatButton = screen.getByRole("button", { name: "New conversation" });
     expect(newChatButton).not.toBeDisabled();
     expect(
       screen.queryByText("Choose a workspace in the chat view before starting agent chats."),
@@ -880,7 +882,7 @@ describe("ChatView input", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    const newChatButton = screen.getByRole("button", { name: "New personal conversation" });
+    const newChatButton = screen.getByRole("button", { name: "New conversation" });
     expect(newChatButton).not.toBeDisabled();
     expect(
       screen.queryByText("Choose a workspace in the chat view before starting agent chats."),
@@ -1076,7 +1078,7 @@ describe("ChatView input", () => {
     await userEvent.click(group.getByRole("button", { name: "New project teammate conversation" }));
     expect(await group.findByText("/project/source")).toBeVisible();
     expect(group.queryByText("/unrelated")).toBeNull();
-    expect(group.queryByRole("button", { name: "Personal teammate" })).toBeNull();
+    expect(group.queryByRole("button", { name: "Hecate" })).toBeNull();
     expect(group.queryByRole("button", { name: "Jess" })).toBeNull();
     await userEvent.click(group.getByRole("button", { name: "Sam" }));
     expect(createChatSession).toHaveBeenCalledWith({
@@ -1106,68 +1108,79 @@ describe("ChatView input", () => {
         group.getByRole("button", { name: "New project teammate conversation" }),
       );
       expect(await group.findByText(/Could not load teammates/)).toBeVisible();
-      expect(group.queryByRole("button", { name: "Personal teammate" })).toBeNull();
+      expect(group.queryByRole("button", { name: "Hecate" })).toBeNull();
       expect(group.queryByRole("button", { name: "Avery" })).toBeNull();
       expect(createChatSession).not.toHaveBeenCalled();
     },
   );
 
-  it.each(["personal", "project"])(
-    "reviews the profile before creating a %s teammate chat",
-    async (scope) => {
-      const { state, initial, next } = projectTeammateFixture();
-      const project = scope === "project";
-      vi.mocked(getTeammates)
-        .mockResolvedValueOnce({
-          object: "teammates",
-          data: [directoryContact(initial), directoryContact(next, "v1")],
-        })
-        .mockResolvedValue({
-          object: "teammates",
-          data: [directoryContact(initial, "v2"), directoryContact(next, "v1")],
-        });
-      const createChatSession = vi.fn(async () => undefined);
-      render(
-        withRuntimeConsole(
-          <ChatView />,
-          setup(
-            {
-              ...state,
-              activeChatSession: null,
-              activeProjectID: project ? state.activeProjectID : "",
-            },
-            { createChatSession },
-          ),
-        ),
-      );
-      const group = within(
-        screen.getByRole("group", { name: project ? "Project teammates" : "Teammates" }),
-      );
-      const user = userEvent.setup();
-      await user.click(group.getByRole("button", { name: /New .*teammate conversation/ }));
-      expect(
-        await group.findByRole("button", { name: /Avery.*Chat profile unavailable/ }),
-      ).toBeDisabled();
-      expect(
-        group.getByRole("button", {
-          name: /Jordan.*Review.*Read-only.*network off.*approvals: require/,
-        }),
-      ).toBeEnabled();
-      await user.click(group.getByRole("button", { name: "Refresh teammates" }));
-      await user.click(await group.findByRole("button", { name: /Avery.*Chat profile: Review/ }));
-      expect(createChatSession).toHaveBeenCalledWith({
-        teammateID: initial.id,
-        teammatePreset: reviewProfile,
-        expectedExecutionRevision: "v2",
-        ...(project
-          ? {
-              projectID: state.activeProjectID,
-              expectedMembershipRevision: initial.membership_revision,
-            }
-          : {}),
+  function renderProfileChoice(project: boolean) {
+    const { state, initial, next } = projectTeammateFixture();
+    vi.mocked(getTeammates)
+      .mockResolvedValueOnce({
+        object: "teammates",
+        data: [directoryContact(initial), directoryContact(next, "v1")],
+      })
+      .mockResolvedValue({
+        object: "teammates",
+        data: [directoryContact(initial, "v2"), directoryContact(next, "v1")],
       });
-    },
-  );
+    const createChatSession = vi.fn(async () => undefined);
+    render(
+      withRuntimeConsole(
+        <ChatView />,
+        setup(
+          {
+            ...state,
+            activeChatSession: null,
+            activeProjectID: project ? state.activeProjectID : "",
+          },
+          { createChatSession },
+        ),
+      ),
+    );
+    return { user: userEvent.setup(), createChatSession, initial, state };
+  }
+
+  it("reviews the project profile before creating a conversation", async () => {
+    const { user, createChatSession, initial, state } = renderProfileChoice(true);
+    const group = within(screen.getByRole("group", { name: "Project teammates" }));
+    await user.click(group.getByRole("button", { name: /New .*teammate conversation/ }));
+    expect(
+      await group.findByRole("button", { name: /Avery.*Chat profile unavailable/ }),
+    ).toBeDisabled();
+    expect(
+      group.getByRole("button", {
+        name: /Jordan.*Review.*Read-only.*network off.*approvals: require/,
+      }),
+    ).toBeEnabled();
+    await user.click(group.getByRole("button", { name: "Refresh teammates" }));
+    await user.click(await group.findByRole("button", { name: /Avery.*Chat profile: Review/ }));
+    expect(createChatSession).toHaveBeenCalledWith({
+      teammateID: initial.id,
+      teammatePreset: reviewProfile,
+      expectedExecutionRevision: "v2",
+      projectID: state.activeProjectID,
+      expectedMembershipRevision: initial.membership_revision,
+    });
+  });
+
+  it("reviews a named teammate in Profiles before starting a conversation", async () => {
+    const { user, createChatSession, initial } = renderProfileChoice(false);
+    await user.click(screen.getByRole("button", { name: "Profiles" }));
+    await user.click(await screen.findByRole("button", { name: "Profile for Avery" }));
+    expect(screen.getByRole("button", { name: "New conversation" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Refresh profiles" }));
+    await user.click(await screen.findByRole("button", { name: "Profile for Avery" }));
+    expect(await screen.findByText(/Chat profile: Review/)).toHaveTextContent("Read-only");
+    await user.click(screen.getByRole("button", { name: "New conversation" }));
+    expect(createChatSession).toHaveBeenCalledWith({
+      teammateID: initial.id,
+      teammatePreset: reviewProfile,
+      expectedExecutionRevision: "v2",
+    });
+  });
 
   it("starts a background goal once and exposes Stop even before the first task links", async () => {
     const { state, initial } = projectTeammateFixture();
@@ -3125,7 +3138,7 @@ describe("ChatView input", () => {
       ],
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    expect(screen.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
+    expect(screen.getByText("Hecate · Tools on")).toBeVisible();
     expect(screen.queryByText("Delegate this turn")).toBeNull();
     expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /workspace|folder/i })).toBeNull();
@@ -3137,14 +3150,13 @@ describe("ChatView input", () => {
       data: { ...target, sample_limit: 20, outcomes: [] },
     });
     expect(getTeammateOutcomes).not.toHaveBeenCalled();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Work history for Personal teammate" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Work history for Hecate" }));
     expect(getTeammateOutcomes).toHaveBeenCalledExactlyOnceWith(target, expect.any(AbortSignal));
     expect(await screen.findByText(/Personal chats · No finished first runs/)).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Private memory for Personal teammate" }),
-    ).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Private memory for Hecate" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     expect(screen.queryByRole("button", { name: /^Tools / })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Workspace mode" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: /system prompt/i })).toBeNull();
@@ -3175,7 +3187,7 @@ describe("ChatView input", () => {
       },
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    expect(screen.getByText("Personal teammate · Sam · 22222222 · Tools required")).toBeVisible();
+    expect(screen.getByText("Sam · 22222222 · Tools required")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Chat settings" }));
     expect(screen.getByRole("button", { name: "Work history for Sam · 22222222" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Private memory for Sam · 22222222" })).toBeEnabled();
@@ -3242,7 +3254,7 @@ describe("ChatView input", () => {
       { submitChat },
     );
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    expect(screen.getByText("Personal teammate · Sam · Tools required")).toBeVisible();
+    expect(screen.getByText("Sam · Tools required")).toBeVisible();
     expect(screen.getByText("Choose a tool-capable model")).toBeVisible();
     expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^Model picker:/ })).toBeEnabled();
@@ -3573,7 +3585,7 @@ describe("ChatView input", () => {
     const { rerender } = render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "New personal conversation" }));
+    await user.click(screen.getByRole("button", { name: "New conversation" }));
     await user.click(screen.getByRole("button", { name: "Chat settings" }));
     await user.click(screen.getByRole("button", { name: "Compact command output on" }));
     expect(setHecateRTKEnabled).toHaveBeenCalledWith(false);
@@ -3725,7 +3737,7 @@ describe("ChatView input", () => {
   it("disables the send button when message is empty", () => {
     const { state, actions } = setup({ message: "" });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
-    fireEvent.click(screen.getByRole("button", { name: "New personal conversation" }));
+    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
     const send = document.querySelector("button[type='submit']") as HTMLButtonElement;
     expect(send.disabled).toBe(true);
   });
@@ -5049,6 +5061,35 @@ describe("ChatView input", () => {
     expect(screen.getByText("LM Studio endpoint already exists")).toBeTruthy();
   });
 
+  it("can switch from an unconfigured runtime route to the only saved provider", async () => {
+    const setProviderFilter = vi.fn();
+    const settingsConfig = {
+      backend: "memory",
+      events: [],
+      policy_rules: [],
+      providers: [
+        {
+          id: "work",
+          name: "Work",
+          kind: "cloud",
+          protocol: "openai",
+          base_url: "",
+          credential_configured: true,
+        },
+      ],
+    };
+    const fixture = setup(
+      { activeChatSession: null, settingsConfig, providerFilter: "openai", model: "gpt-4o-mini" },
+      { setProviderFilter },
+    );
+    render(withRuntimeConsole(<ChatView />, fixture));
+    expect(screen.getByText("Hecate needs a model")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Provider picker: Select provider" }));
+    await userEvent.click(screen.getByRole("option", { name: "Work" }));
+    expect(setProviderFilter).toHaveBeenCalledWith("work");
+  });
+
   it("sets up a provider in Teammates without creating a Personal conversation", async () => {
     const { state, actions } = setup(
       {
@@ -5065,11 +5106,13 @@ describe("ChatView input", () => {
     render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, { state, actions }));
     const guide = within(screen.getByRole("region", { name: "Connection options" }));
     expect(screen.queryByRole("textbox", { name: "Search conversations" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "Choose a teammate" })).toBeVisible();
-    expect(guide.getByText(/Use a local or cloud model with tools/)).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Hi, I’m Hecate" })).toBeVisible();
+    expect(guide.getByText(/Connect a local or cloud model with tool support/)).toBeVisible();
     expect(screen.queryByText("Hecate chat")).toBeNull();
     expect(screen.queryByRole("button", { name: /Choose folder/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "New personal conversation" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New conversation" })).toBeNull();
+    expect(guide.queryByText("Use a coding agent instead")).toBeNull();
+    expect(screen.queryByRole("button", { name: "New teammate conversation" })).toBeNull();
     await user.click(guide.getByRole("button", { name: "Add provider" }));
     expect(await screen.findByRole("dialog", { name: "Add provider" })).toBeVisible();
     await user.keyboard("{Escape}");
@@ -5101,7 +5144,7 @@ describe("ChatView input", () => {
     expect(screen.getByText("Connect a model or agent")).toBeTruthy();
     expect(screen.queryByLabelText("Start checklist")).toBeNull();
     expect(screen.getByRole("button", { name: /Open Connections/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New conversation" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Choose agent for new conversation" })).toBeTruthy();
     const textarea = screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
     expect(textarea.disabled).toBe(false);
@@ -8103,7 +8146,7 @@ describe("ChatView external-agent target", () => {
     expect(onOpenTrace).toHaveBeenCalledWith("req_codex_123456");
     expect(screen.getAllByText("Codex").length).toBeGreaterThan(0);
     const agentPicker = screen.getByRole("button", { name: "Choose agent for new conversation" });
-    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New conversation" })).toBeTruthy();
     await user.click(agentPicker);
     const claudeOption = screen.getByRole("option", { name: /Claude Code/ });
     expect(claudeOption).not.toHaveAttribute("aria-disabled");
@@ -9543,6 +9586,7 @@ describe("ChatView external-agent target", () => {
 
     const user = userEvent.setup();
     const composer = screen.getByRole("textbox", { name: "Message" });
+    await user.click(screen.getByRole("button", { name: "Back to teammates" }));
     await user.click(screen.getByRole("button", { name: "Close teammates sidebar" }));
 
     const backToChats = screen.getByRole("button", { name: "Back to teammates" });
@@ -11018,7 +11062,7 @@ describe("ChatView session title", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /New personal conversation/i }));
+    await user.click(screen.getByRole("button", { name: "New conversation" }));
 
     expect(createChatSession).toHaveBeenCalled();
     expect(screen.queryByText("New chat")).toBeNull();
@@ -11871,7 +11915,7 @@ describe("ChatView New chat button", () => {
     const { rerender } = render(
       withRuntimeConsole(<ChatView onSelectChat={onSelectChat} />, { state, actions }),
     );
-    await user.click(screen.getByRole("button", { name: "New personal conversation" }));
+    await user.click(screen.getByRole("button", { name: "New conversation" }));
     expect(createChatSession).toHaveBeenCalled();
     const nextState = setup({
       ...state,
@@ -11914,7 +11958,7 @@ describe("ChatView New chat button", () => {
     const user = userEvent.setup();
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
-    await user.click(screen.getByRole("button", { name: "New personal conversation" }));
+    await user.click(screen.getByRole("button", { name: "New conversation" }));
 
     expect(selectChatSession).not.toHaveBeenCalled();
     expect(createChatSession).not.toHaveBeenCalled();

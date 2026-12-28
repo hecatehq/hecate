@@ -58,7 +58,8 @@ test("runs and continues a rootless chat in the mobile companion console", async
   }
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
+  await page.getByRole("button", { name: "Back to teammates" }).click();
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
   await expect
     .poll(() => createRequest)
     .toMatchObject({ teammate_id: "personal", workspace_mode: "persistent" });
@@ -87,7 +88,7 @@ test("runs and continues a rootless chat in the mobile companion console", async
       .click();
   }
 
-  await expect(page.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
+  await expect(page.getByText("Hecate · Tools on")).toBeVisible();
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill("hello from iPhone");
   await page.getByRole("button", { name: "Send message" }).click();
@@ -111,7 +112,7 @@ test("runs and continues a rootless chat in the mobile companion console", async
   await expect(page.getByText("hello from iPhone", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/teammates\\?chat=${selectedSession}$`));
   await page.getByRole("button", { name: "Open teammates sidebar" }).click();
-  await page.getByRole("link", { name: /Chat Hecate chat, Personal teammate/ }).click();
+  await page.getByRole("link", { name: /Chat Hecate chat, Hecate/ }).click();
   await expect(page.getByText("hello from iPhone", { exact: true })).toBeVisible();
   await expect(page.getByText("Agent response to: hello from iPhone")).toBeVisible();
   await expect

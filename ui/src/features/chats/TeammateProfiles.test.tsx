@@ -340,7 +340,7 @@ describe("TeammateProfiles", () => {
       { ...thread, id: "private", title: "Private" },
     ]);
     fireEvent.click(await screen.findByRole("button", { name: "Profile for Sam" }));
-    expect(screen.queryByText(/Away|Visitor|Personal teammate/)).toBeNull();
+    expect(screen.queryByText(/Away|Visitor|Hecate/)).toBeNull();
     const profile = within(screen.getByRole("dialog"));
     expect(profile.queryByText(/^(Removed|Private)$/)).toBeNull();
     expect(profile.queryByRole("button", { name: /Edit teammate|Open task/ })).toBeNull();
@@ -406,11 +406,39 @@ describe("TeammateProfiles", () => {
     expect(screen.getByRole("button", { name: "New conversation" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Edit teammate" })).toBeEnabled();
   });
+  it("keeps Hecate's conversations and memory separate from a named teammate with the same name", async () => {
+    const named = { ...sam, name: "HECATE" };
+    vi.mocked(getTeammates).mockResolvedValue({ object: "teammates", data: [named] });
+    const target = { scope: "personal" as const, teammate_id: "personal" };
+    vi.mocked(getTeammateMemory).mockResolvedValue({
+      object: "teammate_memory",
+      data: { ...target, revision: "memory", lessons: [] },
+    });
+    const props = setup("", [
+      { ...thread, teammate: named },
+      { ...thread, id: "home", teammate: { id: "personal", name: "Hecate" }, title: "Plan" },
+    ]);
+    expect(
+      await screen.findByRole("button", { name: "Profile for HECATE · 00001111" }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Profile for Hecate" }));
+    const profile = within(screen.getByRole("dialog"));
+    expect(profile.getByText(/Your personal assistant/)).toBeVisible();
+    expect(profile.getByText("Plan")).toBeVisible();
+    expect(profile.queryByText("Review")).toBeNull();
+    expect(getTeammateMemory).not.toHaveBeenCalled();
+    fireEvent.click(profile.getByRole("button", { name: "Private memory for Hecate" }));
+    await waitFor(() =>
+      expect(getTeammateMemory).toHaveBeenCalledWith(target, expect.any(AbortSignal)),
+    );
+    fireEvent.click(profile.getByText("Plan"));
+    expect(props.onOpenSession).toHaveBeenCalledWith("home");
+  });
   it("does not grant a named identity the built-in profile when the directory is offline", async () => {
     vi.mocked(getTeammates).mockRejectedValue(new Error("offline"));
     const props = setup();
     await screen.findByRole("alert");
-    fireEvent.click(screen.getByRole("button", { name: "Profile for Personal teammate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Profile for Hecate" }));
     expect(screen.queryByRole("button", { name: "Edit teammate" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
     expect(props.onCreate).toHaveBeenCalledWith({ teammateID: "personal" });

@@ -6,8 +6,8 @@
 }
 
 .teammate-start {
-  max-width: 500px;
-  padding-top: clamp(16px, 6vh, 76px);
+  max-width: 460px;
+  padding-top: clamp(12px, 12vh, 132px);
 }
 
 .teammate-start-title {
@@ -20,13 +20,55 @@
   margin: 0;
 }
 
-.teammate-start > h1 {
-  margin-bottom: 22px;
+.hecate-greeting {
+  text-align: center;
+}
+
+.hecate-greeting p {
+  margin: 10px auto 20px;
+  max-width: 360px;
+  color: var(--t1);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.hecate-greeting > .btn-primary {
+  gap: 6px;
+  min-height: 38px;
+  padding-inline: 20px;
+}
+
+.teammate-agents {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+}
+
+.teammate-agents summary {
+  padding: 14px 8px;
+  font-size: 13px;
+  color: var(--t1);
+  cursor: pointer;
+}
+
+.teammate-agents summary:hover {
+  color: var(--teal);
+}
+
+.teammate-agents p {
+  margin: 0 8px 6px;
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-height: 680px), (max-width: 600px) {
+  .teammate-start {
+    padding-top: 12px;
+  }
 }
 
 .teammate-choice-caption,
-.teammate-choice-action,
-.teammate-choice-icon {
+.teammate-choice-action {
   display: flex;
   align-items: center;
 }
@@ -83,17 +125,9 @@
   border-top: 1px solid var(--border);
 }
 
-.teammate-choice-icon {
-  justify-content: center;
-  height: 32px;
-  background: var(--teal-bg);
-  border-radius: var(--radius);
-  color: var(--teal);
-}
-
 .teammate-start > .teammate-connections {
   display: flex;
-  margin: 18px auto 0;
+  margin: 12px auto 0;
   color: var(--t2);
 }
 
