@@ -18,13 +18,13 @@ Hecate assumes the operator trusts their own machine, local user account, and se
   local-only endpoints remain blocked. Local model providers are also disabled
   unless the runtime is explicitly launched with
   `HECATE_REMOTE_ALLOW_LOCAL_PROVIDERS=1` for an isolated sidecar deployment.
-  External Agent CLI login state remains disabled unless a single-user personal
+  Local CLI login for coding agents remains disabled unless a single-user personal
   remote runtime explicitly sets `HECATE_PERSONAL_REMOTE_EXTERNAL_AGENT_LOGINS=1`
   and keeps the runtime home/XDG directories on its persistent volume.
   The runtime secret is not public auth; keep the runtime network-private.
-- The native Desktop app explicitly enables that personal External Agent login
+- The native Desktop app explicitly enables that personal coding agent login
   posture for its own sidecar. Requests forwarded by its authenticated Cloud
-  connector may therefore launch External Agents with the current desktop
+  connector may therefore launch coding agents with the current desktop
   user's existing CLI login state. The login files remain on the computer, but
   remote work can use the associated account or subscription. Turning Remote
   access off stops the connector from accepting those requests; use a separate
@@ -49,7 +49,7 @@ with the reviewer Run and its conversation, even if the source is later deleted.
 The runtime host ID and `HECATE_RUNTIME_HOST_LABEL` are display and continuity
 metadata, not authentication credentials. A remote browser must still reach
 Hecate through the deployment's authenticated access boundary. When the shell
-says `Supervising <host>`, files, tasks, credentials, and External Agents remain
+says `Supervising <host>`, files, tasks, credentials, and coding agents remain
 on that runtime host; the browser has not acquired a local shell or copied the
 runtime state to its device.
 
@@ -77,14 +77,14 @@ levels.
 | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Hecate Chat with tools on / native `agent_loop` tasks | Hecate owns the task loop. Tool calls use WorkspaceFS, ProcessRunner, or GitRunner as appropriate, with env sanitisation, output caps, timeouts, policy checks, approvals, and `bwrap` / `sandbox-exec` wrappers where available. This is not a VM or container boundary.                                                                                                                                                                                                                                                                                                                                                                                   |
 | Native browser tools                                  | Eligible Work-policy-backed native Tasks, project assignments, and tools-on Hecate Chat backing Tasks can receive independently granted `browser_inspect` or `browser_flow`. Each call uses one query-free URL, one exact origin, explicit approval, a fresh process/profile, GET/HEAD controls, and bounded plain-text evidence. Inspection disables scripts; flows enable scripts and declared accessibility actions. Non-secret text entry additionally needs its own frozen grant and exact-value approval. These controls are not an OS browser sandbox, hard identity boundary, or guarantee that page handlers or GET requests are side-effect-free. |
-| External Agents                                       | Codex, Claude Code, Grok Build, Gemini CLI, and legacy Cursor Agent run as trusted local subprocesses in the selected workspace. Hecate supervises lifecycle, approvals, diagnostics, Git diffs, and opt-in workspace-scoped ACP terminal RPCs, but it does not sandbox the agent's internal runtime.                                                                                                                                                                                                                                                                                                                                                       |
+| Coding agents                                         | Codex, Claude Code, Grok Build, Gemini CLI, and legacy Cursor Agent run as trusted local subprocesses in the selected workspace. Hecate supervises lifecycle, approvals, diagnostics, Git diffs, and opt-in workspace-scoped ACP terminal RPCs, but it does not sandbox the agent's internal runtime.                                                                                                                                                                                                                                                                                                                                                       |
 | Operator shell access                                 | Hecate can open the operator's normal OS terminal from the workspace menu. It can also expose opt-in operator terminal sessions over the local runtime API when `HECATE_OPERATOR_TERMINALS=1`; those sessions are loopback-only, blocked in remote runtime mode, workspace-scoped, env-sanitized, output-bounded, and routed through the same static command checks / OS wrapper path as shell tools where available. Remote and container operators should otherwise use the surrounding infrastructure shell (`ssh`, `docker exec`, `kubectl exec`, provider console, or equivalent) when they need direct host access.                                   |
 
 If you need a hard isolation boundary, run Hecate and its workspaces inside a VM, container, or dedicated OS user that you are comfortable letting tools modify.
 
-An admitted External Agent turn belongs to the Hecate runtime, not the browser
-tab or remote webview. Reloading or closing that client connection does not stop
-the trusted subprocess, which may continue modifying its selected workspace.
+The Hecate runtime owns each coding agent turn it admits. Reloading or closing
+the browser tab or remote webview does not stop the trusted subprocess, which
+may continue modifying its selected workspace.
 Use **Stop** before leaving when the work must not continue. Quitting the native
 desktop app follows the separate runtime-shutdown path and cancels and drains
 active agents.
@@ -132,8 +132,8 @@ with `browser_allowed` and approved interaction with
 Task resolves the Work policy directly or through a project assignment, or
 when a new Hecate Chat freezes its selected Chat-compatible policy. Tools-on
 Chat backing Tasks copy that frozen grant; Tools off and legacy or non-preset
-chats do not gain browser access. External Agent/ACP sessions, QA, non-preset Tasks, and remote
-runtime never receive these tools.
+chats do not gain browser access. Coding agent sessions over ACP, QA, non-preset
+Tasks, and remote runtimes never receive these tools.
 
 Non-secret text entry additionally requires `browser_text_entry_allowed`.
 Existing interaction grants remain click/wait-only. The exact field and text
@@ -205,7 +205,9 @@ Hecate also disables Chromium Breakpad crash reporting for the launched
 process. Machine or enterprise policy outside the temporary profile remains an
 operator-controlled boundary and can weaken browser-level privacy assumptions.
 
-## External-agent executable trust
+<a id="external-agent-executable-trust"></a>
+
+## Coding agent executable trust
 
 Hecate cannot prove that an external program is malware-free. A filename,
 `--version` result, auth response, ACP handshake, SHA-256 digest, or operator
@@ -238,9 +240,9 @@ launcher chain, but V1 approval covers only the measured launcher bytes, not
 every interpreter or downstream program it may select. Windows continues to
 reject `.cmd`, `.bat`, `.ps1`, and other non-native launcher forms.
 
-Approval is explicit in **Connections**. The client sends only the reviewed
-`identity_token`; Hecate re-resolves and re-measures the executable server-side
-before persisting the decision. A stale token fails closed. Decisions are keyed
+Review and approve the app in **Connections → Coding agents**. The client sends
+only the reviewed `identity_token`. The runtime host resolves and measures the
+executable again before saving the decision. A stale token fails closed. Decisions are keyed
 by runtime host plus adapter and use the configured Hecate backend: memory
 decisions last for the process, while SQLite and Postgres decisions survive
 restart. They are separate from ACP tool grants.
@@ -276,12 +278,12 @@ Hecate supports isolated generated workspaces and opt-in in-place workspaces.
 - In isolated mode, when the task source is a Git repository, Hecate clones it with `git clone --no-hardlinks -- <source> <workspace>`.
 - In isolated mode, when the task source is a plain directory, Hecate copies it into the generated workspace.
 - Generated workspace paths reject traversal and symlink components before Hecate creates files. Provisioning opens stable root-relative filesystem handles before mutation, populates an owner-writable private staging directory with exclusive no-follow creates, restores copied directory modes while still private, and publishes with an atomic no-replace rename before its final identity check. A destination reservation, path swap, or symlink swap therefore fails closed without redirecting writes or replacing another creator's directory. Failed stages are identity-gated, made owner-writable for cleanup, and report cleanup failures instead of silently leaking private trees. Git sources are first cloned into a private `0700` temporary stage, then copied through the same confined placement path. Platforms without an atomic no-replace primitive fail closed rather than weakening placement.
-- Hecate-mediated workspace file operations use the shared WorkspaceFS resolver. This covers native `agent_loop` file/search tools, sandboxed file writes, generated workspace setup, and ACP adapter read/write callbacks. Opt-in ACP terminal RPCs and operator terminal sessions are constrained to the selected workspace before spawn, but still run as trusted subprocess work. They do not sandbox external-agent subprocess internals.
+- Hecate-mediated workspace file operations use the shared WorkspaceFS resolver. This covers native `agent_loop` file/search tools, sandboxed file writes, generated workspace setup, and ACP adapter read/write callbacks. Opt-in ACP terminal RPCs and operator terminal sessions are constrained to the selected workspace before spawn, but still run as trusted subprocess work. They do not sandbox coding agent subprocess internals.
 - Operator-selected source directories are canonicalized. Symlinked source repos/folders are allowed by design, because operators may intentionally select them.
 - `workspace_mode=in_place` skips clone/copy and runs tools directly in the selected source directory. Treat it as destructive.
 - Adding or selecting a workspace in the UI does not clone it. Clone/copy happens only when a native task run provisions an isolated workspace.
 
-Git is used for workspace setup and change review, not as a security boundary. Hecate also uses Git status/diff information to show branch state, changed files, and revertable workspace changes. Hecate-owned Git calls go through the shared GitRunner seam, which validates the workspace directory and runs Git with a sanitized environment; external-agent subprocesses can still run their own Git commands internally.
+Git is used for workspace setup and change review, not as a security boundary. Hecate also uses Git status/diff information to show branch state, changed files, and revertable workspace changes. Hecate-owned Git calls go through the shared GitRunner seam, which validates the workspace directory and runs Git with a sanitized environment; coding agent subprocesses can still run their own Git commands internally.
 
 Live Workspace review is read-only evidence from three distinct Git layers:
 staged (HEAD → index), working tree (index → worktree), and untracked. GitRunner
@@ -360,7 +362,7 @@ component to Unicode NFD and apply Unicode case folding, so case aliases and
 NFC/NFD-equivalent spellings, including future paths, share one coordination
 domain. Windows comparisons retain case folding. This may serialize case-only
 or canonically equivalent siblings on a stricter Darwin volume.
-Task provisioning/start admission and execution, External Agent
+Task provisioning/start admission and execution, coding agent
 turns, task-patch apply/revert, opt-in operator terminals, each live opt-in ACP
 terminal, and each native agent-loop terminal hold writer admission for the
 period in which they can change files. ACP and native agent-loop terminals keep
@@ -411,8 +413,8 @@ metadata and do not log or persist it.
 Approvals are safety gates, not a sandbox.
 
 - Native task approvals block the run until the operator approves or rejects.
-- External-agent approvals are prompt-first by default when the adapter asks for permission.
-- Durable external-agent grants can be reviewed and revoked from Connections.
+- By default, Hecate prompts you when a coding agent asks for permission.
+- Review and revoke durable grants in **Connections → Coding agent grants**.
 - Auto-approval modes are dangerous for interactive use because they let tool requests proceed without operator review.
 
 A standard Work-policy-backed native Task also freezes the selected policy's
@@ -431,9 +433,9 @@ read-only, network-disabled, browser-unavailable/ungranted, workflow-blocked,
 or MCP-blocked action cannot become approvable. The frozen field affects no
 pre-execution gate. Tools-on Hecate Chat backing Tasks consume the explicit
 approval posture frozen on new Chat sessions; legacy Chat snapshots without it
-retain runtime defaults. External Agent, QA, and Tasks without a snapshot do
-not use this layer. External Agent
-permission requests continue through the ACP approval and durable-grant path.
+retain runtime defaults. Coding agents, QA, and Tasks without a snapshot skip
+this layer. Coding agent permission requests continue through the ACP approval
+and durable-grant path.
 A Work policy that combines `block` with a browser grant keeps its configured
 origins for inspection but cannot execute the always-approval-gated browser
 call. Project-assignment launch readiness and the standalone New Task preview
@@ -441,7 +443,7 @@ warn about this combination.
 
 Review broad grants carefully, especially workspace-wide or adapter-wide grants
 for file writes, shell commands, Git commands, network access, and MCP tools.
-External-agent grants match Hecate's normalized `tool_kind`, not a vendor's
+Coding agent grants match Hecate's normalized `tool_kind`, not a vendor's
 raw tool label, so an `mcp` grant applies to matching MCP tool requests from
 that adapter within the selected scope.
 
@@ -456,10 +458,10 @@ Hecate stores local configuration and operational state on disk.
   traces, artifacts, or screenshots.
 - Do not commit `.env`, SQLite databases, Postgres dumps or DSNs, release keys,
   update signing keys, or platform credential files.
-- External agent credentials belong to the underlying CLI account. A fresh
+- Coding agent credentials belong to the underlying CLI account. A fresh
   chat launch or an operator-triggered **Check** can surface auth failures, but
-  Hecate does not own, proxy, or pool those accounts. See [External
-  Agents](../runtime/external-agents.md#credential-and-account-boundaries) for
+  Hecate does not own, proxy, or pool those accounts. See [Coding
+  agents](../runtime/external-agents.md#credential-and-account-boundaries) for
   credential and billing notes for individual adapters.
 - Stdio MCP servers inherit only runtime-essential environment variables from the gateway. Server credentials must be configured explicitly on that MCP server entry.
 - If you expose Hecate beyond loopback while provider credentials are configured, anyone who can reach an unprotected inference path may be able to spend those credentials. Use your own network access control; set `HECATE_INFERENCE_TOKEN` for provider-compatible `/v1/*` clients and `HECATE_RUNTIME_TOKEN` for Hecate-native chat, task, and control-plane clients.
@@ -487,10 +489,10 @@ routes with different disclosure boundaries:
   attachment store, transcript rows, usage events, traces, metrics, logs, or
   artifacts.
 
-The operator selects one route independently of the chat model or External
-Agent that will receive the editable transcript. Hecate never silently retries
+The operator selects one route independently of the chat model or coding
+agent that will receive the editable transcript. Hecate never silently retries
 through another client service or provider after a failure. Anthropic chat and
-External Agent credentials alone do not configure a transcription provider.
+coding agent credentials alone do not configure a transcription provider.
 For a provider route, Hecate captures the provider's opaque generation and
 revalidates it immediately before the upstream call; provider removal,
 endpoint/account replacement, or capability removal fails closed before
@@ -526,7 +528,7 @@ Text-to-speech/read-aloud is separate from these input routes.
 Read aloud is operator-triggered client playback, not a model or provider
 route. Hecate requires a browser-reported voice with `localService=true`,
 assigns that voice explicitly, and refuses remote-only/default voices. Response
-text does not cross the Hecate API, Tauri IPC, model gateway, or External Agent
+text does not cross the Hecate API, Tauri IPC, model gateway, or coding agent
 adapter for synthesis.
 
 The speech queue derives only from settled assistant `content`. It excludes
@@ -628,16 +630,16 @@ route-local 30-second socket deadline. Content delivery is also a counted chat
 lifecycle operation, so chat deletion waits for an admitted lookup and write
 instead of deleting the body while it is being served.
 
-Hecate-owned turns accept PNG, JPEG, and WebP images with Tools on or off;
-External Agent turns also accept arbitrary files as opaque inputs. Both modes
+Hecate-owned turns accept PNG, JPEG, and WebP images with Tools on or off.
+Coding agent turns also accept arbitrary files as opaque inputs. Both modes
 accept at most four files per message, with a 5 MiB per-file limit and a 12 MiB
 combined-message limit. Direct-model rasters require MIME/magic-byte agreement,
-full decoding, an 8000-pixel axis limit, and a 16-megapixel decoded limit. An
-External Agent file detected as one of those rasters is promoted to image
+full decoding, an 8000-pixel axis limit, and a 16-megapixel decoded limit. A
+coding agent file detected as one of those rasters is promoted to image
 handling only after the same bounded decode succeeds; malformed or
 over-dimension image-like bytes remain accepted as an inert
 `application/octet-stream` file. Hecate does not decode, scan, or sanitize
-other External Agent file formats. It normalizes filenames, generates ids,
+other coding agent file formats. It normalizes filenames, generates ids,
 computes SHA-256 digests, and preserves the accepted original bytes. In particular, it
 does not strip EXIF, GPS, color-profile, or other embedded image metadata.
 Remove sensitive metadata before uploading. The normalized filename and raw SHA-256
@@ -649,7 +651,7 @@ files before upload when the display name itself matters, and do not treat the
 digest as proof of secrecy or ownership. Protect session API responses,
 database snapshots, and backups as sensitive metadata even when attachment
 bodies are handled separately. SVG and other arbitrary formats are not
-direct-model image inputs; an External Agent receives them only as files.
+direct-model image inputs. A coding agent receives them only as files.
 Remote image URLs and filesystem paths supplied by the client remain outside
 this attachment surface. Tools-on task state persists only an opaque chat
 message reference; the runtime hydrates the body under the image-turn gate and
@@ -673,10 +675,10 @@ A separate two-slot process gate bounds concurrent attachment claims,
 historical body reads, base64 expansion, provider serialization, and provider
 calls for image-bearing turns. Saturation returns `429 chat.image_turn_busy`
 before draft claim or transcript mutation; text-only turns remain available.
-A second two-slot process gate bounds External Agent attachment claims,
+A second two-slot process gate bounds coding agent attachment claims,
 hydration, private staging, and synchronous ACP prompt lifetime across
 workspaces. Saturation returns `429 chat.external_file_turn_busy` before draft
-claim or transcript mutation; text-only External Agent turns remain available.
+claim or transcript mutation; text-only coding agent turns remain available.
 Immediately before persistence, an upload rechecks the per-session lifecycle
 generation captured before its first session read. That snapshot is a bounded
 request lease rather than a permanent process tombstone. Delete and native
@@ -692,7 +694,7 @@ database connection strings, and store error bodies remain internal. A replay
 of the exact `client_request_id` and attachment-bearing payload repairs a pending
 claim for an already-committed user message before it reports success.
 
-Attaching a file to an External Agent turn authorizes Hecate to disclose it to
+Attaching a file to a coding agent turn authorizes Hecate to disclose it to
 that selected local agent process. At the final `session/prompt` boundary,
 Hecate uses only the live capabilities returned when that exact ACP session was
 initialized. A supported raster becomes an ACP `image` block only when the
@@ -1037,12 +1039,12 @@ Hecate uses GitHub Dependabot and CodeQL to catch dependency and code-scanning i
 ## Operator checklist
 
 - Keep the default loopback bind unless you add your own network protection.
-- Use trusted workspaces, especially for in-place mode and External Agent sessions.
-- Review each External Agent canonical path, fingerprint, and coverage before
+- Use trusted workspaces, especially for in-place mode and coding agent sessions.
+- Review each coding agent's canonical path, fingerprint, and coverage before
   approval; investigate every `changed` state instead of approving reflexively.
 - Prefer prompt-mode approvals for interactive use.
 - Revoke durable grants you no longer need.
-- Keep Hecate, the desktop app, and external agent CLIs updated.
+- Keep Hecate, the desktop app, and coding agent CLIs updated.
 - Run high-risk workflows under a dedicated OS user, VM, or container.
 
 ## Reporting vulnerabilities

@@ -18,7 +18,7 @@ register local skills, or launch work against files.
    candidates and role changes before applying them. A rootless project starts
    directly with **Create first work**.
 4. Set provider, model, Work policy, memory, and source defaults when the
-   project should launch Hecate Chat, Hecate Tasks, or External Agents.
+   project needs teammate conversations, Hecate Tasks, or coding agents.
 5. Review and create the first work item.
 
 The guided start stays on Project Overview until the first work item exists.
@@ -194,7 +194,7 @@ message to that teammate.
 The profile applies to new [personal conversations](../runtime/chat-sessions.md#personal-teammate-conversations)
 and to that teammate's turns in **every** project. Existing personal chats
 keep their original policy. A project responsibility grants no permissions,
-and the Chat profile doesn't change assignments or External Agents.
+and the Chat profile doesn't change assignments or coding agents.
 
 Open **Work history** beside a current member to inspect their recent
 native conversation tasks and assignments for this membership. Changing
@@ -248,7 +248,7 @@ When you **Assign work**, choose a responsibility. For a Hecate Task, open
 **Review & start**. If the roster has matching teammates, choose one under
 **Teammate (optional)** or leave **No teammate** selected. Hecate never
 picks someone automatically, even if only one person matches. Human and
-External Agent assignments still use the responsibility alone.
+coding agent assignments still use the responsibility alone.
 
 The assignment and task show the teammate's name at launch, even after a
 rename or retry. This is attribution only: it does not change the prompt,
@@ -462,7 +462,7 @@ For each work item:
    and description are enough; expand **Instructions & execution defaults**
    only when needed.
 2. Choose **Assign work**, then select the responsibility and who does the work:
-   **Human**, **Hecate Task**, or **External Agent**.
+   **Human**, **Hecate Task**, or **Coding agent**.
 3. Optionally open **More options** to draft with Project Assistant, record
    evidence, or create a handoff.
 4. Start Human work directly, or inspect launch readiness and context before
@@ -472,10 +472,10 @@ For each work item:
 6. Review closeout and mark the work done only after the readiness checks are
    clear.
 
-Assignments keep their own execution records. Projects coordinate the work, but
-Tasks, Hecate Chat, and External Agents remain the execution surfaces.
-Starting a Hecate Task assignment requires the task runtime. Preparing an
-External Agent assignment uses the agent-chat adapter runtime and does not
+Assignments keep their own execution records. Projects coordinate the work.
+Use Tasks and Teammates to supervise runs and coding agent sessions.
+Starting a Hecate Task assignment requires the task runtime. Preparing a
+coding agent assignment uses the agent-chat adapter runtime and does not
 require the Hecate task runtime to be configured.
 Human assignments create neither runtime. **Start work** claims the portable
 assignment for the Hecate operator and records its Cairnline start time;
@@ -589,8 +589,8 @@ proposal, decides a handoff, or closes work explicitly from the existing
 surface. If no project operation currently promotes that work item, its
 closeout checks remain visible without inventing another primary action.
 
-Assignment launch readiness is also server-backed. Before `Start assignment`,
-or `Prepare chat` for Hecate Task and External Agent work, the detail view loads
+Before **Start assignment** for a Hecate Task or **Prepare chat** for a
+coding agent, the detail view loads
 `GET /hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/launch-readiness`
 and uses its typed `ready`/`blockers` fields as the launch gate. The separate
 preflight context packet remains inspectable evidence for the operator; it is
@@ -602,7 +602,7 @@ Each assignment is presented as an execution story. The leading action follows
 the current assignment state: **Start work** and **Mark complete** for Human
 work, **Record review** while Human work waits for review, **Review & start** or
 **Review & prepare chat** while an agent assignment is queued, **Continue in
-chat** after an External Agent chat is prepared, **Open task/chat** while work
+chat** after a coding agent chat is prepared, **Open task/chat** while work
 is active, **Review in task/chat** when operator attention is needed, **Inspect
 task/chat** after failure or cancellation, and a review action after completion
 when the work item has a suitable reviewer role. **Resume work** remains a
@@ -612,7 +612,7 @@ recorded by Cairnline or the linked Hecate runtime. If no start or finish time
 exists, Projects says so instead of using the assignment's general update time
 as execution history.
 
-External Agent preparation is a supervised handoff, not a prompt send. Projects
+Preparing a coding agent chat leaves the prompt unsent. Projects
 derives its presentation from the assignment's canonical execution reference:
 
 | Recorded assignment/runtime facts             | Projects presentation                                                | Leading chat action       |
@@ -641,7 +641,7 @@ turn begins. After you send the first prompt, the exact detached turn is shown
 as working and offers **Stop** even while Hecate is still allocating its chat
 ID. Stop aborts that create where possible and guarantees that, after
 cancellation wins, the exact turn does not send a message or start model, task,
-or External Agent work. If the create completes despite the abort, the
+or coding agent work. If the create completes despite the abort, the
 acknowledged message-empty chat shell and its create-time title metadata remain
 available; Stop is a dispatch fence, not metadata rollback. Once submitted, a
 turn stays attached to its chat even if you open another one: late responses do
@@ -680,16 +680,16 @@ chat** and uses neutral review copy unless the linked runtime reports at least
 one pending approval. A task/chat action means a real execution link exists;
 **Start related chat** is a separate supporting action that creates a new draft.
 
-Pending approvals, errors, missing runtime links, and missing prepared External
-Agent chats stay visible. Open **Execution details** for task/run/chat IDs,
+Pending approvals, errors, missing runtime links, and missing prepared coding
+agent chats stay visible. Open **Execution details** for task/run/chat IDs,
 provider/model, root, readiness, Context Inspector, and canonical evidence.
 The selected assignment projection is authoritative for those facts and
 actions; the separately refreshed activity inbox does not fill in or override
-them. These are supporting facts; Tasks, Hecate Chat, and External Agents remain the
+them. These are supporting facts; Tasks, Hecate Chat, and coding agents remain the
 execution authorities.
 
 Preset surface is part of readiness: a native Hecate Task assignment accepts
-presets for `hecate_task` or `any`, while an External Agent assignment accepts
+presets for `hecate_task` or `any`, while a coding agent assignment accepts
 `external_agent` or `any`. A mismatch blocks launch instead of treating the
 preset as a loose hint. For native assignments, Hecate also turns the selected
 preset's tools/write/network posture into the created task's runtime policy.
@@ -714,13 +714,13 @@ A Work policy can retain browser grants while using `block`, but every browser
 call requires approval, so launch review warns that those configured browser
 capabilities will be blocked.
 
-External Agent CLIs remain trusted local subprocesses. Their preset
+Coding agent CLIs remain trusted local subprocesses. Their preset
 write/network fields are visible launch posture, not a Hecate sandbox around
 the vendor CLI; the preset approval field likewise does not replace ACP
 permission controls. A tools-on Hecate Chat backing Task uses the approval
 policy frozen for that chat or, in a project teammate conversation, for the
 selected recipient's turn. It does not borrow project-assignment permissions.
-Use the adapter's own controls for External Agents and review the workspace diff.
+Use the adapter's own controls for coding agents and review the workspace diff.
 
 For a pristine work item, selected-work detail presents one kickoff action.
 **Add responsibility** appears only when no project role can back an assignment.
@@ -783,7 +783,7 @@ a duplicate.
 When readiness reports that closeout is ready, **Review closeout** opens a
 confirmation summarizing completed assignments, unresolved review follow-ups,
 and open handoffs. **Mark work done** records the explicit closeout decision; it
-does not delete assignments, linked Tasks or Chats, reviews, evidence, or
+does not delete assignments, linked Tasks or conversations, reviews, evidence, or
 handoffs. A server conflict leaves the work open, shows the failure in the
 confirmation, and automatically reloads its readiness checks. The manual
 **Refresh** action remains available. Once closeout is recorded, the work item
@@ -884,7 +884,7 @@ returns its portable root ID.
 
 Root edits use typed server mutations per root. Adding, editing, or deleting a
 root changes project metadata only; it does not create or delete folders,
-branches, files, assignments, Chats, Tasks, or External Agent Turns. Worktree
+branches, files, assignments, conversations, Tasks, or coding agent turns. Worktree
 creation remains a separate explicit action.
 
 Worktree creation is an explicit operator action. In V1, Hecate creates
@@ -895,7 +895,7 @@ sibling workspaces outside the registered project root.
 
 Hecate's Projects API and cockpit use the embedded [Cairnline](https://github.com/hecatehq/cairnline) coordination store. Cairnline owns the portable project graph: project identity, roots, context-source and skill metadata, roles, work items, assignments, evidence, reviews, handoffs, accepted project memory, memory candidates, and Project Assistant proposal records.
 
-Hecate owns the host-specific layer around that graph: runtime host identity, Work policies, provider and model selection, task and External Agent launch, workspace and Git side effects, approvals, sandboxing, chats, execution references, context snapshots, traces, and the operator UI. Starting an assignment resolves Cairnline coordination intent into Hecate runtime behavior; Cairnline records never bypass Hecate policy. A remote operator can supervise this layer on its named runtime host, but the browser does not move running work or host-local state to another device.
+Hecate owns the host-specific layer around that graph: runtime host identity, Work policies, provider and model selection, task and coding agent launch, workspace and Git side effects, approvals, sandboxing, chats, execution references, context snapshots, traces, and the operator UI. Starting an assignment resolves Cairnline coordination intent into Hecate runtime behavior; Cairnline records never bypass Hecate policy. A remote operator can supervise this layer on its named runtime host, but the browser does not move running work or host-local state to another device.
 
 The Hecate facade remains at `/hecate/v1/projects*`, so the Projects UI does not depend on Cairnline's transport. Hecate stores embedded Cairnline state under its local data directory. There is no Hecate-native coordination backend, backend selector, mirror, or migration endpoint. A process-local project mutation fence only prevents Hecate cleanup rollback from interleaving with an acknowledged facade write to the same Cairnline graph; it does not store or duplicate coordination records. Multi-project Project Assistant operations, including chat moves, admit their complete project set together. Alpha dogfood records created by the removed native store are intentionally not migrated.
 
@@ -904,7 +904,7 @@ Cairnline itself remains agent-neutral and can also be used directly over MCP by
 Cross-host continuity therefore has two distinct checks: the project
 coordination graph must be reachable on the target host, and that host must have
 the required project root, Work policy, provider/model route, credentials, and
-External Agent adapter. Hecate does not currently claim that a task, chat, or
+coding agent adapter. Hecate does not currently claim that a task, chat, or
 running process can migrate between runtime hosts.
 
 ## What Projects V1 Does Not Do
@@ -915,4 +915,4 @@ running process can migrate between runtime hosts.
   setup without operator review.
 - It does not treat local skill metadata as permission to run tools or load
   `SKILL.md` bodies into prompts.
-- It does not make External Agent private memory part of Hecate project memory.
+- It does not include a coding agent's private memory in Hecate project memory.

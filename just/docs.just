@@ -72,7 +72,7 @@ docs-check: agent-docs-check docs-env-check docs-format-check check-mermaid chec
 #
 # Ollama on :11434 with `llama3.1:8b` pulled seeds one realistic trace row
 # for the Observability screenshot; HECATE_SKIP_OLLAMA=1 skips that optional
-# live request. The primary Chats screenshots are fixture-backed.
+# live request. The primary Teammates screenshots use sample conversations.
 # Capture documentation screenshots.
 screenshots: _ui-deps
 	test -d ui/node_modules/@playwright/test || (echo "Playwright dependencies missing. Run 'just ui-install' first." && exit 1)

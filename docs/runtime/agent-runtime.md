@@ -97,9 +97,11 @@ segment. Historical segments persist for transcript context but never
 resume execution; the only loop the runtime drives forward is the active
 one.
 
-The Tasks workspace in the operator UI is the human entry point — create a task, watch its run state, approve or retry, and inspect streamed output:
+In **Tasks**, open a run to see its steps and output. For a failed run,
+check the last error before choosing whether to retry or resume. Here,
+the Git command failed because the folder was outside a repository.
 
-![Tasks workspace — task list with run state and approval queue](../screenshots/tasks.png)
+![A failed Git status check with the run timeline, error and recovery actions](../screenshots/tasks.png)
 
 > Contributing here? Start at [`AGENTS.md`](../../AGENTS.md) for the codebase map and runtime invariants; conventions, workflow, and verification ladders live under [`docs-ai/`](../../docs-ai/README.md).
 
