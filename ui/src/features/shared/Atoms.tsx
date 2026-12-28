@@ -7,7 +7,6 @@
 // shape.
 
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
 
 import { Icon, Icons } from "./Icons";
 
@@ -80,32 +79,19 @@ export function Toggle({
   ariaLabel?: string;
   disabled?: boolean;
 }) {
-  const toggle = () => {
-    if (!disabled) onChange(!on);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    event.stopPropagation();
-    toggle();
-  };
   return (
-    <label
+    <button
+      type="button"
+      role="switch"
       className="toggle-wrap"
-      onClick={toggle}
-      style={disabled ? { cursor: "not-allowed", opacity: 0.55 } : undefined}
+      aria-checked={on}
+      aria-label={ariaLabel ?? label}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
     >
-      <span
-        role="switch"
-        aria-checked={on}
-        aria-disabled={disabled}
-        aria-label={ariaLabel ?? label}
-        tabIndex={disabled ? -1 : 0}
-        onKeyDown={onKeyDown}
-        className={`toggle ${on ? "on" : ""}`}
-      />
-      {label && <span style={{ fontSize: 12, color: "var(--t1)" }}>{label}</span>}
-    </label>
+      <span className="toggle" aria-hidden="true" />
+      {label && <span className="toggle-label">{label}</span>}
+    </button>
   );
 }
 

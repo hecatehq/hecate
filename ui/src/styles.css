@@ -1163,7 +1163,7 @@ textarea {
   }
 
   .toggle-wrap {
-    min-height: 44px;
+    min-width: 44px;
   }
 
   .dialog-body {
@@ -1534,13 +1534,32 @@ textarea {
 
 /* ─── Toggle ─── */
 .toggle-wrap {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  flex-shrink: 0;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--t2);
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
 }
+.toggle-wrap:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.toggle-label {
+  min-width: 44px;
+  font-size: 12px;
+  text-align: left;
+}
+.toggle-wrap[aria-checked="true"] {
+  color: var(--teal);
+}
+/* Keep the painted track separate from the button's touch target. */
 .toggle {
   width: 32px;
   height: 18px;
@@ -1551,7 +1570,7 @@ textarea {
   flex-shrink: 0;
   border: 1px solid var(--border);
 }
-.toggle.on {
+.toggle-wrap[aria-checked="true"] .toggle {
   background: var(--teal);
   border-color: var(--teal);
 }
@@ -1569,11 +1588,18 @@ textarea {
     left 0.15s,
     background 0.15s;
 }
-.toggle.on::after {
+.toggle-wrap[aria-checked="true"] .toggle::after {
   left: 16px;
   background: var(--bg0);
 }
-.toggle:focus-visible,
+@media (forced-colors: active) {
+  .toggle-wrap .toggle::after,
+  .toggle-wrap[aria-checked="true"] .toggle::after {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+}
+.toggle-wrap:focus-visible,
 .btn:focus-visible,
 [role="button"]:focus-visible,
 .workspace-panel-tab:focus-visible,
