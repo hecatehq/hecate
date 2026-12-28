@@ -53,15 +53,6 @@ export function useWiredSettingsActions() {
   return { actions, loadDashboardRef };
 }
 
-// useWiredChatActions consumes chatTarget + setNoticeMessage to mirror
-// the shim's wiring. Re-exported separately because the dashboard
-// coordinator needs the returned helpers passed in.
-export function useWiredChatActions() {
-  const chatTarget = useChatTarget();
-  const { actions: settingsActions } = useWiredSettingsActions();
-  return useChatActions({ chatTarget, setNoticeMessage: settingsActions.setNoticeMessage });
-}
-
 // useWiredDashboardActions builds the dashboard coordinator with
 // chat coordinator helpers and the settings setSettingsConfig
 // wrapper that mirrors the React useState polymorphic signature

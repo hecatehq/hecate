@@ -23,14 +23,11 @@ import type { ProjectAssistantProposal } from "../../types/project";
 import { CodeBlock, Icon, Icons } from "../shared/ui";
 import { TranscriptMessageRow } from "../transcript/TranscriptMessageRow";
 import { readAloudStatusIsBlocked } from "../transcript/readAloudEligibility";
+import { formatDiffStatSummary } from "../transcript/transcriptActivityHelpers";
 import { useReadAloud } from "../transcript/useReadAloud";
 
 import { compactID } from "./ChatComposer";
 import { ChatAttachmentGallery } from "./ChatImageAttachments";
-import {
-  compactWorkspaceChangeLabel,
-  workspaceChangeSummaryLabel,
-} from "./ChatWorkspaceChangesPanel";
 import { toChatMessageViewModel, toChatSegmentViewModel } from "./chatTurnViewModels";
 
 export type VisibleChatMessage = {
@@ -649,16 +646,6 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
       : "";
   const traceRequestID = m.request_id;
   const traceID = m.trace_id;
-  const changedFilesSummary =
-    role === "assistant" && (m.diff_stat || m.diff)
-      ? workspaceChangeSummaryLabel({
-          key: `workspace-files:${m.id}`,
-          messageID: m.id,
-          label: "",
-          diffStat: m.diff_stat,
-          diff: m.diff,
-        })
-      : "";
   return (
     <TranscriptMessageRow
       id={m.id}
@@ -706,12 +693,8 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
           : undefined
       }
       changedFilesLink={
-        changedFilesSummary
-          ? {
-              label: compactWorkspaceChangeLabel(m.diff_stat),
-              title: changedFilesSummary,
-              onClick: onOpenWorkspaceChanges,
-            }
+        role === "assistant" && (m.diff_stat || m.diff)
+          ? workspaceChangesLink(m.diff_stat, onOpenWorkspaceChanges)
           : undefined
       }
       activities={role === "assistant" ? m.activities : undefined}
@@ -1097,6 +1080,16 @@ function externalAgentDisplayName(agentID: string): string {
     default:
       return "agent";
   }
+}
+
+function workspaceChangesLink(diffStat?: string, onClick?: () => void) {
+  const summary = diffStat ? formatDiffStatSummary(diffStat) : "";
+  const files = summary.match(/\b(\d+)\s+files?\s+changed\b/i)?.[1];
+  return {
+    label: files ? (Number(files) === 1 ? "1 file" : `${files} files`) : "Files changed",
+    title: summary ? `Workspace changes · ${summary}` : "Workspace changes",
+    onClick,
+  };
 }
 
 function formatTaskLinkLabel(taskID: string, runID?: string): string {
