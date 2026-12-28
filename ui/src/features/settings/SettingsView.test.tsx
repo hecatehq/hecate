@@ -2656,13 +2656,12 @@ describe("Connections external-agent panel", () => {
       });
       render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
 
+      expect(await screen.findByText("Coding agents")).toBeVisible();
+      expect(screen.getByText("Coding agent grants")).toBeVisible();
       const refresh = await screen.findByRole("button", {
-        name: "Refresh external-agent discovery",
+        name: "Refresh coding agent discovery",
       });
-      expect(refresh).toHaveAttribute(
-        "title",
-        "Refresh installed-agent paths without running external apps",
-      );
+      expect(refresh).toHaveAttribute("title", "Find installed coding agents without running them");
       expect(probeAgentAdapter).not.toHaveBeenCalled();
       expect(refreshAgentAdapters).not.toHaveBeenCalled();
       await user.click(refresh);

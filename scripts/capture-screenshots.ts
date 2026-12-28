@@ -2768,7 +2768,7 @@ async function main() {
   await routeAgentDocsFixtures(page);
   await clearAndNavigate(page, WORKSPACE_PATHS.connections);
   await openWorkspace(page, "connections");
-  await page.waitForSelector("text=External agent grants", { timeout: 5_000 });
+  await page.getByTestId("external-agents-refresh").waitFor({ timeout: 5_000 });
   await page.waitForTimeout(700);
   await snap(page, "connections-external-agents");
 

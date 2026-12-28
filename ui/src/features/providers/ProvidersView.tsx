@@ -434,8 +434,8 @@ export function ProvidersView() {
                   Model provider readiness
                 </div>
                 <div style={{ fontSize: 11, color: "var(--t3)", lineHeight: 1.45 }}>
-                  Open a provider to review its models. Personal and project teammates need a model
-                  that supports tools.
+                  Open a provider to review its models. Hecate’s built-in assistant and teammates
+                  need a model that supports tools.
                 </div>
               </div>
               {(nextReadinessStep || readinessAction) && (
@@ -540,8 +540,8 @@ export function ProvidersView() {
                 No model providers configured
               </div>
               <div style={{ fontSize: 12, color: "var(--t2)", marginTop: 4, lineHeight: 1.5 }}>
-                Personal and project teammates need a model that supports tools. External agents use
-                their own credentials and work without a model provider.
+                Hecate’s built-in assistant and teammates need a model that supports tools. Coding
+                agents use their own credentials and work without a model provider.
               </div>
             </div>
           </div>
@@ -1317,7 +1317,7 @@ function toolVerificationTitle(
   toolCalling: string | undefined,
 ): string {
   if (toolCalling === "none") {
-    return "Choose a model with tool support for Personal and project teammates.";
+    return "Choose a model with tool support for Hecate’s built-in assistant and teammates.";
   }
   if (toolCallingSupportsTaskMode(toolCalling) && verification?.status !== "supported") {
     return "This model supports tool calling on this provider. Check routing readiness separately.";

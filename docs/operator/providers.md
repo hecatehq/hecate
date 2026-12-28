@@ -20,8 +20,8 @@ Hecate uses a vendor-neutral provider layer at the runtime boundary. It treats O
 ## Providers vs. clients
 
 - **Clients** call Hecate. Codex, Claude Code, OpenAI SDKs, Anthropic SDKs, curl scripts, and internal tools are supported as long as they speak Hecate's OpenAI-compatible or Anthropic-compatible gateway endpoints.
-- **Model providers** serve the models Hecate calls. For a Personal or project teammate, add a provider in **Connections** and choose a model with tool support.
-- **[External Agents](../runtime/external-agents.md#quick-start-from-the-operator-ui)** use their own credentials. You can start one without adding a model provider. In **Connections → External agents**, review the executable path and fingerprint before you approve an app. Then choose the agent and a folder in **Teammates → Conversations**.
+- **Model providers** serve the models Hecate calls. For Hecate’s built-in assistant or project teammates, add a provider in **Connections** and choose a model with tool support.
+- **[Coding agents](../runtime/external-agents.md#quick-start-from-the-operator-ui)** use their own credentials. You can start one without adding a model provider. In **Connections → Coding agents**, review the executable path and fingerprint before you approve an app. Then choose the agent and a folder in **Teammates → Conversations**.
 
 Hecate discovers installed agents without running them. Once it finds a local
 app, expand **Other supported agents** for installation help with missing
@@ -32,7 +32,7 @@ app in a temporary session without sending a prompt.
 
 ## Adding a provider
 
-On a fresh install, **Connections** can show External Agents before you've
+On a fresh install, **Connections** can show coding agents before you've
 added a model provider.
 
 ![Empty Connections view — Add provider CTA](../screenshots/connections-empty.png)
@@ -115,7 +115,7 @@ The action sends one bounded, static request to that exact configured provider
 and model. It asks for one harmless forced function call and only observes
 whether that call is returned. Hecate does not execute the function, inspect
 its arguments, start a task, read the current workspace, or include a Chat
-prompt, attachment, or External Agent data. There is no retry or provider
+prompt, attachment, or coding agent data. There is no retry or provider
 failover. Because it is a real model request, the selected provider may bill
 for it.
 
@@ -230,7 +230,7 @@ unavailable choices so the operator can repair the intended route.
 **Connections → Speech-to-text route readiness** lists the ready and unavailable routes,
 their local/cloud boundary, default transcription model, and a bounded repair
 reason. If the composer says that dictation needs setup, use that card to add or
-repair a route; it is intentionally separate from External Agent setup. The
+repair a route; it is intentionally separate from coding agent setup. The
 card reports provider-route readiness only; the composer separately reports
 browser or desktop microphone-permission problems and detects client-side Web
 Speech support. On a hosted runtime the card offers cloud transcription setup
@@ -245,7 +245,7 @@ Hecate does not invoke experimental static on-device language-pack probes while
 the composer mounts.
 
 The dictation choice is independent of the chat target. Claude Code, Codex, and
-other External Agents receive the returned text normally, but their local
+other coding agents receive the returned text normally, but their local
 sign-ins do not configure a provider transcription route. Operators who choose
 that route must separately configure OpenAI, Groq, LocalAI, or an explicitly
 compatible transcription endpoint; the browser speech route needs no
