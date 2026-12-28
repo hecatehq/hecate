@@ -64,6 +64,23 @@ describe("Toggle", () => {
     expect(onChange).toHaveBeenLastCalledWith(false);
   });
 
+  it("treats the state label as part of the switch and respects disabled state", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Toggle on onChange={onChange} ariaLabel="Live mode" label="Live" />,
+    );
+    const control = screen.getByRole("switch", { name: "Live mode" });
+    await user.click(within(control).getByText("Live"));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false);
+    rerender(
+      <Toggle on={false} onChange={onChange} ariaLabel="Live mode" label="Paused" disabled />,
+    );
+    expect(control).toBeDisabled();
+    await user.click(within(control).getByText("Paused"));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it("falls back to label when ariaLabel not given", () => {
     render(<Toggle on onChange={() => {}} label="Enabled" />);
     expect(screen.getByRole("switch", { name: "Enabled" })).toBeTruthy();

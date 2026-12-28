@@ -510,23 +510,22 @@ export function ObservabilityView({ onNavigate, focusRequest }: Props) {
           boxSizing: "border-box",
         }}
       >
-        {/* Header */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            marginBottom: 20,
+          }}
+        >
           <span style={{ fontSize: 14, fontWeight: 500, color: "var(--t0)" }}>Observability</span>
-
-          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
-            <Toggle on={liveMode} onChange={setLiveMode} ariaLabel="Live mode" />
-            <span
-              style={{
-                fontSize: 11,
-                color: liveMode ? "var(--teal)" : "var(--t3)",
-                width: 42,
-                display: "inline-block",
-              }}
-            >
-              {liveMode ? "Live" : "Paused"}
-            </span>
-          </div>
+          <Toggle
+            on={liveMode}
+            onChange={setLiveMode}
+            ariaLabel="Live mode"
+            label={liveMode ? "Live" : "Paused"}
+          />
         </div>
 
         {/* Runtime health cards */}
