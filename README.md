@@ -295,9 +295,7 @@ export them before starting the binary or use `just serve` to load a local
 
 On first boot, the Teammates workspace opens immediately. If Hecate detects a local runtime
 such as Ollama or LM Studio, the first-run card can add it in one click. For
-manual setup, open **Connections → Add provider**. Choose a model with tool
-support for a Personal or project teammate. To use an installed coding CLI
-with its own account, go straight to [External Agents](#supervise-external-agents).
+manual setup, open **Connections -> Add provider**.
 
 ![Teammates first-run state with detected local providers and one-click setup](docs/screenshots/chat-empty.png)
 
