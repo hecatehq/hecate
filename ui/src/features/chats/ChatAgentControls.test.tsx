@@ -373,7 +373,9 @@ describe("NewChatAgentButton", () => {
     expect(onCreate).toHaveBeenCalledWith("hecate");
   });
 
-  it("discloses the selected executable and ACP launch before creating an external chat", async () => {
+  it("shows the launch notice and expands app details without starting a conversation", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
     const onCreate = vi.fn();
     render(
       <NewChatAgentButton
@@ -384,26 +386,30 @@ describe("NewChatAgentButton", () => {
           }),
         ]}
         healthByID={new Map()}
-        onChange={() => {}}
+        onChange={onChange}
         onCreate={onCreate}
       />,
     );
 
     const create = screen.getByRole("button", { name: "New Codex chat" });
-    expect(create).toHaveAccessibleDescription(
-      "Prepares Codex for an ACP chat. Last discovered at /Applications/Codex.app/Contents/Resources/codex; Hecate resolves the executable again during session setup. Any prompt-serving vendor invocation and authentication deferred by an embedded bridge happen when the first message is sent.",
-    );
-    expect(create).toHaveAttribute(
-      "title",
-      "Prepares Codex for an ACP chat. Last discovered at /Applications/Codex.app/Contents/Resources/codex; Hecate resolves the executable again during session setup. Any prompt-serving vendor invocation and authentication deferred by an embedded bridge happen when the first message is sent",
-    );
-    expect(screen.getByText("/Applications/Codex.app/Contents/Resources/codex")).toBeVisible();
+    const notice = "May start Codex. No message is sent.";
+    expect(create).toHaveAccessibleDescription(notice);
+    expect(create.title).not.toContain("/Applications/");
+    const path = screen.getByText("/Applications/Codex.app/Contents/Resources/codex");
+    expect(path).not.toBeVisible();
+    await user.click(screen.getByText(notice));
+    expect(path).toBeVisible();
+    expect(
+      screen.getByText(/checks the approved app again at launch.*first message/),
+    ).toBeVisible();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onCreate).not.toHaveBeenCalled();
 
-    await userEvent.setup().click(create);
+    await user.click(create);
     expect(onCreate).toHaveBeenCalledWith("codex");
   });
 
-  it("discloses current discovery instead of a stale checked executable", () => {
+  it("discloses current discovery instead of a stale checked executable", async () => {
     render(
       <NewChatAgentButton
         value="codex"
@@ -431,11 +437,9 @@ describe("NewChatAgentButton", () => {
       />,
     );
 
-    const create = screen.getByRole("button", { name: "New Codex chat" });
-    expect(create).toHaveAccessibleDescription(
-      "Prepares Codex for an ACP chat. Last discovered at /Applications/Codex.app/Contents/Resources/codex; Hecate resolves the executable again during session setup. Any prompt-serving vendor invocation and authentication deferred by an embedded bridge happen when the first message is sent.",
-    );
-    expect(create).not.toHaveAccessibleDescription(/codex-old/);
+    await userEvent.setup().click(screen.getByText(/May start Codex/));
+    expect(screen.getByText("/Applications/Codex.app/Contents/Resources/codex")).toBeVisible();
+    expect(screen.queryByText(/codex-old/)).toBeNull();
   });
 
   it("keeps the agent menu trigger at the same compact height", () => {

@@ -42,6 +42,7 @@ export function NewChatAgentButton({
   healthByID,
   disableUnavailable = false,
   createLabel,
+  needsFolder = false,
   createExpanded,
   createButtonRef,
   createTitle,
@@ -57,6 +58,7 @@ export function NewChatAgentButton({
   healthByID: Map<string, AgentAdapterHealthRecord>;
   disableUnavailable?: boolean;
   createLabel?: string;
+  needsFolder?: boolean;
   createExpanded?: boolean;
   createButtonRef?: Ref<HTMLButtonElement>;
   createTitle?: string;
@@ -97,17 +99,13 @@ export function NewChatAgentButton({
       : adapters.find((item) => item.id === effectiveSelected.id);
   const executablePath = externalAgentExecutablePath(effectiveAdapter);
   const startsExternalAgent = effectiveSelected.id !== "hecate";
-  const externalAgentLaunchDisclosure = startsExternalAgent
-    ? `Prepares ${effectiveSelected.label} for an ACP chat${
-        executablePath
-          ? `. Last discovered at ${executablePath}; Hecate resolves the executable again during session setup`
-          : ""
-      }. Any prompt-serving vendor invocation and authentication deferred by an embedded bridge happen when the first message is sent`
-    : "";
+  const launchNotice = needsFolder
+    ? "The app can read and edit files in the folder you choose."
+    : `May start ${effectiveSelected.label}. No message is sent.`;
   const createActionTitle =
     blockedFallback ||
     createTitle ||
-    (startsExternalAgent ? externalAgentLaunchDisclosure : "New conversation with Hecate");
+    (startsExternalAgent ? launchNotice : "New conversation with Hecate");
 
   const fallbackRequestedFor = useRef<string | null>(null);
   useEffect(() => {
@@ -165,7 +163,7 @@ export function NewChatAgentButton({
         <button
           ref={createButtonRef}
           aria-expanded={createExpanded}
-          className="btn btn-primary btn-sm"
+          className="btn btn-primary btn-sm new-conversation-action"
           disabled={createDisabled}
           type="button"
           aria-describedby={startsExternalAgent ? launchDisclosureID : undefined}
@@ -226,32 +224,33 @@ export function NewChatAgentButton({
             cursor: selectionDisabled ? "not-allowed" : undefined,
           }}
         >
-          <Icon d={Icons.chevD} size={12} />
+          <Icon d={Icons.chevD} size={16} />
         </button>
       </div>
       {startsExternalAgent && (
-        <div
-          id={launchDisclosureID}
-          style={{
-            color: "var(--t3)",
-            fontSize: 10,
-            lineHeight: 1.4,
-            marginTop: 5,
-            overflowWrap: "anywhere",
-          }}
-        >
-          Prepares {effectiveSelected.label} for an ACP chat.
-          {executablePath ? (
-            <>
-              {" "}
-              Last discovered at{" "}
-              <code style={{ fontFamily: "var(--font-mono)" }}>{executablePath}</code>; Hecate
-              resolves the executable again during session setup.
-            </>
-          ) : null}{" "}
-          Any prompt-serving vendor invocation and authentication deferred by an embedded bridge
-          happen when the first message is sent.
-        </div>
+        <details className="agent-launch-info" key={effectiveSelected.id}>
+          <summary>
+            <span id={launchDisclosureID}>{launchNotice}</span>
+            <Icon d={Icons.chevD} size={16} />
+          </summary>
+          <div>
+            {needsFolder && (
+              <p>
+                Choosing a folder does not start the app. Choose Hecate for a managed workspace.
+              </p>
+            )}
+            {executablePath && (
+              <p>
+                Last detected app
+                <code>{executablePath}</code>
+              </p>
+            )}
+            <p>
+              Hecate checks the approved app again at launch. Some agents start immediately. Others
+              wait for your first message to start or ask you to sign in.
+            </p>
+          </div>
+        </details>
       )}
       {open && floatingStyle && (
         <div
