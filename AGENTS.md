@@ -1,20 +1,18 @@
 # Hecate
 
-Open-source local AI operations console for supervised agent work. Hecate
-combines a model gateway, Hecate Chat, queued `agent_loop` tasks, External Agent
-supervision, projects, memory, approvals, artifacts, usage, and OpenTelemetry
-traces into one operator surface. Local-first here means the runtime and UI run
-on the operator's machine by default, Hecate-owned state is local in local
-deployments (`memory` / `sqlite`) and can use Postgres for hosted/cloud-runtime
-deployments, and the gateway binds to 127.0.0.1 by default; Hecate can still
-route to cloud providers and supervise external coding-agent CLIs with their own
-accounts. The React operator UI is embedded via `//go:embed ui/dist`.
+Hecate is an open-source AI assistant that runs on your machine by default.
+Open **Teammates** to [start a conversation](docs/runtime/chat-sessions.md#personal-teammate-conversations)
+with Hecate. Named teammates and projects are optional. Hecate can use
+a cloud or local model, or supervise a coding agent with its own account.
 
-This file is the orientation entry — the codebase map, the runtime
-invariants, and the gotchas that bite often. It is what an agent
-(Claude Code, Codex, Grok Build, or human) reaches for when starting work
-on this repo. Conventions, workflow, verification, and longer-form
-guidance live in [`docs-ai/`](docs-ai/README.md).
+The Go runtime embeds the React UI via `//go:embed ui/dist`. It serves the
+model gateway, runs queued `agent_loop` Tasks and handles memory, approvals,
+artifacts, usage and OpenTelemetry traces. The gateway binds to `127.0.0.1`
+by default. Local deployments store state in memory or SQLite. Hosted
+deployments can use Postgres.
+
+This file maps the codebase and its runtime invariants. See
+[`docs-ai/`](docs-ai/README.md) for conventions, workflow and verification.
 
 ## Where guidance lives
 
