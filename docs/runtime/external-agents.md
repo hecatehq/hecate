@@ -1,11 +1,19 @@
-# External Agents
+# Coding agents
+
+<a id="external-agents"></a>
+
+You can start with a coding agent without adding a model provider. See the
+[quick start](#quick-start-from-the-operator-ui) to choose an app and a folder.
+For Hecate Tasks or other teammates, connect a model with tool support.
+Choose **Cloud model** or **Local model** during setup, or open
+**Connections → Add provider** later.
 
 Hecate can supervise external coding-agent CLIs from **Teammates → Conversations**. Today that means
 Codex, Claude Code, Grok Build, and Gemini CLI through ACP sessions launched next to the
 Hecate runtime. Existing Cursor Agent installations remain available as legacy
 integrations.
 
-External agents are not Hecate model providers. Hecate embeds its owned Codex
+Hecate embeds the Codex
 and Claude Code ACP adapters as Go libraries; those adapters still launch the
 vendor CLI as the operator's OS user. Grok Build, Gemini CLI, and the legacy Cursor CLI
 expose ACP directly and remain supervised child processes. Hecate sends prompts over one typed ACP
@@ -13,9 +21,9 @@ client contract, records transcript/diagnostics, handles approvals, and shows
 Git diffs. The model gateway path is not involved; `/v1` provider routing and
 Hecate model credentials stay separate.
 
-Each submitted External Agent turn has one stable `turn_id`, shared by its
+Each submitted coding agent turn has one stable `turn_id`, shared by its
 durable user and assistant messages and repeated in assistant context refs.
-External Agent turns do not create Hecate Tasks or Runs, so their messages do
+Coding agent turns do not create Hecate Tasks or Runs, so their messages do
 not carry `run_id`. Clients must not reinterpret an older or unrelated
 `run_id` as a Chat Turn identity when `turn_id` is absent.
 
@@ -245,7 +253,9 @@ advertises. The `v0.1.0` release keeps the alpha.33 behavior, pins the shared
 ACP adapter kit to its first stable release, and documents draft ACP RFD work as
 non-blocking future work.
 
-## Supported External Agents
+<a id="supported-external-agents"></a>
+
+## Supported coding agents
 
 | External agent        | How Hecate starts it                   | Local auth mode                                            | Remote-safe auth mode                            |
 | --------------------- | -------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------ |
@@ -504,22 +514,27 @@ agent runtime, while authentication and billing stay with the provider.
 
 ## Quick start from the operator UI
 
-1. Start Hecate and open **Connections**. Refresh passive discovery if needed,
-   review the app's canonical path and fingerprint, and click **Approve app**.
-2. Open **Teammates → Conversations** and pick the approved External Agent, such as **Grok Build**.
-3. Choose the workspace directory the external agent is allowed to work in.
+1. On a fresh install, open **Teammates → Coding agent**. Choose **Review**
+   beside the app to open **Connections → Coding agents**. Check the app’s
+   path, fingerprint and launcher coverage before choosing **Approve app**.
+   **Refresh** discovers installed apps without launching them. **Check** is
+   optional.
+2. Return to **Teammates → Coding agent** and choose **Select** beside the
+   approved app. If you already have a model provider, use the new conversation
+   menu in **Teammates**.
+3. Choose a folder you trust the agent to read or edit. It uses its own
+   sign-in and billing.
 4. If model, reasoning, or mode controls appear above the message composer,
    choose the values you want. Some controls are launch-time choices and some
    appear after the ACP session is prepared.
-5. Click **New chat**. Hecate resolves and revalidates the approved executable
-   and prepares the real ACP
-   session immediately. Direct ACP peers start during this setup. Embedded
-   bridges may run bounded provider discovery; the Claude bridge uses a
-   short-lived `--bare` process to discover commands. No user prompt is sent
-   during setup. The first message starts any deferred prompt-serving vendor
-   invocation and provides the authoritative prompt-time auth result. The
-   message input appears after the ACP session exists, while launch controls can
-   be shown earlier so required values can be selected first.
+5. On first setup, choosing a folder reveals the message box. Write your
+   first message and choose **Send** to start the session. You can also start
+   a session from the sidebar before writing. Hecate revalidates the approved
+   executable and prepares the ACP session before forwarding text or files.
+   Direct ACP peers start during session setup. Embedded bridges may run
+   bounded provider discovery. The Claude bridge uses a short-lived
+   `--bare` process to discover commands. The first message starts any
+   deferred vendor process and confirms whether you need to sign in.
 6. Optionally attach up to four non-empty files by choosing, dropping, or
    pasting them. Each file can be up to 5 MiB and one turn can carry up to
    12 MiB combined. Hecate uses the live ACP session's supported inline image
@@ -577,45 +592,44 @@ agent runtime, while authentication and billing stay with the provider.
    Show me git status and summarize what changed.
    ```
 
-External Agent chats do not use Hecate model providers or Hecate's task
-sandbox. The selected external agent owns its model/runtime/account relationship;
-Hecate supervises the local process, approvals, transcript, diagnostics, traces,
-guardrails, and Git diff review.
+Coding agents use their own models, accounts and runtime. They run outside
+Hecate’s task sandbox. Hecate supervises the local process, approvals,
+transcript, diagnostics, traces, guardrails and Git diff review.
 
-External Agent controls have two sources:
+There are two types of coding agent controls.
 
 - **Launch controls** are owned by Hecate's adapter integration and can appear
   in the separately resolved projection returned by an explicit Connections check before
   a concrete chat session exists. Generating them may execute bounded
   help/model discovery, so the passive catalog omits them. Hecate passes
-  selected values as process arguments when it starts or restarts the external
+  selected values as process arguments when it starts or restarts the coding
   agent. No current built-in requires one before session creation; a future
   required control must first have a passive schema path so the catalog remains
   useful before a check completes.
 - **ACP session controls** come from the agent during `session/new`,
   `session/load`, or `session/set_config_option`. Hecate surfaces model,
-  reasoning, mode, and similar selectors in the composer after the External
-  Agent chat exists. If an agent reports ACP model state from `session/new` or
+  reasoning, mode, and similar selectors in the composer after the coding
+  agent chat exists. If an agent reports ACP model state from `session/new` or
   `session/load`, Hecate surfaces that state as the model control and applies
   model changes with ACP `session/set_model`. Chat settings are reserved for
   session details and agent-provided text/instruction settings.
 
 Each agent decides which model, mode, or reasoning selectors exist and what
-the labels mean. The selected external agent is fixed for that chat; start another chat to use a
-different agent. Hecate stores the latest reported control state with the chat
-session and sends ACP-owned changes back with ACP `session/set_config_option`;
-it does not translate those controls into Hecate provider/model settings.
+the labels mean. Each conversation keeps its original coding agent. Start a
+new conversation to use a different agent. Hecate saves the control state
+with the conversation and sends changes through ACP `session/set_config_option`.
+These settings are separate from Hecate provider and model settings.
 
-External Agent chat sessions can also carry session-level `mcp_servers`
+Coding agent chat sessions can also carry session-level `mcp_servers`
 configuration. Hecate persists the configured stdio/HTTP server list with the
 chat session and passes it to the adapter during ACP `session/new` and
 `session/load`. That is a transport handoff, not Hecate-owned MCP dispatch:
-the selected external agent decides whether and how those MCP servers are
+the selected coding agent decides whether and how those MCP servers are
 exposed inside its own runtime. Hecate-owned Chat tool turns use per-message
 `mcp_servers` instead, because each tool-backed turn creates or continues an
 explicit task segment with its own recorded server set.
 
-In the operator UI, expand **MCP servers** in the new External Agent composer
+In the operator UI, expand **MCP servers** in the new coding agent composer
 controls before the session is created. Session-level MCP config is fixed at
 ACP session start; existing chats show the configured servers in Chat settings.
 
@@ -624,7 +638,7 @@ ACP agents may also advertise **available slash commands** with
 replacement snapshot, including an explicit empty snapshot when the provider
 no longer offers any commands. Hecate persists the latest live snapshot as
 `available_commands`; it never merges it with an adapter-maintained allowlist
-or assumes a command exists for every external agent. A later asynchronous ACP
+or assumes a command exists for every coding agent. A later asynchronous ACP
 update wins over an older session-create, prompt-result, or config-result
 snapshot, so aliases and workspace-provided commands remain provider-defined.
 Commands are still submitted as normal `session/prompt` text such as `/web
@@ -636,7 +650,7 @@ shortcuts such as `/proposal` are separate local UI commands, not ACP commands.
 Project-shaping shortcuts such as `/plan`, `/work`, `/handoff`, and `/review`
 should remain intent hints that go through the usual proposal, validation, and
 operator-apply boundaries instead of directly mutating project records.
-The composer picker labels ACP-advertised commands as **External Agent**.
+The composer picker labels ACP-advertised commands as **Coding agent**.
 Hecate-owned local shortcuts use **Project** for proposal-oriented project
 commands and **Hecate** for local navigation/runtime commands.
 
@@ -686,7 +700,7 @@ diagnostics may also execute the installed app. **Check again** repeats that
 bounded session check after an operator repairs an install or signs in. The
 same check is available through the API:
 
-![Connections — external app identity approval, explicit checks, and action grants](../screenshots/connections-external-agents.png)
+![Connections showing approved agents and a Gemini CLI launcher awaiting approval](../screenshots/connections-external-agents.png)
 
 ```sh
 curl -X POST http://127.0.0.1:8765/hecate/v1/agent-adapters/codex/probe | jq
@@ -750,9 +764,8 @@ local vendor authentication and may consume provider quota.
 
 ## Launch and troubleshooting
 
-External Agent chat does not use Hecate model providers. It needs the selected
-coding-agent to be authenticated, and the direct ACP command to be visible to
-Hecate.
+Sign in to the coding agent on the runtime host and make sure Hecate can
+find the CLI. You do not need a separate model provider.
 
 Use this order when launching or troubleshooting:
 
@@ -869,7 +882,7 @@ environment that starts Hecate.
 
 2. Open **Teammates → Conversations** and expand the agent picker.
 
-3. Choose an available External Agent, such as **Grok Build**.
+3. Choose an available coding agent, such as **Grok Build**.
 
 4. Choose a workspace directory from the folder button. If the native folder
    dialog is not available, Hecate falls back to a manual path entry. Hecate
@@ -1123,7 +1136,7 @@ When a chat session is prepared or a turn runs, Hecate stores the same
 This keeps transcript/project views explainable after restart even if no recent
 check result is available.
 
-![Chats workspace with an external-agent file-write approval waiting for operator review](../screenshots/chat-agent-approval.png)
+![Teammates workspace with a coding agent file write awaiting review](../screenshots/chat-agent-approval.png)
 
 ![Agent approval modal with ACP options, scope choices, and audit note](../screenshots/chat-agent-approval-modal.png)
 

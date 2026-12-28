@@ -431,7 +431,7 @@ tools edit the selected working tree directly. Hecate snapshots that posture
 onto the backing task and locks it after the first task-backed segment so the
 chat cannot silently switch execution boundaries.
 
-![Hecate Chat transcript with direct turns, task-backed turns, run links, trace links, and activity details](docs/screenshots/chat.png)
+![Conversation with direct and task-backed replies and collapsed Message details](docs/screenshots/chat.png)
 
 If tool support isn't confirmed, choose a tool-capable model for your
 teammate. Only non-teammate chats support direct-model fallback.
