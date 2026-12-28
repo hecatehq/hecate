@@ -35,21 +35,21 @@ func DescribeTurnFailure(adapterName string, err error) (string, agentcontrols.F
 	// a setup suggestion for the first.
 	var joined interface{ Unwrap() []error }
 	if errors.As(err, &joined) {
-		return "The External Agent reported multiple failures. Review the run diagnostics, including cleanup, before retrying.", ""
+		return "The coding agent reported multiple failures. Review the run diagnostics, including cleanup, before retrying.", ""
 	}
 	switch {
 	case errors.Is(err, ErrExecutableTrustRequired):
-		return "External Agent app approval is required. Open Connections, review the measured executable identity, and approve it before retrying.", agentcontrols.FailureAppUnapproved
+		return "This coding agent needs approval. Open Connections, review the measured executable identity, and approve it before retrying.", agentcontrols.FailureAppUnapproved
 	case errors.Is(err, ErrExecutableIdentityChanged), errors.Is(err, ErrExecutableTrustConflict):
-		return "The External Agent app changed after approval. Open Connections, review the new executable identity, and approve it again if expected.", agentcontrols.FailureAppChanged
+		return "The coding agent changed after approval. Open Connections, review the new executable identity, and approve it again if expected.", agentcontrols.FailureAppChanged
 	case errors.Is(err, ErrExecutableIdentityUnavailable), errors.Is(err, ErrExecutableIdentityRaced):
-		return "Hecate could not verify the External Agent app identity. Check the installation and refresh Connections before retrying.", agentcontrols.FailureAppUnavailable
+		return "Hecate could not verify the coding agent’s executable identity. Check the installation and refresh Connections before retrying.", agentcontrols.FailureAppUnavailable
 	case errors.Is(err, exec.ErrNotFound):
 		return "Hecate couldn't find " + adapterName + " on this runtime. Check its installation in Connections.", agentcontrols.FailureAppUnavailable
 	case errors.Is(err, ErrRemoteCredentialRequired):
 		return adapterName + " needs credentials on the remote runtime. Review the supported sign-in methods in Connections.", agentcontrols.FailureRemoteCredentialRequired
 	case isNativeSessionMissingError(err):
-		return adapterName + " couldn't restore its conversation. Your Hecate transcript is still here. Choose New chat to start a separate conversation.", agentcontrols.FailureNativeSessionMissing
+		return adapterName + " couldn't restore its conversation. Your Hecate transcript is still here. Start a new conversation with the coding agent.", agentcontrols.FailureNativeSessionMissing
 	}
 	// Command bridges also use -32000 for generic prompt failures. Require
 	// the ACP auth response, not just its number or a substring of its data.
@@ -108,7 +108,7 @@ func normalizeOtherError(adapterName string, err error) string {
 		return adapterName + " error: " + message + ". Hecate is using Grok Build's ACP agent runtime; check Grok Build/xAI service health, the selected agent-mode model, or XAI_API_KEY/grok login."
 	}
 	if parsed.Data.ErrorKind == "native_session_missing" {
-		return adapterName + " could not restore its native conversation. Hecate retries only after safely persisting replacement state; start a new external-agent chat if this chat still cannot continue."
+		return adapterName + " could not restore its native conversation. Hecate retries only after saving the replacement session. If the problem persists, start a new conversation with the coding agent."
 	}
 	if kind := parsed.Data.ErrorKind; kind != "" {
 		return adapterName + " error (" + kind + "): " + message

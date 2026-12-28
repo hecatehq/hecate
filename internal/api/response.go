@@ -228,13 +228,13 @@ func defaultErrorUserMessage(code string) string {
 	case errCodeRuntimeMismatch:
 		return "This message belongs to a different chat runtime."
 	case errCodeAgentAdapterNotFound:
-		return "The selected external agent is not configured."
+		return "The selected coding agent is not configured."
 	case errCodeAgentExecutableTrustRequired:
-		return "Approve this external-agent app before Hecate runs it."
+		return "Approve this coding agent before Hecate runs it."
 	case errCodeAgentExecutableIdentityChanged:
-		return "This external-agent app changed after approval."
+		return "This coding agent changed after approval."
 	case errCodeAgentExecutableIdentityUnavailable:
-		return "Hecate could not verify this external-agent app."
+		return "Hecate could not verify this coding agent."
 	case errCodeSessionStopping:
 		return "This chat is still stopping."
 	case errCodeSessionNotRunning:
@@ -306,13 +306,13 @@ func defaultErrorAction(code string) string {
 	case errCodeImageTurnBusy:
 		return "Wait briefly, then retry the message."
 	case errCodeAttachmentInvalid:
-		return "Choose a valid file; Hecate direct-model chats accept PNG, JPEG, or WebP images."
+		return "Choose a non-empty file and retry the upload."
 	case errCodeAttachmentTooLarge:
 		return "Choose a file no larger than 5 MiB and retry."
 	case errCodeAttachmentNotFound:
 		return "Remove the stale attachment draft or upload it to this chat again."
 	case errCodeAttachmentUnsupported:
-		return "Use an External Agent chat for files, or Hecate Chat with Tools off for a supported PNG, JPEG, or WebP image."
+		return "Hecate accepts UTF-8 text and code with tools on or off. For PNG, JPEG, or WebP images, choose a model with image support. Use a coding agent for other file types."
 	case errCodeAttachmentInUse:
 		return "Keep the transcript attachment, or delete the owning chat session."
 	case errCodeAttachmentDraftQuota:
@@ -332,11 +332,11 @@ func defaultErrorAction(code string) string {
 	case errCodeProviderAmbiguous:
 		return "Choose the provider by its canonical runtime name, or remove the conflicting alias in Connections."
 	case errCodeWorkspaceRequired:
-		return "Use the workspace picker in Chats. Task-backed Hecate Chat and External Agent sessions need a real workspace path."
+		return "Choose a folder in Teammates. Task-backed Hecate conversations and coding agents need a workspace."
 	case errCodeModelRequired:
-		return "Use the model picker in the chat header, or add a provider that reports at least one model."
+		return "Choose a model above the message box, or add a provider in Connections."
 	case errCodeAgentIDInvalid, errCodeExecutionModeInvalid:
-		return "Use agent_id hecate or a registered external agent id. For execution_mode, use hecate_task or external_agent."
+		return "Use agent_id hecate or a registered coding agent ID. For execution_mode, use hecate_task or external_agent."
 	case errCodeRuntimeMismatch:
 		return "Start a new chat or switch back to the runtime that created this session."
 	case errCodeAgentAdapterNotFound:

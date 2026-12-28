@@ -148,7 +148,7 @@ func (h *Handler) annotateChatIdleTimeout(ctx context.Context, sessionID string,
 				Type:      "interrupted",
 				Status:    "cancelled",
 				Title:     "Idle timeout",
-				Detail:    "Hecate closed this external-agent session after " + timeout.String() + " without activity.",
+				Detail:    "Hecate closed this coding agent session after " + timeout.String() + " without activity.",
 				CreatedAt: now,
 			})
 		})

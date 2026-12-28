@@ -1613,8 +1613,9 @@ func TestAgentChatSurfacesExternalAgentStopReason(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	apiHandler := newTestAPIHandlerWithSettings(logger, []providers.Provider{&fakeProvider{}}, config.Config{}, nil)
 	apiHandler.SetAgentChatRunner(&fakeAgentChatRunner{
-		output:     "partial answer\n",
-		stopReason: "max_tokens",
+		sessionStarted: true,
+		output:         "partial answer\n",
+		stopReason:     "max_tokens",
 	})
 	handler := NewServer(logger, apiHandler)
 	client := newAPITestClient(t, handler)
@@ -1625,6 +1626,9 @@ func TestAgentChatSurfacesExternalAgentStopReason(t *testing.T) {
 		t.Fatalf("message count = %d, want 2", len(updated.Data.Messages))
 	}
 	assistant := updated.Data.Messages[1]
+	if start := findChatActivityByType(assistant, "started"); start.Title != "Starting coding agent" || start.Status != "completed" {
+		t.Fatalf("start activity = %#v", start)
+	}
 	var found *ChatActivityItem
 	for i := range assistant.Activities {
 		if assistant.Activities[i].Type == "stop_reason" {
@@ -1635,7 +1639,7 @@ func TestAgentChatSurfacesExternalAgentStopReason(t *testing.T) {
 	if found == nil {
 		t.Fatalf("activities = %#v, want stop_reason activity", assistant.Activities)
 	}
-	if found.Status != "completed" || found.Title != "Agent stop reason" || !strings.Contains(found.Detail, "token limit") {
+	if found.Status != "completed" || found.Title != "Coding agent stop reason" || found.Detail != "The coding agent stopped because it reached its token limit." {
 		t.Fatalf("stop reason activity = %#v, want completed token-limit detail", *found)
 	}
 }
@@ -1909,7 +1913,7 @@ func TestAgentChatStreamDoesNotStartExternalNativeSessionOnSubscribe(t *testing.
 }
 
 func TestAgentChatShowsFreshSessionRecoveryActivity(t *testing.T) {
-	const recoveryReason = "the native conversation was missing before any successful external-agent turn"
+	const recoveryReason = "The native conversation was missing before the coding agent completed its first turn."
 	dir := t.TempDir()
 	store := chat.NewMemoryStore()
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
@@ -1946,6 +1950,9 @@ func TestAgentChatShowsFreshSessionRecoveryActivity(t *testing.T) {
 	var recoveryActivities int
 	for _, activity := range assistant.Activities {
 		if activity.Type == "recovered" || activity.Type == "session_recovery" {
+			if activity.Title != "Started a new coding agent session" || activity.Detail != recoveryReason {
+				t.Fatalf("recovery activity = %+v", activity)
+			}
 			recoveryActivities++
 		}
 	}
@@ -4038,6 +4045,9 @@ func TestAgentChatCreateUsesStableErrorContracts(t *testing.T) {
 			if payload.Error.Type != tt.wantType {
 				t.Fatalf("error.type = %q, want %q", payload.Error.Type, tt.wantType)
 			}
+			if (tt.wantType == errCodeWorkspaceRequired || tt.wantType == errCodeAgentIDInvalid) && !strings.Contains(payload.Error.OperatorAction, "coding agent") {
+				t.Fatalf("operator action = %q, want coding agent guidance", payload.Error.OperatorAction)
+			}
 			if payload.Error.UserMessage == "" || payload.Error.OperatorAction == "" {
 				t.Fatalf("error missing operator metadata: %+v", payload.Error)
 			}
@@ -4069,8 +4079,8 @@ func TestAgentChatCreateAllowsEmptyHecateShellAndRequiresModelOnSend(t *testing.
 	if payload.Error.Type != errCodeModelRequired {
 		t.Fatalf("error.type = %q, want %q", payload.Error.Type, errCodeModelRequired)
 	}
-	if payload.Error.UserMessage == "" || payload.Error.OperatorAction == "" {
-		t.Fatalf("error missing operator metadata: %+v", payload.Error)
+	if payload.Error.UserMessage == "" || payload.Error.OperatorAction != "Choose a model above the message box, or add a provider in Connections." {
+		t.Fatalf("unexpected model selection guidance: %+v", payload.Error)
 	}
 }
 
@@ -5163,6 +5173,7 @@ func TestAgentChatExternalCreatePrepareTimeout(t *testing.T) {
 	var payload struct {
 		Error struct {
 			Type           string `json:"type"`
+			UserMessage    string `json:"user_message"`
 			OperatorAction string `json:"operator_action"`
 		} `json:"error"`
 	}
@@ -5172,7 +5183,10 @@ func TestAgentChatExternalCreatePrepareTimeout(t *testing.T) {
 	if payload.Error.Type != errCodeAgentAdapterUnavailable {
 		t.Fatalf("error type = %q, want %q", payload.Error.Type, errCodeAgentAdapterUnavailable)
 	}
-	if payload.Error.OperatorAction != "Retry New chat, or use Check in Connections if the issue persists." {
+	if payload.Error.UserMessage != "The coding agent did not respond while starting the session." {
+		t.Fatalf("user message = %q, want coding agent timeout", payload.Error.UserMessage)
+	}
+	if payload.Error.OperatorAction != "Try starting the conversation again. If the problem persists, use Check in Connections." {
 		t.Fatalf("operator action = %q, want explicit Connections check guidance", payload.Error.OperatorAction)
 	}
 	if !runner.prepareHasDeadline {

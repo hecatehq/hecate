@@ -220,6 +220,10 @@ Hecate-native JSON errors use one stable envelope:
   task; `provider`, `model`, and `capabilities` for tool-capability failures;
   `limit_ms` / `turns_used` for session guardrails.
 
+Hecate calls supervised CLI sessions **coding agents** in operator messages,
+activities and approval guidance. The execution mode is still
+`external_agent`. Older transcripts keep their original wording.
+
 Common JSON error types:
 
 | Type                                            |      Status | Meaning                                                                              |
@@ -247,9 +251,9 @@ Common JSON error types:
 | `chat.attachment_upload_timeout`                |         408 | The upload body could not be read within the route-local deadline.                   |
 | `chat.attachment_content_busy`                  |         429 | All four bounded file download slots are occupied; retry after the advertised delay. |
 | `chat.image_turn_busy`                          |         429 | Both image-turn slots are occupied; retry after the advertised delay.                |
-| `chat.external_file_turn_busy`                  |         429 | Both External file-turn slots are occupied; retry after the advertised delay.        |
-| `chat.workspace_required`                       |         400 | Task-backed Hecate Chat or External Agent chat needs a workspace path.               |
-| `agent_adapter.executable_trust_required`       |         409 | The current External Agent app identity has not been approved.                       |
+| `chat.external_file_turn_busy`                  |         429 | Both coding agent file-turn slots are occupied; retry after the advertised delay.    |
+| `chat.workspace_required`                       |         400 | A task-backed Hecate conversation or coding agent needs a workspace path.            |
+| `agent_adapter.executable_trust_required`       |         409 | The current coding agent executable has not been approved.                           |
 | `agent_adapter.executable_identity_changed`     |         409 | The app no longer matches its approved identity or approval used a stale token.      |
 | `agent_adapter.executable_identity_unavailable` |         503 | Hecate could not measure or persist executable identity at the required boundary.    |
 | `chat.session_limit_exceeded`                   |         422 | The chat turn limit was reached.                                                     |

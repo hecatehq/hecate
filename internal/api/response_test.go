@@ -62,6 +62,42 @@ func TestWriteErrorAddsDefaultOperatorMetadata(t *testing.T) {
 	}
 }
 
+func TestCodingAgentTrustErrorPreservesRuntimeDetails(t *testing.T) {
+	t.Parallel()
+	rec := httptest.NewRecorder()
+	WriteError(rec, http.StatusConflict, errCodeAgentExecutableTrustRequired, "external agent executable approval required")
+	var envelope struct {
+		Error struct {
+			Type           string `json:"type"`
+			Message        string `json:"message"`
+			UserMessage    string `json:"user_message"`
+			OperatorAction string `json:"operator_action"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	got := envelope.Error
+	if got.Type != "agent_adapter.executable_trust_required" || got.Message != "external agent executable approval required" {
+		t.Fatalf("unexpected runtime error details: %+v", got)
+	}
+	if got.UserMessage != "Approve this coding agent before Hecate runs it." || got.OperatorAction != "Open Connections, review the measured executable identity, and approve it." {
+		t.Fatalf("unexpected approval guidance: %+v", got)
+	}
+}
+
+func TestAttachmentActionsDescribeSupportedInputs(t *testing.T) {
+	t.Parallel()
+	for code, want := range map[string]string{
+		errCodeAttachmentInvalid:     "Choose a non-empty file and retry the upload.",
+		errCodeAttachmentUnsupported: "Hecate accepts UTF-8 text and code with tools on or off. For PNG, JPEG, or WebP images, choose a model with image support. Use a coding agent for other file types.",
+	} {
+		if got := defaultErrorAction(code); got != want {
+			t.Errorf("%s operator action = %q, want %q", code, got, want)
+		}
+	}
+}
+
 func TestAttachmentDraftQuotaActionDescribesTriggeredReclamation(t *testing.T) {
 	t.Parallel()
 

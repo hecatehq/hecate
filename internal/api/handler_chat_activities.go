@@ -74,13 +74,13 @@ func externalAgentStopReasonActivity(reason string) (chat.Activity, bool) {
 	case "", "end_turn", "cancelled":
 		return chat.Activity{}, false
 	case "max_tokens":
-		return newChatActivity("stop_reason", "completed", "Agent stop reason", "The external agent stopped because it reached its token limit."), true
+		return newChatActivity("stop_reason", "completed", "Coding agent stop reason", "The coding agent stopped because it reached its token limit."), true
 	case "max_turn_requests":
-		return newChatActivity("stop_reason", "completed", "Agent stop reason", "The external agent stopped because it reached its turn limit."), true
+		return newChatActivity("stop_reason", "completed", "Coding agent stop reason", "The coding agent stopped because it reached its turn limit."), true
 	case "refusal":
-		return newChatActivity("stop_reason", "completed", "Agent stop reason", "The external agent refused to continue this turn."), true
+		return newChatActivity("stop_reason", "completed", "Coding agent stop reason", "The coding agent refused to continue this turn."), true
 	default:
-		return newChatActivity("stop_reason", "completed", "Agent stop reason", "ACP stop reason: "+reason), true
+		return newChatActivity("stop_reason", "completed", "Coding agent stop reason", "ACP stop reason: "+reason), true
 	}
 }
 

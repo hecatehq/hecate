@@ -506,6 +506,14 @@ func TestChatContextPacketsItemizeVisibleRuntimeMetadata(t *testing.T) {
 	}
 }
 
+func TestUnnamedCodingAgentKeepsContextOrigin(t *testing.T) {
+	packet := (&Handler{}).externalAgentContextPacket(context.Background(), chat.Session{}, "")
+	item := findContextItem(packet, "external_agent_session")
+	if packet.ExecutionMode != "external_agent" || item == nil || item.Origin != "adapter:External agent" || item.Title != "Coding agent ACP session" {
+		t.Fatalf("context = %+v, want coding agent label with unchanged source and mode", packet)
+	}
+}
+
 func TestExternalAgentContextPacketNotesPrivatePromptBoundary(t *testing.T) {
 	session := chat.Session{
 		ID:        "chat_1",
@@ -520,15 +528,15 @@ func TestExternalAgentContextPacketNotesPrivatePromptBoundary(t *testing.T) {
 	if item.TrustLevel != contextTrustRuntimeState {
 		t.Fatalf("external agent item trust level = %q, want %q", item.TrustLevel, contextTrustRuntimeState)
 	}
-	if !strings.Contains(item.Body, "cannot inspect the external agent's private prompt") {
+	if !strings.Contains(item.Body, "cannot inspect the coding agent's private prompt") {
 		t.Fatalf("external agent item body = %q, want private prompt boundary note", item.Body)
 	}
 	policy := findContextItemByOrigin(packet, "external_agent.prompt_context")
 	if policy == nil {
 		t.Fatalf("external-agent prompt policy item not found: %+v", packet.Items)
 	}
-	if policy.Included {
-		t.Fatalf("external-agent prompt policy Included = true, want inspect-only boundary note")
+	if policy.Title != "Coding agent prompt policy" || policy.Included {
+		t.Fatalf("coding agent prompt policy = %+v, want inspect-only boundary note", policy)
 	}
 	if !strings.Contains(policy.Body, "does not inject project memory bodies") || !strings.Contains(policy.Body, "adapter owns any private prompt packing") {
 		t.Fatalf("external-agent prompt policy body = %q, want project content boundary", policy.Body)
