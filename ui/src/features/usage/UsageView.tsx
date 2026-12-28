@@ -113,7 +113,7 @@ export function UsageView() {
                   <col style={{ width: 92 }} />
                   <col style={{ width: 84 }} />
                   <col style={{ width: 130 }} />
-                  <col style={{ width: 52 }} />
+                  <col style={{ width: 100 }} />
                 </colgroup>
                 <thead>
                   <tr>
