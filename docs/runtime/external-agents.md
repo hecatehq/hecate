@@ -514,6 +514,14 @@ This is the same practical boundary used by ACP-capable editors such as
 [Zed](https://zed.dev/docs/ai/external-agents): the client supervises a local
 agent runtime, while authentication and billing stay with the provider.
 
+## Starting from the sidebar
+
+In the conversation list, expand the note under the new conversation button
+to see where Hecate last found the coding agent and when it may start.
+Opening the note does not run the app or send a message. If the agent needs
+a folder, the note explains what files it can access. Review the app’s
+identity and approval status in **Connections**.
+
 ## Quick start from the operator UI
 
 Choose **Select** for an available app. **Review** opens its setup in

@@ -653,7 +653,9 @@ describe("ChatView input", () => {
     expect(newChatButton).not.toBeDisabled();
     await user.click(newChatButton);
 
-    expect(screen.getByText(/Projects are optional.*Grok Build needs a folder/s)).toBeTruthy();
+    expect(newChatButton).toHaveAccessibleDescription(
+      "The app can read and edit files in the folder you choose.",
+    );
     expect(chooseAgentWorkspace).toHaveBeenCalled();
     expect(createChatSession).not.toHaveBeenCalled();
   });
@@ -8331,6 +8333,8 @@ describe("ChatView external-agent target", () => {
     expect(welcome.getByText("/tmp/hecate")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Message" })).toBeVisible();
     expect(screen.queryByText(/Choose a folder for this agent/)).toBeNull();
+    expect(screen.getByText("/Users/alice/.local/bin/codex")).not.toBeVisible();
+    await userEvent.setup().click(screen.getByText(/May start Codex/));
     expect(screen.getByText("/Users/alice/.local/bin/codex")).toBeVisible();
     expect(probeAgentAdapter).not.toHaveBeenCalled();
   });
