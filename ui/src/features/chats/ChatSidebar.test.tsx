@@ -219,6 +219,10 @@ describe("ChatSidebar new-chat creation", () => {
       ),
     );
     expect(screen.queryByRole("button", { name: "Choose skills" })).toBeNull();
+    const toggle = screen.getByRole("button", { name: "Work policy · Default" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("combobox", { name: "Personal teammate · Work policy" })).toBeNull();
+    fireEvent.click(toggle);
     expect(screen.getByRole("combobox", { name: "Personal teammate · Work policy" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "New Hecate chat" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New personal conversation" }));
@@ -303,6 +307,7 @@ describe("ChatSidebar new-chat creation", () => {
     );
 
     const newChatButton = screen.getByRole("button", { name: "New personal conversation" });
+    fireEvent.click(screen.getByRole("button", { name: "Work policy · Default" }));
     const defaultBrowserSummary = screen.getByRole("group", { name: "Browser permissions" });
     expect(defaultBrowserSummary).toHaveTextContent(
       "Browser permissions are disabled without a Work policy",
@@ -386,6 +391,7 @@ describe("ChatSidebar new-chat creation", () => {
         { state: createRuntimeConsoleFixture(), actions: createRuntimeConsoleActions() },
       ),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Work policy · Default" }));
     const refresh = screen.getByRole("button", { name: "Refresh work policies" });
     const select = screen.getByRole("combobox", { name: "Personal teammate · Work policy" });
     fireEvent.focus(select);
@@ -491,6 +497,7 @@ describe("ChatSidebar new-chat creation", () => {
       );
     const { rerender } = render(sidebar("hecate"));
 
+    fireEvent.click(screen.getByRole("button", { name: "Work policy · Default" }));
     const presetSelect = screen.getByRole("combobox", {
       name: "Personal teammate · Work policy",
     });

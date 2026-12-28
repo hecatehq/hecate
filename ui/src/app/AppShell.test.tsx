@@ -1334,7 +1334,7 @@ describe("ConsoleShell navigation", () => {
     // still be queried synchronously.
     expect(screen.getByRole("link", { name: "Teammates" })).toHaveAttribute("href", "/teammates");
     expect(
-      await screen.findByText(/Connect a model or agent/i, undefined, { timeout: 30_000 }),
+      await screen.findByText(/Choose a teammate/i, undefined, { timeout: 30_000 }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/No model providers configured/i)).toBeNull();
     expect(screen.getByRole("button", { name: /Open Connections/i })).toBeInTheDocument();
@@ -2612,7 +2612,7 @@ describe("ConsoleShell navigation", () => {
       finishDelete?.(true);
     });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete chat" })).toBeNull());
-    expect(screen.getByRole("textbox", { name: "Search conversations" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Conversations" })).toHaveFocus();
   });
 });
 

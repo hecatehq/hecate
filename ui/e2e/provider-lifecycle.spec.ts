@@ -22,9 +22,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
 
   // Provider setup is available before creating a conversation.
   await expect(page.getByRole("button", { name: "Connect a model" })).toBeVisible();
-  await expect(
-    page.getByText(/Connect a model or agent|No model provider configured/),
-  ).toBeVisible();
+  await expect(page.getByText(/Choose a teammate|No model provider configured/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Open Connections/i })).toBeVisible();
   await expectComposerNotRunnable(page);
 
@@ -45,7 +43,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   // the first-run provider discovery once configuration exists but no models
   // are routable yet.
   await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
-  await expect(page.getByText(/Connect a model or agent|No routable model/)).toBeVisible();
+  await expect(page.getByText(/Choose a teammate|No routable model/)).toBeVisible();
   await expectComposerNotRunnable(page);
 
   // Back to Connections, delete the row.
@@ -62,9 +60,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   // Teammates remains available after deleting the only configured provider by
   // returning to the same first-run setup surface.
   await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
-  await expect(
-    page.getByText(/Connect a model or agent|No model provider configured/),
-  ).toBeVisible();
+  await expect(page.getByText(/Choose a teammate|No model provider configured/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Open Connections/i })).toBeVisible();
   await expectComposerNotRunnable(page);
 });
@@ -169,6 +165,12 @@ test("saving a tool-capable cloud provider returns to the first message without 
   await expect(
     page.getByRole("button", { name: /Model picker: claude-sonnet-4-6/i }),
   ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What should we work on?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Work policy · Default" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(page.getByRole("textbox", { name: "Search conversations" })).toHaveCount(0);
   await page.getByRole("textbox", { name: "Message" }).fill("Help me write a checklist");
   await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
   expect(sessions).toEqual([]);
