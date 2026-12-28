@@ -11,33 +11,39 @@ const knownLimitations = `${repository}/blob/master/docs/operator/known-limitati
 const acpGuide = `${repository}/blob/master/docs/runtime/acp.md`;
 const license = `${repository}/blob/master/LICENSE`;
 
-const operatorSteps = [
+const title = "Hecate — Local-first AI assistant for project work";
+const description =
+  "Hecate is an open-source, local-first AI assistant for project work. Use a coding agent, a cloud model or a local model. Review file changes and approval requests.";
+const previewImage = "https://hecate.sh/product/chat-workspace-diff.png";
+const previewAlt = "A Hecate conversation beside a Git diff of edits to the API guide";
+
+const setupOptions = [
+  ["Coding agent", "Codex · Claude Code · Grok Build · Gemini CLI"],
+  ["Cloud model", "Use your API key with OpenRouter, Fireworks AI or another provider."],
+  ["Local model", "Select a detected app like Ollama or LM Studio, or enter a local server address."],
+];
+
+const steps = [
   {
     number: "01",
-    title: "Configure",
-    body: "Connect model providers and choose the workspace. Agent Presets shape model routing, instructions, and Hecate-owned execution posture; External Agent presets select the agent and its launch options.",
+    title: "Choose a folder",
+    body: "Review and approve the app in Connections. Select it in Teammates, then choose a folder you trust it to read and edit.",
   },
   {
     number: "02",
-    title: "Launch",
-    body: "Start a Hecate Chat, queue a durable Hecate-native Task, or open a supervised External Agent session through ACP.",
+    title: "Ask for an edit",
+    body: "“Update the API guide to describe the new approval endpoints. Include an example request.”",
   },
   {
     number: "03",
-    title: "Supervise",
-    body: "Follow streamed activity, stop work, and resolve approvals when Hecate policy or an External Agent requests them.",
+    title: "Review the request",
+    body: "When the agent asks to edit the guide, open Review. Check the file path and action, then approve or deny the request.",
   },
   {
     number: "04",
-    title: "Review",
-    body: "Inspect final output, artifacts, Git diffs, route decisions, traces, token usage, and provider-reported cost where available—then retry, resume, or hand the work off.",
+    title: "Inspect the changes",
+    body: "Read the Git diff alongside the conversation. Ask for a revision or copy the patch for a teammate to review.",
   },
-];
-
-const surfaces = [
-  ["Hecate-native Tasks", "Durable agent_loop Runs with policy and evidence"],
-  ["External Agents", "Codex · Claude Code · Grok Build"],
-  ["ACP clients", "Use Hecate's native runtime through hecate acp serve"],
 ];
 
 const downloadRows = [
@@ -54,43 +60,28 @@ const downloadRows = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#070b0c" />
-    <meta
-      name="description"
-      content="Hecate is an open-source agent runtime and operator console for configuring, launching, supervising, and reviewing AI agent work."
-    />
+    <meta name="description" content={description} />
 
     <link rel="canonical" href="https://hecate.sh/" />
     <link rel="icon" href="/brand/png/mark-trivium-black-64.png" sizes="64x64" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Hecate" />
-    <meta property="og:title" content="Hecate — Run agents. Keep control." />
-    <meta
-      property="og:description"
-      content="Configure models and coding agents, supervise work, review changes, and trace every run from one operator console."
-    />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
     <meta property="og:url" content="https://hecate.sh/" />
-    <meta property="og:image" content="https://hecate.sh/product/chat-workspace-diff.png" />
+    <meta property="og:image" content={previewImage} />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="800" />
-    <meta
-      property="og:image:alt"
-      content="Hecate showing an agent transcript beside a Git change review"
-    />
+    <meta property="og:image:alt" content={previewAlt} />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Hecate — Run agents. Keep control." />
-    <meta
-      name="twitter:description"
-      content="Configure models and coding agents, supervise work, review changes, and trace every run from one operator console."
-    />
-    <meta name="twitter:image" content="https://hecate.sh/product/chat-workspace-diff.png" />
-    <meta
-      name="twitter:image:alt"
-      content="Hecate showing an agent transcript beside a Git change review"
-    />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={previewImage} />
+    <meta name="twitter:image:alt" content={previewAlt} />
 
-    <title>Hecate — Agent Runtime and Operator Console</title>
+    <title>{title}</title>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -127,25 +118,24 @@ const downloadRows = [
           />
         </div>
         <div class="hero__copy">
-          <p class="eyebrow">Agent runtime + operator console</p>
+          <p class="eyebrow">Open source · Local first</p>
           <h1 id="hero-title">
             <span class="hero__wordmark" translate="no">hecate</span>
-            <span class="hero__claim">Run agents. Keep control.</span>
+            <span class="hero__claim">Your AI project assistant.</span>
           </h1>
           <p class="lede">
-            Connect models and coding agents, launch work with an explicit workspace and
-            runtime posture, review approvals and diffs, and trace what happened—from one
-            operator console.
+            Choose a coding agent, a cloud model or a local model. Review file
+            changes and respond to approval requests in the same conversation.
           </p>
 
           <div class="hero__actions">
             <a class="button button--primary" href={latestRelease}>View latest release</a>
-            <a class="button button--ghost" href="#operator-loop">See the operator loop</a>
+            <a class="button button--ghost" href="#operator-loop">See how it works</a>
             <a class="button button--quiet" href={repository}>View source</a>
           </div>
 
           <p class="hero__status">
-            Stable pre-1.0 · macOS Apple Silicon launch-tested · Linux and Windows
+            Pre-1.0 · macOS Apple Silicon launch-tested · Linux and Windows
             experimental
           </p>
         </div>
@@ -153,42 +143,39 @@ const downloadRows = [
 
       <section class="surfaces" aria-labelledby="surfaces-title">
         <div class="section-heading section-heading--compact">
-          <p class="eyebrow">Compatible by design</p>
-          <h2 id="surfaces-title">Bring the agents you already use.</h2>
+          <p class="eyebrow">Getting started</p>
+          <h2 id="surfaces-title">Choose what powers Hecate.</h2>
           <p>
-            Hecate runs its own durable Tasks, supervises installed coding-agent CLIs
-            through ACP, and exposes its native runtime to ACP-capable clients.
+            Open Teammates and start with Hecate. An installed coding agent uses its
+            own sign-in and billing, so you can start without adding a model provider.
           </p>
         </div>
 
         <div>
           <ul class="surface-list">
-            {surfaces.map(([title, body]) => (
+            {setupOptions.map(([name, body]) => (
               <li>
-                <strong>{title}</strong>
+                <strong>{name}</strong>
                 <span>{body}</span>
               </li>
             ))}
           </ul>
           <p class="section-note">
-            External Agent CLIs are installed separately. Their vendor accounts, billing,
-            and internal runtime stay with them.
+            For either model option, choose a model with tool support. Hecate prepares
+            a workspace for you. Other teammates are optional. Add them in Profiles
+            or choose from a project roster.
           </p>
         </div>
       </section>
 
       <section class="operator-loop" id="operator-loop" aria-labelledby="operator-loop-title">
         <div class="section-heading">
-          <p class="eyebrow">Operator loop</p>
-          <h2 id="operator-loop-title">From intent to evidence.</h2>
-          <p>
-            Prepare the work, run the right agent, follow what happens, and review the
-            result without losing the execution boundary.
-          </p>
+          <p class="eyebrow">How it works</p>
+          <h2 id="operator-loop-title">Update an API guide with a coding agent.</h2>
         </div>
 
         <ol class="workflow-list">
-          {operatorSteps.map((step) => (
+          {steps.map((step) => (
             <li>
               <span class="workflow-number" aria-hidden="true">{step.number}</span>
               <h3>{step.title}</h3>
@@ -203,21 +190,21 @@ const downloadRows = [
           <div class="product-frame">
             <img
               src="/product/chat-workspace-diff.png"
-              alt="Hecate transcript beside the changed-files review with a rendered Git diff"
+              alt={previewAlt}
               width="1280"
               height="800"
               loading="lazy"
               decoding="async"
             />
           </div>
-          <figcaption>Chat, Task Run, trace, and workspace changes stay connected.</figcaption>
+          <figcaption>The Review panel shows additions and deletions in the API guide.</figcaption>
         </figure>
         <div class="visual-band__copy">
           <p class="eyebrow">Change review</p>
-          <h2 id="review-title">Review the work, not just the answer.</h2>
+          <h2 id="review-title">See exactly which lines changed.</h2>
           <p>
-            Keep the transcript beside its Task Run, trace, files, and Git diff. Hecate
-            preserves the evidence needed to understand what changed and why.
+            Open Workspace changes to filter files, inspect a diff and copy a patch.
+            Reopen the conversation to continue with the same files.
           </p>
         </div>
       </section>
@@ -227,67 +214,64 @@ const downloadRows = [
           <p class="eyebrow">Agent Client Protocol</p>
           <h2 id="acp-title">ACP works in both directions.</h2>
           <p>
-            Use Hecate as the console around external agents, or use Hecate's native
-            runtime from another ACP-capable client.
+            Use a coding agent in Hecate or bring Hecate into an editor that
+            supports the Agent Client Protocol.
           </p>
         </div>
 
         <div class="interoperability__grid">
           <article>
             <p class="direction">Agents → Hecate</p>
-            <h3>Supervise external agents.</h3>
+            <h3>Supervise coding agents.</h3>
             <p>
-              Connect Codex, Claude Code, or Grok Build through ACP. Existing Cursor Agent
-              installations are still supported. Hecate supervises sessions, permissions,
-              diagnostics, and Git diffs while each agent keeps its own account and runtime.
+              Install the agent separately on desktop and sign in with its CLI.
+              Hecate shows its progress, permission requests and Git diffs.
             </p>
           </article>
           <article>
             <p class="direction">Hecate → ACP clients</p>
-            <h3>Bring the native runtime with you.</h3>
+            <h3>Use Hecate in your editor.</h3>
             <p>
-              <code translate="no">hecate acp serve</code> turns ACP prompts into durable
-              Tasks and Runs while Hecate retains routing, policy, approvals, artifacts,
-              and observability.
+              Configure your editor to run <code translate="no">hecate acp serve</code>.
+              Hecate runs requests as Tasks with your model, work policy and approvals.
+              Open Hecate to review the results.
             </p>
           </article>
         </div>
 
         <div class="coordination-boundary">
-          <strong>Portable coordination. Enforced execution.</strong>
+          <strong>Project roles and permissions are separate.</strong>
           <p>
-            Embedded Cairnline owns portable project identity, roles, work items,
-            assignments, and handoffs. Hecate resolves that intent into presets, routes,
-            workspaces, and execution; coordination records never grant runtime permission
-            by themselves.
+            Cairnline tracks project roles, assignments and handoffs. Assigning work
+            does not grant tool access. Hecate checks permissions for its own Tasks.
           </p>
         </div>
 
-        <a class="text-link" href={acpGuide}>Read the ACP contract <span aria-hidden="true">→</span></a>
+        <a class="text-link" href={acpGuide}>Read the ACP guide <span aria-hidden="true">→</span></a>
       </section>
 
       <section class="visual-band visual-band--reverse" aria-labelledby="control-title">
         <div class="visual-band__copy">
-          <p class="eyebrow">Operator control</p>
-          <h2 id="control-title">Native policy stays visible.</h2>
+          <p class="eyebrow">Approvals</p>
+          <h2 id="control-title">Decide whether to allow an action.</h2>
           <p>
-            Hecate-native Tasks keep tool posture, blocking approvals, artifacts, and run
-            state in view. External Agent approvals appear when their ACP adapter requests
-            permission; Hecate does not claim universal interception inside a vendor CLI.
+            Hecate pauses a Task when your policy requires approval. For coding agents,
+            Hecate shows requests it receives through ACP. The agent can take other
+            actions without asking.
           </p>
         </div>
         <figure class="product-figure product-figure--approval">
           <div class="product-frame">
             <img
               src="/product/approval-required.png"
-              alt="A Hecate Task Run waiting for approval before writing a file"
+              alt="A coding agent waiting for approval to edit the API guide"
               width="1280"
               height="800"
               loading="lazy"
               decoding="async"
             />
           </div>
-          <figcaption>A native file-write approval blocks the Task Run before execution.</figcaption>
+          <figcaption>Review the coding agent’s request before it writes the file.</figcaption>
         </figure>
       </section>
 
@@ -303,15 +287,14 @@ const downloadRows = [
               decoding="async"
             />
           </div>
-          <figcaption>Route reports and OpenTelemetry traces explain what happened.</figcaption>
+          <figcaption>A request trace breaks down the time spent on a model call.</figcaption>
         </figure>
         <div class="visual-band__copy">
           <p class="eyebrow">Observability</p>
-          <h2 id="observe-title">Understand every route and run.</h2>
+          <h2 id="observe-title">Find out why a request was slow.</h2>
           <p>
-            Inspect route choices, skipped providers, timing, trace spans, token usage, and
-            provider-reported cost where available. The trace ID stays attached to the work
-            that produced it.
+            Open a model request in Observability to see which provider handled it
+            and how long each step took. Check token usage and cost when available.
           </p>
         </div>
       </section>
@@ -348,30 +331,30 @@ const downloadRows = [
 
       <section class="trust" id="trust" aria-labelledby="trust-title">
         <div class="section-heading section-heading--compact">
-          <p class="eyebrow">Execution boundary</p>
+          <p class="eyebrow">Privacy and permissions</p>
           <h2 id="trust-title">Know what Hecate controls.</h2>
         </div>
 
         <ul class="trust-list">
           <li>
-            <strong>Native Tasks are supervised execution, not a VM.</strong>
+            <strong>Hecate Tasks follow your work policy.</strong>
             <span>
-              Hecate applies workspace, process, Git, policy, and approval seams, with OS
-              isolation wrappers where available.
+              Hecate checks tool requests and applies operating system isolation where
+              available. Tasks can still modify files in their workspace.
             </span>
           </li>
           <li>
-            <strong>External Agents remain trusted subprocesses.</strong>
+            <strong>Coding agents can access local files.</strong>
             <span>
-              Install them from sources you trust; Hecate does not sandbox or authenticate
-              their internal runtime.
+              Install only agents you trust. They use the operating system account that
+              runs Hecate and work outside Hecate’s task sandbox.
             </span>
           </li>
           <li>
-            <strong>Local is a default boundary, not the whole product.</strong>
+            <strong>Choose where your data goes.</strong>
             <span>
-              Hecate binds to loopback by default and can also run behind an authenticated
-              access layer or as a hosted runtime.
+              Hecate runs on your machine by default. Cloud models receive the content
+              you send them. Coding agents use their own services and data policies.
             </span>
           </li>
         </ul>
@@ -384,12 +367,12 @@ const downloadRows = [
 
       <section class="final-cta" aria-labelledby="final-title">
         <div>
-          <p class="eyebrow">Stable pre-1.0</p>
-          <h2 id="final-title">Put every run in view.</h2>
+          <p class="eyebrow">Pre-1.0</p>
+          <h2 id="final-title">Start your first conversation.</h2>
         </div>
         <p>
-          Hecate is useful today while its APIs, storage, and operational behavior continue
-          to evolve across stable v0.x releases.
+          Download the desktop app or follow the quick start to run Hecate from
+          source. APIs and storage can change between releases.
         </p>
         <div class="final-cta__actions">
           <a class="button button--primary" href={latestRelease}>View latest release</a>
@@ -399,7 +382,7 @@ const downloadRows = [
     </main>
 
     <footer class="site-footer">
-      <p><span translate="no">Hecate</span> — open-source agent runtime and operator console.</p>
+      <p><span translate="no">Hecate</span> — open-source, local-first AI assistant for project work.</p>
       <nav aria-label="Footer navigation">
         <a href={quickStart}>Docs</a>
         <a href={securityGuide}>Security</a>

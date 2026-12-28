@@ -8,22 +8,30 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("publishes complete identity and sharing metadata", async ({ page, request }) => {
-  await expect(page).toHaveTitle("Hecate — Agent Runtime and Operator Console");
+  const title = "Hecate — Local-first AI assistant for project work";
+  await expect(page).toHaveTitle(title);
 
   const description = page.locator('meta[name="description"]');
   await expect(description).toHaveCount(1);
-  await expect(description).toHaveAttribute("content", /agent runtime and operator console/i);
+  await expect(description).toHaveAttribute("content", /open-source, local-first AI assistant/);
+  const summary = await description.getAttribute("content");
+  expect(summary).toContain("coding agent, a cloud model or a local model");
 
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://hecate.sh/");
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#070b0c");
-  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
-    "content",
-    /Run agents\. Keep control\./,
-  );
-  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
-    "content",
-    "https://hecate.sh/product/chat-workspace-diff.png",
-  );
+  for (const [attribute, prefix] of [
+    ["property", "og"],
+    ["name", "twitter"],
+  ]) {
+    const meta = (field: string) => page.locator(`meta[${attribute}="${prefix}:${field}"]`);
+    await expect(meta("title")).toHaveAttribute("content", title);
+    await expect(meta("description")).toHaveAttribute("content", summary!);
+    await expect(meta("image")).toHaveAttribute(
+      "content",
+      "https://hecate.sh/product/chat-workspace-diff.png",
+    );
+    await expect(meta("image:alt")).toHaveAttribute("content", /Git diff.*API guide/);
+  }
   await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
     "content",
     "summary_large_image",
@@ -48,7 +56,8 @@ test("keeps navigation semantic, keyboard reachable, and internally valid", asyn
   await expect(page.locator("main")).toHaveCount(1);
   await expect(page.locator("footer")).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Run agents. Keep control.");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Your AI project assistant.");
+  await expect(page.locator("footer")).toContainText("open-source, local-first AI assistant");
 
   await page.keyboard.press("Tab");
   const skipLink = page.getByRole("link", { name: "Skip to content" });
@@ -91,11 +100,36 @@ test("describes release destinations and platform readiness truthfully", async (
   await expect(platformLinks.nth(1)).toContainText("experimental");
   await expect(platformLinks.nth(2)).toContainText("Windows");
   await expect(platformLinks.nth(2)).toContainText("experimental");
-  await expect(page.getByText("External Agents remain trusted subprocesses.")).toBeVisible();
-  await expect(page.locator(".surfaces")).toContainText("Codex · Claude Code · Grok Build");
-  await expect(page.locator("#acp")).toContainText("Existing Cursor Agent installations");
+});
+
+test("shows the setup choices and explains who handles approval requests", async ({ page }) => {
+  const setup = page.getByRole("region", { name: "Choose what powers Hecate." });
+  await expect(setup.locator("li strong")).toHaveText([
+    "Coding agent",
+    "Cloud model",
+    "Local model",
+  ]);
+  await expect(setup).toContainText("installed coding agent uses its own sign-in");
+  await expect(setup).toContainText("without adding a model provider");
+  await expect(setup).toContainText("Codex · Claude Code · Grok Build · Gemini CLI");
+  await expect(setup).toContainText("OpenRouter, Fireworks AI");
+  await expect(setup).toContainText("Ollama or LM Studio");
+  await expect(setup).toContainText("model with tool support");
+  await expect(setup).toContainText("Other teammates are optional");
+  const workflow = page.locator("#operator-loop");
+  await expect(workflow).toContainText("Review and approve the app in Connections");
+  await expect(workflow).toContainText("choose a folder");
+  await expect(workflow).toContainText("Update the API guide");
+  await expect(workflow).toContainText("approve or deny the request");
+  await expect(workflow).toContainText("Read the Git diff");
+  await expect(page.locator("#acp")).toContainText(
+    "Hecate shows its progress, permission requests and Git diffs",
+  );
+  await expect(page.locator("#acp")).toContainText("Cairnline tracks project roles");
+  await expect(page.locator("#acp")).toContainText("Assigning work does not grant tool access");
+  await expect(page.locator(".trust")).toContainText("outside Hecate’s task sandbox");
   await expect(
-    page.getByText("Embedded Cairnline owns portable project identity", { exact: false }),
+    page.getByText("The agent can take other actions without asking.", { exact: false }),
   ).toBeVisible();
 });
 
