@@ -325,16 +325,6 @@ func (h *Handler) projectChatWorkHints(ctx context.Context, projectID string) st
 	return projectChatWorkHintText(snapshot, projectChatPromptWorkMaxItems, projectChatPromptAssignmentMaxItems)
 }
 
-func (h *Handler) projectChatMemoryPrompt(ctx context.Context, projectID string) string {
-	entries := h.enabledProjectMemoryEntries(ctx, projectID)
-	if len(entries) == 0 {
-		return ""
-	}
-	builder := projectChatPromptBuilder{remaining: projectChatPromptMaxBytes}
-	builder.appendMemory(entries, nil)
-	return builder.text()
-}
-
 func projectChatMemorySection(entry memory.Entry, remaining *int) (string, bool) {
 	title := firstNonEmptyString(strings.TrimSpace(entry.Title), strings.TrimSpace(entry.ID))
 	body := strings.TrimSpace(entry.Body)

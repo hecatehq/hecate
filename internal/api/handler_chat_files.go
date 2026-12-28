@@ -1556,24 +1556,6 @@ func findChatChangedFile(files []ChatChangedFileItem, path string) (ChatChangedF
 	return ChatChangedFileItem{}, false
 }
 
-func findChatWorkspaceReviewFile(layers []ChatWorkspaceReviewLayerItem, layerKind, path string) (ChatWorkspaceReviewFileItem, bool) {
-	if path == "" {
-		return ChatWorkspaceReviewFileItem{}, false
-	}
-	for _, layer := range layers {
-		if layer.Kind != layerKind {
-			continue
-		}
-		for _, file := range layer.Files {
-			if file.Path == path {
-				return file, true
-			}
-		}
-		return ChatWorkspaceReviewFileItem{}, false
-	}
-	return ChatWorkspaceReviewFileItem{}, false
-}
-
 func renderChatChangedFile(file chat.ChangedFile) ChatChangedFileItem {
 	return ChatChangedFileItem{
 		Path:      file.Path,

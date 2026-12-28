@@ -1432,10 +1432,6 @@ func (s *SQLiteStore) loadSessionFrom(ctx context.Context, runner queryRunner, i
 	return session, nil
 }
 
-func (s *SQLiteStore) loadMessages(ctx context.Context, sessionID string) ([]Message, error) {
-	return s.loadMessagesFrom(ctx, s.client.DB(), sessionID)
-}
-
 func (s *SQLiteStore) loadMessagesFrom(ctx context.Context, runner queryRunner, sessionID string) ([]Message, error) {
 	rows, err := runner.QueryContext(
 		ctx,
