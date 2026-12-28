@@ -712,6 +712,10 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   value. A stale approval response should refresh evidence and require review,
   never retry silently. Revoke copy must promise to block future launches, not
   kill an already-running direct ACP process.
+- Keep Conversations, Profiles and the return control on one row on phones.
+  Show the launch or folder access notice beside the action and use it as
+  the action’s accessible description. Keep the last discovered path and
+  startup details in a passive disclosure. Leave blockers visible.
 - Opening Teammates or Connections must not probe, start, authenticate, or otherwise
   execute a discovered app. **New chat** is disabled until executable trust is
   approved, then re-resolves the current identity and prepares a fresh ACP

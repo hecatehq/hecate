@@ -358,6 +358,7 @@ export function ChatSidebar({
     return (
       <NewChatAgentButton
         value={newChatAgentID}
+        needsFolder={workspaceRequiredForNewChat}
         createButtonRef={roster?.ref}
         createExpanded={roster?.expanded}
         adapters={agentAdapters}
@@ -504,40 +505,39 @@ export function ChatSidebar({
           }}
         />
         <EntityIndexHeader style={{ maxHeight: "60%", overflowY: "auto" }}>
-          {(onClose || projectSessions.length > 0) && (
-            <div className="chat-sidebar-heading-row">
-              <EntityIndexHeading style={{ flex: 1, minWidth: 0 }}>
+          <div className="chat-sidebar-views">
+            {projectSessions.length > 0 && (
+              <EntityIndexHeading>
                 Teammates
-                {!profiles && projectSessions.length > 0
-                  ? ` · ${filteredSessions.length}${filteredSessions.length === projectSessions.length ? "" : `/${projectSessions.length}`}`
-                  : ""}
+                {!profiles &&
+                  ` · ${filteredSessions.length}${filteredSessions.length === projectSessions.length ? "" : `/${projectSessions.length}`}`}
               </EntityIndexHeading>
-              {onClose && (
-                <button
-                  aria-label="Close teammates sidebar"
-                  className="btn btn-ghost btn-sm chat-sidebar-close"
-                  onClick={onClose}
-                  ref={closeButtonRef}
-                  title="Return to conversation"
-                  type="button"
-                >
-                  <Icon d={Icons.chevL} size={13} />
-                </button>
-              )}
+            )}
+            {onClose && (
+              <button
+                aria-label="Close teammates sidebar"
+                className="btn btn-ghost btn-sm chat-sidebar-close"
+                onClick={onClose}
+                ref={closeButtonRef}
+                title="Return to conversation"
+                type="button"
+              >
+                <Icon d={Icons.chevL} size={18} />
+              </button>
+            )}
+            <div className="teammate-sections" role="group" aria-label="Teammate views">
+              <button
+                type="button"
+                ref={showSearch ? undefined : setDeleteReturnFocus}
+                aria-pressed={!profiles}
+                onClick={() => setProfiles(false)}
+              >
+                Conversations
+              </button>
+              <button type="button" aria-pressed={profiles} onClick={() => setProfiles(true)}>
+                Profiles
+              </button>
             </div>
-          )}
-          <div className="teammate-sections" role="group" aria-label="Teammate views">
-            <button
-              type="button"
-              ref={showSearch ? undefined : setDeleteReturnFocus}
-              aria-pressed={!profiles}
-              onClick={() => setProfiles(false)}
-            >
-              Conversations
-            </button>
-            <button type="button" aria-pressed={profiles} onClick={() => setProfiles(true)}>
-              Profiles
-            </button>
           </div>
           {!profiles && (
             <>
@@ -670,7 +670,7 @@ export function ChatSidebar({
                     />
                   </div>
                 )}
-                {workspaceRequiredForNewChat && (
+                {projectRepair && (
                   <div
                     role="status"
                     style={{
@@ -680,13 +680,7 @@ export function ChatSidebar({
                       padding: "6px 2px 0",
                     }}
                   >
-                    {projectRepair?.message ?? (
-                      <>
-                        Projects are optional.{" "}
-                        {chatAgentOption(newChatAgentID, agentAdapters).label} needs a folder
-                        because it can read and edit files. Choose Hecate for a managed workspace.
-                      </>
-                    )}
+                    {projectRepair.message}
                   </div>
                 )}
                 {!chatCreating && savedRecoveryNotice && (
