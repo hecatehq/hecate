@@ -266,9 +266,12 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   or files. Require confirmation to move a recovered draft to a different
   policy; no other scope field may change. Never apply this selection to
   a named or project teammate.
-  Keep the tools toggle only in existing ordinary chats. Codex, Claude Code,
-  and Grok Build choices create External Agent sessions where
-  adapter/workspace/native session diagnostics belong. Use the catalog's
+  Keep the tools toggle only in existing ordinary chats. For Codex, Claude
+  Code, Grok Build and Gemini CLI, selection stays passive. **Send** during
+  setup or the sidebar action (such as **New Claude Code chat**) starts
+  a coding agent session.
+  Keep adapter, folder and native session diagnostics with that session.
+  Use the catalog's
   `alias_of` hint to avoid duplicate Grok Build and Cursor Agent (legacy)
   choices. Keep the original `cursor_agent` owner for existing chats and
   presets; never transfer approvals, credentials or selection to `grok_build`.

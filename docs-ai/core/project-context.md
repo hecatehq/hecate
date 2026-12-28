@@ -1,27 +1,29 @@
 # Project context
 
-Hecate is an open-source local AI operations console for supervised agent work
-and project orchestration. The main Go runtime runs the local HTTP service,
-embeds the React operator UI, routes OpenAI- and Anthropic-shaped client traffic
-to upstream LLM providers, runs Hecate Chat tools-on turns through visible
-`agent_loop` tasks, supervises External Agents from the Teammates workspace, serves local
-ACP-capable clients through `hecate acp serve`, manages projects, roles,
-assignments, handoffs, context, memory candidates, approvals, artifacts, usage,
-and emits OpenTelemetry traces for everything it does. Hecate is
-local-first in the operational sense: the runtime and UI run on the operator's
-machine by default, Hecate-owned state is local in local deployments
-(`memory` / `sqlite`) and can use Postgres for hosted/cloud-runtime
-deployments, and the gateway binds to 127.0.0.1 by default. It is not
-local-only; it can route to cloud providers and supervise external coding-agent
-CLIs with their own accounts. Every endpoint, config knob, and error message
-exists to answer five operator questions: what did Hecate just decide, why,
-what did it cost, what happens on the next failure, and where is the trace.
+Hecate is an open-source AI assistant and the runtime that supervises its
+work. In **Teammates → No project**, Hecate is the default assistant.
+**Profiles** lets people start with another teammate. Inside a project,
+new native conversations require a choice from the current roster.
 
-Hecate's own boundary is the runtime/control plane: projects, chats, tasks,
-providers, supervised external agents, approvals, tool policy, storage, and
-observability. Higher-level assistant behavior should be built from those
-primitives through agent presets, runtime profiles, project memory, and context
-assembly rather than hidden prompt glue or provider-specific shortcuts.
+On a fresh local install, **Cloud model** and **Local model** connect
+Hecate to a model with tool support. Hecate manages the workspace.
+**Coding agent** lets you use an installed CLI with its own account
+and a trusted folder. Keep discovery and selection passive. Require
+approval of the measured executable in **Connections** before launch.
+Keep agent credentials separate from Hecate's model providers.
+
+The Go runtime embeds the React UI, serves OpenAI- and Anthropic-compatible
+gateway requests and runs native tool-enabled turns as visible `agent_loop`
+Tasks. It supervises coding agents through ACP and serves local ACP clients
+through `hecate acp serve`. The runtime and UI run locally by default.
+The gateway binds to `127.0.0.1`. Local deployments use `memory` or `sqlite`
+and hosted deployments can use Postgres.
+
+Hecate owns execution, tool policy, approvals, artifacts, usage and
+OpenTelemetry traces. Cairnline owns portable project coordination.
+Build assistant behavior from Work policies, profiles, project memory
+and explicit context. Keep decisions, costs, failures and traces visible.
+
 The Projects surface is the operator cockpit for coordinating project-scoped
 teams of agents: project roles describe who should do the work, assignments and
 handoffs record collaboration state, Tasks and Teammates remain the execution
@@ -159,8 +161,16 @@ project membership and role. Keep live status distinct from inbox alerts;
 neither grants permission to start, continue or approve work.
 
 Personal teammate conversations are native Chat sessions outside projects.
-For new native console chats, explicitly request the Personal teammate or
-a selected directory contact. Project launches require a roster choice.
+For Hecate, send `agent_id="hecate"`, `teammate_id="personal"` and
+`workspace_mode="persistent"`. Match by ID even if a named teammate is
+also called Hecate. For a named teammate, use the chosen directory ID.
+For a project teammate, send `expected_membership_revision`. Include
+`expected_execution_revision` for a teammate with a Chat profile. Use
+`agent_preset_id` for Hecate's selected Work policy. Verify the returned
+owner, workspace mode and policy before transferring drafts or files.
+For a coding agent, send its adapter ID and workspace, omit `teammate_id`
+and keep `execution_mode="external_agent"` on turns.
+
 Keep existing sessions, API clients and ACP launches separate; never upgrade
 an old detached draft, stale session ID or retry to tools-enabled work.
 Resolve the reserved `personal` contact or a directory ID in `chatapp`. Freeze
