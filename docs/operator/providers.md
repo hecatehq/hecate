@@ -68,6 +68,26 @@ enable/disable toggle.
 
 ![Connections view populated with three providers](../screenshots/connections.png)
 
+### Custom cloud gateway example
+
+To configure [Vooqi API (伍六七API)](https://vooqi.xyz/) as a custom
+OpenAI-compatible connection, choose **Cloud → Custom** and enter:
+
+| Field        | Value                        |
+| ------------ | ---------------------------- |
+| Name         | `Vooqi API`                  |
+| Endpoint URL | `https://vooqi.xyz/v1`       |
+| API Key      | Your Vooqi GPT-group API key |
+
+Vooqi is a paid third-party gateway. Obtain the key from your Vooqi account;
+this connection uses the GPT-group key, not a Claude-group key or the separate
+Anthropic endpoint.
+
+After **Add provider**, inspect **Readiness** and **Models**, then choose a
+model returned by this connection. If tool support is unknown, use the
+explicit verification action described below before relying on it. This
+configuration example has not been validated with a live provider request.
+
 ### Multiple instances
 
 Give connections to different servers a label when you add them. For example,
