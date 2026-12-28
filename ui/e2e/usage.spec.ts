@@ -1,3 +1,4 @@
+import type { UsageEventsResponse } from "../src/types/usage";
 import { expect, test } from "./fixtures";
 
 // Usage workspace. Cross-chat Hecate-controlled cloud-provider token
@@ -7,6 +8,43 @@ test("shows the empty usage state when no cloud calls have been recorded", async
   await page.waitForSelector(".hecate-activitybar");
   await page.locator(".hecate-activitybar [aria-label^='Usage']").click();
   await expect(page.locator("text=No cloud usage recorded yet")).toBeVisible();
+});
+
+test("keeps the request ID copy button inside its column in both states", async ({ page }) => {
+  await page.route("/hecate/v1/usage/events*", (route) =>
+    route.fulfill({
+      json: {
+        object: "usage_events",
+        data: [
+          {
+            type: "usage",
+            provider: "openai",
+            request_id: "req_example",
+            amount_micros_usd: 1000,
+            amount_usd: "$0.001",
+          },
+        ],
+      } satisfies UsageEventsResponse,
+    }),
+  );
+  await page.goto("/usage");
+  const table = page.getByRole("region", { name: "Recent cloud calls table" });
+  const button = table.getByRole("button");
+  const fits = () =>
+    button.evaluate((element) => {
+      const cell = element.closest("td")!.getBoundingClientRect();
+      const rect = element.getBoundingClientRect();
+      return rect.left >= cell.left && rect.right <= cell.right;
+    });
+
+  await expect(button).toHaveText("copy");
+  await page.evaluate(() => document.fonts.ready);
+  expect(await fits()).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
+  await expect(button).toHaveText("copied");
+  expect(await fits()).toBe(true);
 });
 
 // The two specs below pin the lazy-fetch contract: Usage data is NOT
