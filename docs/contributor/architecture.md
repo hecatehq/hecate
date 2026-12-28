@@ -1,6 +1,11 @@
 # Architecture
 
-Hecate splits cleanly into two concurrent surfaces: a **gateway** for OpenAI- and Anthropic-shaped client traffic, and a **task runtime** for queued agent work. Both are served from the same gateway process on the same port, but the request paths are independent — you can use either in isolation, or both side-by-side.
+Hecate is the default assistant in **Teammates** outside projects. Its
+**task runtime** runs each new teammate turn and uses the **gateway** to
+call a cloud or local model. The same process and port also serve
+OpenAI- and Anthropic-compatible clients independently of Tasks.
+The **coding agent supervisor** connects to an approved CLI over ACP.
+That CLI uses its own account and manages its own conversation.
 
 > Contributing here? Start at [`AGENTS.md`](../../AGENTS.md) for the codebase map and runtime invariants; conventions, workflow, and verification ladders live under [`docs-ai/`](../../docs-ai/README.md).
 
@@ -8,6 +13,9 @@ Hecate splits cleanly into two concurrent surfaces: a **gateway** for OpenAI- an
 
 - [Gateway request flow](#gateway-request-flow)
 - [Dictation flow](#dictation-flow)
+- [Starting a conversation](#starting-a-conversation-in-the-operator-ui)
+- [Personal teammate conversations](#personal-teammate-conversations)
+- [Project teammate conversations](#project-teammate-conversations)
 - [Chat attachment flow](#chat-attachment-flow)
 - [Workspace review and mutation coordination](#workspace-review-and-mutation-coordination)
 - [Task runtime flow](#task-runtime-flow)
@@ -18,7 +26,9 @@ Hecate splits cleanly into two concurrent surfaces: a **gateway** for OpenAI- an
 
 ## Gateway request flow
 
-Every chat / messages call goes through the same pipeline. Each gate can short-circuit the request — policy, route, and rate-limit failures never spend upstream tokens. Errors produce a fixed status code per gate so client SDKs can handle them deterministically.
+Requests to `/v1/chat/completions` and `/v1/messages` share this pipeline.
+Policy, routing and rate limits can reject a request before the provider
+spends tokens. Each check returns a specific status code to the client.
 
 ```mermaid
 flowchart TD
@@ -131,6 +141,39 @@ loopback sidecar origin, and the owned gateway child is still running; camera,
 mismatched-origin,
 stale-sidecar, and pre-readiness requests fail closed.
 
+## Starting a conversation in the operator UI
+
+The [first-use choices](../runtime/chat-sessions.md#personal-teammate-conversations)
+depend on the runtime. Remote connections hide local model setup.
+Discovering or selecting an app never starts it. **Check** is optional.
+Hecate checks the approved executable again at launch. Before sending a
+draft or files to a coding agent, the UI requires a session ID, the chosen
+agent and matching project scope. The session must have no teammate.
+
+```mermaid
+flowchart TD
+    New{"What powers Hecate?"} -->|"Coding agent"| Review["Approve app identity in Connections"]
+    Review --> Folder["Select agent and trusted folder"]
+    Folder -->|"Send or start a session"| ACP["Start supervised ACP session"]
+    ACP --> Confirm{"Coding agent session confirmed?"}
+    Confirm -->|"No"| Hold
+    Confirm -->|"Yes"| Intent{"Did you choose Send?"}
+    Intent -->|"Yes"| Send["Send draft to selected agent"]
+    Intent -->|"Sidebar setup only"| Ready["Keep draft in the new session until Send"]
+    New -->|"Cloud model"| Cloud["Choose provider and add key"]
+    New -->|"Local model"| Local["Add detected app or local endpoint"]
+    Cloud --> Model["Select model with tool support"]
+    Local --> Model
+    Model --> Native{"Project selected?"}
+    Native -->|"No project"| Personal["Hecate by default · optional Profiles selection"]
+    Native -->|"Project"| Roster["Choose member and check membership revision"]
+    Personal --> Create["Create persistent teammate session"]
+    Roster --> Create
+    Create --> Check{"Owner, policy and workspace confirmed?"}
+    Check -->|"No"| Hold["Keep draft unsent"]
+    Check -->|"Yes"| Chat["Send to Hecate or the selected teammate"]
+```
+
 ## Personal teammate conversations
 
 ```mermaid
@@ -227,29 +270,6 @@ coordination records nor transfer role instructions or permissions.
 The first recipient can supply routing defaults at creation. Each turn
 resolves its own recipient's policy, never changing the shared model or
 storing recipient grants as the session's Work policy.
-
-### Starting a conversation in the operator UI
-
-```mermaid
-flowchart LR
-    New{"What powers Hecate?"} -->|"Coding agent"| Review["Review app identity and choose folder"]
-    Review --> ACP["Start supervised ACP session"]
-    ACP --> Confirm{"Agent and project confirmed?"}
-    Confirm -->|"No"| Hold
-    Confirm -->|"Yes"| Send["Send draft to selected agent"]
-    New -->|"Cloud model"| Cloud["Choose provider and add key"]
-    New -->|"Local model"| Local["Add detected app or local endpoint"]
-    Cloud --> Model["Select model with tool support"]
-    Local --> Model
-    Model --> Native{"Project selected?"}
-    Native -->|"No project"| Personal["Hecate by default · optional Profiles selection"]
-    Native -->|"Project"| Roster["Choose current member and revision"]
-    Personal --> Create["Create persistent teammate session"]
-    Roster --> Create
-    Create --> Check{"Owner, policy and workspace confirmed?"}
-    Check -->|"No"| Hold["Keep draft unsent"]
-    Check -->|"Yes"| Chat["Tools-enabled Chat"]
-```
 
 The chat store marks both ends of a [shared workspace](../runtime/chat-sessions.md#reuse-files-in-a-new-conversation)
 in one memory lock or SQL transaction. The original conversation ID is a

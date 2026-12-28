@@ -1,5 +1,10 @@
 # Chat sessions
 
+Open **Teammates** to [start with Hecate](#personal-teammate-conversations).
+You can ask your first question without creating a teammate or project.
+Use **Profiles** when you want another teammate. For a shared project
+conversation, [choose a roster member](#project-teammate-conversations).
+
 All chat persistence in Hecate today goes through chat sessions under
 `/hecate/v1/chat/sessions`. The same store backs two session-owner categories
 in the Teammates workspace: Hecate-owned chats and supervised coding agent
@@ -87,32 +92,40 @@ missing, restore it or start fresh.
 ## Personal teammate conversations
 
 Open **Teammates → No project**. Hecate is your default assistant.
-Choose what powers it on first use.
+If a provider is already configured, choose a model with tool support or use
+the sidebar menu to select a coding agent. On a fresh install with no model
+providers, choose what powers Hecate.
 
-- **Coding agent** uses the selected app's account and billing. Choose
-  **Review** to verify its identity in **Connections**. After approval,
-  return and choose **Select** beside the app, then **Choose folder**.
-  You can **Change folder** or **Change setup** before drafting. Send your
-  first message to start the supervised session. You don't need a model
-  provider. The agent owns this conversation and uses its own settings.
-- **Cloud model** opens the cloud provider picker. Search for your provider,
-  enter its API key and choose a model with tool support.
-- **Local model** shows detected apps on a local runtime. Choose **Add** for
-  the app you started or **Browse local providers** for a custom address.
-  If there are no models, load one with tool support in the app, then choose
+- **Coding agent** uses an installed app's own account, billing and settings.
+  Choose **Review** to check the app's path and fingerprint in **Connections**.
+  If you trust it, choose **Approve app**. Return to **Teammates → Coding agent**,
+  choose **Select** beside the app, then **Choose folder**. Pick a folder
+  you trust the agent to read and edit. You can **Change folder** or
+  **Change setup** before you start drafting. **Send** starts a
+  [supervised session](external-agents.md#quick-start-from-the-operator-ui)
+  with that app. **Check** is optional. This choice requires no model
+  provider and leaves Hecate's model settings unchanged.
+- **Cloud model** opens the provider list. Search for your provider, add
+  its API key and choose a model with tool support.
+- **Local model** is available on a local runtime. Choose **Add** beside
+  a running app or **Browse local providers** to enter a server address.
+  If the app has no models, load one with tool support there and choose
   **Refresh models** in Hecate.
 
-Both model options use Hecate's managed workspace. Expand **Work policy ·
-Default** to review permissions before sending. Adding a provider or
-selecting an app never sends a message. The menu beside **New conversation**
-lets you switch between Hecate and a coding agent for future conversations.
+With either model option, Hecate manages a workspace for you. Expand
+**Work policy · Default** to review Hecate's permissions before sending.
+Try “Draft a checklist for my next release.” Adding a provider or selecting
+an app never sends a message.
 
-Reopen a conversation to continue with the same files, or choose **New
-conversation** to start fresh. On a phone, **Back to teammates** opens the
-conversation list. For another teammate, open **Profiles**, choose a
-[teammate](../operator/projects.md#teammates-and-project-rosters), review
-their permissions and select **New conversation**. Named teammates use
-their own policies.
+Reopen a conversation to continue with the same files. On a phone,
+use **Back to teammates** during setup or **Open teammates sidebar**
+in a conversation. Use the sidebar menu to choose Hecate or a coding
+agent for a new conversation. For another
+teammate, open **Profiles**, choose a [teammate](../operator/projects.md#teammates-and-project-rosters),
+review their permissions and select **New conversation**. Named teammates
+use their own policies.
+
+### Permissions and files for Hecate and named teammates
 
 - If Hecate’s selected policy changes or becomes unavailable, use
   **Refresh work policies** beside the selector. Check the updated permissions
@@ -130,11 +143,11 @@ their own policies.
   support tools, choose another model. If providers disagree about tool
   support in **Auto**, select a specific provider. There is no direct-model
   fallback.
-- On the first send, the console checks that Hecate created the requested
-  Personal conversation with the selected policy before uploading any
-  files or sending your message. If the policy changed, refresh and review
-  it before retrying. The initial title uses the date and time, not your
-  unsent text or filenames.
+- On the first send, the console checks the conversation owner, workspace
+  mode and selected policy before uploading files or sending your message.
+  If the policy changed, refresh and review it before retrying. When you
+  send directly to Hecate, the initial title uses the date and time to
+  keep your draft and filenames out of the creation request.
 - If work failed, was stopped or was rejected before the first model call,
   wait for the previous worker to exit. Your next message starts a new Task
   with the same files. No interrupted prompt or tool call is replayed.
