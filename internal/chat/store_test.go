@@ -1167,7 +1167,7 @@ func runStoreAgentFailureRoundTrip(t *testing.T, store Store) {
 	t.Helper()
 	ctx := t.Context()
 	const id = "chat_agent_failure"
-	if _, err := store.Create(ctx, Session{ID: id, AgentID: "cursor_agent", Title: "Setup"}); err != nil {
+	if _, err := store.Create(ctx, Session{ID: id, AgentID: "grok_build", Title: "Setup"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.AppendMessage(ctx, id, Message{

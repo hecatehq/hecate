@@ -50,7 +50,7 @@ func TestChatContextPacketsUseVisibleTranscriptCount(t *testing.T) {
 		},
 		{
 			name:   "external agent",
-			packet: (&Handler{}).externalAgentContextPacket(context.Background(), session, "Cursor Agent"),
+			packet: (&Handler{}).externalAgentContextPacket(context.Background(), session, "Grok Build"),
 		},
 	}
 
@@ -89,7 +89,7 @@ func TestChatContextPacketsIncludeEnabledProjectSources(t *testing.T) {
 		},
 		{
 			name:   "external agent",
-			packet: handler.externalAgentContextPacket(ctx, session, "Cursor Agent"),
+			packet: handler.externalAgentContextPacket(ctx, session, "Grok Build"),
 		},
 	}
 
@@ -194,7 +194,7 @@ func TestChatContextPacketsIncludeEnabledProjectMemory(t *testing.T) {
 		},
 		{
 			name:           "external agent",
-			packet:         handler.externalAgentContextPacket(ctx, session, "Cursor Agent"),
+			packet:         handler.externalAgentContextPacket(ctx, session, "Grok Build"),
 			memoryIncluded: false,
 		},
 	}
@@ -520,7 +520,7 @@ func TestExternalAgentContextPacketNotesPrivatePromptBoundary(t *testing.T) {
 		Workspace: "/tmp/hecate",
 		Messages:  []chat.Message{{ID: "u1", Role: "user", Content: "first"}},
 	}
-	packet := (&Handler{}).externalAgentContextPacket(context.Background(), session, "Cursor Agent")
+	packet := (&Handler{}).externalAgentContextPacket(context.Background(), session, "Grok Build")
 	item := findContextItem(packet, "external_agent_session")
 	if item == nil {
 		t.Fatalf("external_agent_session context item not found: %+v", packet.Items)
@@ -846,8 +846,8 @@ func TestRenderChatContextPacketIncludesItems(t *testing.T) {
 			Section:         contextSectionRuntime,
 			Kind:            "external_agent_session",
 			TrustLevel:      contextTrustRuntimeState,
-			Origin:          "adapter:Cursor Agent",
-			Title:           "Cursor Agent ACP session",
+			Origin:          "adapter:Grok Build",
+			Title:           "Grok Build ACP session",
 			Body:            "Hecate cannot inspect private prompt packing.",
 			BodyRef:         "adapter_session",
 			Included:        true,
@@ -863,7 +863,7 @@ func TestRenderChatContextPacketIncludesItems(t *testing.T) {
 	if rendered.ID != "ctx_1" || rendered.Refs == nil || rendered.Refs.SessionID != "chat_1" || rendered.Refs.TurnID != "turn_1" || rendered.Refs.MessageID != "msg_1" || rendered.Refs.RunID != "" {
 		t.Fatalf("rendered packet ids/refs = %+v, want ctx_1 with refs", rendered)
 	}
-	assertRenderedContextItem(t, *rendered, "external_agent_session", contextTrustRuntimeState, "adapter:Cursor Agent")
+	assertRenderedContextItem(t, *rendered, "external_agent_session", contextTrustRuntimeState, "adapter:Grok Build")
 	if rendered.Items[0].Section != contextSectionRuntime || rendered.Items[0].BodyRef != "adapter_session" || rendered.Items[0].InclusionReason != "Visible external-agent metadata" {
 		t.Fatalf("rendered context item missing fields: %+v", rendered.Items[0])
 	}
@@ -932,7 +932,7 @@ func TestChatContextPacketSourceOrdering(t *testing.T) {
 		},
 		{
 			name: "external agent",
-			got:  sourceKinds(handler.externalAgentContextPacket(ctx, session, "Cursor Agent")),
+			got:  sourceKinds(handler.externalAgentContextPacket(ctx, session, "Grok Build")),
 			want: []string{"project", "prompt_context", "workspace", "workspace_doc", "project_notes", "transcript", "adapter_session"},
 		},
 	}

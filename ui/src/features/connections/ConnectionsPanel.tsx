@@ -18,7 +18,6 @@ import { agentApprovalToolKindLabel } from "../../lib/agent-approval-labels";
 import {
   externalAgentExecutableTrustApproved,
   humanizeProbeError,
-  isExternalAgentChoice,
   resolveExternalAgentReadiness,
   shouldShowProbeError,
   type ExternalAgentReadinessTone,
@@ -237,8 +236,7 @@ export function ConnectionsPanel({
       // sessionStorage unavailable — nothing to focus.
     }
     if (!focusTarget) return;
-    // Reveal the exact repair target before focus, including missing or
-    // legacy agents that would normally be inside a closed disclosure.
+    // Reveal a missing app before focusing its setup row.
     const requested = agentAdapters.find(
       (adapter) =>
         focusTarget === `external-agents-adapter-${adapter.id}` ||
@@ -884,25 +882,16 @@ function AdapterStatusSection({
   onApproveAdapter: (adapterID: string, expectedIdentity: string) => void;
   onRevokeAdapter: (adapterID: string) => void;
 }) {
-  const shown = agentAdapters.filter(
-    (adapter) => isExternalAgentChoice(adapter) || adapter.id === requestedAdapterID,
-  );
-  // Keep old trust records revocable and installed aliases manageable, but
-  // don't advertise a missing legacy CLI on a fresh install.
-  const legacy = agentAdapters.filter(
-    (adapter) =>
-      !shown.includes(adapter) && (adapter.alias_of || adapter.executable_trust?.approved),
-  );
-  if (!shown.length && !legacy.length) {
+  if (!agentAdapters.length) {
     return null;
   }
 
   // Keep the full setup list when there is no local app to start with.
   // Credential repairs and existing trust decisions always stay in reach.
-  const detected = shown.filter((adapter) => adapter.available).length;
+  const detected = agentAdapters.filter((adapter) => adapter.available).length;
   const other =
     !remoteRuntime && detected > 0
-      ? shown.filter(
+      ? agentAdapters.filter(
           (adapter) =>
             adapter.id !== requestedAdapterID &&
             !adapter.available &&
@@ -962,7 +951,7 @@ function AdapterStatusSection({
         }
       />
       <div className="card" style={{ overflow: "hidden" }}>
-        {rows(shown.filter((adapter) => !other.includes(adapter)))}
+        {rows(agentAdapters.filter((adapter) => !other.includes(adapter)))}
         {other.length > 0 && (
           <details>
             <summary
@@ -971,16 +960,6 @@ function AdapterStatusSection({
               Other supported agents ({other.length})
             </summary>
             {rows(other)}
-          </details>
-        )}
-        {legacy.length > 0 && (
-          <details>
-            <summary
-              style={{ padding: "10px 14px", color: "var(--t2)", fontSize: 12, cursor: "pointer" }}
-            >
-              Legacy agents
-            </summary>
-            {rows(legacy)}
           </details>
         )}
       </div>
@@ -1181,12 +1160,6 @@ function AdapterStatusRow({
             </span>
           )}
         </div>
-        {adapter.id === "cursor_agent" && adapter.alias_of === "grok_build" && (
-          <div style={{ marginTop: 6, color: "var(--t2)", fontSize: 12 }}>
-            This cursor-agent command points to Grok Build. Use Grok Build for new chats. Existing
-            Cursor chats may need a separate legacy CLI.
-          </div>
-        )}
         <AdapterExecutableTrustSummary adapter={adapter} />
         {showHealthDetail && health && detail && (
           <div
@@ -1283,7 +1256,6 @@ function AdapterStatusRow({
           </div>
         )}
         {!readiness.needsRepair &&
-          isExternalAgentChoice(adapter) &&
           !trustLoading &&
           !showRemoteCredentialSetup &&
           !visibleCheckError && (

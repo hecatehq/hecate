@@ -3,7 +3,7 @@
 // Package e2e — Docker smoke tests.
 //
 // These run the gateway through `docker compose` rather than as a plain
-// process so the production artifact (the embedded UI bundle, distroless
+// process so the production artifact (the embedded UI bundle, Node
 // runtime, /data volume permissions, nonroot user) gets exercised. They're
 // behind their own build tag so the fast `e2e` suite isn't slowed down by
 // container builds; expect ~30-60s wall-clock for a cold image build.
@@ -35,17 +35,16 @@ const dockerProject = "hecate-e2e-smoke"
 
 // dockerSmokeTimeout caps each test's container lifecycle. Cold builds on a
 // fresh runner can take several minutes once base image pulls, UI build, Go
-// build, and bundled External Agent CLI installs are all included. Keep this
+// build, and bundled coding agent CLI installs are all included. Keep this
 // below the recipe's 10m package timeout so failures still produce test output.
 const dockerSmokeTimeout = 8 * time.Minute
 
 // TestDockerSmokeImageBootsAndAuthenticates verifies the production image
 // produced by the project Dockerfile actually runs end-to-end:
-//   - the binary starts as nonroot under distroless;
+//   - the binary starts as nonroot;
 //   - the bootstrap file is generated and writable on the /data volume;
 //   - /healthz returns 200 (proves the UI embed didn't break the binary);
-//   - the pinned Cursor Agent wrapper and bundled Node runtime execute as the
-//     final nonroot user and report the Dockerfile version;
+//   - the nonroot runtime user can access each bundled coding agent CLI;
 //   - /v1/models 200s anonymously (single-user mode is no-auth);
 //   - the bootstrap file is round-trip readable via `docker compose cp`,
 //     so operators can inspect the persisted control-plane secret.
@@ -91,31 +90,15 @@ func TestDockerSmokeImageBootsAndAuthenticates(t *testing.T) {
 		t.Fatalf("healthz never responded 200 within 60s: %v\n--- hecate logs ---\n%s", err, out)
 	}
 
-	expectedCursorVersion := dockerfileArg(t, filepath.Join(composeDir, "Dockerfile"), "CURSOR_AGENT_VERSION")
-	cursorVersion, err := dockerComposeCombined(
-		ctx,
-		composeDir,
-		"exec",
-		"-T",
-		"--user",
-		"hecate:hecate",
-		"hecate",
-		"cursor-agent",
-		"--version",
-	)
-	if err != nil {
-		t.Fatalf("run bundled Cursor Agent as hecate user: %v\n%s", err, cursorVersion)
-	}
-	if got := strings.TrimSpace(string(cursorVersion)); got != expectedCursorVersion {
-		t.Fatalf("cursor-agent --version = %q, want Dockerfile pin %q", got, expectedCursorVersion)
+	// Check the installed launchers without starting any vendor processes.
+	if out, err := dockerComposeCombined(ctx, composeDir, "exec", "-T", "--user", "hecate:hecate", "hecate",
+		"sh", "-ec", `for cli in codex claude grok; do test -x "$(command -v "$cli")" || { echo "missing $cli"; exit 1; }; done`,
+	); err != nil {
+		t.Fatalf("check bundled coding agents as hecate user: %v\n%s", err, out)
 	}
 
-	// Pull the bootstrap file out of /data via `docker compose cp`. We
-	// copy to a host tempfile rather than to `-` (stdout): `cp ... -`
-	// writes a tar archive, which would force the README quickstart to
-	// pipe through `tar -xO`. Copying to a real path gives raw bytes
-	// back. Distroless has no shell, so `exec cat` is not an option;
-	// `cp` is.
+	// Exercise compose cp. Copying to a file returns
+	// the JSON directly, while copying to stdout produces a tar archive.
 	hostCopy := filepath.Join(t.TempDir(), "hecate.bootstrap.json")
 	if out, err := dockerComposeCombined(ctx, composeDir, "cp", "hecate:/data/hecate.bootstrap.json", hostCopy); err != nil {
 		t.Fatalf("retrieve bootstrap from /data: %v\n%s", err, out)
@@ -128,10 +111,10 @@ func TestDockerSmokeImageBootsAndAuthenticates(t *testing.T) {
 		ControlPlaneSecretKey string `json:"control_plane_secret_key"`
 	}
 	if err := json.Unmarshal(bootstrapJSON, &boot); err != nil {
-		t.Fatalf("decode bootstrap.json: %v\nraw: %s", err, bootstrapJSON)
+		t.Fatalf("decode bootstrap.json: %v", err)
 	}
 	if boot.ControlPlaneSecretKey == "" {
-		t.Fatalf("control_plane_secret_key empty in bootstrap.json; raw: %s", bootstrapJSON)
+		t.Fatal("control_plane_secret_key empty in bootstrap.json")
 	}
 
 	// Single-user mode: anonymous /v1/models must 200.
@@ -143,28 +126,6 @@ func TestDockerSmokeImageBootsAndAuthenticates(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("GET /v1/models = %d, want 200 (single-user mode is no-auth)", resp.StatusCode)
 	}
-}
-
-func dockerfileArg(t testing.TB, filePath string, name string) string {
-	t.Helper()
-
-	data, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("read %s: %v", filepath.Base(filePath), err)
-	}
-	prefix := "ARG " + name + "="
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, prefix) {
-			value := strings.TrimSpace(strings.TrimPrefix(line, prefix))
-			if value == "" {
-				t.Fatalf("%s has empty %s", filepath.Base(filePath), name)
-			}
-			return value
-		}
-	}
-	t.Fatalf("%s is missing %s", filepath.Base(filePath), name)
-	return ""
 }
 
 // requireDocker skips the test (rather than failing) when the daemon isn't

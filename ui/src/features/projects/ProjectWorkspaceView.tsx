@@ -134,6 +134,7 @@ export type ProjectWorkspaceViewProps = {
   onNavigateWorkspaceTab: (tab: ProjectWorkspaceTab) => void;
   onNewMemory: () => void;
   onNewSource: () => void;
+  unlistedSessionIDs?: ReadonlySet<string>;
   onOpenChat?: (request: ProjectAssignmentChatLaunchRequest) => void;
   onOpenConnections?: () => void;
   onOpenSettings: (origin?: "onboarding") => void;
@@ -243,6 +244,7 @@ export function ProjectWorkspaceView({
   onNavigateWorkspaceTab,
   onNewMemory,
   onNewSource,
+  unlistedSessionIDs,
   onOpenChat,
   onOpenConnections,
   onOpenSettings,
@@ -892,6 +894,7 @@ export function ProjectWorkspaceView({
                     memoryCandidates={memoryCandidates}
                     memoryEntries={memoryEntries}
                     onEditMemory={onEditMemory}
+                    unlistedSessionIDs={unlistedSessionIDs}
                     onOpenChat={onOpenChat}
                     onOpenTask={onOpenTask}
                     onSelectWorkItem={onSelectWorkItem}

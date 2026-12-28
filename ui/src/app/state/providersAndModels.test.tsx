@@ -162,36 +162,36 @@ describe("useEnsureProviderPresetsLoaded", () => {
 });
 
 describe("probeAgentAdapter", () => {
-  it("keeps the catalog alias and path together until a fresh passive read", async () => {
-    const legacy = {
-      id: "cursor_agent",
-      name: "Cursor Agent (legacy)",
+  it("keeps the catalog path through a probe until a fresh passive read", async () => {
+    const gemini = {
+      id: "gemini_cli",
+      name: "Gemini CLI",
       kind: "acp",
-      command: "cursor-agent",
+      command: "gemini",
       available: true,
       status: "available",
       supports_authenticate: false,
       supports_logout: false,
     };
     const { result } = renderHook(() => useProvidersAndModels(), { wrapper: Wrapper });
-    getAgentAdaptersMock.mockResolvedValueOnce({ data: [{ ...legacy, alias_of: "grok_build" }] });
+    getAgentAdaptersMock.mockResolvedValueOnce({ data: [{ ...gemini, path: "/opt/bin/gemini" }] });
     probeAgentAdapterMock.mockResolvedValueOnce({
-      data: { adapter: legacy, health: { adapter_id: legacy.id, status: "ready" } },
+      data: { adapter: gemini, health: { adapter_id: gemini.id, status: "ready" } },
     });
     await act(async () => {
       await result.current.actions.refreshAgentAdapters();
     });
     await act(async () => {
-      await result.current.actions.probeAgentAdapter(legacy.id, { refreshCatalog: false });
+      await result.current.actions.probeAgentAdapter(gemini.id, { refreshCatalog: false });
     });
-    expect(result.current.state.agentAdapters[0]?.alias_of).toBe("grok_build");
+    expect(result.current.state.agentAdapters[0]?.path).toBe("/opt/bin/gemini");
 
-    getAgentAdaptersMock.mockResolvedValueOnce({ data: [legacy] });
+    getAgentAdaptersMock.mockResolvedValueOnce({ data: [gemini] });
     await act(async () => {
       await result.current.actions.refreshAgentAdapters();
     });
-    expect(result.current.state.agentAdapters[0]).toMatchObject(legacy);
-    expect(result.current.state.agentAdapters[0]?.alias_of).toBeUndefined();
+    expect(result.current.state.agentAdapters[0]).toMatchObject(gemini);
+    expect(result.current.state.agentAdapters[0]?.path).toBeUndefined();
   });
   it("keeps catalog executable trust authoritative over a stale probe payload", async () => {
     const unapprovedTrust = {

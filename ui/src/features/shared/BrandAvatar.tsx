@@ -13,7 +13,6 @@ import {
 } from "@dev.icons/react";
 import {
   AnthropicIcon,
-  CursorIcon,
   GrokIcon,
   Groq,
   LmStudioIcon,
@@ -49,7 +48,6 @@ const BRAND_ICONS: Record<string, BrandIconSpec> = {
   claude_code: { component: ClaudeCode },
   codex: { component: OpenaiIcon, monochrome: true },
   cohere: { component: CohereIcon },
-  cursor_agent: { component: CursorIcon, monochrome: true },
   deepseek: { component: Deepseek },
   fireworks: { component: Fireworks },
   gemini: { component: GoogleGeminiIcon },

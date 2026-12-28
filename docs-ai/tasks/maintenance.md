@@ -106,67 +106,6 @@ change at hand. Keep one ecosystem per commit when practical:
 After dependency changes, run the narrow checks for that ecosystem first, then
 the broader gate that matches the risk.
 
-### Cursor Agent artifact pins
-
-Cursor Agent is not updated from its mutable installer during Docker builds.
-Run:
-
-```bash
-just cursor-agent-update
-```
-
-The updater treats the installer as bounded metadata, downloads and validates
-the official versioned Linux x64 and arm64 archives, prints their exact hashes,
-and changes only `Dockerfile` and `Dockerfile.release`. It refuses an older
-advertised release date, refuses an unordered same-date transition by default,
-and refuses to normalize changed bytes under an already pinned version. Use
-`--allow-same-date-transition` only after confirming that opaque suffix change
-is intentional; scheduled automation never overrides the guard. Never replace
-those failures with an unreviewed checksum.
-
-`.github/workflows/cursor-agent-update.yml` runs the same check weekly and on
-manual dispatch. With neither App setting configured, it is explicitly
-check-only: artifact validation still runs and can fail, while a
-warning and summary state that no write token or PR will be created. A partial
-App configuration fails with setup guidance. Use `just cursor-agent-update` to
-prepare a manual review PR while publication is unconfigured; do not claim a
-successful check-only run updated the repository.
-
-With both App settings configured, a repository-scoped GitHub App opens or
-refreshes one deterministic review PR after the protection gate; the workflow
-never approves or merges it, and the
-normal PR event runs the full affected CI surface. Review the advertised version,
-installer digest, both artifact URLs and hashes, and CI before merging.
-An open proposal is a review boundary: if its version's bytes mutate or the
-installer advances to another version, the workflow fails instead of replacing
-the reviewed release evidence. Merge or close the proposal before asking the
-automation to publish another version. If the proposal, its master parent, and
-its open PR are unchanged, the workflow leaves the commit alone so it does not
-churn CI or dismiss review state.
-
-Publication requires the classic `master` branch protection described in
-[`development.md`](../../docs/contributor/development.md#cursor-agent-update-publication):
-PRs and strict `Required checks`, deletion/force-push protection, administrator
-enforcement, and an explicit human/team push allowlist with no Apps. Together
-with the updater's verified non-administrative permissions, this prevents the
-updater from updating or merging into `master`. It also affects other
-non-administrative Apps that rely on allowlisted push or merge access; selecting
-the maintainer allowlist is an operator decision. Zero required approving reviews
-is accepted, so automation does not impose a second-human approval requirement
-on every PR.
-Existing rulesets remain in force alongside this protection.
-
-The dedicated App has only Administration read, Contents write, Pull requests
-write, and automatic Metadata read. After validating artifacts, the workflow
-uses a separate narrowed read-only App token to inspect the App registration
-and full classic protection before minting its publication token. Never grant
-Administration write to make the inspection pass or interpret missing data as
-an empty allowlist. The workflow does not change GitHub settings. Trusted
-administrators can still change protection after inspection; this is not a
-boundary against repository administrators. To return to check-only mode,
-remove both `CURSOR_UPDATE_APP_CLIENT_ID` and `CURSOR_UPDATE_APP_PRIVATE_KEY`;
-removing only one deliberately fails configuration validation.
-
 ## Commit shape
 
 Maintenance commits use the normal Conventional Commits format. Agent-doc-only

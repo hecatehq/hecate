@@ -1144,7 +1144,8 @@ describe("RootEffects", () => {
   it.each([
     { status: 401, code: "unauthorized" },
     { status: 403, code: "forbidden" },
-  ])("surfaces terminal stream status $status without retrying", async ({ status, code }) => {
+    { status: 410, code: "chat.adapter_not_found" },
+  ])("handles terminal stream status $status without retrying", async ({ status, code }) => {
     let streamRequests = 0;
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -1193,10 +1194,12 @@ describe("RootEffects", () => {
       ),
     );
 
+    // Refresh only when the runtime stopped listing an existing owner.
+    const expectedLoads = status === 410 ? 2 : 1;
+    const expectedError = status === 410 ? "none" : `${status}:stream rejected with ${status}`;
+    await waitFor(() => expect(actions.loadDashboard).toHaveBeenCalledTimes(expectedLoads));
     await waitFor(() =>
-      expect(screen.getByLabelText("Observed error")).toHaveTextContent(
-        `${status}:stream rejected with ${status}`,
-      ),
+      expect(screen.getByLabelText("Observed error")).toHaveTextContent(expectedError),
     );
     await new Promise((resolve) => window.setTimeout(resolve, 350));
     expect(streamRequests).toBe(1);
@@ -1454,8 +1457,8 @@ describe("RootEffects", () => {
       agentAdapters: [
         adapter("codex"),
         adapter("claude_code"),
-        adapter("cursor_agent"),
         adapter("grok_build"),
+        adapter("gemini_cli"),
       ],
     });
     const actions = {
@@ -1483,7 +1486,7 @@ describe("RootEffects", () => {
     const { rerender } = render(withRuntimeConsole(<RootEffects />, { state: initial, actions }));
 
     const next = createRuntimeConsoleFixture({
-      agentAdapters: [adapter("cursor_agent"), adapter("grok_build")],
+      agentAdapters: [adapter("gemini_cli"), adapter("grok_build")],
     });
     rerender(withRuntimeConsole(<RootEffects />, { state: next, actions }));
 

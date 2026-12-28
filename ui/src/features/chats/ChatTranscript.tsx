@@ -19,6 +19,7 @@ import type {
   ChatTimingRecord,
   ChatUsageRecord,
 } from "../../types/chat";
+import type { AgentAdapterRecord } from "../../types/agent-adapter";
 import type { ProjectAssistantProposal } from "../../types/project";
 import { CodeBlock, Icon, Icons } from "../shared/ui";
 import { TranscriptMessageRow } from "../transcript/TranscriptMessageRow";
@@ -96,6 +97,7 @@ type Props = {
   onOpenWorkspaceChanges?: () => void;
   canOpenProject: () => boolean;
   onOpenProject: (projectID: string) => boolean;
+  setupAgent?: AgentAdapterRecord;
   openExternalAgentSetup: (adapterID?: string) => void;
 };
 
@@ -184,6 +186,7 @@ export function ChatTranscript({
   onOpenWorkspaceChanges,
   canOpenProject,
   onOpenProject,
+  setupAgent,
   openExternalAgentSetup,
 }: Props) {
   const chat = useChat();
@@ -455,6 +458,9 @@ export function ChatTranscript({
                 onOpenTrace={handleOpenTrace}
                 onOpenProjectProposal={handleOpenProjectProposal}
                 onOpenWorkspaceChanges={workspaceChangesHandler}
+                setupAgentName={
+                  setupAgent && m.agent_id === setupAgent.id ? setupAgent.name : undefined
+                }
                 openExternalAgentSetup={handleOpenSetup}
               />
             );
@@ -577,6 +583,7 @@ type ChatTranscriptRowProps = {
   isHecateAgentChat: boolean;
   activeModel?: string;
   externalSessionID?: string;
+  setupAgentName?: string;
   copied: boolean;
   copiedDebug: boolean;
   canReadAloud: boolean;
@@ -604,6 +611,7 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
   isHecateAgentChat,
   activeModel,
   externalSessionID,
+  setupAgentName,
   copied,
   copiedDebug,
   canReadAloud,
@@ -717,8 +725,8 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
       contextPacket={role === "assistant" ? m.context_packet : undefined}
       error={role === "assistant" ? m.error : undefined}
       setupAction={
-        turn.isExternalAgent && !isHecateAgentChat
-          ? externalAgentSetupAction(m, openExternalAgentSetup)
+        turn.isExternalAgent && !isHecateAgentChat && setupAgentName
+          ? externalAgentSetupAction(m, setupAgentName, openExternalAgentSetup)
           : undefined
       }
       onCopy={onCopy}
@@ -1030,6 +1038,7 @@ function messageBrand(message: VisibleChatMessage, isHecateAgentChat: boolean): 
 
 function externalAgentSetupAction(
   message: VisibleChatMessage,
+  name: string,
   openExternalAgentSetup: (adapterID?: string) => void,
 ): { label: string; title: string; onClick: () => void } | undefined {
   if (
@@ -1039,7 +1048,6 @@ function externalAgentSetupAction(
     message.agent_id === "hecate"
   )
     return undefined;
-  const name = message.agent_name || externalAgentDisplayName(message.agent_id);
   let label: string;
   switch (message.agent_failure_kind) {
     case "app_unapproved":
@@ -1063,23 +1071,6 @@ function externalAgentSetupAction(
     title: `Open Connections and scroll to ${name} setup`,
     onClick: () => openExternalAgentSetup(message.agent_id),
   };
-}
-
-function externalAgentDisplayName(agentID: string): string {
-  switch (agentID) {
-    case "gemini_cli":
-      return "Gemini CLI";
-    case "claude_code":
-      return "Claude Code";
-    case "codex":
-      return "Codex";
-    case "cursor_agent":
-      return "Cursor Agent (legacy)";
-    case "grok_build":
-      return "Grok Build";
-    default:
-      return "agent";
-  }
 }
 
 function workspaceChangesLink(diffStat?: string, onClick?: () => void) {

@@ -373,13 +373,17 @@ export function ChatSidebar({
               : discoveryBlock
         }
         createLabel={
-          connectPersonal
-            ? "Set up Hecate"
-            : roster
-              ? "New project teammate conversation"
-              : workspaceRequiredForNewChat && !projectRepair
-                ? `Choose folder for ${chatAgentOption(newChatAgentID, agentAdapters).label}`
-                : undefined
+          newChatAgentID !== "hecate" && discoveryBlock
+            ? runtime.state.loading
+              ? "Looking for coding agents…"
+              : "Coding agent unavailable"
+            : connectPersonal
+              ? "Set up Hecate"
+              : roster
+                ? "New project teammate conversation"
+                : workspaceRequiredForNewChat && !projectRepair
+                  ? `Choose folder for ${chatAgentOption(newChatAgentID, agentAdapters).label}`
+                  : undefined
         }
         createDisabled={
           createDisabled || Boolean(projectRepair) || (Boolean(roster) && !activeProject)

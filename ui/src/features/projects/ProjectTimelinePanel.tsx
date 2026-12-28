@@ -34,6 +34,7 @@ export type ProjectTimelinePanelProps = {
   memoryCandidates: ProjectMemoryCandidateRecord[];
   memoryEntries: ProjectMemoryRecord[];
   onEditMemory: (entry: ProjectMemoryRecord) => void;
+  unlistedSessionIDs?: ReadonlySet<string>;
   onOpenChat?: (request: ProjectAssignmentChatLaunchRequest) => void;
   onOpenTask?: (taskID: string, runID?: string) => void;
   onSelectWorkItem: (workItemID: string) => void;
@@ -49,6 +50,7 @@ export function ProjectTimelinePanel({
   memoryCandidates,
   memoryEntries,
   onEditMemory,
+  unlistedSessionIDs,
   onOpenChat,
   onOpenTask,
   onSelectWorkItem,
@@ -112,6 +114,7 @@ export function ProjectTimelinePanel({
                 <ProjectTimelineRow
                   key={item.id}
                   item={item}
+                  chatUnlisted={Boolean(item.chatID && unlistedSessionIDs?.has(item.chatID))}
                   onEditMemory={onEditMemory}
                   onOpenChat={onOpenChat}
                   onOpenTask={onOpenTask}
@@ -150,6 +153,7 @@ export function ProjectTimelinePanel({
 }
 
 function ProjectTimelineRow({
+  chatUnlisted,
   item,
   onEditMemory,
   onOpenChat,
@@ -159,6 +163,7 @@ function ProjectTimelineRow({
   roles,
   workItems,
 }: {
+  chatUnlisted: boolean;
   item: ProjectTimelineItem;
   onEditMemory: (entry: ProjectMemoryRecord) => void;
   onOpenChat?: (request: ProjectAssignmentChatLaunchRequest) => void;
@@ -188,15 +193,16 @@ function ProjectTimelineRow({
   const linkedChatPrepared =
     item.assignment &&
     toProjectAssignmentExecutionViewModel(item.assignment).externalAgentPhase === "prepared";
-  const timelineChatRequest: ProjectAssignmentChatLaunchRequest | null = linkedChatMissing
-    ? null
-    : item.chatID
-      ? {
-          projectID: project.id,
-          chatSessionID: item.chatID,
-          ...(linkedChatPrepared && chatRequest?.draft ? { draft: chatRequest.draft } : {}),
-        }
-      : chatRequest;
+  const timelineChatRequest: ProjectAssignmentChatLaunchRequest | null =
+    chatUnlisted || linkedChatMissing
+      ? null
+      : item.chatID
+        ? {
+            projectID: project.id,
+            chatSessionID: item.chatID,
+            ...(linkedChatPrepared && chatRequest?.draft ? { draft: chatRequest.draft } : {}),
+          }
+        : chatRequest;
   const memoryEntry = item.memoryEntry;
   return (
     <div style={timelineItemStyle}>

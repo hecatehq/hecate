@@ -34,16 +34,6 @@ func TestDetectAuthStatusCodex(t *testing.T) {
 	}
 }
 
-func TestDetectAuthStatusCursorUsesEnv(t *testing.T) {
-	isolatedAuthHome(t)
-	t.Setenv("CURSOR_API_KEY", "cursor-test-key")
-
-	status, hint := DetectAuthStatus(Adapter{ID: "cursor_agent"})
-	if status != AuthStatusOK || hint != "" {
-		t.Fatalf("status/hint = %q/%q, want ok/empty", status, hint)
-	}
-}
-
 func TestDetectAuthStatusGrokBuild(t *testing.T) {
 	home := isolatedAuthHome(t)
 	t.Setenv("GROK_HOME", "")
@@ -184,7 +174,6 @@ func isolatedAuthHome(t *testing.T) string {
 	t.Setenv("CODEX_API_KEY", "")
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("ANTHROPIC_AUTH_TOKEN", "")
-	t.Setenv("CURSOR_API_KEY", "")
 	t.Setenv("XAI_API_KEY", "")
 	t.Setenv("PROVIDER_XAI_API_KEY", "")
 	return home

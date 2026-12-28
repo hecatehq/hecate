@@ -1,15 +1,5 @@
 import type { AgentAdapterHealthRecord, AgentAdapterRecord } from "../types/agent-adapter";
 
-// Only the runtime can identify two commands as the same executable. Keep
-// the full catalog for existing chats and approval/credential management;
-// this filter only controls which agents to offer for new work.
-export function isExternalAgentChoice(adapter: AgentAdapterRecord): boolean {
-  if (adapter.alias_of) return false;
-  return (
-    adapter.id !== "cursor_agent" || adapter.available || adapter.remote_credential_ok === false
-  );
-}
-
 export type ExternalAgentReadinessKind =
   | "ready"
   | "unverified"
@@ -283,8 +273,6 @@ export function externalAgentLoginCommand(adapterID: string): string {
       return "codex login";
     case "claude_code":
       return "claude /login";
-    case "cursor_agent":
-      return "cursor-agent login";
     case "grok_build":
       return "grok login";
     default:
@@ -300,8 +288,6 @@ export function externalAgentSignInHint(adapter: AgentAdapterRecord): string {
       return "Run codex login in Terminal, then use Check again or retry the chat.";
     case "claude_code":
       return "Run claude /login in Terminal, or set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN for the adapter environment, then use Check again or retry the chat.";
-    case "cursor_agent":
-      return "Run cursor-agent login, or set CURSOR_API_KEY for the adapter environment, then retry the chat.";
     case "grok_build":
       return "Run grok login, or set XAI_API_KEY for the adapter environment, then retry the chat.";
     default:
@@ -318,9 +304,6 @@ export function externalAgentSetupHint(adapter: AgentAdapterRecord): string {
   }
   if (adapter.id === "claude_code") {
     return "Install Claude Code separately, then run claude /login. Hecate checks standard install locations and PATH; the ACP adapter is built in.";
-  }
-  if (adapter.id === "cursor_agent") {
-    return "For new chats, set up Grok Build. Existing Cursor Agent chats need the legacy cursor-agent CLI and its own sign-in.";
   }
   if (adapter.id === "grok_build") {
     return "Install the Grok Build CLI separately, then run grok login. Hecate checks standard CLI locations, the macOS Grok Build app, and PATH.";

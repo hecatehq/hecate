@@ -10,7 +10,7 @@ export function hasLiveAgentActivity(
 
 const externalAgentObserverRetryBaseMS = 250;
 const externalAgentObserverRetryMaxMS = 2_000;
-const externalAgentObserverNonRetryableHTTPStatuses = new Set([401, 403, 404]);
+const externalAgentObserverNonRetryableHTTPStatuses = new Set([401, 403, 404, 410]);
 
 export function externalAgentObserverRetryDelayMS(attempt: number): number {
   const exponent = Math.min(Math.max(attempt, 0), 4);

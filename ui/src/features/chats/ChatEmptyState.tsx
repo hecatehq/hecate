@@ -6,7 +6,6 @@ import {
   externalAgentLoginCommand,
   externalAgentSetupHint,
   externalAgentSignInHint,
-  isExternalAgentChoice,
 } from "../../lib/external-agent-readiness";
 import type { SelectedModelIssue } from "../../lib/provider-issues";
 import type { AgentAdapterHealthRecord, AgentAdapterRecord } from "../../types/agent-adapter";
@@ -428,8 +427,7 @@ function FirstConnection({
 }) {
   const [expanded, setExpanded] = useState<"agents" | "local" | null>(null);
   const detected = agents.filter(
-    (agent) =>
-      isExternalAgentChoice(agent) && (agent.available || agent.remote_credential_ok === false),
+    (agent) => agent.available || agent.remote_credential_ok === false,
   );
   const agentHint = remote
     ? "Use an agent on your connected runtime."
@@ -577,14 +575,12 @@ function AgentSetupHints({
   adapters: AgentAdapterRecord[];
   selectedID?: string;
 }) {
-  const ordered = adapters
-    .filter((adapter) => adapter.id === selectedID || isExternalAgentChoice(adapter))
-    .sort((a, b) => {
-      if (a.id === selectedID) return -1;
-      if (b.id === selectedID) return 1;
-      if (a.available !== b.available) return a.available ? 1 : -1;
-      return a.name.localeCompare(b.name);
-    });
+  const ordered = [...adapters].sort((a, b) => {
+    if (a.id === selectedID) return -1;
+    if (b.id === selectedID) return 1;
+    if (a.available !== b.available) return a.available ? 1 : -1;
+    return a.name.localeCompare(b.name);
+  });
 
   if (ordered.length === 0) {
     return (
@@ -781,13 +777,6 @@ function agentSetupHint(adapter: AgentAdapterRecord): {
         action: "Install Claude Code, then sign in with Claude Code.",
         commands: [{ label: "Auth", command: "claude /login" }],
         note: "The ACP adapter is built into Hecate; install Claude Code from its official instructions. Windows requires the native CLI build. Hecate uses Claude Code's local auth and does not store Claude tokens.",
-      };
-    case "cursor_agent":
-      return {
-        label: "Cursor Agent (legacy)",
-        action: "For new chats, set up Grok Build.",
-        commands: [{ label: "Auth", command: "cursor-agent login" }],
-        note: "Existing Cursor Agent chats use the legacy CLI and keep their own sign-in and app approval.",
       };
     case "grok_build":
       return {

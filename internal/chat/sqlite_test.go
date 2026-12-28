@@ -306,7 +306,7 @@ func TestSQLiteStorePersistsAcrossInstances(t *testing.T) {
 		ID:              "chat_1",
 		Title:           "Persist me",
 		ProjectID:       "proj_sqlite",
-		AgentID:         "cursor_agent",
+		AgentID:         "grok_build",
 		Workspace:       "/tmp/hecate",
 		WorkspaceMode:   WorkspaceModeInPlace,
 		WorkspaceBranch: "feature/sqlite",
@@ -333,7 +333,7 @@ func TestSQLiteStorePersistsAcrossInstances(t *testing.T) {
 		TurnID:        "turn_external_1",
 		ExecutionMode: ExecutionModeExternalAgent,
 		Role:          "assistant",
-		Content:       "hello from cursor",
+		Content:       "hello from grok",
 		Context: ContextPacket{
 			Version:       "chat.context.v1",
 			ExecutionMode: ExecutionModeExternalAgent,
@@ -343,7 +343,7 @@ func TestSQLiteStorePersistsAcrossInstances(t *testing.T) {
 			Sources: []ContextSource{
 				{
 					Kind:  "adapter_session",
-					Label: "Cursor Agent ACP session",
+					Label: "Grok Build ACP session",
 					Trust: "adapter",
 				},
 			},
@@ -351,8 +351,8 @@ func TestSQLiteStorePersistsAcrossInstances(t *testing.T) {
 				{
 					Kind:       "external_agent_session",
 					TrustLevel: "runtime_state",
-					Origin:     "adapter:Cursor Agent",
-					Title:      "Cursor Agent ACP session",
+					Origin:     "adapter:Grok Build",
+					Title:      "Grok Build ACP session",
 					Body:       "Hecate cannot inspect the external agent private prompt.",
 					Included:   true,
 				},
@@ -381,13 +381,13 @@ func TestSQLiteStorePersistsAcrossInstances(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("Get after reopen: ok=%v err=%v", ok, err)
 	}
-	if got.ProjectID != "proj_sqlite" || got.AgentID != "cursor_agent" || got.WorkspaceMode != WorkspaceModeInPlace || got.WorkspaceBranch != "feature/sqlite" || got.Messages[0].Content != "hello" {
+	if got.ProjectID != "proj_sqlite" || got.AgentID != "grok_build" || got.WorkspaceMode != WorkspaceModeInPlace || got.WorkspaceBranch != "feature/sqlite" || got.Messages[0].Content != "hello" {
 		t.Fatalf("reopened session mismatch: %+v", got)
 	}
 	if got.Messages[0].ProviderInstance != wantProviderInstance {
 		t.Fatalf("reopened provider instance = %+v, want %+v", got.Messages[0].ProviderInstance, wantProviderInstance)
 	}
-	if len(got.Messages) != 2 || got.Messages[0].TurnID != "turn_external_1" || got.Messages[1].TurnID != "turn_external_1" || got.Messages[1].Context.Refs == nil || got.Messages[1].Context.Refs.TurnID != "turn_external_1" || got.Messages[1].Context.Version != "chat.context.v1" || got.Messages[1].Context.Sources[0].Label != "Cursor Agent ACP session" || got.Messages[1].Context.Items[0].Kind != "external_agent_session" {
+	if len(got.Messages) != 2 || got.Messages[0].TurnID != "turn_external_1" || got.Messages[1].TurnID != "turn_external_1" || got.Messages[1].Context.Refs == nil || got.Messages[1].Context.Refs.TurnID != "turn_external_1" || got.Messages[1].Context.Version != "chat.context.v1" || got.Messages[1].Context.Sources[0].Label != "Grok Build ACP session" || got.Messages[1].Context.Items[0].Kind != "external_agent_session" {
 		t.Fatalf("reopened context packet mismatch: %+v", got.Messages)
 	}
 }

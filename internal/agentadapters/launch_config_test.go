@@ -134,7 +134,7 @@ Tip: use --model <id>
 		}
 	}
 	if got[3].Name != "Model C" {
-		t.Fatalf("cursor-style model name = %q, want Model C", got[3].Name)
+		t.Fatalf("model name = %q, want Model C", got[3].Name)
 	}
 	if !got[0].Default {
 		t.Fatalf("model[0].Default = false, want true for the CLI default")

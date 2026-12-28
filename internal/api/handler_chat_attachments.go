@@ -123,7 +123,7 @@ func (h *Handler) HandleCreateChatAttachment(w http.ResponseWriter, r *http.Requ
 	sessionID := strings.TrimSpace(r.PathValue("id"))
 	lifecycle := h.agentChatLive.snapshotLifecycle(sessionID)
 	defer lifecycle.release()
-	sessionResult, err := h.chatApplication().GetSession(r.Context(), sessionID)
+	sessionResult, err := h.chatApplication().GetListedSession(r.Context(), sessionID)
 	if err != nil {
 		writeRejected(func() {
 			if writeChatAppError(w, err) {

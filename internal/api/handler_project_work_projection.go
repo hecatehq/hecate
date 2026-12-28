@@ -98,8 +98,8 @@ func (h *Handler) projectAssignmentChatProjection(ctx context.Context, item proj
 	if h == nil || h.agentChat == nil {
 		return missing
 	}
-	session, ok, err := h.agentChat.Get(ctx, chatSessionID)
-	if err != nil || !ok || strings.TrimSpace(session.ProjectID) != strings.TrimSpace(item.ProjectID) {
+	session, ok := h.projectLinkedChat(ctx, item.ProjectID, chatSessionID)
+	if !ok {
 		return missing
 	}
 	return projectworkapp.ProjectAssignmentChatExecution(item, session)

@@ -181,8 +181,6 @@ type LaunchSelectOption struct {
 
 type Status struct {
 	Adapter
-	// AliasOf describes a duplicate discovery result, never a launch target.
-	AliasOf              string
 	Available            bool
 	Status               string
 	Path                 string
@@ -622,38 +620,6 @@ func BuiltIns() []Adapter {
 				},
 			},
 		},
-		{
-			ID:      "cursor_agent",
-			Name:    "Cursor Agent (legacy)",
-			Command: "cursor-agent",
-			Args:    []string{"acp"},
-			CandidatePaths: []string{
-				"${HOME}/.local/bin/cursor-agent",
-			},
-			Kind:           "acp",
-			Description:    "Use a separate legacy Cursor CLI installation. For new setups, use Grok Build.",
-			CostMode:       "external",
-			DocsURL:        "https://docs.grok.com/build/whats-new",
-			SupportedRange: ">=0.1.0",
-			Capabilities: acpCapabilityMatrix(
-				CapabilityStatusAdapterDependent,
-				CapabilityStatusAdapterDependent,
-			),
-			CredentialModes: []CredentialMode{
-				{
-					ID:          CredentialModeLocalLogin,
-					Name:        "Local CLI login",
-					Description: "Uses the operator's local Cursor Agent login. Local Hecate only.",
-				},
-				{
-					ID:            CredentialModeAPIKey,
-					Name:          "API key",
-					Description:   "Uses a scoped Cursor API key supplied to the adapter environment.",
-					RemoteAllowed: true,
-					EnvKeys:       []string{"CURSOR_API_KEY"},
-				},
-			},
-		},
 	})
 }
 
@@ -887,46 +853,7 @@ func listWithLookup(ctx context.Context, lookup LookupFunc, diagnostics statusDi
 	for _, item := range items {
 		out = append(out, statusForAdapterWithDiagnostics(ctx, item, lookup, diagnostics))
 	}
-	var grok, cursor *Status
-	for i := range out {
-		switch out[i].ID {
-		case "grok_build":
-			grok = &out[i]
-		case "cursor_agent":
-			cursor = &out[i]
-		}
-	}
-	if cursor != nil && grok != nil {
-		markUnifiedGrokAlias(cursor, *grok)
-	}
 	return out
-}
-
-// The unified installer can link both names to the same agent-host. Keep
-// both records (and their original launch paths, trust and credentials).
-// Comparing existing files, not names or digests, preserves side-by-side installs.
-func markUnifiedGrokAlias(cursor *Status, grok Status) {
-	if !cursor.Available || !grok.Available {
-		return
-	}
-	c, err := os.Stat(cursor.Path)
-	if err != nil || !c.Mode().IsRegular() {
-		return
-	}
-	target, err := filepath.EvalSymlinks(grok.Path)
-	if err != nil {
-		return
-	}
-	// Shared launchers (e.g. volta-shim) also have one inode but dispatch
-	// to unrelated programs based on argv[0]. Recognize Grok's own targets.
-	base := strings.TrimSuffix(strings.ToLower(filepath.Base(target)), ".exe")
-	if base != "grok" && base != "agent-host" && !strings.HasPrefix(base, "agent-host-") {
-		return
-	}
-	g, err := os.Stat(target)
-	if err == nil && os.SameFile(c, g) {
-		cursor.AliasOf = grok.ID
-	}
 }
 
 func StatusForAdapter(ctx context.Context, id string, lookup LookupFunc) (Status, bool) {
@@ -942,14 +869,7 @@ func singleStatus(ctx context.Context, id string, lookup LookupFunc, diagnostics
 	if !ok {
 		return Status{}, false
 	}
-	status := statusForAdapterWithDiagnostics(ctx, item, lookup, diagnostics)
-	if item.ID == "cursor_agent" && status.Available {
-		if grok, found := BuiltInByID("grok_build"); found {
-			// A check on Cursor must never spawn Grok.
-			markUnifiedGrokAlias(&status, statusForAdapterWithDiagnostics(ctx, grok, lookup, statusDiagnosticsCatalog))
-		}
-	}
-	return status, true
+	return statusForAdapterWithDiagnostics(ctx, item, lookup, diagnostics), true
 }
 
 func statusForAdapter(ctx context.Context, item Adapter, lookup LookupFunc) Status {
@@ -1744,8 +1664,6 @@ func sanitizedEnvForAdapter(adapterID string, env []string) []string {
 		// The gateway's provider keys, Google application credentials and
 		// arbitrary CLI configuration overrides stay outside the child.
 		allowedPrefixes = append(allowedPrefixes, "GEMINI_API_KEY=")
-	case "cursor_agent":
-		allowedPrefixes = append(allowedPrefixes, "CURSOR_")
 	}
 	includeXAI := strings.EqualFold(strings.TrimSpace(adapterID), "grok_build")
 	if includeXAI {

@@ -13751,6 +13751,94 @@ describe("useRuntimeConsole", () => {
       }
     });
 
+    it.each(["list", "detail"])(
+      "detaches an unlisted session from the %s without deleting or rerouting its queue",
+      async (source) => {
+        const queued = {
+          id: "queued_hidden",
+          session_id: "hidden",
+          agent_id: "retired_agent",
+          execution_mode: "external_agent",
+          content: "Stay with original owner",
+          created_at: "2026-04-20T00:00:01Z",
+        };
+        window.localStorage.setItem("hecate.chatSessionID", queued.session_id);
+        window.localStorage.setItem("hecate.queuedChatMessages", JSON.stringify([queued]));
+        const getHidden = vi.fn(
+          () =>
+            new Response(JSON.stringify({ error: { message: "Conversation unavailable" } }), {
+              status: 410,
+              headers: { "Content-Type": "application/json" },
+            }),
+        );
+        fetchMock.mockImplementation(
+          defaultBackendMock({
+            "/hecate/v1/chat/sessions": () =>
+              jsonResponse({
+                ...queuedPromptSessionList(),
+                ...(source === "list"
+                  ? { unlisted_session_ids: [queued.session_id] }
+                  : { data: [...queuedPromptSessionList().data, { id: queued.session_id }] }),
+              }),
+            "/hecate/v1/chat/sessions/hidden": getHidden,
+            "/hecate/v1/chat/sessions/a1": () => jsonResponse(queuedPromptSession()),
+          }),
+        );
+
+        const { result } = renderRuntimeConsoleWithChatHook();
+        await waitFor(() => expect(result.current.state.loading).toBe(false));
+        expect(result.current.state.activeChatSessionID).toBe("");
+        expect(result.current.state.activeChatSession).toBeNull();
+        expect(result.current.state.chatSessions.map((session) => session.id)).toEqual(["a1"]);
+        expect(window.localStorage.getItem("hecate.chatSessionID")).toBeNull();
+        expect(result.current.chat.state.unlistedSessionIDs.has(queued.session_id)).toBe(true);
+        expect(result.current.chat.actions.isChatSessionDeleted(queued.session_id)).toBe(false);
+        await act(async () => {
+          expect(await result.current.actions.selectChatSession(queued.session_id)).toBe(false);
+          expect(await result.current.actions.selectChatSession("a1")).toBe(true);
+        });
+        expect(getHidden).toHaveBeenCalledTimes(source === "list" ? 0 : 1);
+        expect(result.current.state.activeChatSession?.id).toBe("a1");
+        expect(result.current.state.message).toBe("");
+        expect(result.current.state.queuedChatMessages).toMatchObject([queued]);
+        expect(readQueuedChatMessagesFromStorage(window.localStorage)).toMatchObject([queued]);
+        expect(
+          window.localStorage.getItem(queuedChatDeletedSessionStorageKey("hidden")),
+        ).toBeNull();
+        expect(
+          fetchMock.mock.calls.some(
+            ([url, init]) => String(url).endsWith("/stream") || init?.method === "POST",
+          ),
+        ).toBe(false);
+      },
+    );
+
+    it("keeps a draft with its original session when a refresh hides that session", async () => {
+      window.localStorage.setItem("hecate.chatSessionID", "a1");
+      let hidden = false;
+      fetchMock.mockImplementation(
+        defaultBackendMock({
+          "/hecate/v1/chat/sessions": () =>
+            jsonResponse(
+              hidden
+                ? { object: "chat_sessions", data: [], unlisted_session_ids: ["a1"] }
+                : queuedPromptSessionList(),
+            ),
+          "/hecate/v1/chat/sessions/a1": () => jsonResponse(queuedPromptSession()),
+        }),
+      );
+      const { result } = renderRuntimeConsoleWithChatHook();
+      await waitFor(() => expect(result.current.state.activeChatSession?.id).toBe("a1"));
+      act(() => result.current.actions.setMessage("Private draft"));
+      hidden = true;
+      await act(async () => {
+        await result.current.actions.loadDashboard();
+      });
+      expect(result.current.state.activeChatSessionID).toBe("");
+      expect(result.current.state.message).toBe("");
+      expect(result.current.chat.actions.currentComposerDraft("a1")).toBe("Private draft");
+    });
+
     it("prunes stored queued prompts for sessions that no longer exist", async () => {
       window.localStorage.setItem(
         "hecate.queuedChatMessages",
@@ -14584,6 +14672,36 @@ describe("useRuntimeConsole", () => {
       await waitFor(() => expect(result.current.state.activeChatSession?.id).toBe("mixed_chat"));
       expect(result.current.state.providerFilter).toBe("ollama");
       expect(result.current.state.model).toBe("qwen2.5-coder");
+    });
+
+    it("silently closes a stale link when its detail request returns 410", async () => {
+      fetchMock.mockImplementation(
+        withSessions([{ id: "hidden", title: "Hidden" }], {
+          "/hecate/v1/chat/sessions/hidden": () =>
+            new Response(
+              JSON.stringify({
+                error: {
+                  type: "chat.adapter_not_found",
+                  message: "Conversation unavailable",
+                },
+              }),
+              {
+                status: 410,
+                headers: { "Content-Type": "application/json" },
+              },
+            ),
+        }),
+      );
+      const { result } = renderRuntimeConsoleWithChatHook();
+      await waitFor(() => expect(result.current.state.loading).toBe(false));
+      await act(async () => {
+        expect(await result.current.actions.selectChatSession("hidden")).toBe(false);
+      });
+      expect(result.current.state.activeChatSessionID).toBe("");
+      expect(result.current.state.chatSessions).toEqual([]);
+      expect(result.current.chat.state.unlistedSessionIDs.has("hidden")).toBe(true);
+      expect(result.current.state.chatError).toBe("");
+      expect(result.current.state.notice).toBeNull();
     });
 
     it("selectChatSession 404 clears the active agent-chat selection and surfaces an error", async () => {

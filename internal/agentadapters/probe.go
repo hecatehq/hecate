@@ -391,7 +391,7 @@ func claudeCodeErrorNeedsAdapterVisibleAuth(errText, stderr string) bool {
 
 // classifyAdapterError sorts a (raw error, stderr) pair into either
 // "auth_required" or "error". The detection is heuristic — adapters
-// phrase auth failures differently (Cursor: "Authentication required",
+// phrase auth failures differently ("Authentication required",
 // Claude Code: "Credit balance is too low", Codex: "Please run codex
 // login") — but the markers below cover what we've observed in the
 // wild. Anything that doesn't match falls through to "error" and the
@@ -444,9 +444,6 @@ func matchesAny(haystack string, needles ...string) bool {
 // lookupHint is the human-friendly suggestion attached to a "binary
 // not on PATH" failure.
 func lookupHint(adapter Adapter) string {
-	if adapter.ID == "cursor_agent" {
-		return adapterAppMissingHint(adapter)
-	}
 	if adapter.DocsURL != "" {
 		return fmt.Sprintf("Install %s and ensure it's on PATH. Setup docs: %s", adapter.Name, adapter.DocsURL)
 	}

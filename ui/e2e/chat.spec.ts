@@ -99,14 +99,15 @@ async function mockAvailableAgentAdapters(page: Page) {
             executable_trust: mockExecutableTrust("grok_build", "/usr/local/bin/grok"),
           },
           {
-            id: "cursor_agent",
-            name: "Cursor Agent (legacy)",
+            id: "gemini_cli",
+            name: "Gemini CLI",
             kind: "acp",
-            command: "cursor-agent",
+            command: "gemini",
+            args: ["--acp", "--approval-mode", "default"],
             available: true,
             status: "available",
             cost_mode: "external",
-            executable_trust: mockExecutableTrust("cursor_agent", "/usr/local/bin/cursor-agent"),
+            executable_trust: mockExecutableTrust("gemini_cli", "/usr/local/bin/gemini"),
           },
         ],
       }),
@@ -513,14 +514,15 @@ test("New chat creates an external-agent session with controls before the first 
             executable_trust: mockExecutableTrust("claude_code", "/usr/local/bin/claude"),
           },
           {
-            id: "cursor_agent",
-            name: "Cursor Agent (legacy)",
+            id: "gemini_cli",
+            name: "Gemini CLI",
             kind: "acp",
-            command: "cursor-agent",
+            command: "gemini",
+            args: ["--acp", "--approval-mode", "default"],
             available: true,
             status: "available",
             cost_mode: "external",
-            executable_trust: mockExecutableTrust("cursor_agent", "/usr/local/bin/cursor-agent"),
+            executable_trust: mockExecutableTrust("gemini_cli", "/usr/local/bin/gemini"),
           },
         ],
       }),
@@ -4453,7 +4455,6 @@ type ClaudeAdapterFixture = {
 
 type ExternalAdapterFixture = ClaudeAdapterFixture & {
   id: string;
-  alias_of?: string;
   name: string;
   command: string;
   args?: string[];
@@ -4464,7 +4465,6 @@ async function openExternalAgentReadinessFixture(page: Page, fixture: ExternalAd
   const sessionID = `${fixture.id}-onboarding-e2e`;
   const adapter = {
     id: fixture.id,
-    alias_of: fixture.alias_of,
     name: fixture.name,
     kind: "acp",
     command: fixture.command,
@@ -4614,10 +4614,9 @@ async function openExternalAgentReadinessFixture(page: Page, fixture: ExternalAd
 
 for (const fixture of [
   {
-    id: "cursor_agent",
-    alias_of: "grok_build",
-    name: "Cursor Agent (legacy)",
-    command: "cursor-agent",
+    id: "grok_build",
+    name: "Grok Build",
+    command: "grok",
   },
   { id: "gemini_cli", name: "Gemini CLI", command: "gemini" },
 ]) {
@@ -4835,18 +4834,18 @@ test("Claude Code cached auth guidance does not block a prepared session", async
   await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
 });
 
-test("Cursor Agent cached auth guidance does not block a prepared session", async ({ page }) => {
+test("Gemini CLI cached auth guidance does not block a prepared session", async ({ page }) => {
   await openExternalAgentReadinessFixture(page, {
-    id: "cursor_agent",
-    name: "Cursor Agent (legacy)",
-    command: "cursor-agent",
+    id: "gemini_cli",
+    name: "Gemini CLI",
+    command: "gemini",
     available: true,
     authStatus: "unauthenticated",
     healthStatus: "auth_required",
   });
 
-  await expect(page.getByText("Set up Cursor Agent (legacy)")).toHaveCount(0);
-  await page.locator("textarea").fill("hello from Cursor Agent");
+  await expect(page.getByText("Set up Gemini CLI")).toHaveCount(0);
+  await page.locator("textarea").fill("hello from Gemini CLI");
   await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
 });
 

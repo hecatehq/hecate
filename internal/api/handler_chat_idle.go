@@ -37,13 +37,13 @@ func (h *Handler) runAgentChatIdleSweeper(ctx context.Context, timeout, cadence 
 }
 
 func (h *Handler) closeIdleChatSessions(ctx context.Context, timeout time.Duration, now time.Time) {
-	items, err := h.agentChat.List(ctx)
+	listed, err := h.chatApplication().ListSessions(ctx)
 	if err != nil {
 		h.logger.WarnContext(ctx, "chat.idle_sweep.list_failed", slog.Any("error", err))
 		return
 	}
 	cutoff := now.Add(-timeout)
-	for _, summary := range items {
+	for _, summary := range listed.Sessions {
 		if summary.Status == "cancelled" || summary.Status == "closed" || summary.Status == "running" {
 			continue
 		}

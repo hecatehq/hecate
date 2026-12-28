@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hecatehq/hecate/internal/chat"
+	"github.com/hecatehq/hecate/internal/chatapp"
 	"github.com/hecatehq/hecate/internal/projectwork"
 	"github.com/hecatehq/hecate/internal/projectworkapp"
 )
@@ -213,14 +214,22 @@ func (h *Handler) projectActivityLinkedChats(ctx context.Context, projectID stri
 		if chatID == "" {
 			continue
 		}
-		session, ok, err := h.agentChat.Get(ctx, chatID)
-		if err != nil || !ok || strings.TrimSpace(session.ProjectID) != strings.TrimSpace(projectID) {
+		session, ok := h.projectLinkedChat(ctx, projectID, chatID)
+		if !ok {
 			linked[assignment.ID] = missingProjectActivityLinkedChat(chatID)
 			continue
 		}
 		linked[assignment.ID] = renderProjectActivityLinkedChat(session)
 	}
 	return linked
+}
+
+func (h *Handler) projectLinkedChat(ctx context.Context, projectID, chatID string) (chat.Session, bool) {
+	session, ok, err := h.agentChat.Get(ctx, chatID)
+	if err != nil || !ok || strings.TrimSpace(session.ProjectID) != strings.TrimSpace(projectID) || !chatapp.IsSessionListed(session) {
+		return chat.Session{}, false
+	}
+	return session, true
 }
 
 func missingProjectActivityLinkedChat(chatID string) *ProjectActivityLinkedChatResponse {

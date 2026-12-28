@@ -471,10 +471,12 @@ permission coordinator. Never reuse `gemini` gateway credentials or treat
 a profile directory, GUI installation or optional probe as launch authority.
 Only forward `GEMINI_API_KEY` as its provider-specific environment variable.
 
-Keep `grok_build` and legacy `cursor_agent` separate across saved sessions,
-credential modes, launch arguments and executable approvals. Catalog `alias_of`
-is a passive discovery hint, not an adapter ID rewrite or permission to launch
-another executable. Never infer ownership from a generic `agent` command.
+Use `grok` for `grok_build`. Never infer ownership from a generic `agent`
+command. Keep saved sessions, credentials and executable approvals scoped
+to their original adapter. An unavailable adapter cannot authorize a launch
+through another agent. Use `chatapp.IsSessionListed` for conversation
+links and `GetListedSession` for interactive reads. Only the build's catalog
+determines visibility. Keep stored records and approval evidence intact.
 
 For Hecate-owned task turns, the first prompt creates the task; follow-ups
 continue the latest terminal run through the task runtime while the immediately

@@ -64,7 +64,7 @@ func TestAgentAdapterHealthIsPassiveAndUnverified(t *testing.T) {
 	}
 }
 
-func TestAgentAdaptersUnifiedGrokAliasKeepsApprovalsSeparate(t *testing.T) {
+func TestAgentAdaptersGrokDiscoveryDoesNotInheritRetiredApproval(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix installer symlink layout")
 	}
@@ -76,26 +76,42 @@ func TestAgentAdaptersUnifiedGrokAliasKeepsApprovalsSeparate(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "agent-host"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"grok", "cursor-agent"} {
-		if err := os.Symlink("agent-host", filepath.Join(dir, name)); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.Symlink("agent-host", filepath.Join(dir, "grok")); err != nil {
+		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	client := newAPITestClient(t, NewServer(logger, NewHandler(config.Config{}, logger, nil, nil, nil, nil)))
+	handler := NewHandler(config.Config{}, logger, nil, nil, nil, nil)
+	trust := agentadapters.NewMemoryExecutableTrustStore()
+	handler.SetExecutableTrustStore(trust)
+	client := newAPITestClient(t, NewServer(logger, handler))
 	const endpoint = "/hecate/v1/agent-adapters"
 	catalog := mustRequestJSON[AgentAdapterResponse](client, http.MethodGet, endpoint, "")
 	grok := findAgentAdapterResponseItem(t, catalog.Data, "grok_build")
-	if grok.AliasOf != "" || grok.ExecutableTrust == nil || grok.ExecutableTrust.Current == nil {
-		t.Fatalf("missing primary identity: %+v", grok)
+	if grok.ExecutableTrust == nil || grok.ExecutableTrust.Current == nil || grok.Path != filepath.Join(dir, "grok") {
+		t.Fatalf("missing Grok launcher identity: %+v", grok)
 	}
-	mustRequestJSON[AgentAdapterExecutableTrustResponse](client, http.MethodPut, endpoint+"/grok_build/executable-trust", fmt.Sprintf(`{"expected_identity":%q}`, grok.ExecutableTrust.Current.IdentityToken))
+
+	// Even an identical executable approved for a retired adapter is not
+	// launch authority for Grok Build on the same host.
+	previous := agentadapters.ExecutableTrustRecord{
+		RuntimeHostID: handler.runtimeHost.ID,
+		AdapterID:     "retired_agent",
+		Identity:      *grok.ExecutableTrust.Current,
+	}
+	if _, err := trust.Approve(t.Context(), previous); err != nil {
+		t.Fatal(err)
+	}
 	catalog = mustRequestJSON[AgentAdapterResponse](client, http.MethodGet, endpoint, "")
-	cursor := findAgentAdapterResponseItem(t, catalog.Data, "cursor_agent")
-	if cursor.AliasOf != grok.ID || cursor.ExecutableTrust == nil || cursor.ExecutableTrust.State != agentadapters.ExecutableTrustStateUnapproved {
-		t.Fatalf("legacy alias must retain separate trust: %+v", cursor)
+	grok = findAgentAdapterResponseItem(t, catalog.Data, "grok_build")
+	if grok.ExecutableTrust == nil || grok.ExecutableTrust.State != agentadapters.ExecutableTrustStateUnapproved {
+		t.Fatalf("approval leaked across adapter IDs: %+v", grok)
 	}
-	client.mustRequestStatus(http.StatusConflict, http.MethodPost, endpoint+"/cursor_agent/probe", "")
+	client.mustRequestStatus(http.StatusNotFound, http.MethodPost, endpoint+"/"+previous.AdapterID+"/probe", "")
+	client.mustRequestStatus(http.StatusConflict, http.MethodPost, endpoint+"/grok_build/probe", "")
+	mustRequestJSON[AgentAdapterExecutableTrustResponse](client, http.MethodPut, endpoint+"/grok_build/executable-trust", fmt.Sprintf(`{"expected_identity":%q}`, previous.Identity.IdentityToken))
+	if record, err := trust.Get(t.Context(), previous.RuntimeHostID, previous.AdapterID); err != nil || record.Identity.IdentityToken != previous.Identity.IdentityToken {
+		t.Fatalf("retired adapter approval was modified: %+v, %v", record, err)
+	}
 }
 
 func TestAgentAdapterExecutableTrustApprovalLifecycle(t *testing.T) {
@@ -281,9 +297,9 @@ func TestAgentAdapterProbeAppliesLiveCapabilitiesToAdapterRow(t *testing.T) {
 		},
 		{
 			name:      "live capabilities can enable future adapter authenticate",
-			adapterID: "cursor_agent",
+			adapterID: "grok_build",
 			result: agentadapters.ProbeResult{
-				AdapterID:            "cursor_agent",
+				AdapterID:            "grok_build",
 				Status:               agentadapters.ProbeStatusReady,
 				Stage:                agentadapters.ProbeStageReady,
 				CapabilitiesKnown:    true,

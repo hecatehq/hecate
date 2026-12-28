@@ -8,18 +8,14 @@ For Hecate Tasks or other teammates, connect a model with tool support.
 Choose **Cloud model** or **Local model** during setup, or open
 **Connections → Add provider** later.
 
-Hecate can supervise external coding-agent CLIs from **Teammates → Conversations**. Today that means
-Codex, Claude Code, Grok Build, and Gemini CLI through ACP sessions launched next to the
-Hecate runtime. Existing Cursor Agent installations remain available as legacy
-integrations.
+From **Teammates → Conversations**, Hecate supervises Codex, Claude Code,
+Grok Build and Gemini CLI through ACP. The built-in Codex and Claude Code
+adapters launch their vendor CLIs as the operator's OS user. Grok Build and
+Gemini CLI expose ACP directly and run as supervised child processes.
 
-Hecate embeds the Codex
-and Claude Code ACP adapters as Go libraries; those adapters still launch the
-vendor CLI as the operator's OS user. Grok Build, Gemini CLI, and the legacy Cursor CLI
-expose ACP directly and remain supervised child processes. Hecate sends prompts over one typed ACP
-client contract, records transcript/diagnostics, handles approvals, and shows
-Git diffs. The model gateway path is not involved; `/v1` provider routing and
-Hecate model credentials stay separate.
+Hecate sends prompts over ACP, records transcripts and diagnostics, handles
+approvals and shows Git diffs. The CLI uses its own credentials and account.
+Hecate's `/v1` model gateway handles model provider requests separately.
 
 Each submitted coding agent turn has one stable `turn_id`, shared by its
 durable user and assistant messages and repeated in assistant context refs.
@@ -257,13 +253,12 @@ non-blocking future work.
 
 ## Supported coding agents
 
-| External agent        | How Hecate starts it                   | Local auth mode                                            | Remote-safe auth mode                            |
-| --------------------- | -------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------ |
-| Codex                 | Built-in adapter -> `codex` CLI        | Operator-owned Codex CLI auth visible to the adapter       | `OPENAI_API_KEY` or `CODEX_API_KEY`              |
-| Claude Code           | Built-in adapter -> `claude` CLI       | Operator-owned Claude Code login visible to Claude Code    | `ANTHROPIC_API_KEY`                              |
-| Grok Build            | `grok --no-auto-update agent stdio`    | Operator-owned Grok login visible to `grok`                | `XAI_API_KEY` or Hecate's `PROVIDER_XAI_API_KEY` |
-| Gemini CLI            | `gemini --acp --approval-mode default` | Eligible Gemini Code Assist login or `GEMINI_API_KEY`      | `GEMINI_API_KEY`                                 |
-| Cursor Agent (legacy) | `cursor-agent acp`                     | Operator-owned Cursor Agent auth visible to `cursor-agent` | `CURSOR_API_KEY`                                 |
+| External agent | How Hecate starts it                   | Local auth mode                                         | Remote-safe auth mode                            |
+| -------------- | -------------------------------------- | ------------------------------------------------------- | ------------------------------------------------ |
+| Codex          | Built-in adapter -> `codex` CLI        | Operator-owned Codex CLI auth visible to the adapter    | `OPENAI_API_KEY` or `CODEX_API_KEY`              |
+| Claude Code    | Built-in adapter -> `claude` CLI       | Operator-owned Claude Code login visible to Claude Code | `ANTHROPIC_API_KEY`                              |
+| Grok Build     | `grok --no-auto-update agent stdio`    | Operator-owned Grok login visible to `grok`             | `XAI_API_KEY` or Hecate's `PROVIDER_XAI_API_KEY` |
+| Gemini CLI     | `gemini --acp --approval-mode default` | Eligible Gemini Code Assist login or `GEMINI_API_KEY`   | `GEMINI_API_KEY`                                 |
 
 ### Gemini CLI
 
@@ -290,28 +285,16 @@ model provider do not supply this executable.
 For Personal or project teammates, add a tool-capable model in **Connections**
 instead. A CLI session cannot act as a roster member.
 
-### Grok Build and legacy Cursor Agent
+### Grok Build
 
-[Cursor is now Grok Build](https://grok.com/news/cursor-is-now-grok-build).
-For a new installation, use the [Grok Build CLI](https://docs.grok.com/build/overview)
-on the runtime host. For an existing installation, see the vendor's
-[upgrade guide](https://docs.grok.com/build/whats-new). On a trusted install,
-`grok --version` reports a `2.x` version for the unified CLI. Sign in with
-`grok login`, refresh **Connections**, and review the executable before
-approving it. Start a new **Grok Build** chat to use
-[its ACP mode](https://docs.grok.com/build/cli/headless-scripting#acp).
+Install the [Grok Build CLI](https://docs.grok.com/build/overview) on the
+runtime host. Sign in with `grok login`, refresh **Connections**, and review
+the executable before approving it. Start a new **Grok Build** conversation
+to use [its ACP mode](https://docs.grok.com/build/cli/headless-scripting#acp).
 
 Hecate passes `--no-auto-update` when starting Grok Build over ACP so the CLI
 doesn't update itself during a managed launch. Update it separately, then
 review and approve the new executable identity in **Connections**.
-
-A separate `cursor-agent` installation can still appear as **Cursor Agent
-(legacy)**. If both commands resolve to the same Grok executable, Hecate offers
-Grok Build once in the default picker. A shared launcher such as Volta is not
-enough to infer an alias. Existing chats and presets keep their
-original adapter ID. Hecate does not move credentials, permissions, native
-session IDs or executable approvals from `cursor_agent` to `grok_build`.
-A saved transcript does not guarantee that the old CLI can still resume it.
 
 ## Install and discovery
 
@@ -323,18 +306,17 @@ exception. It includes selected pinned CLIs. Supply Gemini CLI separately.
 Catalog discovery first resolves the provider command from the Hecate process's
 `PATH`, then checks a small allowlist of standard installer locations:
 
-| External agent        | Additional locations Hecate recognizes                                                                                                                                                       |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Codex                 | `CODEX_INSTALL_DIR`, `~/.local/bin`, Homebrew/Linuxbrew, Volta, Unix npm/pnpm, and the Codex/ChatGPT macOS app bundles; on Windows, the native installer directory and standard WinGet links |
-| Claude Code           | `~/.local/bin`, legacy `~/.claude/local`, Homebrew/Linuxbrew, Volta, and Unix npm/pnpm locations; on Windows, the native installer directory and standard WinGet links                       |
-| Grok Build            | `GROK_BIN_DIR`, `$GROK_HOME/bin`, `~/.grok/bin`, `~/.local/bin`, `/usr/local/bin`, and the system or per-user macOS Grok Build app bundle                                                    |
-| Gemini CLI            | `~/.local/bin`, Volta, Unix npm/pnpm, `~/.bun/bin`, Homebrew and Linuxbrew                                                                                                                   |
-| Cursor Agent (legacy) | `~/.local/bin`; arbitrary versioned locations remain available through `PATH`                                                                                                                |
+| External agent | Additional locations Hecate recognizes                                                                                                                                                       |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex          | `CODEX_INSTALL_DIR`, `~/.local/bin`, Homebrew/Linuxbrew, Volta, Unix npm/pnpm, and the Codex/ChatGPT macOS app bundles; on Windows, the native installer directory and standard WinGet links |
+| Claude Code    | `~/.local/bin`, legacy `~/.claude/local`, Homebrew/Linuxbrew, Volta, and Unix npm/pnpm locations; on Windows, the native installer directory and standard WinGet links                       |
+| Grok Build     | `GROK_BIN_DIR`, `$GROK_HOME/bin`, `~/.grok/bin`, `~/.local/bin`, `/usr/local/bin`, and the system or per-user macOS Grok Build app bundle                                                    |
+| Gemini CLI     | `~/.local/bin`, Volta, Unix npm/pnpm, `~/.bun/bin`, Homebrew and Linuxbrew                                                                                                                   |
 
 Package managers and version managers with arbitrary per-version directories
-remain supported when their active command is on `PATH`. Hecate deliberately
-does not discover the generic `agent` aliases published by Cursor and Grok,
-because that name does not identify one provider unambiguously.
+remain supported when their active command is on `PATH`. Grok Build
+discovery looks for `grok`. A generic `agent` command cannot identify a
+specific provider.
 
 Environment-provided install roots must be absolute; unset, blank, relative, or
 unknown placeholders are ignored. Hecate preserves the selected invocation
@@ -346,9 +328,7 @@ Windows external agents currently require a native `.exe`. Hecate rejects
 `.cmd`, `.bat`, `.ps1`, and other launcher forms because direct ACP launch does
 not invoke a command shell or accept an unmeasured wrapper/interpreter layer.
 Native direct peers are started suspended and assigned to Hecate's kill-on-close
-Job Object before provider code runs. Legacy Cursor installations
-that provide only a `.cmd` wrapper are unsupported on Windows. This limitation
-does not apply to a native Grok Build `.exe`.
+Job Object before provider code runs.
 
 `GET /hecate/v1/agent-adapters` and the compatibility `GET
 /hecate/v1/agent-adapters/{id}/health` only resolve and inspect these paths.
@@ -488,10 +468,10 @@ browser login state sufficient for remote mode by default. Runtime-local CLI
 login state is ignored for this decision unless the personal remote opt-in below
 is enabled. The runtime accepts API-key style
 credentials for Codex (`OPENAI_API_KEY` / `CODEX_API_KEY`), Claude Code
-(`ANTHROPIC_API_KEY`), Gemini CLI (`GEMINI_API_KEY`), Grok Build (`XAI_API_KEY`, or `PROVIDER_XAI_API_KEY`
-bridged to `XAI_API_KEY` only for Grok), and legacy Cursor (`CURSOR_API_KEY`). Auth-token env
-vars that represent local CLI login state, such as `CODEX_AUTH_TOKEN` or
-`ANTHROPIC_AUTH_TOKEN`, are local-only for this policy. Remote-mode provider CLI
+(`ANTHROPIC_API_KEY`), Gemini CLI (`GEMINI_API_KEY`) and Grok Build
+(`XAI_API_KEY`, or `PROVIDER_XAI_API_KEY` bridged to `XAI_API_KEY` only for
+Grok). Login tokens such as `CODEX_AUTH_TOKEN` and `ANTHROPIC_AUTH_TOKEN`
+are local-only for this policy. Remote-mode provider CLI
 processes also get an ephemeral `HOME` / XDG config directory instead of the
 runtime process home.
 
@@ -693,13 +673,12 @@ executable version as the agent version when available.
 
 Manual setup stays in the upstream CLIs:
 
-| External agent        | Sign-in command      |
-| --------------------- | -------------------- |
-| Codex                 | `codex login`        |
-| Claude Code           | `claude /login`      |
-| Grok Build            | `grok login`         |
-| Gemini CLI            | `gemini`             |
-| Cursor Agent (legacy) | `cursor-agent login` |
+| External agent | Sign-in command |
+| -------------- | --------------- |
+| Codex          | `codex login`   |
+| Claude Code    | `claude /login` |
+| Grok Build     | `grok login`    |
+| Gemini CLI     | `gemini`        |
 
 If chat creation, the first message, or an explicit Connections check reports
 an auth failure, run the matching command in Terminal, then use **Check again**
@@ -738,7 +717,7 @@ the managed local `authenticate` action allows a longer native sign-in flow
 because Codex and Claude Code may open a browser or terminal login.
 
 Codex and Claude Code use Go ACP adapter libraries compiled into Hecate and
-backed by the operator's local vendor CLI. Grok Build, Gemini CLI, and the legacy Cursor CLI
+backed by the operator's local vendor CLI. Grok Build and Gemini CLI
 expose ACP directly. Only the selected vendor CLI must be installed in a
 recognized standard location or visible on `PATH`. Hecate does not pin an
 external-agent model by default. When
@@ -771,9 +750,8 @@ billable prompt and file test.
 
 To test Grok Build without sending a prompt, run the
 [ACP handshake check](../contributor/development.md#grok-build-acp-checks).
-For a full test, run `just test-acp-real-direct grok_build`. To check a separate
-legacy installation, pass `cursor_agent` instead. The full test starts the
-installed vendor CLI, checks Hecate's live probe and
+For a full test, run `just test-acp-real-direct grok_build`. The test starts
+the installed vendor CLI, checks Hecate's live probe and
 session preparation, sends a minimal text turn, then verifies that the same
 prepared native session can read a privately staged text-file input. It uses
 local vendor authentication and may consume provider quota.
@@ -850,27 +828,19 @@ grok --no-auto-update agent stdio --help
 grok login
 ```
 
-Only for a separate legacy Cursor installation:
-
-```sh
-command -v cursor-agent
-cursor-agent acp --help
-cursor-agent login
-```
-
-Headless and hosted environments can authenticate through vendor-supported API keys:
+Headless and hosted environments can use vendor-supported API keys.
 
 ```sh
 export OPENAI_API_KEY=...
 export ANTHROPIC_API_KEY=...
-export CURSOR_API_KEY=...
+export GEMINI_API_KEY=...
 export XAI_API_KEY=...
 ```
 
 In local mode, Hecate passes only the matching credential family to each vendor
 CLI process: Codex receives `CODEX_` / `OPENAI_`, Claude Code receives `CLAUDE_`
-/ `ANTHROPIC_`, Grok Build receives `XAI_`, Gemini CLI receives only
-`GEMINI_API_KEY` for authentication, and legacy Cursor receives `CURSOR_`.
+/ `ANTHROPIC_`, Grok Build receives `XAI_` and Gemini CLI receives only
+`GEMINI_API_KEY` for authentication.
 For Grok Build, an absolute `GROK_HOME` also selects the CLI profile in local
 and opted-in personal local-login mode. Hosted API-key sessions do not inherit it.
 Provider or gateway-scoped secrets are not shared across adapters. In remote

@@ -4077,6 +4077,7 @@ export function ProjectsView({
               setEditingSource("new");
             }}
             onOpenChat={onOpenChat}
+            unlistedSessionIDs={chat.state.unlistedSessionIDs}
             onOpenConnections={onOpenConnections}
             onManagePresets={() => {
               setPresetsError("");

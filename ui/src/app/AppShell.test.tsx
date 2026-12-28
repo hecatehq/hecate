@@ -1413,8 +1413,8 @@ describe("ConsoleShell navigation", () => {
       agentWorkspaceBranch: "configured",
       activeChatSession: {
         id: "chat_1",
-        title: "Active Cursor work",
-        agent_id: "cursor_agent",
+        title: "Active Gemini CLI work",
+        agent_id: "gemini_cli",
         workspace: "/Users/alice/dev/hecate",
         workspace_branch: "main",
         status: "completed",

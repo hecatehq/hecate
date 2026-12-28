@@ -165,7 +165,7 @@ func TestSessionManagerRedactsRetainedStageAliasesFromSetConfigResponses(t *test
 		t.Setenv("HECATE_FAKE_ACP_MODELS", "1")
 		capturePath := filepath.Join(t.TempDir(), "prompt.json")
 		t.Setenv("HECATE_FAKE_ACP_PROMPT_CAPTURE", capturePath)
-		installFakeACPExecutable(t, "cursor-agent")
+		installFakeACPExecutable(t, "grok")
 		manager := NewSessionManager()
 		t.Cleanup(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -178,7 +178,7 @@ func TestSessionManagerRedactsRetainedStageAliasesFromSetConfigResponses(t *test
 		file := promptTestFile("private.txt", "text/plain", []byte("private input"))
 		if _, err := manager.Run(context.Background(), RunRequest{
 			SessionID:      sessionID,
-			AdapterID:      "cursor_agent",
+			AdapterID:      "grok_build",
 			Workspace:      t.TempDir(),
 			Prompt:         PromptInput{Text: prompt, Files: []PromptFile{file}},
 			Timeout:        5 * time.Second,
@@ -1162,7 +1162,6 @@ func TestSessionManagerUsesACPModelStateForBuiltInACPAdapters(t *testing.T) {
 	}{
 		{adapterID: "codex", command: "codex-acp-adapter"},
 		{adapterID: "claude_code", command: "claude-code-acp-adapter"},
-		{adapterID: "cursor_agent", command: "cursor-agent"},
 		{adapterID: "grok_build", command: "grok"},
 	}
 
@@ -1333,12 +1332,12 @@ func TestSessionManagerWrapsACPModelSetErrors(t *testing.T) {
 func TestSessionManagerPreservesACPModelWhenAdapterConfigOptionsChange(t *testing.T) {
 	t.Setenv("HECATE_FAKE_ACP_MODELS", "1")
 	t.Setenv("HECATE_FAKE_ACP_CONFIG_OPTIONS", "1")
-	installFakeACPExecutable(t, "cursor-agent")
+	installFakeACPExecutable(t, "grok")
 
 	manager := NewSessionManager()
 	prepared, err := manager.PrepareSession(context.Background(), PrepareSessionRequest{
-		SessionID: "chat_cursor_config",
-		AdapterID: "cursor_agent",
+		SessionID: "chat_grok_config",
+		AdapterID: "grok_build",
 		Workspace: t.TempDir(),
 	})
 	if err != nil {
@@ -1352,7 +1351,7 @@ func TestSessionManagerPreservesACPModelWhenAdapterConfigOptionsChange(t *testin
 	}
 
 	updated, err := manager.SetSessionConfigOption(context.Background(), SetSessionConfigOptionRequest{
-		SessionID: "chat_cursor_config",
+		SessionID: "chat_grok_config",
 		ConfigID:  "mode",
 		Value:     "auto",
 	})
@@ -1392,12 +1391,12 @@ func TestSessionManagerAppliesSelectedACPModelDuringPrepare(t *testing.T) {
 
 func TestSessionManagerAppliesSelectedACPConfigOptionDuringPrepare(t *testing.T) {
 	t.Setenv("HECATE_FAKE_ACP_CONFIG_OPTIONS", "1")
-	installFakeACPExecutable(t, "cursor-agent")
+	installFakeACPExecutable(t, "grok")
 
 	manager := NewSessionManager()
 	prepared, err := manager.PrepareSession(context.Background(), PrepareSessionRequest{
-		SessionID: "chat_cursor_preselected_mode",
-		AdapterID: "cursor_agent",
+		SessionID: "chat_grok_preselected_mode",
+		AdapterID: "grok_build",
 		Workspace: t.TempDir(),
 		ConfigOptions: []agentcontrols.ConfigOption{{
 			ID:           "mode",
@@ -1415,12 +1414,12 @@ func TestSessionManagerAppliesSelectedACPConfigOptionDuringPrepare(t *testing.T)
 
 func TestSessionManagerAppliesSelectedACPConfigOptionDuringLoad(t *testing.T) {
 	t.Setenv("HECATE_FAKE_ACP_CONFIG_OPTIONS", "1")
-	installFakeACPExecutable(t, "cursor-agent")
+	installFakeACPExecutable(t, "grok")
 
 	manager := NewSessionManager()
 	run, err := manager.Run(context.Background(), RunRequest{
-		SessionID:               "chat_cursor_load_mode",
-		AdapterID:               "cursor_agent",
+		SessionID:               "chat_grok_load_mode",
+		AdapterID:               "grok_build",
 		Workspace:               t.TempDir(),
 		PreviousNativeSessionID: "fake_session_existing",
 		Prompt:                  PromptInput{Text: "restored mode"},
@@ -3026,13 +3025,13 @@ func TestSessionManagerShutdownClosesSnapshottedSessionsWhenStartWaitExpires(t *
 
 func TestSessionManagerCloseTreatsUnsupportedACPCloseAsOptional(t *testing.T) {
 	t.Setenv("HECATE_FAKE_ACP_CLOSE_UNSUPPORTED", "1")
-	installFakeACPExecutable(t, "cursor-agent")
+	installFakeACPExecutable(t, "grok")
 
 	manager := NewSessionManager()
 	sessionID := "chat_close_optional"
 	run, err := manager.Run(context.Background(), RunRequest{
 		SessionID:      sessionID,
-		AdapterID:      "cursor_agent",
+		AdapterID:      "grok_build",
 		Workspace:      t.TempDir(),
 		Prompt:         PromptInput{Text: "close unsupported"},
 		Timeout:        5 * time.Second,

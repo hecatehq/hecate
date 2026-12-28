@@ -75,7 +75,7 @@ func (h *Handler) HandleChatSessions(w http.ResponseWriter, r *http.Request) {
 	for _, item := range result.Sessions {
 		data = append(data, renderChatSessionSummary(h.liveChatSession(item)))
 	}
-	WriteJSON(w, http.StatusOK, ChatSessionsResponse{Object: "chat_sessions", Data: data})
+	WriteJSON(w, http.StatusOK, ChatSessionsResponse{Object: "chat_sessions", Data: data, UnlistedSessionIDs: result.UnlistedSessionIDs})
 }
 
 func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request) {
@@ -398,16 +398,23 @@ func (h *Handler) liveChatSession(session chat.Session) chat.Session {
 	return session
 }
 
-func (h *Handler) HandleChatSession(w http.ResponseWriter, r *http.Request) {
-	result, err := h.chatApplication().GetSession(r.Context(), r.PathValue("id"))
+func (h *Handler) listedChatSession(w http.ResponseWriter, r *http.Request) (chat.Session, bool) {
+	result, err := h.chatApplication().GetListedSession(r.Context(), r.PathValue("id"))
 	if err != nil {
-		if writeChatAppError(w, err) {
-			return
+		if !writeChatAppError(w, err) {
+			WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
 		}
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
+		return chat.Session{}, false
+	}
+	return result.Session, true
+}
+
+func (h *Handler) HandleChatSession(w http.ResponseWriter, r *http.Request) {
+	session, ok := h.listedChatSession(w, r)
+	if !ok {
 		return
 	}
-	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(h.liveChatSession(result.Session), h.agentChatSnapshotConfig())})
+	WriteJSON(w, http.StatusOK, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(h.liveChatSession(session), h.agentChatSnapshotConfig())})
 }
 
 func (h *Handler) HandleUpdateChatSession(w http.ResponseWriter, r *http.Request) {
@@ -463,13 +470,8 @@ func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request
 	updates, observedLiveTurn, unsubscribe := h.agentChatLive.subscribeWithTurnState(sessionID)
 	defer unsubscribe()
 
-	session, ok, err := h.agentChat.Get(r.Context(), sessionID)
-	if err != nil {
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
-		return
-	}
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
-		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return
 	}
 	// Admission can begin after subscribeWithTurnState snapshots the registry
@@ -765,13 +767,8 @@ func (h *Handler) deleteExistingChatSession(ctx context.Context, session chat.Se
 }
 
 func (h *Handler) HandleCancelChatSession(w http.ResponseWriter, r *http.Request) {
-	session, ok, err := h.agentChat.Get(r.Context(), r.PathValue("id"))
-	if err != nil {
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
-		return
-	}
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
-		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return
 	}
 	if session.Teammate != nil && session.ProjectID != "" {
@@ -814,13 +811,8 @@ func (h *Handler) HandleCancelChatSession(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) HandleCloseChatSession(w http.ResponseWriter, r *http.Request) {
-	session, ok, err := h.agentChat.Get(r.Context(), r.PathValue("id"))
-	if err != nil {
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
-		return
-	}
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
-		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return
 	}
 	lifecycleClosure := h.agentChatLive.closeSessionLifecycle(session.ID)
@@ -891,13 +883,8 @@ func (h *Handler) HandleSetAgentChatConfigOption(w http.ResponseWriter, r *http.
 	configID := strings.TrimSpace(r.PathValue("config_id"))
 	lifecycle := h.agentChatLive.snapshotLifecycle(sessionID)
 	defer lifecycle.release()
-	session, ok, err := h.agentChat.Get(r.Context(), sessionID)
-	if err != nil {
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
-		return
-	}
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
-		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return
 	}
 	if !isExternalChatSession(session) {
@@ -938,13 +925,8 @@ func (h *Handler) HandleSetAgentChatSettings(w http.ResponseWriter, r *http.Requ
 	sessionID := strings.TrimSpace(r.PathValue("id"))
 	lifecycle := h.agentChatLive.snapshotLifecycle(sessionID)
 	defer lifecycle.release()
-	session, ok, err := h.agentChat.Get(r.Context(), sessionID)
-	if err != nil {
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
-		return
-	}
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
-		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return
 	}
 	if isExternalChatSession(session) {
@@ -974,6 +956,7 @@ func (h *Handler) HandleSetAgentChatSettings(w http.ResponseWriter, r *http.Requ
 		// Winning exclusive admission only proves no turn can start now. Reload
 		// after admission so a task linked by the previous winner cannot be
 		// missed by the immutable-workspace-mode check.
+		var err error
 		session, ok, err = h.agentChat.Get(settingsCtx, sessionID)
 		if err != nil {
 			WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
@@ -1203,13 +1186,8 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 	sessionID := strings.TrimSpace(r.PathValue("id"))
 	lifecycle := h.agentChatLive.snapshotLifecycle(sessionID)
 	defer lifecycle.release()
-	session, ok, err := h.agentChat.Get(r.Context(), sessionID)
-	if err != nil {
-		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
-		return
-	}
+	session, ok := h.listedChatSession(w, r)
 	if !ok {
-		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return
 	}
 	var req CreateChatMessageRequest

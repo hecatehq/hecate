@@ -772,17 +772,6 @@ function externalAgentRTKInfo(
         available,
         path,
       };
-    case "cursor_agent":
-      return {
-        title: "Cursor Agent (legacy) shell hook",
-        detail:
-          "RTK installs a Cursor Agent preToolUse hook. Hecate starts Cursor Agent normally; Cursor Agent rewrites commands before executing them.",
-        command: "rtk init --global --cursor",
-        verify: "rtk init --show",
-        tier: "native hook",
-        available,
-        path,
-      };
     case "codex":
       return {
         title: "Codex instructions",

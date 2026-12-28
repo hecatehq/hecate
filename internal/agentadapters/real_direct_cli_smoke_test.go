@@ -83,15 +83,14 @@ func TestRealACPCLIsSmoke(t *testing.T) {
 		token     string
 		fileToken string
 	}{
-		"codex":        {token: "HECATE_CODEX_EMBEDDED_OK", fileToken: "HECATE_CODEX_FILE_OK"},
-		"claude_code":  {token: "HECATE_CLAUDE_EMBEDDED_OK", fileToken: "HECATE_CLAUDE_FILE_OK"},
-		"cursor_agent": {token: "HECATE_CURSOR_ACP_OK", fileToken: "HECATE_CURSOR_FILE_OK"},
-		"grok_build":   {token: "HECATE_GROK_ACP_OK", fileToken: "HECATE_GROK_FILE_OK"},
-		"gemini_cli":   {token: "HECATE_GEMINI_ACP_OK", fileToken: "HECATE_GEMINI_FILE_OK"},
+		"codex":       {token: "HECATE_CODEX_EMBEDDED_OK", fileToken: "HECATE_CODEX_FILE_OK"},
+		"claude_code": {token: "HECATE_CLAUDE_EMBEDDED_OK", fileToken: "HECATE_CLAUDE_FILE_OK"},
+		"grok_build":  {token: "HECATE_GROK_ACP_OK", fileToken: "HECATE_GROK_FILE_OK"},
+		"gemini_cli":  {token: "HECATE_GEMINI_ACP_OK", fileToken: "HECATE_GEMINI_FILE_OK"},
 	}
 	requested := strings.TrimSpace(os.Getenv("HECATE_ACP_REAL_ADAPTERS"))
 	if requested == "" {
-		requested = "codex,claude_code,cursor_agent,grok_build"
+		requested = "codex,claude_code,grok_build"
 	}
 
 	adapterIDs := make([]string, 0, len(cases))

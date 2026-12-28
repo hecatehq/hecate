@@ -6,47 +6,30 @@
 > **Next action:** keep improving adapter-specific structured mapping, patch
 > review UX, and convergence with task-runtime primitives.
 
-This design record defines how Hecate should let an operator chat with external coding
-agents such as Codex CLI, Claude Code, Cursor Agent, Grok Build, and future agent CLIs
-without pretending those agents are model providers.
+Hecate supervises coding agents in **Teammates**. Each agent runs its own
+tools and uses its own credentials. The model gateway stays separate.
 
-The core distinction:
-
-| Concept          | Examples                                                                                  | What Hecate controls                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Model provider   | OpenAI, Anthropic, Ollama, LM Studio                                                      | Request routing, usage reporting, provider health, model choice                 |
-| Agent adapter    | Codex ACP, Claude ACP, Cursor Agent ACP, Grok Build ACP, future ACP-capable coding agents | Process lifecycle, workspace, prompt/session flow, output capture, diff capture |
-| Protocol adapter | ACP, MCP, OpenAI-compatible HTTP, Anthropic Messages                                      | How another system talks to or from Hecate                                      |
+| Concept          | Examples                                               | What Hecate controls                                                            |
+| ---------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Model provider   | OpenAI, Anthropic, Ollama, LM Studio                   | Request routing, usage reporting, provider health, model choice                 |
+| Agent adapter    | Codex, Claude Code, Grok Build and Gemini CLI over ACP | Process lifecycle, workspace, prompt/session flow, output capture, diff capture |
+| Protocol adapter | ACP, MCP, OpenAI-compatible HTTP, Anthropic Messages   | How another system talks to or from Hecate                                      |
 
 Providers answer LLM calls. Agent adapters drive coding-agent loops.
 
 ## Problem
 
-Hecate already has two strong surfaces:
-
-- **Chats** — model/provider conversations routed through the gateway.
-- **Tasks** — durable agent/runtime work with approvals, events, artifacts, and
-  workspace state.
-
-Using Hecate with Codex, Claude Code, Cursor Agent, or Grok Build belongs in
-Chats as an External Agent Turn. It is conversation-first like every other Chat
-Turn while exposing runtime-aware activity where useful; it is not a third
-top-level product shape beside Chats and Tasks. A user wants to type in Hecate
-and get a response from an external coding agent while Hecate still records what
-happened, captures output, and eventually shows diffs and later artifacts.
-
-Putting Codex, Claude Code, Cursor Agent, or Grok Build in the provider/model dropdown would be wrong:
-
-- They are full agents, not models.
-- They carry their own tool loop and permission model.
-- They may own their own credentials and provider routing.
-- Their costs may be externally managed or opaque to Hecate.
+People want to talk to a coding agent, review what it did and decide
+whether to approve its requests from the same conversation. Each CLI
+manages its own tools, permissions and model routing. The agent may only
+report part of the cost. The UI presents these agents separately from
+model providers.
 
 ## Goals
 
 - Add a product and backend seam for **External Agent Turns** inside Chats,
   alongside Hecate-owned direct-model and task-backed Turns.
-- Support Codex, Claude, Cursor Agent, and Grok Build through ACP-capable adapters first.
+- Support Codex, Claude Code, Grok Build and Gemini CLI through ACP.
 - Keep provider/model routing unchanged.
 - Let Hecate supervise External Agent Turn and session lifecycles: start or
   restore sessions, stream/cancel/timeout Turns, and capture process exit status.
@@ -61,7 +44,7 @@ Putting Codex, Claude Code, Cursor Agent, or Grok Build in the provider/model dr
 
 ## Non-goals
 
-- Do not make Codex, Claude Code, Cursor Agent, or Grok Build fake providers.
+- Keep coding agents out of the model provider catalog.
 - Do not add a second one-shot CLI compatibility layer while the project is
   still alpha.
 - Do not claim exact cost accounting for external agents until the adapter can
@@ -99,7 +82,7 @@ Agent task execution. External adapters are separate agent choices in the same
 picker:
 
 ```text
-Agent: Hecate | Codex | Claude Code | Cursor Agent
+Agent: Hecate | Codex | Claude Code | Grok Build | Gemini CLI
 Workspace: /path/to/repo
 Prompt: message
 ```
@@ -153,8 +136,8 @@ path unless a future adapter explicitly opts in.
 
 The shipped alpha shape uses one chat-session API:
 `/hecate/v1/chat/sessions/*`. A session is owned by `agent_id`: `hecate` for
-Hecate-owned chat, or an external adapter id such as `codex`, `claude_code`, or
-`cursor_agent`. Individual messages record the execution mode that produced
+Hecate-owned chat, or an adapter ID such as `codex`, `claude_code`,
+`grok_build` or `gemini_cli`. Messages record the execution mode that produced
 them. This replaced the earlier model-vs-agent session-type sketch from this
 design record; there is no separate live target selector field.
 
@@ -235,9 +218,9 @@ transcript intact.
 When an External Agent chat session is created:
 
 1. Resolve the provider/runtime command. Codex and Claude Code use Go ACP
-   adapter libraries compiled into Hecate and resolve `codex` / `claude`;
-   Cursor comes from `cursor-agent acp`, and Grok comes from
-   `grok agent ... stdio`.
+   adapter libraries compiled into Hecate and resolve `codex` and `claude`.
+   Grok Build runs `grok --no-auto-update agent stdio` and Gemini CLI runs
+   `gemini --acp --approval-mode default`.
 2. Validate and canonicalize the workspace path.
 3. Build a sanitized process environment. Gateway/provider secrets are not
    forwarded by default.
@@ -269,7 +252,7 @@ and keeps the Hecate-side transcript intact.
 Hecate uses ACP as an outbound adapter protocol:
 
 ```text
-Hecate -> ACP -> Codex / Claude / Cursor Agent
+Hecate -> ACP -> Codex / Claude Code / Grok Build / Gemini CLI
 ```
 
 The adapter layer lets Hecate talk to ACP-capable external coding agents while
@@ -320,9 +303,8 @@ First-version safety rules:
 - Make the UI visibly distinguish external-agent output from provider/model
   output.
 
-Current limitation: external adapters run as trusted subprocesses in the
-selected workspace. They are not the same as Hecate task-runtime sandboxed tool
-calls. This is intentional for alpha: Codex, Claude Code, Cursor Agent, and Grok Build are
+Coding agents run as trusted subprocesses in the selected workspace.
+Hecate's per-call Task sandbox does not cover their internal tools. They are
 long-lived interactive processes with their own auth, caches, child processes,
 and ACP stdio/session lifecycle. Reusing the task-runtime per-call sandbox is
 not a drop-in fit.
@@ -341,7 +323,7 @@ retains a narrow same-user swap/TOCTOU risk after the final measurement.
 ## Acceptance Criteria For First Implementation
 
 - [x] `GET /hecate/v1/agent-adapters` reports built-in adapter definitions and availability.
-- [x] Hecate can run Codex, Claude Code, Cursor Agent, or Grok Build prompts through a supervised ACP session.
+- [x] Hecate can send prompts through a supervised ACP session.
 - [x] Output is captured and displayed in the UI.
 - [x] Raw ACP diagnostics are retained when normalized text hides adapter quirks;
       private resource-link turns withhold them when present because arbitrary
@@ -375,8 +357,8 @@ retains a narrow same-user swap/TOCTOU risk after the final measurement.
 ## Open Questions
 
 - Should External Agent chat reuse task-runtime primitives for artifacts, event
-  history, retention, and trace correlation while keeping Codex, Claude Code,
-  and Cursor as opaque supervised runtimes?
+  history, retention, and trace correlation while each CLI controls its own
+  execution?
 - How much of the external process environment should be configurable by the
   operator?
 - Should Hecate eventually offer optional process containment for external

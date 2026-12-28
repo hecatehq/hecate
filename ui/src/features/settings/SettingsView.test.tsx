@@ -1464,10 +1464,10 @@ describe("Connections external-agent panel", () => {
             supports_logout: true,
           },
           {
-            id: "cursor_agent",
-            name: "Cursor Agent",
+            id: "grok_build",
+            name: "Grok Build",
             kind: "acp",
-            command: "cursor-agent",
+            command: "grok",
             available: true,
             status: "available",
             auth_status: "ok",
@@ -1560,10 +1560,10 @@ describe("Connections external-agent panel", () => {
             supports_logout: true,
           },
           {
-            id: "cursor_agent",
-            name: "Cursor Agent",
+            id: "grok_build",
+            name: "Grok Build",
             kind: "acp",
-            command: "cursor-agent",
+            command: "grok",
             available: true,
             status: "available",
             auth_status: "unauthenticated",
@@ -1589,7 +1589,7 @@ describe("Connections external-agent panel", () => {
 
     expect(authenticateAgentAdapter).toHaveBeenCalledWith("codex");
     await waitFor(() => expect(signIn).toHaveFocus());
-    expect(screen.queryByRole("button", { name: /Sign in Cursor Agent/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sign in Grok Build/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Sign out Codex/ })).toBeNull();
   });
 
@@ -1610,10 +1610,10 @@ describe("Connections external-agent panel", () => {
             supports_logout: true,
           },
           {
-            id: "cursor_agent",
-            name: "Cursor Agent",
+            id: "grok_build",
+            name: "Grok Build",
             kind: "acp",
-            command: "cursor-agent",
+            command: "grok",
             available: true,
             status: "available",
             auth_status: "unauthenticated",
@@ -1636,9 +1636,9 @@ describe("Connections external-agent panel", () => {
             },
           ],
           [
-            "cursor_agent",
+            "grok_build",
             {
-              adapter_id: "cursor_agent",
+              adapter_id: "grok_build",
               status: "auth_required",
               stage: "initialize",
               capabilities_known: true,
@@ -1655,8 +1655,8 @@ describe("Connections external-agent panel", () => {
     render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
 
     expect(screen.queryByRole("button", { name: /Sign in Codex/ })).toBeNull();
-    await user.click(await screen.findByRole("button", { name: /Sign in Cursor Agent/ }));
-    expect(authenticateAgentAdapter).toHaveBeenCalledWith("cursor_agent");
+    await user.click(await screen.findByRole("button", { name: /Sign in Grok Build/ }));
+    expect(authenticateAgentAdapter).toHaveBeenCalledWith("grok_build");
   });
 
   it("keeps live diagnostics and the ACP capability matrix in technical details", async () => {
@@ -2015,22 +2015,18 @@ describe("Connections external-agent panel", () => {
       status: "available",
       docs_url: "https://docs.grok.com/build/overview",
     };
-    const legacy = {
-      id: "cursor_agent",
-      name: "Cursor Agent (legacy)",
-      command: "cursor-agent",
+    const gemini = {
+      id: "gemini_cli",
+      name: "Gemini CLI",
+      command: "gemini",
       kind: "acp",
       available: true,
       status: "available",
     };
 
-    it("offers Grok Build setup instead of the missing local legacy agent", async () => {
+    it("links to the correct setup docs for missing Grok Build", async () => {
       const { state, actions } = setup({
-        agentAdapters: [grok, legacy].map((item) => ({
-          ...item,
-          available: false,
-          status: "missing",
-        })),
+        agentAdapters: [{ ...grok, available: false, status: "missing" }],
       });
       render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
       const row = await screen.findByTestId("external-agents-adapter-grok_build");
@@ -2039,8 +2035,6 @@ describe("Connections external-agent panel", () => {
         "href",
         grok.docs_url,
       );
-      expect(screen.queryByTestId("external-agents-adapter-cursor_agent")).toBeNull();
-      expect(screen.queryByText("Legacy agents")).toBeNull();
     });
 
     it("keeps local setup visible when nothing is detected and after a repair link", async () => {
@@ -2063,7 +2057,7 @@ describe("Connections external-agent panel", () => {
 
       sessionStorage.setItem("hecate.connectionsFocus", "external-agents-adapter-grok_build");
       const { state: updated } = setup({
-        agentAdapters: [missing, legacy],
+        agentAdapters: [missing, gemini],
       });
       rerender(withRuntimeConsole(<ConnectionsPanel />, { state: updated, actions }));
       await waitFor(() => expect(screen.getByRole("group", { name: grok.name })).toHaveFocus());
@@ -2074,7 +2068,7 @@ describe("Connections external-agent panel", () => {
       const { state, actions } = setup({
         agentAdapters: [
           grok,
-          { ...legacy, available: false, status: "missing", remote_credential_ok: false },
+          { ...gemini, available: false, status: "missing", remote_credential_ok: false },
           {
             ...grok,
             id: "claude_code",
@@ -2090,7 +2084,7 @@ describe("Connections external-agent panel", () => {
         ],
       });
       render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
-      expect(await screen.findByRole("group", { name: legacy.name })).toBeVisible();
+      expect(await screen.findByRole("group", { name: gemini.name })).toBeVisible();
       expect(
         screen.getByRole("button", { name: "Revoke previous approval for Claude Code" }),
       ).toBeVisible();
@@ -2102,7 +2096,7 @@ describe("Connections external-agent panel", () => {
         agentAdapters: [
           { ...grok, available: false, status: "missing" },
           {
-            ...legacy,
+            ...gemini,
             docs_url: "file:///tmp/unsafe",
             available: false,
             status: "missing",
@@ -2111,58 +2105,24 @@ describe("Connections external-agent panel", () => {
         ],
       });
       render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
-      const legacyRow = await screen.findByTestId("external-agents-adapter-cursor_agent");
-      expect(within(legacyRow).queryByRole("link")).toBeNull();
+      const geminiRow = await screen.findByTestId("external-agents-adapter-gemini_cli");
+      expect(within(geminiRow).queryByRole("link")).toBeNull();
       expect(openURLMock).not.toHaveBeenCalled();
       await user.click(screen.getByRole("link", { name: "Grok Build setup docs" }));
       await waitFor(() => expect(openURLMock).toHaveBeenCalledExactlyOnceWith(grok.docs_url));
     });
 
-    it("keeps an alias out of primary setup but allows revoking its own approval", async () => {
-      const revokeAgentAdapterExecutable = vi.fn(async () => true);
-      const { state, actions, user } = setup(
-        {
-          agentAdapters: [
-            grok,
-            {
-              ...legacy,
-              alias_of: "grok_build",
-              executable_trust: {
-                schema_version: "hecate.external-agent-executable.v1",
-                state: "approved",
-                current: currentExecutableIdentity,
-                approved: currentExecutableIdentity,
-              },
-            },
-          ],
-        },
-        { revokeAgentAdapterExecutable },
-      );
-      render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
-      expect(await screen.findByTestId("external-agents-adapter-grok_build")).toBeVisible();
-      const row = screen.getByTestId("external-agents-adapter-cursor_agent");
-      expect(row).not.toBeVisible();
-      await user.click(screen.getByText("Legacy agents"));
-      expect(row).toBeVisible();
-      expect(within(row).getByText(/cursor-agent command points to Grok Build/)).toBeVisible();
-      expect(within(row).queryByText(/In Teammates, choose/)).toBeNull();
-      await user.click(
-        within(row).getByRole("button", { name: "Revoke approval for Cursor Agent (legacy)" }),
-      );
-      expect(revokeAgentAdapterExecutable).toHaveBeenCalledExactlyOnceWith("cursor_agent");
-    });
-
-    it("reveals the exact missing legacy row requested by an old chat", async () => {
+    it("reveals the requested missing app without running a diagnostic", async () => {
       const probeAgentAdapter = vi.fn(async () => null);
       const { state, actions } = setup(
         {
-          agentAdapters: [grok, { ...legacy, available: false, status: "missing" }],
+          agentAdapters: [grok, { ...gemini, available: false, status: "missing" }],
         },
         { probeAgentAdapter },
       );
-      sessionStorage.setItem("hecate.connectionsFocus", "external-agents-adapter-cursor_agent");
+      sessionStorage.setItem("hecate.connectionsFocus", "external-agents-adapter-gemini_cli");
       render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
-      const row = await screen.findByTestId("external-agents-adapter-cursor_agent");
+      const row = await screen.findByTestId("external-agents-adapter-gemini_cli");
       await waitFor(() => expect(row).toHaveFocus());
       expect(row).toBeVisible();
       expect(sessionStorage.getItem("hecate.connectionsFocus")).toBeNull();
@@ -2946,10 +2906,10 @@ describe("Connections external-agent panel", () => {
               auth_status: "unknown",
             },
             {
-              id: "cursor_agent",
-              name: "Cursor Agent",
+              id: "grok_build",
+              name: "Grok Build",
               kind: "acp",
-              command: "cursor-agent",
+              command: "grok",
               available: true,
               status: "available",
               cost_mode: "external",
@@ -2969,14 +2929,14 @@ describe("Connections external-agent panel", () => {
               },
             ],
             [
-              "cursor_agent",
+              "grok_build",
               {
-                adapter_id: "cursor_agent",
+                adapter_id: "grok_build",
                 status: "error",
                 stage: "ready",
-                path: "dev-override://cursor_agent",
+                path: "dev-override://grok_build",
                 error: "forced app CLI missing by HECATE_AGENT_ADAPTER_DEV_OVERRIDES",
-                hint: "Install Cursor with Agent support, then sign in with Cursor Agent.",
+                hint: "Install Grok Build, then sign in with Grok Build.",
                 duration_ms: 0,
               },
             ],
@@ -2992,16 +2952,16 @@ describe("Connections external-agent panel", () => {
       expect(codex).not.toHaveTextContent("auth unknown");
       expect(codex).not.toHaveTextContent("0 ms");
 
-      const cursor = await screen.findByTestId("external-agents-adapter-cursor_agent");
-      expect(within(cursor).getByText("check failed")).toBeTruthy();
-      expect(cursor).toHaveTextContent("Last check: Install Cursor with Agent support");
-      expect(cursor).toHaveTextContent("New chat still prepares a fresh ACP session");
-      expect(cursor).toHaveTextContent(
+      const grokRow = await screen.findByTestId("external-agents-adapter-grok_build");
+      expect(within(grokRow).getByText("check failed")).toBeTruthy();
+      expect(grokRow).toHaveTextContent("Last check: Install Grok Build");
+      expect(grokRow).toHaveTextContent("New chat still prepares a fresh ACP session");
+      expect(grokRow).toHaveTextContent(
         "first message retries any deferred prompt-serving vendor process",
       );
-      expect(cursor).not.toHaveTextContent("error");
-      expect(cursor).not.toHaveTextContent("auth unknown");
-      expect(cursor).not.toHaveTextContent("dev-override://cursor_agent");
+      expect(grokRow).not.toHaveTextContent("error");
+      expect(grokRow).not.toHaveTextContent("auth unknown");
+      expect(grokRow).not.toHaveTextContent("dev-override://grok_build");
     });
 
     it("renders local sign-in from discovery auth before a full probe has run", async () => {
@@ -3009,26 +2969,26 @@ describe("Connections external-agent panel", () => {
         withAdapter({
           agentAdapters: [
             {
-              id: "cursor_agent",
-              name: "Cursor Agent",
+              id: "grok_build",
+              name: "Grok Build",
               kind: "acp",
-              command: "cursor-agent",
+              command: "grok",
               available: true,
               status: "available",
               cost_mode: "external",
               auth_status: "unauthenticated",
-              auth_error: "Run cursor-agent login",
+              auth_error: "Run grok login",
             },
           ],
         }),
       );
       render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
-      const row = await screen.findByTestId("external-agents-adapter-cursor_agent");
+      const row = await screen.findByTestId("external-agents-adapter-grok_build");
       expect(within(row).getByText("sign in")).toBeTruthy();
       expect(within(row).getByText("Local sign-in")).toBeTruthy();
-      expect(within(row).getByText("cursor-agent login")).toBeTruthy();
-      expect(screen.queryByTestId("external-agents-adapter-cursor_agent-auth-warning")).toBeNull();
-      expect(screen.queryByTestId("external-agents-adapter-cursor_agent-auth-detail")).toBeNull();
+      expect(within(row).getByText("grok login")).toBeTruthy();
+      expect(screen.queryByTestId("external-agents-adapter-grok_build-auth-warning")).toBeNull();
+      expect(screen.queryByTestId("external-agents-adapter-grok_build-auth-detail")).toBeNull();
     });
 
     it("shows an inline diagnostics status while a probe is in flight", async () => {

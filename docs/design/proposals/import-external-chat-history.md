@@ -423,10 +423,8 @@ Phases 1–2 are the meaningful unit; 3–5 are mechanical follow-ups.
 
 ## Out of scope but worth noting
 
-- **Other agent CLIs** (Cursor Agent, Aider, Continue). Cursor's
-  history is in the editor's local state; Aider writes a Markdown
-  log, not JSONL. Each is a separate parser and the value tier is
-  much lower. Add when a real operator asks.
+- **Other agent CLIs** such as Aider and Continue would each need a
+  separate parser. Aider, for example, writes a Markdown log.
 - **Re-export.** "Export this Hecate session as Claude Code JSONL"
   is the inverse problem. Useful for round-tripping into Claude
   Code's own search; not relevant here.

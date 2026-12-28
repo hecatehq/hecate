@@ -18,8 +18,8 @@ func TestBuiltInsIncludeInitialExternalAgents(t *testing.T) {
 	t.Parallel()
 
 	items := BuiltIns()
-	if len(items) != 5 {
-		t.Fatalf("built-in adapter count = %d, want 5", len(items))
+	if len(items) != 4 {
+		t.Fatalf("built-in adapter count = %d, want 4", len(items))
 	}
 
 	found := map[string]Adapter{}
@@ -83,29 +83,6 @@ func TestBuiltInsIncludeInitialExternalAgents(t *testing.T) {
 		got.NativeSessionScope != NativeSessionScopeDurable || strings.Join(got.Args, " ") != "--acp --approval-mode default" {
 		t.Fatalf("gemini_cli adapter = %#v", got)
 	}
-	if got := found["cursor_agent"]; got.Command != "cursor-agent" || got.Kind != DriverKindACP || got.CostMode != "external" {
-		t.Fatalf("cursor_agent adapter = %#v", got)
-	}
-	if got := found["cursor_agent"]; got.SupportsLogout {
-		t.Fatalf("cursor_agent supports logout = true, want false until the adapter advertises ACP logout")
-	}
-	if got := found["cursor_agent"]; got.SupportsAuthenticate {
-		t.Fatalf("cursor_agent supports authenticate = true, want false until the adapter advertises ACP authenticate")
-	}
-	if got := found["cursor_agent"]; len(got.Args) != 1 || got.Args[0] != "acp" {
-		t.Fatalf("cursor_agent adapter = %#v", got)
-	}
-	assertAdapterCapabilities(t, found["cursor_agent"], map[string]string{
-		CapabilityPromptSession:    CapabilityStatusSupported,
-		CapabilityStructuredStream: CapabilityStatusSupported,
-		CapabilityCancel:           CapabilityStatusSupported,
-		CapabilityPermissions:      CapabilityStatusSupported,
-		CapabilityMCPServers:       CapabilityStatusSupported,
-		CapabilityConfigOptions:    CapabilityStatusAdapterDependent,
-		CapabilityTerminalRPC:      CapabilityStatusOperatorOptIn,
-		CapabilityAuthenticate:     CapabilityStatusAdapterDependent,
-		CapabilityLogout:           CapabilityStatusAdapterDependent,
-	})
 	if got := found["grok_build"]; got.Command != "grok" || got.Kind != DriverKindACP || got.CostMode != "external" {
 		t.Fatalf("grok_build adapter = %#v", got)
 	}
@@ -142,7 +119,6 @@ func TestBuiltInsIncludeInitialExternalAgents(t *testing.T) {
 		{id: "codex", envKeys: []string{"OPENAI_API_KEY", "CODEX_API_KEY"}},
 		{id: "claude_code", envKeys: []string{"ANTHROPIC_API_KEY"}},
 		{id: "gemini_cli", envKeys: []string{"GEMINI_API_KEY"}},
-		{id: "cursor_agent", envKeys: []string{"CURSOR_API_KEY"}},
 		{id: "grok_build", envKeys: []string{"XAI_API_KEY", "PROVIDER_XAI_API_KEY"}},
 	} {
 		adapter := found[tc.id]
@@ -323,9 +299,6 @@ func TestBuiltInsIncludeDocumentedVendorInstallPaths(t *testing.T) {
 			"${HOME}/.claude/local/claude",
 			"/home/linuxbrew/.linuxbrew/bin/claude",
 		},
-		"cursor_agent": {
-			"${HOME}/.local/bin/cursor-agent",
-		},
 		"grok_build": {
 			"${GROK_BIN_DIR}/grok",
 			"${GROK_HOME}/bin/grok",
@@ -360,15 +333,14 @@ func TestBuiltInsIncludeDocumentedVendorInstallPaths(t *testing.T) {
 		}
 	}
 
-	cursor, _ := BuiltInByID("cursor_agent")
-	if containsString(cursor.CandidatePaths, "/opt/homebrew/bin/cursor-agent") || containsString(cursor.CandidatePaths, "/usr/local/bin/cursor-agent") {
-		t.Errorf("cursor candidates include undocumented package-manager paths: %#v", cursor.CandidatePaths)
-	}
 	grok, _ := BuiltInByID("grok_build")
 	if containsString(grok.CandidatePaths, "/opt/homebrew/bin/grok") {
 		t.Errorf("grok candidates include undocumented Homebrew path: %#v", grok.CandidatePaths)
 	}
 	for _, candidate := range grok.CandidatePaths {
+		if name := filepath.Base(candidate); name != "grok" && name != "grok.exe" {
+			t.Errorf("Grok Build must never discover other launchers: %q", candidate)
+		}
 		if strings.Contains(candidate, "VOLTA") || strings.Contains(candidate, ".volta") || strings.Contains(candidate, "NPM_CONFIG_PREFIX") || strings.Contains(candidate, "PNPM_HOME") || strings.Contains(candidate, "/pnpm/") {
 			t.Errorf("grok candidates include undocumented package-manager path %q", candidate)
 		}
@@ -456,12 +428,9 @@ func TestGrokHomeDiscoveryAndCredentialBoundaries(t *testing.T) {
 		t.Fatalf("hosted discovery used a local path: %q", got)
 	}
 	custom := "GROK_HOME=" + dir
-	env := []string{custom, "GROK_CLI_BASE_URL=https://example.invalid", "CURSOR_API_KEY=legacy"}
+	env := []string{custom, "GROK_CLI_BASE_URL=https://example.invalid", "GEMINI_API_KEY=other"}
 	if got := sanitizedEnvForAdapter(grok.ID, env); len(got) != 1 || got[0] != custom {
 		t.Fatalf("unexpected Grok environment: %v", got)
-	}
-	if got := sanitizedEnvForAdapter("cursor_agent", env); len(got) != 1 || got[0] != "CURSOR_API_KEY=legacy" {
-		t.Fatalf("unexpected legacy environment: %v", got)
 	}
 	if got := sanitizedEnvForAdapter(grok.ID, []string{"GROK_HOME=relative"}); len(got) != 0 {
 		t.Fatalf("accepted relative GROK_HOME: %v", got)
@@ -470,8 +439,8 @@ func TestGrokHomeDiscoveryAndCredentialBoundaries(t *testing.T) {
 	if got := remoteRuntimeLocalLoginAdapterEnv(grok, local, env, dir); envValue(got, "GROK_HOME") != dir || envContainsKey(got, "GROK_CLI_BASE_URL") {
 		t.Fatalf("incorrect personal Grok profile: %v", got)
 	}
-	if got := remoteRuntimeLocalLoginAdapterEnv(Adapter{ID: "cursor_agent"}, local, env, dir); envContainsKey(got, "GROK_HOME") {
-		t.Fatal("Grok profile leaked to personal Cursor login")
+	if got := remoteRuntimeLocalLoginAdapterEnv(Adapter{ID: "gemini_cli"}, local, env, dir); envContainsKey(got, "GROK_HOME") {
+		t.Fatal("Grok profile leaked to personal Gemini CLI login")
 	}
 	hosted := CredentialMode{ID: CredentialModeAPIKey, EnvKeys: []string{"XAI_API_KEY"}}
 	if got := remoteRuntimeAdapterEnv(grok, hosted, env, t.TempDir()); envContainsKey(got, "GROK_HOME") {
@@ -479,105 +448,10 @@ func TestGrokHomeDiscoveryAndCredentialBoundaries(t *testing.T) {
 	}
 }
 
-func TestGrokAliasUsesFileIdentityAndPreservesLegacyLaunch(t *testing.T) {
-	t.Setenv(adapterDevOverrideEnv, "")
-	t.Setenv(adapterDiscoveryOverrideEnv, "")
-	dir := t.TempDir()
-	grok := filepath.Join(dir, "grok")
-	cursor := filepath.Join(dir, "cursor-agent")
-	if runtime.GOOS == "windows" {
-		grok += ".exe"
-		cursor += ".exe"
-	}
-	data := []byte("same content, not necessarily the same install")
-	if err := os.WriteFile(grok, data, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Link(grok, cursor); err != nil {
-		t.Fatal(err)
-	}
-	lookup := func(name string) (string, error) {
-		switch name {
-		case "grok":
-			return grok, nil
-		case "cursor-agent":
-			return cursor, nil
-		default:
-			return "", exec.ErrNotFound
-		}
-	}
-	check := func(want string) {
-		t.Helper()
-		status, ok := CatalogStatusForAdapter(t.Context(), "cursor_agent", lookup)
-		if !ok || status.AliasOf != want || status.Path != cursor || status.Command != "cursor-agent" || strings.Join(status.Args, " ") != "acp" {
-			t.Fatalf("legacy status = %+v, want alias %q and original launch contract", status, want)
-		}
-		seen := false
-		for _, item := range ListCatalogWithLookup(t.Context(), lookup) {
-			switch item.ID {
-			case "grok_build":
-				seen = item.Available && item.Path == grok && item.AliasOf == ""
-			case "cursor_agent":
-				if !seen || item.AliasOf != want || item.Name != "Cursor Agent (legacy)" {
-					t.Fatalf("grok seen=%v, unexpected legacy item %+v", seen, item)
-				}
-				return
-			}
-		}
-		t.Fatal("legacy record disappeared")
-	}
-	check("grok_build")
-	if err := os.Remove(cursor); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cursor, data, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	check("")
-	if runtime.GOOS == "windows" {
-		return // Unix installer symlinks.
-	}
-	for _, target := range []string{"volta-shim", "agent-host-2.0.25-macos-aarch64"} {
-		if err := os.WriteFile(filepath.Join(dir, target), data, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		for _, path := range []string{grok, cursor} {
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(target, path); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if target == "volta-shim" {
-			check("")
-		} else {
-			check("grok_build")
-		}
-	}
-}
-
-func TestRemoteRuntimeCredentialsAllowCursorAndGrokAPIKeys(t *testing.T) {
-	t.Setenv("CURSOR_API_KEY", "")
+func TestRemoteRuntimeCredentialsAllowGrokAPIKeys(t *testing.T) {
 	t.Setenv("XAI_API_KEY", "")
 	t.Setenv("PROVIDER_XAI_API_KEY", "")
 	ctx := remoteIdentityContext()
-
-	cursor, ok := BuiltInByID("cursor_agent")
-	if !ok {
-		t.Fatalf("missing cursor_agent adapter")
-	}
-	if _, err := validateRemoteCredentialForRequest(ctx, cursor); !errors.Is(err, ErrRemoteCredentialRequired) {
-		t.Fatalf("cursor remote credential error = %v, want ErrRemoteCredentialRequired", err)
-	}
-	t.Setenv("CURSOR_API_KEY", "cursor-cloud")
-	mode, err := validateRemoteCredentialForRequest(ctx, cursor)
-	if err != nil {
-		t.Fatalf("cursor remote credential with API key: %v", err)
-	}
-	if mode.ID != CredentialModeAPIKey {
-		t.Fatalf("cursor credential mode = %#v, want API key", mode)
-	}
 
 	grok, ok := BuiltInByID("grok_build")
 	if !ok {
@@ -587,7 +461,7 @@ func TestRemoteRuntimeCredentialsAllowCursorAndGrokAPIKeys(t *testing.T) {
 		t.Fatalf("grok remote credential error = %v, want ErrRemoteCredentialRequired", err)
 	}
 	t.Setenv("PROVIDER_XAI_API_KEY", "xai-provider-cloud")
-	mode, err = validateRemoteCredentialForRequest(ctx, grok)
+	mode, err := validateRemoteCredentialForRequest(ctx, grok)
 	if err != nil {
 		t.Fatalf("grok remote credential with provider API key: %v", err)
 	}
@@ -597,28 +471,29 @@ func TestRemoteRuntimeCredentialsAllowCursorAndGrokAPIKeys(t *testing.T) {
 }
 
 func TestRemoteRuntimeStatusRequiresRemoteCredentialBeforeDiscoveryOverrides(t *testing.T) {
-	t.Setenv(adapterDevOverrideEnv, "cursor_agent=ready")
-	t.Setenv("CURSOR_API_KEY", "")
+	t.Setenv(adapterDevOverrideEnv, "grok_build=ready")
+	t.Setenv("XAI_API_KEY", "")
+	t.Setenv("PROVIDER_XAI_API_KEY", "")
 
-	status, ok := StatusForAdapter(remoteIdentityContext(), "cursor_agent", func(file string) (string, error) {
+	status, ok := StatusForAdapter(remoteIdentityContext(), "grok_build", func(file string) (string, error) {
 		return "/usr/local/bin/" + file, nil
 	})
 	if !ok {
-		t.Fatalf("StatusForAdapter(cursor_agent) ok = false")
+		t.Fatalf("StatusForAdapter(grok_build) ok = false")
 	}
 	if status.Available || status.Status != StatusMissing {
 		t.Fatalf("status = %#v, want remote credential gate to keep adapter unavailable", status)
 	}
-	if status.AuthStatus != AuthStatusUnauthenticated || !strings.Contains(status.AuthError, "CURSOR_API_KEY") {
+	if status.AuthStatus != AuthStatusUnauthenticated || !strings.Contains(status.AuthError, "XAI_API_KEY") {
 		t.Fatalf("auth status/error = %q/%q, want remote credential hint", status.AuthStatus, status.AuthError)
 	}
 
-	t.Setenv("CURSOR_API_KEY", "cursor-cloud")
-	status, ok = StatusForAdapter(remoteIdentityContext(), "cursor_agent", func(file string) (string, error) {
+	t.Setenv("XAI_API_KEY", "grok-cloud")
+	status, ok = StatusForAdapter(remoteIdentityContext(), "grok_build", func(file string) (string, error) {
 		return "/usr/local/bin/" + file, nil
 	})
 	if !ok {
-		t.Fatalf("StatusForAdapter(cursor_agent) ok = false")
+		t.Fatalf("StatusForAdapter(grok_build) ok = false")
 	}
 	if !status.Available || status.RemoteCredentialMode != CredentialModeAPIKey || !status.RemoteCredentialOK {
 		t.Fatalf("status = %#v, want remote credential ready status", status)
@@ -771,8 +646,8 @@ func TestListWithLookupReportsAvailability(t *testing.T) {
 	if _, ok := byID["claude_code"]; !ok {
 		t.Fatalf("missing claude_code status in %#v", response)
 	}
-	if _, ok := byID["cursor_agent"]; !ok {
-		t.Fatalf("missing cursor_agent status in %#v", response)
+	if _, ok := byID["gemini_cli"]; !ok {
+		t.Fatalf("missing gemini_cli status in %#v", response)
 	}
 	if _, ok := byID["grok_build"]; !ok {
 		t.Fatalf("missing grok_build status in %#v", response)
@@ -1324,7 +1199,7 @@ func TestSanitizedEnvPreservesRuntimeEssentialsOnlyWithoutAdapter(t *testing.T) 
 		"ANTHROPIC_API_KEY=sk-ant-test",
 		"CLAUDE_CONFIG_DIR=/tmp/claude",
 		"CODEX_HOME=/tmp/codex",
-		"CURSOR_API_KEY=cursor-test",
+		"GEMINI_API_KEY=gemini-test",
 		"PROVIDER_XAI_API_KEY=provider-xai-test",
 		"XAI_API_KEY=xai-test",
 		"VOLTA_HOME=/Users/alice/.volta",
@@ -1358,7 +1233,7 @@ func TestSanitizedEnvPreservesRuntimeEssentialsOnlyWithoutAdapter(t *testing.T) 
 		"ANTHROPIC_API_KEY=sk-ant-test",
 		"CLAUDE_CONFIG_DIR=/tmp/claude",
 		"CODEX_HOME=/tmp/codex",
-		"CURSOR_API_KEY=cursor-test",
+		"GEMINI_API_KEY=gemini-test",
 		"HECATE_AUTH_TOKEN=secret",
 		"XAI_API_KEY=xai-test",
 		"HTTPS_PROXY=http://proxy.local:8080",
@@ -1378,7 +1253,7 @@ func TestSanitizedEnvUsesPerAdapterCredentialPrefixes(t *testing.T) {
 		"ANTHROPIC_API_KEY=sk-ant-test",
 		"CLAUDE_CONFIG_DIR=/tmp/claude",
 		"CODEX_HOME=/tmp/codex",
-		"CURSOR_API_KEY=cursor-test",
+		"GEMINI_API_KEY=gemini-test",
 		"HECATE_AUTH_TOKEN=secret",
 	}
 	cases := []struct {
@@ -1391,18 +1266,18 @@ func TestSanitizedEnvUsesPerAdapterCredentialPrefixes(t *testing.T) {
 			name:    "codex",
 			adapter: "codex",
 			want:    []string{"PATH=/bin", "OPENAI_API_KEY=sk-test", "CODEX_HOME=/tmp/codex"},
-			block:   []string{"ANTHROPIC_API_KEY=sk-ant-test", "CLAUDE_CONFIG_DIR=/tmp/claude", "CURSOR_API_KEY=cursor-test", "HECATE_AUTH_TOKEN=secret"},
+			block:   []string{"ANTHROPIC_API_KEY=sk-ant-test", "CLAUDE_CONFIG_DIR=/tmp/claude", "GEMINI_API_KEY=gemini-test", "HECATE_AUTH_TOKEN=secret"},
 		},
 		{
 			name:    "claude",
 			adapter: "claude_code",
 			want:    []string{"PATH=/bin", "ANTHROPIC_API_KEY=sk-ant-test", "CLAUDE_CONFIG_DIR=/tmp/claude"},
-			block:   []string{"OPENAI_API_KEY=sk-test", "CODEX_HOME=/tmp/codex", "CURSOR_API_KEY=cursor-test", "HECATE_AUTH_TOKEN=secret"},
+			block:   []string{"OPENAI_API_KEY=sk-test", "CODEX_HOME=/tmp/codex", "GEMINI_API_KEY=gemini-test", "HECATE_AUTH_TOKEN=secret"},
 		},
 		{
-			name:    "cursor",
-			adapter: "cursor_agent",
-			want:    []string{"PATH=/bin", "CURSOR_API_KEY=cursor-test"},
+			name:    "gemini",
+			adapter: "gemini_cli",
+			want:    []string{"PATH=/bin", "GEMINI_API_KEY=gemini-test"},
 			block:   []string{"OPENAI_API_KEY=sk-test", "CODEX_HOME=/tmp/codex", "ANTHROPIC_API_KEY=sk-ant-test", "CLAUDE_CONFIG_DIR=/tmp/claude", "HECATE_AUTH_TOKEN=secret"},
 		},
 	}

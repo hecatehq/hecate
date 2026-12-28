@@ -2025,22 +2025,16 @@ It runs a direct peer. Its credential mode uses `GEMINI_API_KEY` for hosted
 runtimes. Keep `gemini` as the separate gateway provider ID. Neither its
 settings nor a provider health check establish CLI readiness.
 
-For [Grok Build and legacy Cursor Agent](external-agents.md#grok-build-and-legacy-cursor-agent),
-`grok_build` is the primary catalog entry. If both launchers resolve to the
-same Grok executable (not just a shared shim), the legacy `cursor_agent` entry includes
-`"alias_of": "grok_build"`. Clients can omit that duplicate from new-agent
-choices. This optional field is a discovery hint, not a redirect: keep the
-reported adapter ID for saved chats, presets, credentials, probes, and
-executable trust. Never infer an alias from a display name or version.
-Hecate does not discover a bare `agent` command.
+The [Grok Build](external-agents.md#grok-build) adapter uses
+`id="grok_build"` and `command="grok"`. Hecate launches the approved
+executable with `args=["--no-auto-update","agent","stdio"]`.
 
 On Windows, every external-agent provider selects only native `.exe` files.
 Hecate rejects `.cmd`, `.bat`, `.ps1`, and other launchers instead of invoking a
 command shell and accepting an unmeasured wrapper/interpreter chain. Native
 direct peers start suspended and enter Hecate's kill-on-close Job Object before
 provider code runs. A rejected launcher does not prevent discovery from
-continuing to a recognized native installation. Legacy Cursor CLI installations
-that ship only a `.cmd` wrapper are unsupported.
+continuing to a recognized native installation.
 
 ```json
 GET /hecate/v1/agent-adapters
@@ -2131,19 +2125,17 @@ GET /hecate/v1/agent-adapters
       "auth_status": "unknown"
     },
     {
-      "id": "cursor_agent",
-      "name": "Cursor Agent (legacy)",
-      "alias_of": "grok_build",
+      "id": "gemini_cli",
+      "name": "Gemini CLI",
       "kind": "acp",
-      "command": "cursor-agent",
-      "args": ["acp"],
+      "command": "gemini",
+      "args": ["--acp", "--approval-mode", "default"],
       "available": true,
       "status": "available",
-      "path": "/Users/alice/.local/bin/cursor-agent",
-      "docs_url": "https://docs.grok.com/build/whats-new",
+      "path": "/Users/alice/.local/bin/gemini",
       "cost_mode": "external",
-      "supported_range": ">=0.1.0",
-      "version_outside_range": false,
+      "docs_url": "https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/acp-mode.md",
+      "supported_range": ">=0.74.1",
       "supports_authenticate": false,
       "supports_logout": false,
       "auth_status": "unknown"
@@ -5451,7 +5443,7 @@ model request.
 For `driver_kind="external_agent"`, starting prepares a supervised External
 Agent chat session without sending the assignment prompt. The resolved Agent
 Preset must name an `external_agent_kind` such as `codex`, `claude_code`,
-`grok_build`, `gemini_cli`, or legacy `cursor_agent`; preset `external_agent_options` may set
+`grok_build` or `gemini_cli`. Preset `external_agent_options` may set
 Hecate-owned launch controls for that adapter. Hecate validates the project
 workspace root, creates and prepares the chat session through the External Agent
 supervisor, stores a project assignment context packet on the assignment, and
@@ -5802,10 +5794,15 @@ It is a review handoff only; clients open it in Projects and still apply through
 
 ### `GET /hecate/v1/chat/sessions`
 
-Lists chat sessions. Chat sessions use the process-wide storage backend
-selected by `HECATE_BACKEND`. They are the alpha transcript surface for Hecate
-Chat and External Agent sessions. A session has a stable `agent_id` that
-chooses the chat owner:
+Lists conversations owned by Hecate or a coding agent in the runtime catalog.
+An agent can be signed out or missing from the machine and still be in the
+catalog. Conversations whose owner has left the catalog remain in
+`HECATE_BACKEND` storage and are omitted from `data`. When any are hidden,
+the top-level `unlisted_session_ids` array contains their IDs. Keep their
+drafts and queued prompts tied to those IDs. Never display them as history,
+dispatch their prompts or apply deletion cleanup.
+
+Each session has a stable `agent_id` that selects its owner.
 
 - `agent_id="hecate"` — Hecate owns the chat. Individual turns set
   `execution_mode="hecate_task"` and `tools_enabled` to choose between a normal
@@ -5815,7 +5812,7 @@ chooses the chat owner:
   RTK command-output compaction with `rtk_enabled=true`; shell and git tool
   calls then launch as `rtk sh -lc <command>` while keeping Hecate approvals,
   policy validation, sandboxing, limits, and timeouts in place.
-- `agent_id="codex"`, `"claude_code"`, `"grok_build"`, `"gemini_cli"`, `"cursor_agent"` (legacy), or another
+- `agent_id="codex"`, `"claude_code"`, `"grok_build"`, `"gemini_cli"` or another
   registered adapter id — the external adapter owns the native session while
   Hecate supervises lifecycle, transcript, diagnostics, and external-agent
   approvals. Turns use `execution_mode="external_agent"`.
@@ -5990,7 +5987,7 @@ Creates a chat session. `agent_id` chooses the session owner:
   (`tools_enabled=true` for tool-backed runs, `tools_enabled=false` for
   direct model chat).
 - Any registered external-agent id, such as `codex`, `claude_code`,
-  `grok_build`, `gemini_cli`, or legacy `cursor_agent`, creates an External Agent chat and requires
+  `grok_build` or `gemini_cli`, creates a coding agent session and requires
   `workspace`.
 
 To start a [personal teammate conversation](chat-sessions.md#personal-teammate-conversations),
@@ -6506,6 +6503,13 @@ POST /hecate/v1/chat/sessions
 
 ### `GET /hecate/v1/chat/sessions/{id}`
 
+A session with an owner outside the runtime catalog returns
+`410 chat.adapter_not_found` without a transcript. The same applies to the
+session stream, rename, close, cancel, message submission, settings, uploads,
+message context, file views and workspace review or discard.
+Clear the active selection and stop reconnecting. A missing record still
+returns `404`.
+
 Returns the full session transcript, including user messages and assistant
 messages produced by the backing runtime. Hecate-owned sessions include
 `provider`, `model`, and the current capability snapshot; once a tools-on turn
@@ -6623,10 +6627,11 @@ session. Body:
 `value` may be a string select value or a boolean. Hecate forwards the change to
 the active adapter with ACP `session/set_config_option`, persists the adapter's
 returned full `config_options` list on the chat session, publishes a session
-snapshot, and returns the updated session response. If the native ACP session
-has been closed or is not active, the endpoint returns
-`409 chat.session_not_running`; create a new External Agent chat or retry
-after the session has been restored.
+snapshot, and returns the updated session response. For an inactive session,
+Hecate can save a valid change to a stored option for the next turn. A change
+that requires a live session returns `409 chat.session_not_running`.
+If the coding agent is no longer in the runtime catalog, the endpoint returns
+`410 chat.adapter_not_found` and leaves the saved options intact.
 
 ### `PATCH /hecate/v1/chat/sessions/{id}/settings`
 
@@ -7420,6 +7425,7 @@ Chat execution errors:
 | `400`  | `chat.execution_mode_invalid`                   | The requested turn execution mode is not one of `hecate_task` or `external_agent`.                                                                                                          |
 | `400`  | `chat.runtime_mismatch`                         | The request tried to run a turn through a runtime that does not match the existing session type.                                                                                            |
 | `400`  | `chat.adapter_not_found`                        | The selected external-agent adapter is not registered.                                                                                                                                      |
+| `410`  | `chat.adapter_not_found`                        | A saved conversation belongs to an agent outside the runtime catalog. Clear selection and keep its local prompts unsent.                                                                    |
 | `409`  | `agent_adapter.executable_trust_required`       | The selected External Agent app has a measured identity but no matching approval for this runtime host.                                                                                     |
 | `409`  | `agent_adapter.executable_identity_changed`     | The selected app changed after approval and must be reviewed and approved again.                                                                                                            |
 | `503`  | `agent_adapter.executable_identity_unavailable` | Hecate could not measure the app identity at the process-start boundary.                                                                                                                    |
