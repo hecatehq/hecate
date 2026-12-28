@@ -28,7 +28,7 @@ import { projectDefaultWorkspace } from "../lib/project-workspace";
 import { DesktopUpdateCenter } from "../features/shared/DesktopUpdateControl";
 import { Icons } from "../features/shared/Icons";
 import { Modal } from "../features/shared/Overlays";
-import { usePersistedState } from "../lib/persistedState";
+import { useMediaQuery } from "../features/shared/useMediaQuery";
 import { isMobileTauriRuntime, isTauriOnMacOS, MOBILE_INSTANCES_URL } from "../lib/tauri";
 
 // Each workspace view is its own dynamic chunk so the initial
@@ -182,73 +182,6 @@ function SvgIcon({ d, size = 18 }: { d: string | string[]; size?: number }) {
   );
 }
 
-// Theme — follows the OS by default and persists only an explicit user
-// override. The bootstrap script in index.html sets data-theme before
-// paint; this hook keeps React state, DOM, localStorage, and live OS
-// color-scheme changes in sync afterward.
-type Theme = "dark" | "light";
-type ThemePreference = Theme | "system";
-const THEME_KEY = "hecate.theme";
-
-const parseThemePreference = (raw: string): ThemePreference | null =>
-  raw === "light" || raw === "dark" ? raw : null;
-
-function preferredSystemTheme(): Theme {
-  if (typeof window === "undefined" || !window.matchMedia) return "dark";
-  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-}
-
-function applyTheme(theme: Theme) {
-  document.documentElement.setAttribute("data-theme", theme);
-}
-
-function useTheme(): [Theme, () => void] {
-  // shouldRemove keeps the "system" sentinel out of storage —
-  // its absence is what tells the next mount to use system pref.
-  const [preference, setPreference] = usePersistedState<ThemePreference>(
-    THEME_KEY,
-    parseThemePreference,
-    "system",
-    { shouldRemove: (v) => v === "system" },
-  );
-  const [systemTheme, setSystemTheme] = useState<Theme>(preferredSystemTheme);
-  const theme = preference === "system" ? systemTheme : preference;
-
-  useEffect(() => {
-    const query = window.matchMedia?.("(prefers-color-scheme: light)");
-    if (!query) return;
-    const update = () => setSystemTheme(query.matches ? "light" : "dark");
-    update();
-    query.addEventListener?.("change", update);
-    return () => query.removeEventListener?.("change", update);
-  }, []);
-
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
-
-  return [theme, () => setPreference(theme === "dark" ? "light" : "dark")];
-}
-
-// Sun / moon glyphs for the theme toggle. Match the stroke-only style
-// of the activity-bar icons so the toggle reads as part of the rail.
-const SunIcon = (
-  <SvgIcon
-    d={[
-      "M12 3v2",
-      "M12 19v2",
-      "M4.22 4.22l1.42 1.42",
-      "M18.36 18.36l1.42 1.42",
-      "M3 12h2",
-      "M19 12h2",
-      "M4.22 19.78l1.42-1.42",
-      "M18.36 5.64l1.42-1.42",
-      "M12 8a4 4 0 100 8 4 4 0 000-8z",
-    ]}
-  />
-);
-const MoonIcon = <SvgIcon d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />;
-
 type WorkspaceLineupEntry = WorkspaceDefinition;
 const WS: Record<WorkspaceID, WorkspaceLineupEntry> = {
   chats: { id: "chats", label: "Teammates", icon: <SvgIcon d={Icons.users} /> },
@@ -267,7 +200,7 @@ const WORKSPACE_DISCARD_NAVIGATION_MESSAGE =
   "Wait for the workspace discard to finish before leaving Teammates or selecting another chat.";
 
 export function getAvailableWorkspaces(): WorkspaceDefinition[] {
-  return [WS.chats, WS.projects, WS.tasks, WS.connections, WS.overview, WS.usage, WS.settings];
+  return [...MOBILE_PRIMARY_WORKSPACES, ...MOBILE_MORE_WORKSPACES];
 }
 
 function runtimeVersionLabel(version: string | undefined): string {
@@ -376,7 +309,6 @@ function AuthenticatedShell({
   selectChatSessionRef.current = chatActions.selectChatSession;
   const session = deriveSessionState(runtime.state.sessionInfo);
   const runtimeVersion = runtimeVersionLabel(runtime.state.health?.version);
-  const workspaces = getAvailableWorkspaces();
   const [taskFocusRequest, setTaskFocusRequest] = useState<TaskFocusRequest | null>(null);
   const [chatFocusRequest, setChatFocusRequest] = useState<ChatFocusRequest | null>(null);
   const [traceFocusRequest, setTraceFocusRequest] = useState<TraceFocusRequest | null>(null);
@@ -403,14 +335,25 @@ function AuthenticatedShell({
     taskID: taskNavigation?.taskID ?? null,
     runID: taskNavigation?.runID ?? null,
   });
-  const [theme, toggleTheme] = useTheme();
   const isMobileRuntime = isMobileTauriRuntime();
+  // Match the bottom bar breakpoint. Native instance switching stays app-only.
+  const compactNavigation = useMediaQuery("(max-width: 640px)") || isMobileRuntime;
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const mobileMoreTriggerRef = useRef<HTMLButtonElement>(null);
-  const navigationWorkspaces = isMobileRuntime ? MOBILE_PRIMARY_WORKSPACES : workspaces;
+  const currentWorkspaceLink = useRef<HTMLAnchorElement>(null);
+  const navigationWorkspaces = compactNavigation
+    ? MOBILE_PRIMARY_WORKSPACES
+    : getAvailableWorkspaces();
   const mobileMoreIsActive = MOBILE_MORE_WORKSPACES.some(
-    (workspace) => workspace.id === activeWorkspace,
+    (workspace) => workspace.id === displayedWorkspace,
   );
+  useEffect(() => {
+    // When the full rail replaces More its trigger is no longer a focus target.
+    if (!compactNavigation && mobileMoreOpen) {
+      setMobileMoreOpen(false);
+      currentWorkspaceLink.current?.focus();
+    }
+  }, [compactNavigation, mobileMoreOpen]);
   const taskNavigationPresent = taskNavigation !== undefined;
   const routedTaskID = taskNavigation?.taskID ?? null;
   const routedRunID = taskNavigation?.runID ?? null;
@@ -798,16 +741,13 @@ function AuthenticatedShell({
       {hasOverlayTitlebar && <div className="hecate-titlebar" data-tauri-drag-region="deep" />}
       <div className="hecate-workarea">
         {/* Activity bar */}
-        <nav
-          className="hecate-activitybar"
-          aria-label="Workspace navigation"
-          data-mobile-runtime={isMobileRuntime ? "true" : undefined}
-        >
+        <nav className="hecate-activitybar" aria-label="Workspace navigation">
           {navigationWorkspaces.map((ws) => {
             const navigationBlocked = chatWorkspaceDiscardPending && ws.id !== "chats";
             return (
               <a
                 key={ws.id}
+                ref={displayedWorkspace === ws.id ? currentWorkspaceLink : undefined}
                 aria-label={ws.label}
                 aria-current={displayedWorkspace === ws.id ? "page" : undefined}
                 aria-disabled={navigationBlocked || undefined}
@@ -833,7 +773,7 @@ function AuthenticatedShell({
               </a>
             );
           })}
-          {isMobileRuntime ? (
+          {compactNavigation && (
             <button
               ref={mobileMoreTriggerRef}
               aria-controls="mobile-more-navigation-dialog"
@@ -852,22 +792,6 @@ function AuthenticatedShell({
               <SvgIcon d={IC.more} />
               <span className="hecate-activitybtn__label">More</span>
             </button>
-          ) : (
-            <>
-              {/* Pin theme toggle to the bottom of the rail. The flex spacer
-                  keeps it visually separated from workspace icons regardless
-                  of how many workspaces are registered. */}
-              <span style={{ flex: 1 }} />
-              <button
-                aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-                className="hecate-activitybtn"
-                onClick={toggleTheme}
-                title={`Theme: ${theme}`}
-                type="button"
-              >
-                {theme === "dark" ? SunIcon : MoonIcon}
-              </button>
-            </>
           )}
         </nav>
 
@@ -969,17 +893,12 @@ function AuthenticatedShell({
             />
           </Modal>
         )}
-      {isMobileRuntime && mobileMoreOpen && (
+      {compactNavigation && mobileMoreOpen && (
         <Modal
           id="mobile-more-navigation-dialog"
           title="More"
           ariaLabel="More Hecate screens"
-          footer={
-            <button className="btn btn-ghost mobile-more-theme" onClick={toggleTheme} type="button">
-              {theme === "dark" ? SunIcon : MoonIcon}
-              <span>Switch to {theme === "dark" ? "Light" : "Dark"} Theme</span>
-            </button>
-          }
+          footer={null}
           onClose={() => setMobileMoreOpen(false)}
           returnFocusRef={mobileMoreTriggerRef}
           width={420}
@@ -990,7 +909,7 @@ function AuthenticatedShell({
               return (
                 <a
                   key={workspace.id}
-                  aria-current={activeWorkspace === workspace.id ? "page" : undefined}
+                  aria-current={displayedWorkspace === workspace.id ? "page" : undefined}
                   aria-disabled={navigationBlocked || undefined}
                   className="mobile-more-navigation__link"
                   href={

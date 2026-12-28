@@ -81,7 +81,9 @@ test("adapts shell chrome for a phone viewport", async ({ page }) => {
     /viewport-fit=cover/,
   );
 
-  await expect(nav).toHaveCSS("flex-direction", "row");
+  await expect(nav).toHaveCSS("display", "grid");
+  await expect(nav.getByRole("link")).toHaveCount(3);
+  await expect(nav.getByRole("button", { name: "More" })).toBeVisible();
   await expect(statusbar.locator(".hecate-statusbar__brand")).toBeVisible();
   await expect(statusbar.locator(".hecate-statusbar__runtime")).toBeHidden();
   await expect(sessionIdentity).toHaveText("Supervising Pocket test host");
@@ -237,12 +239,101 @@ test.describe("coarse-pointer landscape shell", () => {
   });
 });
 
+test("a narrow browser keeps four labelled targets and restores the wide rail on resize", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+  const more = nav.getByRole("button", { name: "More" });
+  await expect(nav.locator(".hecate-activitybtn__label")).toHaveText([
+    "Teammates",
+    "Projects",
+    "Tasks",
+    "More",
+  ]);
+  await expect(page.getByRole("link", { name: "Switch Hecate instance" })).toHaveCount(0);
+  for (const item of await nav.locator("a, button").all()) {
+    await expect(item.locator("span")).toBeVisible();
+    const box = await item.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+  }
+  await more.click();
+  const menu = page.getByRole("dialog", { name: "More Hecate screens" });
+  for (const name of ["Connections", "Observability", "Usage", "Settings"]) {
+    await expect(menu.getByRole("link", { name })).toBeInViewport();
+  }
+  await expect(menu.getByRole("button", { name: /theme/i })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await more.click();
+  await menu.getByRole("link", { name: "Connections" }).click();
+  await expect(page).toHaveURL(/\/connections$/);
+  await expect(menu).toHaveCount(0);
+  await expect(more).toHaveAttribute("aria-current", "page");
+  await page.setViewportSize({ width: 640, height: 720 });
+  await more.click();
+  await expect(menu.getByRole("link", { name: "Connections" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await page.setViewportSize({ width: 641, height: 720 });
+  await expect(menu).toHaveCount(0);
+  await expect(nav.getByRole("link")).toHaveCount(7);
+  await expect(nav.getByRole("link", { name: "Connections" })).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(menu).toHaveCount(0);
+});
+
+test("phone appearance follows the system until explicitly changed and can follow it again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "More Hecate screens" })
+    .getByRole("link", { name: "Settings" })
+    .click();
+  const group = page.getByRole("radiogroup", { name: "Theme" });
+  const system = group.getByRole("radio", { name: "System" });
+  const light = group.getByRole("radio", { name: "Light" });
+  await expect(system).toBeChecked();
+  await expect(group).toBeInViewport();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await system.press("ArrowRight");
+  await expect(light).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(light).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.emulateMedia({ colorScheme: "dark", forcedColors: "active" });
+  await expect(group.getByText("Light", { exact: true })).toHaveCSS(
+    "text-decoration-line",
+    "underline",
+  );
+  await page.emulateMedia({ colorScheme: "dark", forcedColors: "none" });
+  await system.check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("link", { name: "Teammates", exact: true }).click();
+  await expect(group).toHaveCount(0);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
 test("stacks settings maintenance controls for a phone viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
 
-  await page.locator(".hecate-activitybar [aria-label^='Settings']").click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "More Hecate screens" })
+    .getByRole("link", { name: "Settings" })
+    .click();
 
   const controls = page.locator(".retention-controls");
   const cleanupButton = page.locator(".retention-cleanup-button");
