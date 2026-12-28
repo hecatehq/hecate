@@ -273,7 +273,9 @@ conversation. For example:
 4. You can close the browser tab or switch chats. **Keep the Hecate runtime
    running.** Return to the conversation and expand **Goal** to see the
    objective, latest report and total Task count. Inspect the Task links,
-   approvals and file changes in the usual places.
+   approvals and file changes in the usual places. If you reconnect as one
+   Task finishes, the conversation stays active until Hecate records the
+   goal checkpoint or starts the next step.
 
 Each launch authorizes **up to three sequential Tasks** in the same managed
 workspace. Each has its own costs, approvals and execution limits. A progress

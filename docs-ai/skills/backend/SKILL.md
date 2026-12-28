@@ -140,6 +140,12 @@ own text. Route recovery by typed failure evidence.
   active, including one awaiting approval, stays visible and independently
   cancellable through the Task runtime.
 
+  For goals and delegated turns, keep the session GET, initial SSE snapshot,
+  updates and heartbeats on `readLiveChatSession`. A terminal Task can precede
+  the turn's last checkpoint. Recheck the per-session coordination revision
+  across the durable read and live projection. Keep the registry lock out of
+  store I/O and release the lifecycle snapshot after the read.
+
 - **Cross-store destructive cleanup has one admission gate.** Every
   Hecate-owned chat-session creation path reserves the project-existence check
   through durable creation and ownership linking, including External Agent
