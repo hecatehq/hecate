@@ -71,9 +71,13 @@ test("compare reviewed lessons without sending a chat or keeping test cases", as
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "New teammate conversation" }).click();
-  await page.getByRole("button", { name: "Athena", exact: true }).click();
-  await expect(page.getByText("Personal teammate · Athena · Tools required")).toBeVisible();
+  await page.getByRole("button", { name: "Profiles", exact: true }).click();
+  await page.getByRole("button", { name: "Profile for Athena" }).click();
+  await page
+    .getByRole("dialog", { name: "Profile for Athena" })
+    .getByRole("button", { name: "New conversation" })
+    .click();
+  await expect(page.getByText("Athena · Tools required")).toBeVisible();
   await page.getByRole("button", { name: "Chat settings" }).click();
   await page.getByRole("button", { name: "Work history for Athena" }).press("Enter");
   await page.setViewportSize({ width: 390, height: 844 });

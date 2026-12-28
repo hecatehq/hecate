@@ -1,4 +1,4 @@
-import { type CSSProperties, useId } from "react";
+import { type CSSProperties, useId, useState } from "react";
 import "./TeammateStart.css";
 
 import { type ChatSetupRepairState } from "../../lib/chat-setup-readiness";
@@ -41,6 +41,11 @@ type Props = {
   agentRouteUnavailable: boolean;
   needsFirstConnection: boolean;
   firstConnection?: FirstConnectionActions;
+  modelSetup?: {
+    providerID: string;
+    localApp?: string;
+    onRefresh: () => Promise<void>;
+  };
   agentAdapters: AgentAdapterRecord[];
   selectedAgent?: AgentAdapterRecord;
   selectedAgentUnavailable: boolean;
@@ -76,6 +81,7 @@ export function ChatEmptyState({
   agentRouteUnavailable,
   needsFirstConnection,
   firstConnection,
+  modelSetup,
   agentAdapters,
   selectedAgent,
   selectedAgentUnavailable,
@@ -112,15 +118,31 @@ export function ChatEmptyState({
     ));
   if (firstConnection) {
     return (
-      <div className="teammate-start">
-        <h1 className="teammate-start-title">Choose a teammate</h1>
-        <FirstConnection
+      <section className="teammate-start" aria-label="Connection options">
+        <div className="hecate-greeting">
+          <BrandAvatar brand="hecate" boxed={false} size={64} />
+          <h1 className="teammate-start-title">Hi, I’m Hecate</h1>
+          <p>
+            {isRemoteRuntime
+              ? "Connect a cloud model with tool support to get started."
+              : "Connect a local or cloud model with tool support. I can answer questions, draft files and help with tasks."}
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={firstConnection.busy}
+            onClick={firstConnection.onAddProvider}
+          >
+            <Icon d={Icons.plus} size={15} /> Add provider
+          </button>
+        </div>
+        {providerSetup}
+        <OptionalAgents
           actions={firstConnection}
           agents={agentAdapters}
           remote={isRemoteRuntime}
           onReview={onOpenAgentSetup}
         />
-        {providerSetup}
         <button
           type="button"
           className="btn btn-ghost btn-sm teammate-connections"
@@ -130,7 +152,12 @@ export function ChatEmptyState({
           Open Connections
           <Icon d={Icons.chevR} size={12} />
         </button>
-      </div>
+      </section>
+    );
+  }
+  if (modelSetup) {
+    return (
+      <ModelSetup key={modelSetup.providerID} {...modelSetup} onOpenProviders={onOpenProviders} />
     );
   }
   const hecateModelUnavailable =
@@ -151,7 +178,7 @@ export function ChatEmptyState({
     : needsRoster
       ? "Select New project teammate conversation in the sidebar and choose who starts."
       : newNative
-        ? "Your personal teammate starts in a new, empty workspace with tools on."
+        ? "Hecate starts in a fresh workspace with tools on."
         : sharedWorkspace
           ? "This conversation shares files with earlier work. Previous messages aren’t copied."
           : isProjectTeammate
@@ -210,6 +237,9 @@ export function ChatEmptyState({
   return (
     <div className="teammate-intro">
       <div style={emptyStateHeaderStyle}>
+        {newNative && !needsRoster && !setupRepair && (
+          <BrandAvatar brand="hecate" boxed={false} size={56} />
+        )}
         <h1 className="teammate-start-title">{title}</h1>
         <div style={emptyStateDetailStyle}>{detail}</div>
       </div>
@@ -266,7 +296,53 @@ export function ChatEmptyState({
   );
 }
 
-function FirstConnection({
+function ModelSetup({
+  localApp,
+  onRefresh,
+  onOpenProviders,
+}: NonNullable<Props["modelSetup"]> & { onOpenProviders: () => void }) {
+  const [status, setStatus] = useState<"idle" | "loading" | "empty" | "failed">("idle");
+  const refreshing = status === "loading";
+  async function refresh() {
+    setStatus("loading");
+    try {
+      await onRefresh();
+      setStatus("empty");
+    } catch {
+      setStatus("failed");
+    }
+  }
+
+  return (
+    <div className="teammate-start hecate-greeting">
+      <BrandAvatar brand="hecate" boxed={false} size={64} />
+      <h1 className="teammate-start-title">
+        {localApp ? `Load a model in ${localApp}` : "Hecate needs a model"}
+      </h1>
+      <p>
+        {localApp
+          ? `Start ${localApp} and load a model with tool support, then refresh here.`
+          : "No models are available for this selection. Check your provider’s settings and model access, then refresh here."}
+      </p>
+      <button className="btn btn-primary" type="button" disabled={refreshing} onClick={refresh}>
+        {refreshing ? "Refreshing…" : "Refresh models"}
+      </button>
+      <div role="status">
+        {status === "empty" && <p>No models available yet. Check the provider in Connections.</p>}
+        {status === "failed" && <p>Couldn’t refresh models. Check the connection and try again.</p>}
+      </div>
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm teammate-connections"
+        onClick={onOpenProviders}
+      >
+        Open Connections <Icon d={Icons.chevR} size={12} />
+      </button>
+    </div>
+  );
+}
+
+function OptionalAgents({
   agents,
   actions,
   remote,
@@ -282,32 +358,15 @@ function FirstConnection({
     (agent) =>
       isExternalAgentChoice(agent) && (agent.available || agent.remote_credential_ok === false),
   );
+  if (!detected.length) return null;
   return (
-    <section aria-label="Connection options">
-      <button
-        type="button"
-        className="teammate-choice"
-        aria-label="Add provider"
-        aria-describedby={id}
-        disabled={actions.busy}
-        onClick={actions.onAddProvider}
-      >
-        <span className="teammate-choice-icon">
-          <Icon d={Icons.model} size={18} />
-        </span>
-        <span id={id}>
-          <strong>Personal teammate</strong>
-          <small>
-            {remote ? "Use a cloud model with tools." : "Use a local or cloud model with tools."}
-          </small>
-        </span>
-        <span className="teammate-choice-action">Add provider</span>
-      </button>
-      {detected.length > 0 && (
-        <p className="teammate-choice-caption">
-          {remote ? "Agents on this runtime" : "Installed agents use their own sign-in."}
-        </p>
-      )}
+    <details className="teammate-agents">
+      <summary>Use a coding agent instead</summary>
+      <p>
+        {remote
+          ? "These agents run on the connected runtime."
+          : "Installed agents use their own sign-in and need a folder."}
+      </p>
       {detected.map((agent) => {
         const status = chatAgentOptionStatus(agent.id, agent, actions.agentHealth.get(agent.id));
         const name = agent.name || agent.id;
@@ -339,7 +398,7 @@ function FirstConnection({
           </button>
         );
       })}
-    </section>
+    </details>
   );
 }
 
@@ -652,6 +711,8 @@ function QuickLocalProviderAdd({
         const name = preset?.name || item.name;
         const status = !item.http_available ? "Installed" : shared(item) ? "Responding" : "Running";
         const endpoint = item.base_url || preset?.base_url;
+        const needsModel =
+          item.http_available && !shared(item) && !item.model_count && !item.models?.length;
         return (
           <button
             key={item.preset_id}
@@ -667,6 +728,7 @@ function QuickLocalProviderAdd({
               <strong>{name}</strong>
               <small id={id + item.preset_id}>
                 <span>{status}</span>
+                {needsModel && " · No models reported"}
                 {endpoint && " · " + endpoint}
               </small>
             </span>

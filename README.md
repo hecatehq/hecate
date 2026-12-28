@@ -297,35 +297,35 @@ On first boot, the Teammates workspace opens immediately. If Hecate detects a lo
 such as Ollama or LM Studio, the first-run card can add it in one click. For
 manual setup, open **Connections -> Add provider**.
 
-![Teammates first-run state with detected local providers and one-click setup](docs/screenshots/chat-empty.png)
+![Hecate setup with a model provider button and detected local apps](docs/screenshots/chat-empty.png)
 
-Choose **Add** beside one detected app or **Add provider** to pick another
-model provider. For an installed coding agent, choose **Review**, check the
-executable in **Connections**, then return to **Teammates** and select the
-approved app. It uses its own sign-in and needs a folder.
+Hecate is your default assistant. You can start without creating a teammate,
+selecting a project or choosing a folder.
+
+- Choose **Add** beside a local app or **Add provider** for a local or cloud
+  connection. Pick a model with tool support. If your local app reports no
+  models, load one there and choose **Refresh models** in Hecate.
+- For a separate agent session, expand **Use a coding agent instead**.
+  Choose **Review** to check its identity in **Connections**, then return
+  and select the approved app. Coding agents use their own sign-in and folder.
 
 Cloud providers need an API key. Local providers need a running local server
 URL, usually the preset default. Custom OpenAI-compatible endpoints can be added
 from the same modal when the preset catalog is not enough.
 
-After a provider is saved, Hecate discovers models and the model picker becomes
-routable. The full provider catalog, env bootstrapping, custom-endpoint
-walk-through, and credential rotation live in
-[Providers](docs/operator/providers.md).
+See [Providers](docs/operator/providers.md) for all providers, environment
+variables, custom endpoints and credential rotation.
 
 ### Message a teammate
 
-Open **Teammates → No project** and choose a tool-capable model. With no
-conversation selected, send a message to start with your **Personal teammate**.
-To start over, choose **New personal conversation**. To work with someone
-else, choose **New** beside **Teammates** and pick someone from the
-[teammate directory](docs/operator/projects.md#teammates-and-project-rosters).
-Open **Work policy · Default** to change the optional Personal policy.
-If your selected Personal policy changes, use **Refresh work policies**,
-review the permissions and choose a policy again before sending.
-Hecate starts an empty
-workspace for this conversation. Reopen the same thread to keep working
-with its files, approvals and run history. [How teammate conversations work](docs/runtime/chat-sessions.md#personal-teammate-conversations).
+Send your first message to Hecate in **Teammates → No project**. Try
+“Draft a checklist for my next release.” Reopen that conversation to
+continue with its files, approvals and run history. **New conversation**
+starts fresh. [How conversations work](docs/runtime/chat-sessions.md#personal-teammate-conversations).
+
+To change Hecate’s permissions, open **Work policy · Default** before you
+start. If the policy changes, choose **Refresh work policies**, review the
+permissions and select a policy again.
 
 Use [**Profiles**](docs/runtime/chat-sessions.md#teammate-profiles) to find or
 create a teammate, check their live status and background goals, review lessons
@@ -411,7 +411,7 @@ tool call; `block` refuses actions that would otherwise ask for approval.
 Direct turns have no tool calls to approve. A Chat Work policy may independently
 grant static browser inspection and approved click/wait flows for exact origins,
 with separately granted non-secret text entry and exact-value approval.
-Choose **Personal teammate · Work policy** before starting a personal
+Choose **Hecate · Work policy** before starting a personal
 conversation. Named teammates use their Chat profile. A personal thread keeps
 its original permissions, while a project thread checks the recipient's
 profile on each turn.

@@ -1,4 +1,11 @@
-import { expect, test, mockExecutableTrust, MOCK_TOOL_MODELS } from "./fixtures";
+import {
+  expect,
+  test,
+  mockExecutableTrust,
+  MOCK_TOOL_MODELS,
+  MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+  mockGatewayAPIs,
+} from "./fixtures";
 import type { Page } from "@playwright/test";
 
 // Teammates and Connections share provider setup. Connections also owns removal.
@@ -22,7 +29,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
 
   // Provider setup is available before creating a conversation.
   await expect(page.getByRole("button", { name: "Connect a model" })).toBeVisible();
-  await expect(page.getByText(/Choose a teammate|No model provider configured/)).toBeVisible();
+  await expect(page.getByText(/Hi, I’m Hecate/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Open Connections/i })).toBeVisible();
   await expectComposerNotRunnable(page);
 
@@ -43,7 +50,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   // the first-run provider discovery once configuration exists but no models
   // are routable yet.
   await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
-  await expect(page.getByText(/Choose a teammate|No routable model/)).toBeVisible();
+  await expect(page.getByText(/Load a model in Ollama/)).toBeVisible();
   await expectComposerNotRunnable(page);
 
   // Back to Connections, delete the row.
@@ -60,7 +67,7 @@ test("adding and deleting a provider keeps chat available", async ({ page }) => 
   // Teammates remains available after deleting the only configured provider by
   // returning to the same first-run setup surface.
   await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
-  await expect(page.getByText(/Choose a teammate|No model provider configured/)).toBeVisible();
+  await expect(page.getByText(/Hi, I’m Hecate/)).toBeVisible();
   await expect(page.getByRole("button", { name: /Open Connections/i })).toBeVisible();
   await expectComposerNotRunnable(page);
 });
@@ -86,8 +93,37 @@ test("first-run setup stays reachable on a phone and adds a provider in place", 
   await dialog.getByRole("button", { name: "Add provider", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/teammates$/);
-  await expect(page.getByText("No routable model")).toBeVisible();
+  await expect(page.getByText("Load a model in Ollama")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Connections" })).toBeVisible();
+  const refresh = page.getByRole("button", { name: "Refresh models" });
+  let attempts = 0;
+  await page.route("/v1/models*", (route) => {
+    if (new URL(route.request().url()).searchParams.get("refresh") === "1") {
+      attempts++;
+      if (attempts === 1) return route.fulfill({ status: 503 });
+    }
+    const model = {
+      id: "local-tools",
+      owned_by: "ollama",
+      metadata: {
+        provider: "ollama",
+        provider_kind: "local",
+        capabilities: { tool_calling: "basic", source: "catalog" },
+      },
+    };
+    return route.fulfill({ json: { object: "list", data: attempts >= 3 ? [model] : [] } });
+  });
+  await refresh.click();
+  await expect(page.getByText(/Couldn’t refresh models/)).toBeVisible();
+  await refresh.click();
+  await expect(page.getByText(/No models available yet/)).toBeVisible();
+  await refresh.click();
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(message).toBeFocused();
+  await expect(page.getByRole("button", { name: /Model picker: local-tools/i })).toBeVisible();
+  await page.reload();
+  await expect(message).toBeVisible();
+  expect(attempts).toBe(3);
   expect(sessions).toEqual([]);
 });
 
@@ -124,10 +160,14 @@ test("first-run agent choices lead to the exact app review or folder without lau
     }),
   );
   await page.goto("/teammates");
+  const agents = page.getByText("Use a coding agent instead");
+  await expect(page.getByRole("button", { name: "Review Claude Code" })).toHaveCount(0);
+  await agents.press("Enter");
   await page.getByRole("button", { name: "Review Claude Code" }).click();
   await expectConnectionsWorkspace(page);
   await expect(page.getByTestId("external-agents-adapter-claude_code")).toBeFocused();
   await page.getByRole("link", { name: "Teammates" }).click();
+  await agents.click();
   await page.getByRole("button", { name: "Select Grok Build" }).click();
   await expect(page.getByRole("button", { name: "Choose folder for Grok Build" })).toBeVisible();
   expect(writes).toEqual([]);
@@ -174,4 +214,33 @@ test("saving a tool-capable cloud provider returns to the first message without 
   await page.getByRole("textbox", { name: "Message" }).fill("Help me write a checklist");
   await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
   expect(sessions).toEqual([]);
+});
+
+test("switching away from an empty local provider clears its refresh error without sending", async ({
+  page,
+}) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const gateway = await mockGatewayAPIs(page, {
+    settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
+    models: MOCK_TOOL_MODELS.filter((model) => model.metadata?.provider === "anthropic"),
+  });
+  await page.goto("/teammates");
+  const picker = page.getByRole("button", { name: /Provider picker:/ });
+  await picker.click();
+  await page.getByRole("option", { name: "Ollama" }).click();
+  await expect(page.getByRole("heading", { name: "Load a model in Ollama" })).toBeVisible();
+  await page.route("/v1/models?refresh=1", (route) => route.fulfill({ status: 503 }));
+  await page.getByRole("button", { name: "Refresh models" }).click();
+  await expect(page.getByText(/Couldn’t refresh models/)).toBeVisible();
+  await picker.click();
+  await page.getByRole("option", { name: "OpenAI" }).click();
+  await expect(page.getByRole("heading", { name: "Hecate needs a model" })).toBeVisible();
+  await expect(page.getByText(/Couldn’t refresh models/)).toHaveCount(0);
+  await picker.click();
+  await page.getByRole("option", { name: "Anthropic" }).click();
+  await expect(
+    page.getByRole("button", { name: /Model picker: claude-sonnet-4-6/i }),
+  ).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeEditable();
+  expect(gateway.chatMessagePayloads).toEqual([]);
 });

@@ -7,7 +7,7 @@ import type { ChatSessionSummaryRecord, NewTeammateChat } from "../../types/chat
 import type { TeammateOutcomeTarget } from "../../types/teammate";
 import { EntityIndexList, EntityIndexState } from "../shared/EntityWorkspace";
 import { TeammateExperience } from "../shared/TeammateWorkHistory";
-import { Icon, Icons, Modal } from "../shared/ui";
+import { BrandAvatar, Icon, Icons, Modal } from "../shared/ui";
 import { EmptyProjectRoster } from "./ChatTeammatePicker";
 import { TeammateCurrentWork } from "./TeammateCurrentWork";
 import { TeammateMailbox } from "./TeammateMailbox";
@@ -99,6 +99,18 @@ function ActivityLabel({ activity }: { activity: ReturnType<typeof activityFor> 
   );
 }
 
+function ProfileMark({ choice, size }: { choice: TeammateChoice; size: number }) {
+  return (
+    <span className="teammate-mark" aria-hidden="true">
+      {choice.value === "personal" ? (
+        <BrandAvatar brand="hecate" boxed={false} size={size} />
+      ) : (
+        <Icon d={Icons.user} size={size / 2} />
+      )}
+    </span>
+  );
+}
+
 export function TeammateProfiles(props: Props) {
   const { projectID, personalPolicy, sessions, disabled } = props;
   const live = useTeammateActivity(projectID);
@@ -178,9 +190,7 @@ export function TeammateProfiles(props: Props) {
                 setSelectedID(choice.value);
               }}
             >
-              <span className="teammate-mark" aria-hidden="true">
-                <Icon d={Icons.user} size={15} />
-              </span>
+              <ProfileMark choice={choice} size={28} />
               <span className="teammate-row-label">
                 <bdi>{choice.label}</bdi>
                 <small id={descriptionID + index}>
@@ -356,15 +366,16 @@ function Profile({
       <div className="teammate-profile">
         <section>
           <div className="teammate-identity">
-            <span className="teammate-mark" aria-hidden="true">
-              <Icon d={Icons.user} size={22} />
-            </span>
+            <ProfileMark choice={choice} size={44} />
             <div>
               <h3>
                 <bdi>{choice.label}</bdi>
               </h3>
               <span>
-                <ActivityLabel activity={activity} /> · {projectName || "No project"}
+                <ActivityLabel activity={activity} /> ·{" "}
+                {choice.value === "personal"
+                  ? "Your personal assistant"
+                  : projectName || "No project"}
                 {projectID && choice.roleID && (
                   <ProjectRole projectID={projectID} roleID={choice.roleID} />
                 )}

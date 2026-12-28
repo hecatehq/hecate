@@ -321,7 +321,7 @@ test("workspace navigation keeps the current view visible while the next chunk l
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
   const main = page.getByRole("main");
-  await expect(page.getByText("Choose a teammate")).toBeVisible();
+  await expect(page.getByText("Hi, I’m Hecate")).toBeVisible();
 
   let releaseUsageChunk: (() => void) | null = null;
   const usageChunkRequested = new Promise<void>((resolve) => {
@@ -337,7 +337,7 @@ test("workspace navigation keeps the current view visible while the next chunk l
   await page.locator(".hecate-activitybar [aria-label^='Usage']").click();
   await usageChunkRequested;
 
-  await expect(page.getByText("Choose a teammate")).toBeVisible();
+  await expect(page.getByText("Hi, I’m Hecate")).toBeVisible();
   await expect(page.getByText("Loading workspace…")).toHaveCount(0);
 
   releaseUsageChunk?.();

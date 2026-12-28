@@ -31,8 +31,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function startPersonalConversation(page: Page) {
-  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
-  await expect(page.getByText(/^Personal teammate · Hecate · Tools (on|required)$/)).toBeVisible();
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
+  await expect(page.getByText(/^Hecate · Tools (on|required)$/)).toBeVisible();
 }
 
 async function chooseComposerModel(page: Page, model = "claude-sonnet-4-6") {
@@ -295,8 +295,8 @@ test("empty Teammates workspace explains setup before the first send", async ({ 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
 
-  await expect(page.getByText("Choose a teammate")).toBeVisible();
-  await expect(page.getByText(/Use a local or cloud model with tools/)).toBeVisible();
+  await expect(page.getByText("Hi, I’m Hecate")).toBeVisible();
+  await expect(page.getByText(/Connect a local or cloud model with tool support/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Connect a model" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New Hecate chat" })).toHaveCount(0);
   await page.getByRole("button", { name: "Open Connections" }).click();
@@ -456,34 +456,26 @@ test("New chat keeps an unsent draft on the active empty chat", async ({ page })
   });
 
   await page.locator("textarea").fill("some prior message");
-  await page
-    .getByRole("button", { name: "New personal conversation", exact: true })
-    .evaluate((button) => {
-      (button as HTMLButtonElement).click();
-      (button as HTMLButtonElement).click();
-    });
+  await page.getByRole("button", { name: "New conversation", exact: true }).evaluate((button) => {
+    (button as HTMLButtonElement).click();
+    (button as HTMLButtonElement).click();
+  });
   await expect.poll(() => createStarted).toBe(true);
   await expect.poll(() => createCount).toBe(1);
   await expect(page.getByText("Starting teammate conversation…")).toBeVisible();
   await expect(page.locator("textarea")).toHaveCount(0);
   await expect(page.locator("button[type='submit']")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "New personal conversation", exact: true }),
-  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "New conversation", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Stop active task" })).toHaveCount(0);
   await expect(page.getByText(/Hecate Chat is working/)).toHaveCount(0);
 
   releaseCreate?.();
-  await expect(page.getByRole("link", { name: /Chat Hecate chat, Personal teammate/ })).toHaveCount(
-    2,
-  );
+  await expect(page.getByRole("link", { name: /Chat Hecate chat, Hecate/ })).toHaveCount(2);
   await expect(page.locator("textarea")).toHaveValue("");
   await page.locator('a[href*="chat=chat-e2e-1"]').click();
   await expect(page.locator("textarea")).toHaveValue("some prior message");
   await expect(page.locator("button[type='submit']")).toBeEnabled();
-  await expect(
-    page.getByRole("button", { name: "New personal conversation", exact: true }),
-  ).toBeEnabled();
+  await expect(page.getByRole("button", { name: "New conversation", exact: true })).toBeEnabled();
 });
 
 test("New chat creates an external-agent session with controls before the first prompt", async ({
@@ -646,7 +638,7 @@ test("personal conversations do not inspect or inherit frozen workspace skills",
   expect(inspections).toEqual([]);
 });
 
-test("New personal conversation uses a managed personal teammate even with tools off and no folder", async ({
+test("New conversation uses a managed personal teammate even with tools off and no folder", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -668,7 +660,7 @@ test("New personal conversation uses a managed personal teammate even with tools
   expect(create).not.toHaveProperty("workspace");
   expect(create).not.toHaveProperty("project_id");
   await chooseComposerModel(page);
-  await expect(page.getByText("Personal teammate · Hecate · Tools on")).toBeVisible();
+  await expect(page.getByText("Hecate · Tools on")).toBeVisible();
   await page.getByRole("button", { name: "Chat settings" }).click();
   const settings = page.getByLabel("Chat settings panel");
   await expect(settings.getByText(/Tools are always on/)).toBeVisible();
@@ -793,7 +785,7 @@ test("an unconfirmed personal recipient keeps the draft and files local", async 
   });
   await expect(page.getByRole("button", { name: "Remove notes.md" })).toBeVisible();
   await page.getByRole("button", { name: "Send message" }).click();
-  await expect(page.getByText(/did not confirm your personal teammate/)).toBeVisible();
+  await expect(page.getByText(/did not confirm Hecate/)).toBeVisible();
   await expect(message).toHaveValue("Keep the notes private");
   await expect(page.getByRole("button", { name: "Remove notes.md" })).toBeVisible();
   expect(posts).toEqual(["/hecate/v1/chat/sessions"]);
@@ -825,7 +817,7 @@ test("a teammate never falls back to direct chat for a model without tool suppor
     if (req.method() === "POST" && req.url().endsWith("/messages")) sends.push(req.url());
   });
   await page.goto("/chats");
-  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chat settings" })).toBeVisible();
   await chooseComposerModel(page);
   await expect(page.getByText("Choose a tool-capable model").first()).toBeVisible();
@@ -1187,7 +1179,7 @@ test("New chat falls back to Hecate when the remembered external agent needs set
   await page.waitForSelector(".hecate-activitybar");
 
   const newPersonalConversation = page.getByRole("button", {
-    name: "New personal conversation",
+    name: "New conversation",
     exact: true,
   });
   await expect(newPersonalConversation).toBeVisible();
@@ -1313,7 +1305,6 @@ test("existing chat system prompt editor opens and closes", async ({ page }) => 
 async function startPendingPhoneDraft(page: Page) {
   await openPersonalDraft(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Close teammates sidebar" }).click();
   const composer = page.getByRole("textbox", { name: "Message" });
   await composer.fill("Start a personal conversation");
   const backToChats = page.getByRole("button", { name: "Back to teammates" });
@@ -1695,6 +1686,7 @@ test("keeps the phone composer controls contained when dictation needs setup", a
       value: undefined,
     });
   });
+  await page.getByRole("button", { name: "Back to teammates" }).click();
   await startWithModel(page);
 
   const textarea = page.getByRole("textbox", { name: "Message" });
@@ -1778,6 +1770,7 @@ test("moves focus into and back from a phone replacement panel opened by slash c
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Back to teammates" }).click();
   await startWithModel(page);
 
   const composer = page.getByRole("textbox", { name: "Message" });
@@ -2086,9 +2079,14 @@ for (const start of ["before", "after"] as const) {
     await expect
       .poll(() => created.map((body) => String(body.preset_id)).sort((a, b) => a.localeCompare(b)))
       .toEqual(["lmstudio"]);
-    await expect(page.getByText("No routable model")).toBeVisible();
-    await expect(page.getByText(/refresh Connections after loading a model/)).toBeVisible();
-    await expect(page.getByText("Choose a teammate")).toHaveCount(0);
+    if (start === "before") {
+      await expect(page.getByText("Load a model in LM Studio")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Refresh models" })).toBeEnabled();
+    } else {
+      await expect(page.getByText("No routable model")).toBeVisible();
+      await expect(page.getByText(/refresh Connections after loading a model/)).toBeVisible();
+    }
+    await expect(page.getByText("Hi, I’m Hecate")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add Ollama" })).toHaveCount(0);
   });
 }
@@ -3786,7 +3784,7 @@ test("configured provider with no models shows troubleshooting, not detected-pro
 
   await expect(page.getByText("No routable model")).toBeVisible();
   await expect(page.getByText(/refresh Connections after loading a model/)).toBeVisible();
-  await expect(page.getByText("Choose a teammate")).toHaveCount(0);
+  await expect(page.getByText("Hi, I’m Hecate")).toHaveCount(0);
   await expect(page.getByText("Detected locally")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add Ollama" })).toHaveCount(0);
 });
@@ -3898,7 +3896,7 @@ test("selected-model readiness can switch to the backend-suggested fallback mode
 
   await page.goto("/");
   await page.waitForSelector(".hecate-activitybar");
-  await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
 
   await chooseComposerModel(page, "gpt-4o-mini");
   await expect(page.getByRole("button", { name: /model picker/i })).toContainText("gpt-4o-mini");

@@ -112,7 +112,7 @@ export type ProvidersAndModelsActions = {
   applyAgentAdapterAuthResult: (adapterID: string, authStatus: "ok" | "unauthenticated") => void;
   applyAgentAdapterExecutableTrust: (adapterID: string, trust: AgentAdapterExecutableTrust) => void;
   setAgentAdapterHealthLoading: (adapterID: string, loading: boolean) => void;
-  loadModelCatalog: () => Promise<ModelResponse>;
+  loadModelCatalog: typeof getModels;
   loadAgentAdapterCatalog: () => Promise<AgentAdapterResponse>;
   refreshProviders: () => Promise<void>;
   refreshAgentAdapters: () => Promise<RefreshAgentAdaptersResult>;
@@ -376,10 +376,10 @@ export function ProvidersAndModelsProvider({
     dispatch({ type: "models/set", next });
   }, []);
   const setModels = applyModels;
-  const loadModelCatalog = useCallback(async (): Promise<ModelResponse> => {
+  const loadModelCatalog = useCallback<typeof getModels>(async (options) => {
     const modelsMutationRevisionAtStart = modelsMutationRevisionRef.current;
     const refreshID = ++latestModelsRefreshRef.current;
-    const response = await getModels();
+    const response = await getModels(options);
     if (
       modelsMutationRevisionRef.current === modelsMutationRevisionAtStart &&
       latestModelsRefreshRef.current === refreshID

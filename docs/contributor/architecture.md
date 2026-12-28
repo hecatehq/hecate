@@ -135,7 +135,7 @@ stale-sidecar, and pre-readiness requests fail closed.
 
 ```mermaid
 flowchart LR
-    UI["Teammates · /teammates"] --> Picker["Conversations · No project"]
+    UI["Teammates · /teammates"] --> Picker["Conversations · Hecate by default"]
     Picker --> App["chatapp"]
     UI -->|on demand| Operator["Operator · Profiles"]
     Operator -->|same guarded start| Picker
@@ -234,7 +234,7 @@ storing recipient grants as the session's Work policy.
 flowchart LR
     New["New or first send"] --> Native{"Native?"}
     Native -->|"External Agent"| ACP["Existing ACP setup"]
-    Native -->|"No project"| Personal["Personal teammate or directory pick"]
+    Native -->|"No project"| Personal["Hecate by default · optional Profiles selection"]
     Native -->|"Project"| Roster["Choose current member and revision"]
     Personal --> Create["Create persistent teammate session"]
     Roster --> Create

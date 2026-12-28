@@ -1384,7 +1384,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
       return false;
     params.setNoticeMessage(
       "error",
-      "Open the Personal teammate to review this memory request, or clear it before switching agents.",
+      "Open Hecate to review this memory request, or clear it before switching agents.",
     );
     return true;
   }
@@ -2826,7 +2826,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
               })
             ) {
               throw new Error(
-                "Hecate did not confirm your personal teammate and work policy. Refresh and review the selection. Nothing was sent.",
+                "The runtime did not confirm Hecate and the selected work policy. Refresh and review the selection. Nothing was sent.",
               );
             }
             const tools = created.data.capabilities?.tool_calling;
@@ -3818,7 +3818,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
             !isHecateChatPreset(personalChatPolicy))))
     ) {
       setChatErrorState(
-        new Error("Review the selected work policy before opening the Personal teammate."),
+        new Error("Review the selected work policy before starting a conversation with Hecate."),
       );
       return;
     }

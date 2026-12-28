@@ -1334,7 +1334,7 @@ describe("ConsoleShell navigation", () => {
     // still be queried synchronously.
     expect(screen.getByRole("link", { name: "Teammates" })).toHaveAttribute("href", "/teammates");
     expect(
-      await screen.findByText(/Choose a teammate/i, undefined, { timeout: 30_000 }),
+      await screen.findByText(/Hi, I’m Hecate/i, undefined, { timeout: 30_000 }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/No model providers configured/i)).toBeNull();
     expect(screen.getByRole("button", { name: /Open Connections/i })).toBeInTheDocument();
@@ -2497,7 +2497,7 @@ describe("ConsoleShell navigation", () => {
       }),
     );
 
-    const chatRow = await screen.findByLabelText("Chat Cleanup chat, Hecate");
+    const chatRow = await screen.findByLabelText("Chat Cleanup chat, Hecate (legacy)");
     fireEvent.mouseEnter(chatRow);
     fireEvent.click(screen.getByRole("button", { name: /Delete chat Cleanup chat/i }));
 
@@ -2535,7 +2535,7 @@ describe("ConsoleShell navigation", () => {
       }),
     );
 
-    const chatRow = await screen.findByLabelText("Chat Cleanup chat, Hecate");
+    const chatRow = await screen.findByLabelText("Chat Cleanup chat, Hecate (legacy)");
     fireEvent.mouseEnter(chatRow);
     fireEvent.click(screen.getByRole("button", { name: /Delete chat Cleanup chat/i }));
     fireEvent.click(screen.getByRole("button", { name: /^Delete chat$/i }));
@@ -2589,7 +2589,7 @@ describe("ConsoleShell navigation", () => {
       ),
     );
 
-    const chatRow = await screen.findByLabelText("Chat Cleanup chat, Hecate");
+    const chatRow = await screen.findByLabelText("Chat Cleanup chat, Hecate (legacy)");
     fireEvent.mouseEnter(chatRow);
     const deleteButton = screen.getByRole("button", { name: /Delete chat Cleanup chat/i });
     deleteButton.focus();

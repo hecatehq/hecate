@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
-import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { NewTeammateChat } from "../../types/chat";
 import { EntityIndexGroupLabel } from "../shared/EntityWorkspace";
 import { Icon, Icons } from "../shared/ui";
-import { newTeammateChat, useTeammateDirectory } from "./useChatTeammates";
+import { newTeammateChat, useChatTeammates } from "./useChatTeammates";
 
 export type PickerTrigger = {
   ref: Ref<HTMLButtonElement>;
@@ -16,7 +15,6 @@ export function ChatTeammatePicker({
   disabled,
   projectID,
   workspace,
-  personalPolicy,
   onCreate,
   onOpenProjectRoster,
   renderTrigger,
@@ -24,7 +22,6 @@ export function ChatTeammatePicker({
   disabled: boolean;
   projectID: string;
   workspace: string;
-  personalPolicy?: AgentPresetRecord;
   onCreate: (selection: NewTeammateChat) => void;
   onOpenProjectRoster?: (projectID: string) => void;
   renderTrigger?: (trigger: PickerTrigger) => ReactNode;
@@ -32,7 +29,6 @@ export function ChatTeammatePicker({
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const projectChoices = useRef<HTMLDivElement>(null);
-  const group = projectID ? "Project teammates" : "Teammates";
 
   // Skip the split button's separate agent menu when entering the roster.
   // Focus the container once so late directory results never steal focus.
@@ -48,7 +44,7 @@ export function ChatTeammatePicker({
   return (
     <div
       role="group"
-      aria-label={group}
+      aria-label="Project teammates"
       onKeyDown={(event) => {
         if (open && event.key === "Escape" && !event.defaultPrevented) {
           event.stopPropagation();
@@ -62,15 +58,13 @@ export function ChatTeammatePicker({
         <EntityIndexGroupLabel
           style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}
         >
-          {group}
+          Project teammates
           <button
             ref={trigger}
             type="button"
             className="btn btn-ghost btn-sm"
             aria-expanded={open}
-            aria-label={
-              projectID ? "New project teammate conversation" : "New teammate conversation"
-            }
+            aria-label="New project teammate conversation"
             disabled={disabled}
             onClick={() => setOpen(!open)}
           >
@@ -80,10 +74,10 @@ export function ChatTeammatePicker({
       )}
       {open && (
         <div
-          ref={renderTrigger ? projectChoices : undefined}
-          role={renderTrigger ? "group" : undefined}
-          aria-label={renderTrigger ? "Choose a project teammate" : undefined}
-          tabIndex={renderTrigger ? -1 : undefined}
+          ref={projectChoices}
+          role="group"
+          aria-label="Choose a project teammate"
+          tabIndex={-1}
           style={
             renderTrigger ? { maxHeight: "30dvh", overflowY: "auto", marginTop: 6 } : undefined
           }
@@ -92,7 +86,6 @@ export function ChatTeammatePicker({
             disabled={disabled}
             projectID={projectID}
             workspace={workspace}
-            personalPolicy={personalPolicy}
             onOpenProjectRoster={onOpenProjectRoster}
             onPick={(selection) => {
               close();
@@ -109,28 +102,21 @@ export function TeammateChoices({
   disabled,
   projectID,
   workspace,
-  personalPolicy,
   onOpenProjectRoster,
   onPick,
 }: {
   disabled: boolean;
   projectID: string;
   workspace: string;
-  personalPolicy?: AgentPresetRecord;
   onOpenProjectRoster?: (projectID: string) => void;
   onPick: (selection: NewTeammateChat) => void;
 }) {
-  const {
-    choices: available,
-    failed: loadFailed,
-    loading,
-    refresh,
-  } = useTeammateDirectory(projectID, personalPolicy);
+  const { choices: available, failed: loadFailed, loading, refresh } = useChatTeammates(projectID);
   return (
     <div
       style={{ display: "grid", gap: 2, padding: "0 8px 8px", fontSize: 11, color: "var(--t3)" }}
     >
-      {projectID && available.length > 0 && (
+      {available.length > 0 && (
         <span style={{ overflowWrap: "anywhere", lineHeight: 1.5 }}>
           {workspace ? (
             <>
@@ -143,11 +129,7 @@ export function TeammateChoices({
         </span>
       )}
       {available.some((item) => item.preset) && (
-        <span style={{ lineHeight: 1.5 }}>
-          {projectID
-            ? "Each turn uses the chosen teammate’s profile."
-            : "This chat keeps the profile it starts with."}
-        </span>
+        <span style={{ lineHeight: 1.5 }}>Each turn uses the chosen teammate’s profile.</span>
       )}
       {available.map((choice) => {
         const { value: id, label, disabled: unavailable, detail, preset } = choice;
@@ -190,14 +172,12 @@ export function TeammateChoices({
         <span role="status">Could not load teammates.</span>
       ) : loading ? (
         <span role="status">Loading teammates…</span>
-      ) : projectID && !available.length ? (
+      ) : !available.length ? (
         <EmptyProjectRoster
           projectID={projectID}
           disabled={disabled}
           onOpenProjectRoster={onOpenProjectRoster}
         />
-      ) : !projectID && available.length === 1 ? (
-        <span>No other teammates yet.</span>
       ) : null}
       {(loadFailed || available.some((item) => item.disabled)) && (
         <button

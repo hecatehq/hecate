@@ -40,7 +40,7 @@ async function openNonvisionChat(page: Page, toolsEnabled: boolean) {
   }, toolsEnabled);
   await page.goto("/");
   if (toolsEnabled)
-    await page.getByRole("button", { name: "New personal conversation", exact: true }).click();
+    await page.getByRole("button", { name: "New conversation", exact: true }).click();
   else await page.getByRole("link", { name: /Chat Existing Hecate chat/ }).click();
   const providerPicker = page.getByRole("button", { name: /provider picker/i });
   await providerPicker.click();
@@ -50,10 +50,9 @@ async function openNonvisionChat(page: Page, toolsEnabled: boolean) {
   await page.getByRole("option").filter({ hasText: "gpt-4o" }).first().click();
   await expect(modelPicker).toContainText("gpt-4o");
   await expect(
-    page.getByText(
-      toolsEnabled ? "Personal teammate · Hecate · Tools on" : "Tools off · /tmp/hecate-e2e",
-      { exact: true },
-    ),
+    page.getByText(toolsEnabled ? "Hecate · Tools on" : "Tools off · /tmp/hecate-e2e", {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     page.getByText(

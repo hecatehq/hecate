@@ -380,8 +380,8 @@ export async function getSession(): Promise<SessionResponse> {
   return fetchJSON<SessionResponse>(`${HECATE_API}/whoami`);
 }
 
-export async function getModels(): Promise<ModelResponse> {
-  return fetchJSON<ModelResponse>("/v1/models");
+export async function getModels(options?: { refresh?: boolean }): Promise<ModelResponse> {
+  return fetchJSON<ModelResponse>(options?.refresh ? "/v1/models?refresh=1" : "/v1/models");
 }
 
 // verifyModelToolSupport sends one explicit diagnostic request for a single

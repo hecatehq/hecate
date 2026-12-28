@@ -1800,7 +1800,8 @@ provider allowlists require the exact runtime connection name.
 
 Pass `refresh=true` or `refresh=1` for an explicit operator refresh. Without
 that query parameter, the endpoint keeps normal provider discovery cache
-behavior.
+behavior. **Refresh models** on Hecate’s setup screen uses `refresh=1`.
+It requests the catalog without sending a prompt or running a tool check.
 
 ```json
 GET /v1/models
@@ -5999,8 +6000,9 @@ Use the reserved ID `personal` for Hecate (no directory row), or an ID
 from `GET /hecate/v1/teammates` (`404` if missing). List and detail responses
 include a frozen `teammate` object, e.g. `{"id":"personal","name":"Hecate"}`.
 Omitting `teammate_id` keeps the standard Chat contract for API clients.
-The operator UI explicitly requests `personal` for new native conversations
-outside projects unless you choose another teammate. In projects the UI
+The operator UI displays the built-in assistant as **Hecate**. It requests
+`personal` for new native conversations outside projects unless you choose
+another teammate in **Profiles**. In projects the UI
 requires a roster selection and membership revision. Both paths check the
 returned teammate and workspace mode before sending the first message.
 
