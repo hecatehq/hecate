@@ -439,9 +439,10 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 - Teammates and Tasks intentionally remain separate top-level surfaces but share
   the same master/detail, list-row, header, selection, status, and action
   grammar. Scheduling lives in Task Detail rather than a third Scheduled
-  screen. The Tasks index filters are **All**, **Needs attention** (pending
-  approval, `awaiting_approval`, or failed), **Scheduled** (including paused),
-  and **From chats** (`origin_kind=chat`).
+  screen. The Tasks list offers **All**, **Needs attention** (pending
+  approval, `awaiting_approval` or failed), **Scheduled** (including paused)
+  and **Conversations** (`origin_kind=chat`). On phones and touch screens
+  these choices are in the **All tasks** menu next to **New task**.
 - Some bulk-management flows and deeper side-by-side artifact review are still
   lighter than a mature settings/governance product.
 

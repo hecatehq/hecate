@@ -741,6 +741,31 @@ textarea {
   min-height: 44px;
 }
 
+.task-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 8px 8px;
+}
+.task-list-actions > button {
+  flex: 1;
+  justify-content: center;
+  min-height: 30px;
+}
+.task-list-actions--compact {
+  padding: 6px 12px 12px;
+}
+.task-list-actions--compact > select {
+  flex: 5 1 160px;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+.task-list-actions--compact > button {
+  flex: 1 0 104px;
+  min-height: 44px;
+  font-size: 14px;
+}
 .task-list-open {
   display: none;
 }

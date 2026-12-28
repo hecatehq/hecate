@@ -96,13 +96,13 @@ without collapsing their meanings: Chat detail remains transcript-first, while
 Task detail remains Run-, approval-, artifact-, and schedule-first.
 
 Scheduling stays inside Tasks. The Tasks index offers **All**, **Needs
-attention**, **Scheduled**, and **From chats** filters:
+attention**, **Scheduled**, and **Conversations** filters:
 
 - **Needs attention** includes a pending approval, an `awaiting_approval` Task,
   or a failed Task.
 - **Scheduled** includes every Task with a configured Schedule, including a
   paused Schedule.
-- **From chats** includes Tasks whose `origin_kind` is `chat`.
+- **Conversations** includes Tasks whose `origin_kind` is `chat`.
 
 There is no separate Scheduled screen. A Schedule is created, paused, edited,
 removed, and inspected from its Task. Tasks remains canonical for Run history,
