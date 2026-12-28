@@ -932,6 +932,10 @@ textarea {
     display: none !important;
   }
 
+  .task-list-actions--compact {
+    flex-wrap: nowrap;
+  }
+
   .task-list-open {
     display: inline-flex;
     flex: 0 0 auto;

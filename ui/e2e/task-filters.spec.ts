@@ -22,7 +22,7 @@ test("fits the task filter and new task action on a phone and keeps the filter o
   ]);
   await picker.selectOption("attention");
 
-  for (const width of [390, 320, 296]) {
+  for (const width of [390, 320, 296, 288]) {
     await page.setViewportSize({ width, height: 640 });
     await expect(picker).toBeInViewport({ ratio: 1 });
     await expect(create).toBeInViewport({ ratio: 1 });
