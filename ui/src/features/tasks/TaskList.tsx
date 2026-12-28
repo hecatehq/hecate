@@ -11,6 +11,7 @@ import {
   EntityListRow,
 } from "../shared/EntityWorkspace";
 import { Badge, Icon, Icons } from "../shared/ui";
+import { useMediaQuery } from "../shared/useMediaQuery";
 
 import { taskBadgeProps, taskSource } from "./taskDetailHelpers";
 import {
@@ -47,7 +48,7 @@ const taskFilters: Array<{ id: TaskListFilter; label: string }> = [
   { id: "all", label: "All" },
   { id: "attention", label: "Needs attention" },
   { id: "scheduled", label: "Scheduled" },
-  { id: "chat", label: "From chats" },
+  { id: "chat", label: "Conversations" },
 ];
 
 function taskKindLabel(task: TaskRecord): string {
@@ -82,6 +83,7 @@ export function TaskList({
   emptyMessage = "No Tasks yet. Create one above to start its first Run.",
   reportError,
 }: Props) {
+  const compact = useMediaQuery("(max-width: 720px), (hover: none) and (pointer: coarse)");
   const scheduleFilterUnavailable = scheduleLoadState !== "loaded";
   const effectiveFilter = scheduleLoadState === "error" && filter === "scheduled" ? "all" : filter;
   const scheduleFilterStatus =
@@ -103,19 +105,46 @@ export function TaskList({
         <EntityIndexHeading ref={indexHeadingRef} tabIndex={-1}>
           Tasks{tasks.length > 0 ? ` · ${tasks.length}` : ""}
         </EntityIndexHeading>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 8px 8px" }}>
+        <div
+          className={compact ? "task-list-actions task-list-actions--compact" : "task-list-actions"}
+        >
+          {compact && onFilterChange && (
+            <select
+              className="input"
+              aria-label="Filter tasks"
+              aria-describedby={
+                scheduleFilterUnavailable ? "task-scheduled-filter-status" : undefined
+              }
+              value={effectiveFilter}
+              onChange={(event) => {
+                const choice = taskFilters.find(({ id }) => id === event.currentTarget.value);
+                if (!choice || (choice.id === "scheduled" && scheduleFilterUnavailable)) return;
+                onFilterChange(choice.id);
+              }}
+            >
+              {taskFilters.map(({ id, label }) => (
+                <option
+                  key={id}
+                  value={id}
+                  disabled={id === "scheduled" && scheduleFilterUnavailable}
+                >
+                  {id === "all" ? "All tasks" : label}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             className="btn btn-primary btn-sm"
-            style={{ flex: 1, justifyContent: "center", minHeight: 30 }}
             onClick={onNewTask}
             disabled={newTaskDisabled}
             title={newTaskDisabled ? newTaskDisabledReason : undefined}
             type="button"
           >
+            {compact && <Icon d={Icons.plus} size={16} />}
             New task
           </button>
         </div>
-        {onFilterChange && (
+        {!compact && onFilterChange && (
           <div
             role="group"
             aria-label="Filter tasks"
@@ -149,14 +178,14 @@ export function TaskList({
                 </button>
               );
             })}
-            {scheduleFilterUnavailable && (
-              <span
-                id="task-scheduled-filter-status"
-                style={{ color: "var(--t3)", flexBasis: "100%", fontSize: 9, lineHeight: 1.4 }}
-              >
-                {scheduleFilterStatus}
-              </span>
-            )}
+          </div>
+        )}
+        {onFilterChange && scheduleFilterUnavailable && (
+          <div
+            id="task-scheduled-filter-status"
+            style={{ color: "var(--t2)", padding: "0 12px 8px", fontSize: 12, lineHeight: 1.4 }}
+          >
+            {scheduleFilterStatus}
           </div>
         )}
       </EntityIndexHeader>

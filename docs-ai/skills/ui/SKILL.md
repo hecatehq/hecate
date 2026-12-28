@@ -1106,6 +1106,10 @@ When the Go side adds a required prop (e.g. `streamModelCallCosts`), update the 
 - **`.dropdown-menu` has `left: 0`** baked into the `.dropdown-menu` rule in `styles.css`. When using `useFloatingDropdownStyle` with `align="right"`, the hook explicitly sets `left: "auto"` to override. Don't remove that — without it the dropdown stretches viewport-wide.
 - **Slideover overflow clipping** — dropdowns inside `<NewTaskSlideOver>` get clipped by the slideover's overflow. Always use `useFloatingDropdownStyle` (which uses `position: fixed` to escape) for any dropdown that might appear inside a panel. See `ProviderPicker` / `ModelPicker` in `shared/ui.tsx` for the pattern.
 - **404 on stale task IDs** — `localStorage` may hold a task ID from a prior gateway boot (memory backend resets on restart). `TasksView` drops the dead row from the list and re-loads. Don't propagate the 404 as an error toast.
+- **Task filters** use one native select up to 720 CSS pixels and on
+  touch-primary devices. Keep it alongside **New task** when space allows.
+  Share the same options and schedule readiness with the desktop buttons.
+  Preserve the selected filter across resizes.
 - **Task refresh belongs to the selected task header** — the Tasks list is for
   selection and creation. Keep task/run refresh with the selected task header,
   next to run controls, so it matches Chat and Project header action placement.
