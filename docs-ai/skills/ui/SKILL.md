@@ -760,6 +760,14 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
 
 Default app layout: top-level shell + primary navigation/mode switch + main workspace + optional secondary inspector. Layout primitives over card wrappers.
 
+Keep the bottom bar at 640 CSS pixels and below in sync with the companion
+app. Teammates, Projects and Tasks stay visible alongside More. Reuse the
+same links and navigation guards in the full rail and the More dialog.
+Keep instance switching exclusive to the mobile runtime. Check focus when
+the menu closes or a resize restores the full rail. Theme lives under
+Settings → Appearance. Preserve the local `hecate.theme` values and clear
+the key for System so the pre-paint script and live settings stay in sync.
+
 Cards only when the card itself is the interaction boundary:
 
 - A selectable provider target.

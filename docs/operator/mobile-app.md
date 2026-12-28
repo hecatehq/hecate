@@ -32,8 +32,17 @@ The native shell can:
 - ask Cloud for a short-lived, single-use browser bootstrap; and
 - navigate the app WebView through that bootstrap to the selected Hecate UI,
   where a persistent **Instances** action returns to the chooser. Runtime roots
-  open on Teammates; the phone bar keeps Teammates, Projects, and Tasks primary while
-  Connections, Observability, Usage, Settings, and theme live under **More**.
+  open on Teammates.
+
+The phone app and narrow browser windows share four tabs. Use **Teammates**
+for conversations, **Projects** for shared work and **Tasks** for runs.
+**More** opens Connections, Observability, Usage and Settings. **Inbox**
+stays at the top for approvals. Wider browser windows show the full navigation
+on the left. **Instances** belongs to the mobile app only.
+
+Under **Settings → Appearance**, choose **System**, **Light** or **Dark**.
+System follows your device as it changes. The app or browser remembers
+your choice locally for this Hecate address.
 
 The iOS and Android shells never bundle or start the Go sidecar. Desktop-only
 plugins, menus, updater behavior, workspace launchers, and process controls are

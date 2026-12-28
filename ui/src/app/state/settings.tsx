@@ -14,12 +14,15 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useReducer,
   useRef,
   type ReactNode,
 } from "react";
 
+import { useMediaQuery } from "../../features/shared/useMediaQuery";
+import { usePersistedState } from "../../lib/persistedState";
 import { applyOverride, CoordinatorOverridesContext } from "./coordinators/overrides";
 import type {
   BrowserEvidenceRuntimeReadiness,
@@ -57,7 +60,11 @@ export type SettingsActions = {
   dismissNoticeIfMatching: (notice: NoticeState) => void;
 };
 
+type ThemePreference = "system" | "light" | "dark";
+
 type SettingsContextValue = {
+  theme: ThemePreference;
+  setTheme: (theme: ThemePreference) => void;
   state: SettingsState;
   actions: SettingsActions;
 };
@@ -104,6 +111,20 @@ export function SettingsProvider({
   children: ReactNode;
   initialState?: Partial<SettingsState>;
 }) {
+  // Keep the existing per-device preference in sync with the pre-paint
+  // script in index.html. An absent key follows the system, including live changes.
+  const [theme, setTheme] = usePersistedState<ThemePreference>(
+    "hecate.theme",
+    (raw) => (raw === "light" || raw === "dark" ? raw : null),
+    "system",
+    { shouldRemove: (value) => value === "system" },
+  );
+  const prefersLight = useMediaQuery("(prefers-color-scheme: light)");
+  const resolvedTheme = theme === "system" ? (prefersLight ? "light" : "dark") : theme;
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme;
+  }, [resolvedTheme]);
+
   const [state, dispatch] = useReducer(
     reducer,
     seededState ? { ...initialState, ...seededState } : initialState,
@@ -187,7 +208,10 @@ export function SettingsProvider({
       dismissNoticeIfMatching,
     ],
   );
-  const value = useMemo(() => ({ state, actions }), [state, actions]);
+  const value = useMemo(
+    () => ({ state, actions, theme, setTheme }),
+    [state, actions, theme, setTheme],
+  );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
@@ -198,5 +222,5 @@ export function useSettings(): SettingsContextValue {
     throw new Error("useSettings must be used inside a <SettingsProvider>");
   }
   const overrides = useContext(CoordinatorOverridesContext);
-  return { state: ctx.state, actions: applyOverride(ctx.actions, overrides?.settingsSlice) };
+  return { ...ctx, actions: applyOverride(ctx.actions, overrides?.settingsSlice) };
 }
