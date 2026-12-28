@@ -239,7 +239,10 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   implicit first send start with the Personal teammate outside projects.
   Before the first provider is configured, open the existing provider dialog
   in place on an unscoped Personal draft. Keep setup and repair reachable on
-  phones without creating a conversation. Use the same agent eligibility and
+  phones without creating a conversation. Only add the local app the operator
+  selects. Use normal catalog refresh for routing. Keep the existing composer
+  for first send and surface selected or recovered policies before sending.
+  Use the same agent eligibility and
   launch blockers as the picker. Direct identity review to the matching
   Connections row. Selecting an approved app must never probe or launch it.
   **New project teammate conversation** requires a roster pick. Pass the

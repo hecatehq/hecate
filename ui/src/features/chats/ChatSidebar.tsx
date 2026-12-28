@@ -104,6 +104,7 @@ export function ChatSidebar({
   const chatCreating = chat.state.chatCreating;
   const recoverableComposerDraft = chat.state.recoverableComposerDraft;
   const activeRecoverableComposerDraftID = chat.state.activeRecoverableComposerDraftID;
+  const [showPolicyOptions, setShowPolicyOptions] = useState(false);
   const policySelectRef = useRef<HTMLSelectElement>(null);
   const [policyChange, setPolicyChange] = useState<{
     draft: NonNullable<typeof recoverableComposerDraft>;
@@ -127,7 +128,10 @@ export function ChatSidebar({
   const newHecatePresetID = selectedHecatePreset?.id ?? "";
   const hecatePresetsLoadRef = useRef<Promise<void> | null>(null);
   const deleteChatPendingRef = useRef(false);
-  const chatSearchInputRef = useRef<HTMLInputElement>(null);
+  const deleteReturnFocus = useRef<HTMLElement | null>(null);
+  function setDeleteReturnFocus(node: HTMLElement | null) {
+    deleteReturnFocus.current = node;
+  }
   const newChatPolicySelectID = useId();
   const newChatPolicySummaryID = useId();
   const policyStatusID = useId();
@@ -179,6 +183,7 @@ export function ChatSidebar({
   );
   const sessions = [...cleanupRecoverySessions, ...serverSessions];
   const projectSessions = filterSidebarSessionsByProject(sessions, projects.activeProjectID);
+  const showSearch = sessions.length > 0 || Boolean(sidebarQuery);
   const filteredSessions = filterSidebarSessions(projectSessions, sidebarQuery);
   const groupedSessions = groupSidebarSessions(
     filteredSessions.filter((session) => !session.teammate),
@@ -235,6 +240,7 @@ export function ChatSidebar({
   const connectPersonal = personalLaunch && onAddProvider;
   const showPersonalPolicy =
     personalLaunch && (!connectPersonal || selectedHecatePreset || recoverableComposerDraft);
+  const policyNeedsReview = Boolean(selectedHecatePreset || recoverableComposerDraft);
   const workspaceRequiredForNewChat = newChatAgentID !== "hecate" && !workspaceForNewChat;
   const projectRepair =
     workspaceRequiredForNewChat && projects.activeProjectID
@@ -492,28 +498,35 @@ export function ChatSidebar({
           }}
         />
         <EntityIndexHeader style={{ maxHeight: "60%", overflowY: "auto" }}>
-          <div className="chat-sidebar-heading-row">
-            <EntityIndexHeading style={{ flex: 1, minWidth: 0 }}>
-              Teammates
-              {!profiles && projectSessions.length > 0
-                ? ` · ${filteredSessions.length}${filteredSessions.length === projectSessions.length ? "" : `/${projectSessions.length}`}`
-                : ""}
-            </EntityIndexHeading>
-            {onClose && (
-              <button
-                aria-label="Close teammates sidebar"
-                className="btn btn-ghost btn-sm chat-sidebar-close"
-                onClick={onClose}
-                ref={closeButtonRef}
-                title="Return to conversation"
-                type="button"
-              >
-                <Icon d={Icons.chevL} size={13} />
-              </button>
-            )}
-          </div>
+          {(onClose || projectSessions.length > 0) && (
+            <div className="chat-sidebar-heading-row">
+              <EntityIndexHeading style={{ flex: 1, minWidth: 0 }}>
+                Teammates
+                {!profiles && projectSessions.length > 0
+                  ? ` · ${filteredSessions.length}${filteredSessions.length === projectSessions.length ? "" : `/${projectSessions.length}`}`
+                  : ""}
+              </EntityIndexHeading>
+              {onClose && (
+                <button
+                  aria-label="Close teammates sidebar"
+                  className="btn btn-ghost btn-sm chat-sidebar-close"
+                  onClick={onClose}
+                  ref={closeButtonRef}
+                  title="Return to conversation"
+                  type="button"
+                >
+                  <Icon d={Icons.chevL} size={13} />
+                </button>
+              )}
+            </div>
+          )}
           <div className="teammate-sections" role="group" aria-label="Teammate views">
-            <button type="button" aria-pressed={!profiles} onClick={() => setProfiles(false)}>
+            <button
+              type="button"
+              ref={showSearch ? undefined : setDeleteReturnFocus}
+              aria-pressed={!profiles}
+              onClick={() => setProfiles(false)}
+            >
               Conversations
             </button>
             <button type="button" aria-pressed={profiles} onClick={() => setProfiles(true)}>
@@ -536,7 +549,19 @@ export function ChatSidebar({
                 ) : (
                   newChatButton()
                 )}
-                {showPersonalPolicy && (
+                {showPersonalPolicy && !policyNeedsReview && (
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    type="button"
+                    style={{ color: "var(--t2)", marginTop: 4, paddingLeft: 2 }}
+                    onClick={() => setShowPolicyOptions(!showPolicyOptions)}
+                    aria-expanded={showPolicyOptions}
+                  >
+                    <Icon d={showPolicyOptions ? Icons.chevD : Icons.chevR} size={12} />
+                    Work policy · Default
+                  </button>
+                )}
+                {showPersonalPolicy && (showPolicyOptions || policyNeedsReview) && (
                   <div
                     style={{
                       display: "grid",
@@ -673,17 +698,19 @@ export function ChatSidebar({
                   </div>
                 )}
               </div>
-              <div style={{ padding: "4px 8px 8px" }}>
-                <input
-                  aria-label="Search conversations"
-                  className="input"
-                  onChange={(e) => setSidebarQuery(e.target.value)}
-                  placeholder="Search conversations"
-                  ref={chatSearchInputRef}
-                  style={{ height: 28, fontSize: 12, padding: "0 8px" }}
-                  value={sidebarQuery}
-                />
-              </div>
+              {showSearch && (
+                <div style={{ padding: "4px 8px 8px" }}>
+                  <input
+                    aria-label="Search conversations"
+                    className="input"
+                    onChange={(e) => setSidebarQuery(e.target.value)}
+                    placeholder="Search conversations"
+                    ref={setDeleteReturnFocus}
+                    style={{ height: 28, fontSize: 12, padding: "0 8px" }}
+                    value={sidebarQuery}
+                  />
+                </div>
+              )}
             </>
           )}
         </EntityIndexHeader>
@@ -872,10 +899,9 @@ export function ChatSidebar({
                               display: "flex",
                               alignItems: "center",
                               gap: 6,
-                              fontSize: 10,
-                              color: "var(--t3)",
-                              marginTop: 1,
-                              fontFamily: "var(--font-mono)",
+                              fontSize: 11,
+                              color: "var(--t2)",
+                              marginTop: 2,
                             }}
                           >
                             {s.agent_brand && (
@@ -888,7 +914,7 @@ export function ChatSidebar({
                                 style={{ flexShrink: 0 }}
                               />
                             )}
-                            {s.teammate && (
+                            {s.agent_label && (
                               <span
                                 title={s.agent_label}
                                 style={{
@@ -900,15 +926,12 @@ export function ChatSidebar({
                                 {s.agent_label}
                               </span>
                             )}
-                            <span style={{ flexShrink: 0 }}>
-                              {sidebarSessionIsDraft(s) ? "draft" : `${s.message_count} msg`}
-                            </span>
-                            {!sidebarSessionIsDraft(s) && s.status_label && (
-                              <>
-                                <span style={{ color: "var(--t4)" }}>·</span>
-                                <span>{s.status_label}</span>
-                              </>
-                            )}
+                            {sidebarSessionIsDraft(s) ? (
+                              <span>draft</span>
+                            ) : s.status_label &&
+                              !["idle", "completed"].includes(s.status_label) ? (
+                              <span style={{ flexShrink: 0 }}>{s.status_label}</span>
+                            ) : null}
                           </div>
                         </>
                       )}
@@ -917,13 +940,11 @@ export function ChatSidebar({
                 })}
               </div>
             ))}
-            {projectSessions.length === 0 && (
+            {projectSessions.length === 0 && (sessions.length > 0 || projects.activeProjectID) && (
               <EntityIndexState style={{ padding: "16px 12px" }}>
-                {sessions.length === 0
-                  ? "No conversations yet"
-                  : projects.activeProjectID
-                    ? "No conversations in this project yet"
-                    : "No conversations outside projects yet"}
+                {projects.activeProjectID
+                  ? "No conversations in this project yet"
+                  : "No conversations outside projects yet"}
               </EntityIndexState>
             )}
             {projectSessions.length > 0 && filteredSessions.length === 0 && (
@@ -982,7 +1003,7 @@ export function ChatSidebar({
           }
           pending={deleteChatPending}
           confirmDisabled={workspaceMutationPending || cancellingSessionID === pendingDeleteChat.id}
-          returnFocusRef={chatSearchInputRef}
+          returnFocusRef={deleteReturnFocus}
           onClose={() => {
             if (!deleteChatPendingRef.current) setDeleteChatID(null);
           }}

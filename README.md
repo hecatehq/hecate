@@ -299,8 +299,8 @@ manual setup, open **Connections -> Add provider**.
 
 ![Teammates first-run state with detected local providers and one-click setup](docs/screenshots/chat-empty.png)
 
-You can also choose **Add provider** directly in **Teammates** to stay on
-the same screen. For an installed coding agent, choose **Review**, check the
+Choose **Add** beside one detected app or **Add provider** to pick another
+model provider. For an installed coding agent, choose **Review**, check the
 executable in **Connections**, then return to **Teammates** and select the
 approved app. It uses its own sign-in and needs a folder.
 
@@ -320,6 +320,7 @@ conversation selected, send a message to start with your **Personal teammate**.
 To start over, choose **New personal conversation**. To work with someone
 else, choose **New** beside **Teammates** and pick someone from the
 [teammate directory](docs/operator/projects.md#teammates-and-project-rosters).
+Open **Work policy · Default** to change the optional Personal policy.
 If your selected Personal policy changes, use **Refresh work policies**,
 review the permissions and choose a policy again before sending.
 Hecate starts an empty

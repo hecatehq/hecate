@@ -1159,8 +1159,7 @@ Hecate Chat can opt a session into RTK command-output compaction from
 the chat settings panel. The setting is off by default. Hecate only
 discovers RTK with `exec.LookPath("rtk")`, so the `rtk` binary must be
 visible in the gateway process `PATH`; `/hecate/v1/system/stats` then
-reports `rtk_available=true` plus `rtk_path`, and the UI suggests
-enabling compact command output during new-chat onboarding. When enabled
+reports `rtk_available=true` plus `rtk_path`. When enabled
 for that chat, shell/git tool subprocesses launch as
 `rtk sh -lc <command>` after policy validation; the same sandbox wrapper,
 environment sanitisation, output caps, and timeouts still apply. Task

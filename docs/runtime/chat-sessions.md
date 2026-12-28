@@ -85,7 +85,9 @@ missing, restore it or start fresh.
 
 ## Personal teammate conversations
 
-On a fresh runtime, **Add provider** opens setup directly in **Teammates**.
+On a fresh runtime, choose **Add** next to one detected local app or
+**Add provider** to open setup directly in **Teammates**. If several apps
+share an endpoint, choose the one you started.
 Choose a local or cloud provider with a tool-capable model. Saving the
 connection leaves you in Teammates without sending a message. If no model is
 available, load one in the provider app and refresh **Connections**.
@@ -95,7 +97,8 @@ Close the sidebar to return to setup.
 In **Teammates**, select **No project** and choose **Hecate** in the agent
 menu. With no conversation selected, send your first message to start with
 the **Personal teammate**. You can also choose **New personal conversation**.
-Both paths use **Personal teammate · Work policy**. Use **New** beside **Teammates** to
+Expand **Work policy · Default** to change the Personal work policy for either
+path. Use **New** beside **Teammates** to
 pick someone from the [teammate directory](../operator/projects.md#teammates-and-project-rosters)
 instead. A named teammate uses their own profile, not the personal selection.
 Check any **Chat profile** shown beside a name and choose a model that
@@ -1460,7 +1463,7 @@ Hecate task runtime. If tools are on but the selected model is known not to
 support tool-calling, Hecate keeps the chat usable by sending the turn as direct
 model chat and showing that state in the chat header. Compact command output is
 per-chat RTK support. It is off by default; if `rtk` is installed in the
-gateway process `PATH`, Hecate suggests enabling it during new-chat onboarding.
+gateway process `PATH`, you can enable it in the conversation settings.
 When enabled, future shell/git tool calls in task-backed turns launch as
 `rtk sh -lc <command>`. Hecate still performs its own approval, policy,
 sandbox, timeout, and output-limit checks; RTK only changes the command output
