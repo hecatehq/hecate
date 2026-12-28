@@ -2,7 +2,7 @@
 
 All chat persistence in Hecate today goes through chat sessions under
 `/hecate/v1/chat/sessions`. The same store backs two session-owner categories
-in the Teammates workspace: Hecate-owned chats and supervised External Agent
+in the Teammates workspace: Hecate-owned chats and supervised coding agent
 sessions (Codex, Claude Code, Grok Build, Gemini CLI, or legacy Cursor Agent).
 Hecate-owned chats can contain
 direct-model turns and task-backed tools-on turns with a backing `agent_loop` task — see
@@ -535,7 +535,7 @@ The Teammates workspace has one shell and an agent picker. **Hecate** starts
 teammate conversations. Existing ordinary sessions and those created by API
 clients without a teammate keep the tools toggle and direct-model behavior.
 Codex, Claude Code, Gemini CLI, legacy Cursor Agent, and Grok Build entries in the same picker
-create **External Agent** sessions.
+create **Coding agent** sessions.
 
 For the Personal teammate the operator may choose a tools-enabled Agent Preset
 whose `surface` is `hecate_chat` or `any`. Hecate stores a narrow immutable
@@ -1617,7 +1617,7 @@ instead of split across two execution-mode values:
   for UI routing. `run_id` remains exclusively the backing Task Run identity
   on task-backed messages.
 
-- **External Agent** sessions map one chat session to one supervised ACP
+- **Coding agent** sessions map one chat session to one supervised ACP
   session such as Codex, Claude Code, Gemini CLI, or Grok Build. Composer
   controls may be ACP-owned session options or Hecate-managed launch options;
   they stay separate from Hecate provider/model routing.
