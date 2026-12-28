@@ -557,14 +557,28 @@ from the full capture script:
   Include approved agents and an unapproved Gemini CLI with launcher-only
   coverage. Capture the greeting with **Coding agent**, **Cloud model** and
   **Local model** visible. Open **Coding agent** and verify that **Select**
-  and **Review** match the app identities.
+  and **Review** match the app identities. Save the expanded list as
+  `choose-coding-agent.png`.
   Leave approval pending and keep the warning and **Approve app** visible
   in the Connections screenshot.
 
-Stage images separately and inspect them before replacing files. Mirror
-`chat-workspace-diff.png` and `chat-agent-approval.png` in
-`website/public/product/` as `chat-workspace-diff.png` and
-`approval-required.png` respectively.
+For the narrow browser examples, set a 390 × 844 viewport on the local
+welcome screen. Capture `teammates-mobile.png`, then open **More** for
+`more-mobile.png`. Use a local fixture because remote sessions have
+different model discovery options.
+
+Use the task and run URL for `tasks.png`. Verify that the Git error, model
+call count and run timeline are visible. Capture `projects.png` on Overview
+with the review waiting, and `observe.png` after selecting a request.
+
+Stage images separately and inspect them before replacing files. Copy these
+files from `docs/screenshots/` into `website/public/product/` after optimization.
+
+| Documentation             | Website                   |
+| ------------------------- | ------------------------- |
+| `chat-workspace-diff.png` | `chat-workspace-diff.png` |
+| `chat-agent-approval.png` | `approval-required.png`   |
+| `observe.png`             | `observe.png`             |
 
 Use the full capture only with disposable dev data. **It stops processes on
 port 8765 and resets dev state.** It also seeds the gateway and can send a

@@ -360,8 +360,10 @@ path is found, the app is **Available** but requires explicit identity approval
 before Hecate may run it. This passive result does not claim that its account,
 version, ACP implementation, publisher, or behavior is trustworthy.
 
-**New chat** is the real-session boundary after approval: Hecate resolves and
-revalidates the executable, performs ACP `Initialize`, and creates the session.
+After approval, choose **Send** during setup or use the sidebar action
+for your agent, such as **New Claude Code chat**. The sidebar action
+prepares a session without sending your draft. Both paths revalidate the
+executable, perform ACP `Initialize` and create the session.
 Direct ACP peers start during that setup; embedded bridges may run bounded
 provider discovery without sending a prompt. In particular, the Claude bridge
 can start a short-lived `--bare` command-catalog process during session setup.
@@ -514,6 +516,12 @@ agent runtime, while authentication and billing stay with the provider.
 
 ## Quick start from the operator UI
 
+Choose **Select** for an available app. **Review** opens its setup in
+Connections if it needs attention. Neither action sends a prompt. Your
+first message can incur charges on the agent’s account.
+
+![Coding agent setup with two approved apps and Gemini CLI awaiting review](../screenshots/choose-coding-agent.png)
+
 1. On a fresh install, open **Teammates → Coding agent**. Choose **Review**
    beside the app to open **Connections → Coding agents**. Check the app’s
    path, fingerprint and launcher coverage before choosing **Approve app**.
@@ -583,10 +591,10 @@ agent runtime, while authentication and billing stay with the provider.
    previous check issue, open **Connections**. Review and approve the current
    executable identity, then use **Check** after fixing setup. A check opens a
    temporary ACP session and may execute the selected app to
-   classify common auth, billing/subscription, version, and launch failures. It
-   is a troubleshooting tool, not a prerequisite for **New chat** or the first
-   message, and not a security verification of the executable.
-8. Send a small smoke prompt:
+   diagnose sign-in, subscription, version or startup problems. You can
+   start a session and send a message without running **Check**. A successful
+   check does not establish that the app is safe.
+8. For example, in a Git repository, ask the agent to summarize your edits.
 
    ```text
    Show me git status and summarize what changed.
@@ -779,7 +787,7 @@ Use this order when launching or troubleshooting:
 2. **Approve** — review the current canonical path, SHA-256, coverage, and any
    launcher chain in Connections, then approve that exact identity. A changed
    identity must be reviewed and approved again.
-3. **New chat** — Hecate resolves and revalidates the current executable, performs ACP
+3. **Start a session** — Hecate revalidates the current executable, performs ACP
    `Initialize`, and opens the real session. Direct ACP peers start during this
    setup. Embedded bridges may run bounded provider discovery while deferring
    their prompt-serving vendor invocation and prompt-time auth result until the
@@ -880,9 +888,11 @@ environment that starts Hecate.
    just dev
    ```
 
-2. Open **Teammates → Conversations** and expand the agent picker.
+2. Open **Teammates → Coding agent** during setup. If you have already
+   connected a model, use the new conversation menu in the sidebar.
 
-3. Choose an available coding agent, such as **Grok Build**.
+3. Pick an available app, such as **Grok Build**. If it needs approval,
+   [review the executable](#executable-identity-approval) first.
 
 4. Choose a workspace directory from the folder button. If the native folder
    dialog is not available, Hecate falls back to a manual path entry. Hecate
