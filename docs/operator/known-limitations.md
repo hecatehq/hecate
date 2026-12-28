@@ -52,7 +52,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 - Provider cost is shown only when it is known from provider-reported fields or
   agent-reported usage. Treat it as operator visibility, not billing
   enforcement.
-- External Agent sessions often run through the agent's own subscription or
+- Coding agent sessions often run through the agent's own subscription or
   account. Hecate labels those values as agent-reported and does not enforce
   external spend.
 - Local models report tokens when the runtime provides them; host, GPU, and
@@ -129,7 +129,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   gate. `inherit` and `allow` add no gate and cannot weaken a stricter policy.
   This snapshot does not change pre-execution gates. Tools-on Hecate Chat
   backing Tasks use the explicit approval posture frozen with a new Chat;
-  legacy Chat snapshots without it keep runtime defaults. External Agents, QA,
+  legacy Chat snapshots without it keep runtime defaults. Coding agents, QA,
   and Tasks without the snapshot do not use this layer.
   Tools-disabled Tasks run as supervised model-only Tasks: they expose no native
   or MCP tools, start no MCP host, and reject unexpected tool calls before
@@ -172,7 +172,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   chats and absent legacy grants remain unchanged. `browser_allowed` independently grants
   script-disabled static evidence; `browser_interactions_allowed` grants one
   fully declared approval-bound accessibility flow. Enabling either does not
-  enable the other. Tools-off Chat, External Agent sessions, QA, non-preset
+  enable the other. Tools-off Chat, coding agent sessions, QA, non-preset
   Tasks, and remote runtime receive neither tool.
 - Every `browser_flow` contains 1–6 exact accessibility `click` / `wait_for`
   actions, optionally `fill_text` with the separate immutable
@@ -223,16 +223,22 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   broad tool marketplaces remain out of scope for the current alpha. Design
   notes live in `docs/design/proposals/plugin-architecture.md`.
 
-## Hecate Chat
+## Teammate conversations and existing chats
 
-- Hecate Chat can mix tools-off direct model turns and tools-on task-backed
-  turns in one transcript. Message-level runtime snapshots are
+- **Coding agent** uses the app’s credentials and a folder you choose.
+  It does not configure a model for Hecate Tasks or teammates. For those,
+  choose **Cloud model** or **Local model** and select a model with tool support.
+- New native conversations in **Teammates** run as Tasks in a managed
+  workspace. Outside projects, Hecate is the default assistant and
+  **Profiles** offers other teammates. Inside a project, choose a roster
+  member. Existing non-teammate Hecate sessions
+  can mix direct model turns and task-backed turns. Message-level runtime snapshots are
   persisted so old turns keep their original provider/model/task context even
   when the header selection changes later.
 - Only one task-backed segment can be active in a Hecate Chat session at a time.
   **Send now** can add text guidance to a queued/running native loop at its next
   safe boundary, without creating another turn. It does not interrupt current
-  operations. Direct-model/External Agent/QA turns and approval pauses do not
+  operations. Direct model, coding agent and QA turns and approval pauses do not
   support it; files must use a subsequent turn. Delivery status remains visible
   in run activity. See [live guidance](../runtime/agent-runtime.md#live-guidance).
   The HTTP API rejects new turns with `409 chat.agent_session_busy` while
@@ -250,15 +256,13 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   yet quiesce every background writer. Stop the runtime before following the
   deployment-specific data-directory reset procedure; restart a memory-backed
   runtime to clear its state.
-- Tools-on Hecate Chat needs a model known to support tools
-  (`tool_calling="basic"` or `parallel`). If the selected model is unknown or
-  explicitly does not support tools, the operator UI keeps the transcript
-  usable by sending the next prompt as a direct model turn and showing a
-  capability repair hint. Ollama models can be enriched from their native
-  capability metadata; generic OpenAI-compatible local models often remain
-  `unknown` until the provider reports richer metadata.
+- A teammate requires a tool-capable model (`tool_calling="basic"` or
+  `parallel`). If tool support is unknown, choose a supported model or
+  [verify the model in Connections](providers.md#verify-model-tool-support). Verification sends a
+  request that may incur a charge. Only non-teammate Hecate sessions can fall
+  back to a direct model turn.
 - File attachments are available for Hecate-owned turns with tools on or
-  off, and for External Agent turns. Native Chat accepts UTF-8 text/code files
+  off, and for coding agent turns. Native Chat accepts UTF-8 text/code files
   (5 MiB each, 12 MiB total per message) and
   PNG/JPEG/WebP images. Only images require confirmed model image capability.
   Invalid UTF-8 and binary documents are rejected; PDF/DOCX extraction, OCR,
@@ -274,8 +278,8 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   in conversation artifacts rather than persisting raw private read results.
   Model-generated answers, search queries, and other tool arguments may quote
   file contents and follow ordinary task persistence; this is not a DLP boundary.
-  External Agents accept up to four non-empty files of any type within the same
-  5 MiB per-file and 12 MiB combined limits. Two file-bearing External turns
+  Coding agents accept up to four non-empty files of any type within the same
+  5 MiB per-file and 12 MiB combined limits. Two file-bearing coding agent turns
   may run concurrently per Hecate process; later file turns receive a typed
   retryable `429`, while text-only turns remain available. Message
   submission accepts a session-scoped `client_request_id`, and the operator UI
@@ -301,7 +305,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   tool/write/network posture, and additive mid-loop approval posture to
   tools-on backing Tasks, but deliberately does not inherit project
   memory/source policy, skills, MCP selection, or
-  External Agent options. It freezes independent browser grants and exact
+  coding agent options. It freezes independent browser grants and exact
   origins for tools-on backing Tasks, with the same local-runtime and mandatory
   per-call approval limits as standalone browser tools. Standalone native Tasks freeze the
   policy's execution, route-hint, instruction, tools, write, network, approval,
@@ -311,26 +315,29 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   creating standard agent-loop Tasks can explicitly select bounded workspace
   `SKILL.md` files. This opt-in freezes selected bytes
   for model requests; it is not a skill installer, plugin system, implicit
-  role/preset activation, script runner, or permission grant. External Agents
+  role/preset activation, script runner, or permission grant. Coding agents
   retain their own skill-loading behavior. Native
   project assignments can include bounded project memory and portable
   `AGENTS.md` workspace-instruction bodies
   when the resolved Work policy explicitly asks for inclusion. Broader
-  prompt-content policy for chats, external-agent starts, host-specific guidance
+  prompt-content policy for chats, coding agent launches, host-specific guidance
   files, and arbitrary project source documents is still beta-hardening work.
   Tools-on chat still uses the selected workspace with the current chat runtime
   posture.
-- Tasks remains canonical for full run history, retry/resume, artifacts, and
-  patch review. The conversation shows key run activity and approval
-  controls, but it is not a replacement for every Task Detail inspection flow.
+- Open **Tasks** for full run history, artifacts, and patch review. To retry
+  or continue a teammate's work, send a new message in the original conversation.
+  Task-level retry and resume are disabled for these runs because several Tasks
+  can share the same files.
 
-## External Agents
+<a id="external-agents"></a>
 
-- Codex, Claude Code, Grok Build, and legacy Cursor Agent run as trusted local subprocesses in the
+## Coding agents
+
+- Codex, Claude Code, Grok Build, Gemini CLI, and legacy Cursor Agent run as trusted local subprocesses in the
   selected workspace. Hecate supervises lifecycle, approvals, timeouts,
   diagnostics, and Git diff capture, but it does not sandbox those agents or
   own their internal runtime loops.
-- Once its user message and running assistant are durable, an External Agent
+- Once its user message and running assistant are durable, a coding agent
   turn continues if the originating browser/webview or HTTP connection closes.
   Use **Stop** when it must not keep modifying the workspace. Runtime shutdown,
   including native desktop app Quit—but not merely closing its main window—
@@ -338,7 +345,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   in-flight turn; startup reconciliation
   marks its running assistant interrupted, although a later prompt may restore
   the stored native ACP session where supported.
-- External Agent apps require an explicit executable-identity approval per
+- Coding agents require an explicit executable-identity approval per
   runtime host and adapter. Passive discovery measures the canonical path and
   SHA-256 without execution; checks, auth/logout, diagnostics, session startup,
   and deferred embedded-provider launches revalidate the approved identity at
@@ -349,12 +356,12 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   The final launch still uses a filesystem path, so a same-user process can in
   principle swap it after measurement and before OS exec. Revocation blocks
   future launches but does not terminate an already-running direct ACP peer.
-- On Windows, every external agent currently requires a native `.exe`. Hecate
+- On Windows, every coding agent currently requires a native `.exe`. Hecate
   rejects `.cmd`, `.bat`, `.ps1`, and other launcher forms rather than invoking
   a command shell and trusting an unmeasured wrapper/interpreter chain. Native
   direct peers are assigned to a kill-on-close Job Object before they run. Legacy
   Cursor installations with only a `.cmd` wrapper remain unsupported.
-- External Agent resource-link file input requires a trusted temporary
+- Coding agent resource-link file input requires a trusted temporary
   filesystem path. macOS rejects any non-local mount in the canonical temporary
   path or its ancestors. Linux accepts only ext2/3/4, XFS, Btrfs, tmpfs,
   overlayfs, ramfs, or F2FS and rejects every other model, including NFS,
@@ -376,7 +383,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   use each agent's own login/status flow when credentials expire.
 - Cached check results and readiness fixtures are advisory only. They can force
   status indicators in Connections and Teammates for UI testing, but they neither
-  authorize nor block a later launch. Real External Agent chats re-resolve and
+  authorize nor block a later launch. Real coding agent chats re-resolve and
   revalidate the approved executable and require the underlying CLI and ACP
   adapter to start successfully. Missing, rejected, unapproved, changed, or
   unmeasurable executables and absent required remote credentials remain actual
@@ -427,7 +434,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 ## Operator UI
 
 - The operator UI is usable for the main alpha workflows: provider setup,
-  Teammates for conversations and External Agent sessions, request inspection, usage,
+  Teammates for conversations and coding agent sessions, request inspection, usage,
   task approvals, and task-run debugging.
 - Teammates and Tasks intentionally remain separate top-level surfaces but share
   the same master/detail, list-row, header, selection, status, and action

@@ -204,8 +204,8 @@ const docsWorkspaceDiffFiles = [
   {
     path: "ui/src/features/chats/ChatWorkspaceChangesPanel.tsx",
     status: "modified",
-    additions: 18,
-    deletions: 4,
+    additions: 14,
+    deletions: 2,
   },
 ];
 
@@ -215,7 +215,7 @@ const docsWorkspaceDiffByPath: Record<string, string> = {
     "index 1a2b3c4..5d6e7f8 100644\n" +
     "--- a/docs/runtime-api.md\n" +
     "+++ b/docs/runtime-api.md\n" +
-    "@@ -42,7 +42,11 @@ Chat sessions keep operator-visible state.\n" +
+    "@@ -42,3 +42,7 @@ Chat sessions keep operator-visible state.\n" +
     " The transcript stores user and assistant turns.\n" +
     "-Changed files are shown inside the assistant message.\n" +
     "+Workspace changes are session context, not just transcript text.\n" +
@@ -229,7 +229,7 @@ const docsWorkspaceDiffByPath: Record<string, string> = {
     "index 7b4d8fe..91bc4aa 100644\n" +
     "--- a/ui/src/features/chats/ChatWorkspaceChangesPanel.tsx\n" +
     "+++ b/ui/src/features/chats/ChatWorkspaceChangesPanel.tsx\n" +
-    "@@ -118,10 +118,24 @@ function WorkspaceDiffPanel() {\n" +
+    "@@ -118,6 +118,18 @@ function WorkspaceDiffPanel() {\n" +
     "-  return <RawDiffBlock diff={diff} />;\n" +
     "+  return (\n" +
     "+    <DiffViewer\n" +
@@ -257,8 +257,8 @@ const docsWorkspaceDiff = docsWorkspaceDiffFiles
   .join("\n");
 const docsWorkspaceDiffStat =
   "docs/runtime-api.md | 6 +++++-\n" +
-  "ui/src/features/chats/ChatWorkspaceChangesPanel.tsx | 22 ++++++++++++++++++----\n" +
-  "2 files changed, 23 insertions(+), 5 deletions(-)";
+  "ui/src/features/chats/ChatWorkspaceChangesPanel.tsx | 16 ++++++++++++++--\n" +
+  "2 files changed, 19 insertions(+), 3 deletions(-)";
 
 function docsTimestamp(offsetMinutes = 0): string {
   return new Date(Date.now() + offsetMinutes * 60_000).toISOString();
@@ -378,8 +378,9 @@ function docsAgentSession() {
         role: "assistant",
         content:
           "I found the runtime API section and prepared a small docs patch. Hecate needs your approval before the agent writes the file.",
-        adapter_id: "codex",
-        adapter_name: "Codex",
+        agent_id: "codex",
+        agent_name: "Codex",
+        execution_mode: "external_agent",
         driver_kind: "acp",
         native_session_id: "acp_doc_42",
         status: "awaiting_approval",
@@ -390,7 +391,7 @@ function docsAgentSession() {
         duration_ms: 12_480,
         diff_stat:
           "docs/runtime-api.md | 18 +++++++++++++-----\n1 file changed, 13 insertions(+), 5 deletions(-)",
-        diff: "diff --git a/docs/runtime-api.md b/docs/runtime-api.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/docs/runtime-api.md\n+++ b/docs/runtime-api.md\n@@ -10,6 +10,9 @@\n+External-agent approvals are visible on the chat stream.\n",
+        diff: "diff --git a/docs/runtime-api.md b/docs/runtime-api.md\nindex 1a2b3c4..5d6e7f8 100644\n--- a/docs/runtime-api.md\n+++ b/docs/runtime-api.md\n@@ -10,6 +10,9 @@\n+Coding agent approvals are visible on the chat stream.\n",
         activities: [
           {
             id: "plan-1",
@@ -440,7 +441,7 @@ function docsHecateChatSession() {
   return {
     id: docsHecateChatSessionID,
     title: "Review recent changes",
-    runtime_kind: "agent",
+    agent_id: "hecate",
     provider: "ollama",
     model: "ministral-3:latest",
     capabilities: {
@@ -459,7 +460,9 @@ function docsHecateChatSession() {
     segments: [
       {
         id: "model:intro",
-        runtime_kind: "model",
+        turn_kind: "direct_model",
+        execution_mode: "hecate_task",
+        tools_enabled: false,
         provider: "ollama",
         model: "ministral-3:latest",
         status: "completed",
@@ -469,7 +472,9 @@ function docsHecateChatSession() {
       },
       {
         id: `task:${taskID}`,
-        runtime_kind: "agent",
+        turn_kind: "hecate_task",
+        execution_mode: "hecate_task",
+        tools_enabled: true,
         provider: "ollama",
         model: "ministral-3:latest",
         task_id: taskID,
@@ -484,7 +489,9 @@ function docsHecateChatSession() {
     messages: [
       {
         id: "hecate-docs-user-1",
-        runtime_kind: "model",
+        turn_kind: "direct_model",
+        execution_mode: "hecate_task",
+        tools_enabled: false,
         segment_id: "model:intro",
         role: "user",
         content: "summarize what changed today",
@@ -494,11 +501,12 @@ function docsHecateChatSession() {
       },
       {
         id: "hecate-docs-assistant-1",
-        runtime_kind: "model",
+        turn_kind: "direct_model",
+        execution_mode: "hecate_task",
+        tools_enabled: false,
         segment_id: "model:intro",
         role: "assistant",
-        content:
-          "Today focused on polishing Hecate Chat: clearer task links, trace navigation, and smoother task-backed turns.",
+        content: "The latest changes link each conversation to its tasks and traces.",
         provider: "ollama",
         model: "ministral-3:latest",
         status: "completed",
@@ -516,7 +524,9 @@ function docsHecateChatSession() {
       },
       {
         id: "hecate-docs-user-2",
-        runtime_kind: "agent",
+        turn_kind: "hecate_task",
+        execution_mode: "hecate_task",
+        tools_enabled: true,
         segment_id: `task:${taskID}`,
         task_id: taskID,
         role: "user",
@@ -528,7 +538,9 @@ function docsHecateChatSession() {
       },
       {
         id: "hecate-docs-assistant-2",
-        runtime_kind: "agent",
+        turn_kind: "hecate_task",
+        execution_mode: "hecate_task",
+        tools_enabled: true,
         segment_id: `task:${taskID}`,
         task_id: taskID,
         run_id: runID,
@@ -610,7 +622,6 @@ function docsHecateToolsFallbackSession() {
     id: docsHecateToolsFallbackSessionID,
     title: "Ask a tiny local model",
     agent_id: "hecate",
-    runtime_kind: "agent",
     provider: "ollama",
     model: "smollm2:135m",
     capabilities: {
@@ -626,7 +637,9 @@ function docsHecateToolsFallbackSession() {
     segments: [
       {
         id: "model:smollm-joke",
-        runtime_kind: "model",
+        turn_kind: "direct_model",
+        execution_mode: "hecate_task",
+        tools_enabled: false,
         provider: "ollama",
         model: "smollm2:135m",
         status: "completed",
@@ -638,7 +651,7 @@ function docsHecateToolsFallbackSession() {
     messages: [
       {
         id: "hecate-tools-fallback-user-1",
-        runtime_kind: "model",
+        turn_kind: "direct_model",
         execution_mode: "hecate_task",
         tools_enabled: false,
         segment_id: "model:smollm-joke",
@@ -650,7 +663,7 @@ function docsHecateToolsFallbackSession() {
       },
       {
         id: "hecate-tools-fallback-assistant-1",
-        runtime_kind: "model",
+        turn_kind: "direct_model",
         execution_mode: "hecate_task",
         tools_enabled: false,
         segment_id: "model:smollm-joke",
@@ -859,7 +872,7 @@ async function routeHecateChatDocsFixture(page: Page) {
         {
           id: session.id,
           title: session.title,
-          runtime_kind: session.runtime_kind,
+          agent_id: session.agent_id,
           task_id: session.task_id,
           latest_run_id: session.latest_run_id,
           provider: session.provider,
@@ -1062,7 +1075,6 @@ async function routeHecateToolsFallbackDocsFixture(page: Page) {
           id: session.id,
           title: session.title,
           agent_id: session.agent_id,
-          runtime_kind: session.runtime_kind,
           provider: session.provider,
           model: session.model,
           capabilities: session.capabilities,
@@ -1634,7 +1646,7 @@ function docsProjectActivity(
     role: roleByID.get("role_docs_review"),
     status: "awaiting_approval",
     blocking_signal: "awaiting_approval",
-    status_summary: "External agent review is waiting for operator approval",
+    status_summary: "Coding agent review is waiting for operator approval",
     linked_chat_id: "chat_docs_review",
     linked_message_id: "msg_docs_review_latest",
     linked_chat: {
@@ -2381,7 +2393,7 @@ async function seedChatSessions() {
       headers: jsonHeaders,
       body: JSON.stringify({
         title,
-        runtime_kind: "model",
+        agent_id: "hecate",
         provider: "ollama",
         model: "llama3.1:8b",
       }),
@@ -2437,11 +2449,10 @@ async function main() {
   });
   const page = await context.newPage();
 
-  // ── 1. First-run Chats onboarding ──────────────────────────────────────────
+  // ── 1. First-run Teammates onboarding ──────────────────────────────────────────
   // No providers are configured yet. Keep this shot deterministic by mocking
-  // external-agent availability and local-provider discovery: it should show
-  // the one-click local setup path, not the capture machine's real state.
-  console.log("→ chat-empty (first-run one-click local setup)");
+  // coding agent availability and local model discovery for the welcome screen.
+  console.log("→ chat-empty (first-run setup choices)");
   const missingAgentAdapters = `${HECATE_API}/agent-adapters`;
   await page.route(missingAgentAdapters, (route) =>
     route.fulfill({
@@ -2555,6 +2566,7 @@ async function main() {
   const { firstID } = await seedChatSessions();
 
   console.log("→ chat (Hecate Chat, tools on/off transcript)");
+  await page.setViewportSize({ ...VIEWPORT, height: 880 });
   await routeHecateChatDocsFixture(page);
   await clearAndNavigate(page, WORKSPACE_PATHS.chats);
   await page.evaluate(
@@ -2573,6 +2585,7 @@ async function main() {
   await page.waitForSelector("text=Tools on", { timeout: 5_000 });
   await page.waitForTimeout(700);
   await snap(page, "chat");
+  await page.setViewportSize(VIEWPORT);
 
   // ── 7. Workspace changes panel with rich diff ──────────────────────────────
   console.log("→ chat-workspace-diff (workspace changes panel)");
@@ -2584,7 +2597,8 @@ async function main() {
   await page.getByRole("button", { name: "Copy diff docs/runtime-api.md" }).waitFor({
     timeout: 5_000,
   });
-  await page.getByRole("button", { name: /^Expand diff docs\/runtime-api\.md;/ }).click();
+  const expand = page.getByRole("button", { name: /^Expand diff docs\/runtime-api\.md;/ });
+  if (await expand.isVisible()) await expand.click();
   await page.getByRole("region", { name: "diff docs/runtime-api.md" }).waitFor({ timeout: 5_000 });
   await page.waitForTimeout(700);
   await snap(page, "chat-workspace-diff");
@@ -2756,7 +2770,7 @@ async function main() {
   // Mock these endpoints so the documentation shots stay deterministic:
   // screenshots should show the intended UI shape, not whatever agent CLIs
   // and auth state happen to exist on the capture machine.
-  console.log("→ connections / external agents");
+  console.log("→ connections / coding agents");
   await routeAgentDocsFixtures(page);
   await clearAndNavigate(page, WORKSPACE_PATHS.connections);
   await openWorkspace(page, "connections");

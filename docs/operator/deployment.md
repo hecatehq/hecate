@@ -51,8 +51,9 @@ authenticating reverse proxy is your access-control boundary.
 ## Remote runtime mode
 
 The Docker runtime image is shared by local/self-host deployments and remote
-runtimes. It includes the Hecate binary, embedded UI, git/ssh, and the supported
-External Agent CLIs; Hecate-owned ACP adapters are compiled into the binary.
+runtimes. It includes the Hecate binary, embedded UI, git/ssh, and selected
+External Agent CLIs. To use Gemini CLI in Docker, install it separately in your
+runtime image. Hecate-owned ACP adapters are compiled into the binary.
 The image defaults to local/self-host mode;
 remote deployments opt into the remote security posture with runtime env. Start
 the runtime with:
@@ -138,11 +139,9 @@ The local-provider switch is based on Hecate provider `kind`, not URL
 classification. A custom `kind=cloud` provider keeps its configured `base_url`;
 network destination policy belongs in the remote deployment boundary.
 
-External Agent sessions in remote mode use a fail-closed credential policy even
-though the image contains the agent CLIs. By default, Hecate only accepts
-vendor-supported remote credentials: `OPENAI_API_KEY` / `CODEX_API_KEY`,
-`ANTHROPIC_API_KEY`, `CURSOR_API_KEY`, or `XAI_API_KEY` respectively. The
-adapter catalog reports the declared credential modes and marks an adapter
+External Agent sessions in remote mode use a fail-closed credential policy.
+By default, Hecate accepts only the [remote credentials listed for each agent](../runtime/external-agents.md#supported-external-agents).
+The adapter catalog reports the declared credential modes and marks an adapter
 unauthenticated until one of its remote-safe env keys is present. When Hecate
 starts an External Agent for a remote request, the child process receives only
 runtime essentials, the matching credential family, and an ephemeral `HOME` /
@@ -213,7 +212,7 @@ coordination transport and host-readiness checks.
 `v*` tag. A fresh host can `docker compose pull` and start without a build step.
 The published image has the same runtime posture as local source builds from
 `Dockerfile`: Hecate plus a shell, git/ssh, common dependency-install tooling,
-and the supported External Agent CLIs; Hecate-owned ACP adapters are compiled
+and selected External Agent CLIs. Hecate-owned ACP adapters are compiled
 into that binary. Local/self-host behavior
 remains the default unless `HECATE_REMOTE_RUNTIME_MODE=1` is set.
 
@@ -370,9 +369,11 @@ environment.
 | `HECATE_CHAT_IDLE_TIMEOUT`          | `0s`    | Background idle auto-close sweeper                   |
 
 Codex and Claude Code use Hecate's built-in Go ACP adapter libraries, which
-launch their vendor CLIs as supervised child processes. Grok Build and the legacy Cursor
-CLI expose ACP directly. See [Grok Build and legacy Cursor Agent](../runtime/external-agents.md#grok-build-and-legacy-cursor-agent)
-for installation and upgrade guidance.
+launch their vendor CLIs as supervised child processes. Grok Build, Gemini CLI,
+and the legacy Cursor CLI expose ACP directly. Install Gemini CLI separately
+on the runtime host. A Google Gemini model connection does not install or sign
+in the agent. See [External Agents](../runtime/external-agents.md) for setup
+and upgrade guidance.
 Opening Connections performs passive path discovery and identity measurement
 without executing the app. The operator must review and approve the exact
 identity in Connections. Only an explicit **Check** calls
