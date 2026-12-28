@@ -12,17 +12,11 @@ import (
 )
 
 func writeAgentChatWorkspaceRequired(w http.ResponseWriter, mode string) {
-	WriteErrorDetails(w, http.StatusBadRequest, errCodeWorkspaceRequired, fmt.Sprintf("workspace is required for %s chat", chatExecutionModeLabel(mode)), ErrorDetails{
-		UserMessage:    "Choose a workspace before starting this chat mode.",
-		OperatorAction: "Use the workspace picker in Chats. Task-backed Hecate Chat and External Agent sessions need a real workspace path.",
-	})
+	WriteError(w, http.StatusBadRequest, errCodeWorkspaceRequired, fmt.Sprintf("workspace is required for %s chat", chatExecutionModeLabel(mode)))
 }
 
 func writeAgentChatModelRequired(w http.ResponseWriter, mode string) {
-	WriteErrorDetails(w, http.StatusBadRequest, errCodeModelRequired, fmt.Sprintf("model is required for %s chat", chatExecutionModeLabel(mode)), ErrorDetails{
-		UserMessage:    "Choose a model before sending this message.",
-		OperatorAction: "Use the model picker in the chat header, or add a provider that reports at least one model.",
-	})
+	WriteError(w, http.StatusBadRequest, errCodeModelRequired, fmt.Sprintf("model is required for %s chat", chatExecutionModeLabel(mode)))
 }
 
 func writeAgentChatModelResolutionError(w http.ResponseWriter, err error) {
@@ -92,7 +86,7 @@ func modelReadinessErrorDetails(readiness types.ModelReadiness) ErrorDetails {
 func writeChatAgentIDInvalid(w http.ResponseWriter) {
 	WriteErrorDetails(w, http.StatusBadRequest, errCodeAgentIDInvalid, "agent_id must be hecate or a configured external agent id", ErrorDetails{
 		UserMessage:    "This chat agent is not supported by the current API.",
-		OperatorAction: "Use hecate or an External Agent ID from GET /hecate/v1/agent-adapters.",
+		OperatorAction: "Use hecate or a coding agent ID from GET /hecate/v1/agent-adapters.",
 	})
 }
 
@@ -112,7 +106,7 @@ func writeAgentChatRuntimeMismatch(w http.ResponseWriter, message string) {
 
 func writeAgentChatAdapterNotFound(w http.ResponseWriter, adapterID string) {
 	WriteErrorDetails(w, http.StatusBadRequest, errCodeAgentAdapterNotFound, fmt.Sprintf("agent adapter %q not found", adapterID), ErrorDetails{
-		UserMessage:    "The selected external agent is not configured.",
+		UserMessage:    "The selected coding agent is not configured.",
 		OperatorAction: "Refresh agent discovery in Connections, install the selected app if needed, or choose another agent.",
 	})
 }

@@ -414,7 +414,7 @@ func draftDriverLabel(driverKind string) string {
 	case projectwork.AssignmentDriverManual:
 		return "Human"
 	case projectwork.AssignmentDriverExternalAgent:
-		return "External Agent"
+		return "a coding agent"
 	default:
 		return "Hecate Task"
 	}

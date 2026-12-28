@@ -1863,7 +1863,7 @@ func TestNormalizeErrorExplainsMissingNativeSession(t *testing.T) {
 
 	err := errors.New(`{"code":-32000,"message":"prompt command failed","data":{"errorKind":"native_session_missing"}}`)
 	got := NormalizeError("Claude Code", err)
-	want := "Claude Code could not restore its native conversation. Hecate retries only after safely persisting replacement state; start a new external-agent chat if this chat still cannot continue."
+	want := "Claude Code could not restore its native conversation. Hecate retries only after saving the replacement session. If the problem persists, start a new conversation with the coding agent."
 	if got != want {
 		t.Fatalf("NormalizeError = %q, want %q", got, want)
 	}

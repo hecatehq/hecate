@@ -356,7 +356,7 @@ func (h *Handler) renderProjectAssignmentLaunchReadiness(ctx context.Context, pr
 			readiness.Blockers = append(readiness.Blockers, "Agent chat runner is not configured.")
 		}
 		if strings.TrimSpace(assignment.ExecutionRef.ChatSessionID) != "" {
-			readiness.Blockers = append(readiness.Blockers, "External Agent assignment already has a prepared chat session.")
+			readiness.Blockers = append(readiness.Blockers, "This coding agent assignment already has a prepared conversation.")
 		}
 		if len(readiness.Blockers) == 0 {
 			if err := h.populateExternalAgentAssignmentLaunchReadiness(ctx, project, workItem, assignment, role, &readiness); err != nil {
@@ -568,8 +568,8 @@ func (h *Handler) populateExternalAgentAssignmentLaunchReadiness(ctx context.Con
 	readiness.ExternalAgentID = plan.AdapterID
 	readiness.ExternalAgent = firstNonEmptyString(plan.Adapter.Name, plan.AdapterID)
 	readiness.SessionTitle = plan.SessionTitle
-	readiness.Title = "Ready to prepare External Agent chat"
-	readiness.Detail = "Launch checks are clear. Review the launch context before preparing this supervised External Agent chat."
+	readiness.Title = "Ready to prepare a coding agent conversation"
+	readiness.Detail = "Launch checks are clear. Review the launch context before preparing this supervised coding agent conversation."
 	readiness.Warnings = append(readiness.Warnings, projectAssignmentLaunchPlanWarnings(plan.Profile, plan.ResolvedSkills)...)
 	status, ok := agentadapters.CatalogStatusForAdapter(ctx, plan.AdapterID, nil)
 	if ok && !status.RemoteCredentialOK && strings.TrimSpace(status.RemoteCredentialHint) != "" {
@@ -579,12 +579,12 @@ func (h *Handler) populateExternalAgentAssignmentLaunchReadiness(ctx context.Con
 	if !ok || !status.Available {
 		readiness.Blockers = append(readiness.Blockers, fmt.Sprintf(
 			"%s app is unavailable. Install it or review its setup in Connections.",
-			firstNonEmptyString(plan.Adapter.Name, "External Agent"),
+			firstNonEmptyString(plan.Adapter.Name, "Coding agent"),
 		))
 		return nil
 	}
 	if h == nil || h.executableTrust == nil {
-		readiness.Blockers = append(readiness.Blockers, "External Agent app approval is unavailable on this runtime.")
+		readiness.Blockers = append(readiness.Blockers, "Coding agent approval is unavailable on this runtime.")
 		return nil
 	}
 	trust := h.executableTrust.InspectPath(ctx, plan.AdapterID, status.Path)
@@ -595,7 +595,7 @@ func (h *Handler) populateExternalAgentAssignmentLaunchReadiness(ctx context.Con
 }
 
 func externalAgentExecutableTrustReadinessBlocker(adapterName string, trust agentadapters.ExecutableTrustStatus) string {
-	name := firstNonEmptyString(strings.TrimSpace(adapterName), "External Agent")
+	name := firstNonEmptyString(strings.TrimSpace(adapterName), "Coding agent")
 	switch trust.State {
 	case agentadapters.ExecutableTrustStateApproved:
 		return ""
@@ -793,7 +793,7 @@ func (h *Handler) projectExternalAgentAssignmentPreflightContext(ctx context.Con
 	packet := h.projectExternalAgentAssignmentContextPacket(ctx, project, workItem, assignment, role, plan, "")
 	h.appendCairnlineAssignmentLaunchPacketEvidence(ctx, &packet, assignment)
 	appendProjectAssignmentLaunchPreflight(&packet, projectwork.AssignmentDriverExternalAgent, []string{
-		"External agent: " + firstNonEmptyString(plan.Adapter.Name, plan.AdapterID),
+		"Coding agent: " + firstNonEmptyString(plan.Adapter.Name, plan.AdapterID),
 		"Adapter ID: " + plan.AdapterID,
 		"Chat session: created when the assignment is prepared",
 		"Session title: " + plan.SessionTitle,

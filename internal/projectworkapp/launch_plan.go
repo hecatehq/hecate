@@ -626,7 +626,7 @@ func ExternalAgentAssignmentTitle(workItem projectwork.WorkItem, role projectwor
 		parts = append(parts, adapter.Name)
 	}
 	if len(parts) == 0 {
-		return "External Agent assignment"
+		return "Coding agent assignment"
 	}
 	return strings.Join(parts, " - ")
 }

@@ -136,7 +136,7 @@ var (
 		{
 			ID:                  "safe_external_review",
 			Name:                "Safe External Review",
-			Description:         "Prepares an external-agent review posture without granting writes, network, or automatic context body injection.",
+			Description:         "Prepares a coding agent review without granting writes, network access, or automatic context body injection.",
 			Instructions:        "Review the supplied assignment context and evidence. Do not assume extra workspace access; ask the operator for missing context instead of taking actions outside the assignment.",
 			Surface:             SurfaceExternalAgent,
 			ExecutionProfile:    "repo_local",
