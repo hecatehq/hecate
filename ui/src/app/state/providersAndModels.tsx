@@ -66,6 +66,7 @@ export type ProvidersAndModelsState = {
   providerPresetsLoaded: boolean;
   models: ModelResponse["data"];
   agentAdapters: AgentAdapterRecord[];
+  agentCatalogFailed: boolean;
   agentAdapterApprovalMode: string;
   agentAdapterHealthByID: Map<string, AgentAdapterHealthRecord>;
   agentAdapterHealthLoadingByID: Map<string, true>;
@@ -137,6 +138,7 @@ type Action =
   | { type: "providerPresetsLoaded/mark" }
   | { type: "models/set"; next: SetStateAction<ModelResponse["data"]> }
   | { type: "agentAdapters/set"; next: SetStateAction<AgentAdapterRecord[]> }
+  | { type: "agentAdapters/catalogFailed" }
   | { type: "agentAdapters/catalogSet"; next: AgentAdapterRecord[] }
   | { type: "agentAdapterApprovalMode/set"; value: string }
   | { type: "agentAdapterHealth/set"; adapterID: string; record: AgentAdapterHealthRecord }
@@ -159,6 +161,7 @@ const initialState: ProvidersAndModelsState = {
   providerPresetsLoaded: false,
   models: [],
   agentAdapters: [],
+  agentCatalogFailed: false,
   agentAdapterApprovalMode: "",
   agentAdapterHealthByID: new Map(),
   agentAdapterHealthLoadingByID: new Map(),
@@ -243,6 +246,8 @@ function reducer(state: ProvidersAndModelsState, action: Action): ProvidersAndMo
       return { ...state, models: resolve(state.models, action.next) };
     case "agentAdapters/set":
       return { ...state, agentAdapters: resolve(state.agentAdapters, action.next) };
+    case "agentAdapters/catalogFailed":
+      return { ...state, agentCatalogFailed: true };
     case "agentAdapters/catalogSet": {
       const currentByID = new Map(state.agentAdapters.map((item) => [item.id, item]));
       const nextHealth = new Map(state.agentAdapterHealthByID);
@@ -255,6 +260,7 @@ function reducer(state: ProvidersAndModelsState, action: Action): ProvidersAndMo
       });
       return {
         ...state,
+        agentCatalogFailed: false,
         agentAdapters: applyAgentAdapterCatalog(state.agentAdapters, action.next, nextHealth),
         agentAdapterHealthByID: nextHealth,
         agentAdapterHealthLoadingByID: nextLoading,
@@ -485,7 +491,15 @@ export function ProvidersAndModelsProvider({
     const trustAtStart = new Map(
       agentAdaptersRef.current.map((item) => [item.id, executableTrustSignature(item)]),
     );
-    const response = await getAgentAdapters();
+    let response: AgentAdapterResponse;
+    try {
+      response = await getAgentAdapters();
+    } catch (error) {
+      if (latestAgentAdaptersRefreshRef.current === refreshID) {
+        dispatch({ type: "agentAdapters/catalogFailed" });
+      }
+      throw error;
+    }
     const applied = latestAgentAdaptersRefreshRef.current === refreshID;
     if (applied) {
       const adapters = response.data ?? [];

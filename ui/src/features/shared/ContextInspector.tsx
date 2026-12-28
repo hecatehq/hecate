@@ -632,7 +632,7 @@ function projectPreludeSections(items: ContextPacketItemRecord[]): string[] {
 function humanExecutionMode(mode: string): string {
   switch (mode) {
     case "external_agent":
-      return "External agent";
+      return "Coding agent";
     case "hecate_task":
       return "Hecate task runtime";
     default:

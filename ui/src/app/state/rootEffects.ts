@@ -456,7 +456,7 @@ export function RootEffects() {
               error,
               observingGoal
                 ? "This background goal is no longer active. Refresh the conversation."
-                : "This External Agent turn is no longer active.",
+                : "This coding agent turn is no longer active.",
             );
             return;
           }
@@ -465,7 +465,7 @@ export function RootEffects() {
               error,
               observingGoal
                 ? "Failed to follow the background goal. Refresh the conversation."
-                : "Failed to follow the External Agent chat.",
+                : "Failed to follow the coding agent chat.",
             );
             return;
           }

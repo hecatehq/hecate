@@ -167,7 +167,7 @@ function chatAttachmentsDisabledReason({
   }
   if (agentBusy) return "Wait for the current response; messages with files cannot be queued.";
   if (isExternalAgentChat) {
-    return externalAgentReady ? "" : "Complete External Agent setup before attaching files.";
+    return externalAgentReady ? "" : "Complete coding agent setup before attaching files.";
   }
   if (requiresImageInput) return chatImageInputDisabledReason(capability, model);
   return "";
@@ -340,6 +340,7 @@ function ChatWorkspace({
     () => !phoneMasterDetailLayout || !state.activeChatSessionID,
   );
   const phoneAutoCollapsedSessionRef = useRef("");
+  const setupHeading = useRef<HTMLHeadingElement>(null);
   const sidebarCloseButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarOpenButtonRef = useRef<HTMLButtonElement>(null);
   const draftNavigationButtonRef = useRef<HTMLButtonElement>(null);
@@ -368,7 +369,7 @@ function ChatWorkspace({
   const [rightPanelWidth, setRightPanelWidth] = useState(() => readStoredRightPanelWidth());
   const [draftChatStarted, setDraftChatStarted] = useState(false);
   const [startingTeammate, setStartingTeammate] = useState(false);
-  const [addProviderOpen, setAddProviderOpen] = useState(false);
+  const [providerSetup, setProviderSetup] = useState<"cloud" | "local" | null>(null);
   const [workspacePathValue, setWorkspacePathValue] = useState("");
   const workspacePathInputRef = useRef<HTMLInputElement>(null);
   const [quickLocalProviders, setQuickLocalProviders] = useState<LocalProviderDiscoveryRecord[]>(
@@ -800,9 +801,21 @@ function ChatWorkspace({
     !selectedChatReady &&
     hecateChatModelReady &&
     !selectedModelIssue;
+  // The first coding agent draft has no model connection or session. A folder
+  // enables composing, but only Send or New conversation starts the agent.
+  const agentSetup =
+    isExternalAgentChat &&
+    !activeSessionID &&
+    !state.activeChatSession &&
+    !projects.activeProjectID &&
+    !hasConfiguredProviders &&
+    !state.loading &&
+    Boolean(selectedAgent?.available) &&
+    !externalAgentLaunchBlocked;
   const draftExternalAgentReadyForComposer =
     isExternalAgentChat &&
-    (draftChatStarted ||
+    (agentSetup ||
+      draftChatStarted ||
       (!activeSessionID &&
         (state.chatCreating || Boolean(state.message) || pendingAttachments.length > 0))) &&
     !selectedChatReady &&
@@ -832,11 +845,13 @@ function ChatWorkspace({
   // Until the server confirms the teammate, there is no safe owner for a draft.
   const confirmingTeammate = startingTeammate && state.chatCreating && !activeSessionID;
   const composerShellVisible =
-    !selectedChatLoading && (selectedChatReady || (messageControlsVisible && !confirmingTeammate));
+    !selectedChatLoading &&
+    (selectedChatReady ||
+      ((messageControlsVisible || draftExternalAgentReadyForComposer) && !confirmingTeammate));
   // Setup and repair live in the same detail pane as the composer. On phones
   // keep it reachable while a newly added provider is still waiting for models.
   const draftDetailAvailable =
-    composerShellVisible || (newNative && !needsRoster && modelRouteUnavailable);
+    composerShellVisible || agentSetup || (newNative && !needsRoster && modelRouteUnavailable);
   const personalWelcome =
     newNative &&
     composerVisible &&
@@ -847,7 +862,7 @@ function ChatWorkspace({
     !visibleMessages.length &&
     !state.chatError;
   const showInitialSetup =
-    newNative &&
+    (newNative || agentSetup) &&
     !needsRoster &&
     !state.loading &&
     draftDetailAvailable &&
@@ -897,6 +912,15 @@ function ChatWorkspace({
       ? selectedChatReady && activeGoal(state.activeChatSession?.goal)
       : agentBusy;
   const chatCreationPending = state.chatCreating;
+  const canChangeSetup =
+    !state.message &&
+    !pendingAttachments.length &&
+    !attachmentTurnInFlight &&
+    !state.chatCreating &&
+    !chat.state.chatOwnershipMutationInFlight &&
+    !workspaceDiscardPending &&
+    !workspaceDialogOpen &&
+    !workspaceEntryOpen;
   const implicitSessionAllocation = state.chatCreating && unknownTurnOwnsDetachedComposer;
   const detachedCreationPending = state.chatCreating && !activeSessionID;
   const savedComposerDrafts = activeSessionID
@@ -1028,10 +1052,19 @@ function ChatWorkspace({
   const composerWorkspaceChangesAvailable =
     selectedChatReady && isAgentChat && Boolean(activeWorkspacePath.trim());
 
-  function addPersonalProvider() {
+  function showSetupChoices() {
+    if (phoneMasterDetailLayout) {
+      sidebarReturnFocusRef.current = setupHeading.current;
+      closeChatSidebar(true);
+    } else {
+      setupHeading.current?.focus();
+    }
+  }
+
+  function addPersonalProvider(kind: "cloud" | "local") {
     if (blockForWorkspaceDiscard() || quickAddingProviders) return;
     if (phoneMasterDetailLayout) closeChatSidebar(false);
-    setAddProviderOpen(true);
+    setProviderSetup(kind);
   }
 
   function openAgentSetup(adapterID = activeAgentAdapterID) {
@@ -1619,7 +1652,7 @@ function ChatWorkspace({
               ? () => closeChatSidebar(true)
               : undefined
           }
-          onAddProvider={personalSetup ? addPersonalProvider : undefined}
+          onOpenSetup={personalSetup ? showSetupChoices : undefined}
           onOpenAgentSetup={(adapterID) => openAgentSetup(adapterID)}
         />
       )}
@@ -1705,7 +1738,7 @@ function ChatWorkspace({
             the auto-mode warning is persistent for as long as the gateway
             runs in auto, the pending banner appears only when there's at
             least one pending approval for the active session. */}
-            {selectedChatReady && isExternalAgentChat && (
+            {(selectedChatReady || agentSetup) && isExternalAgentChat && (
               <>
                 <AgentApprovalAutoModeBanner mode={state.agentAdapterApprovalMode} />
                 {state.activeChatSessionID && (
@@ -1792,11 +1825,33 @@ function ChatWorkspace({
                     isHecateChat={isHecateChat}
                     isExternalAgentChat={isExternalAgentChat}
                     externalAgentSessionPrepared={selectedChatReady}
+                    codingSetup={
+                      agentSetup && selectedAgent
+                        ? {
+                            name: selectedAgent.name || selectedAgent.id,
+                            folder: workspaceForTurn,
+                            onBack: canChangeSetup
+                              ? () => {
+                                  if (
+                                    blockForWorkspaceDiscard() ||
+                                    chat.actions.isChatCreationActive()
+                                  )
+                                    return;
+                                  chatActions.setNewChatAgent("hecate");
+                                  actions.setAgentWorkspace("");
+                                }
+                              : undefined,
+                          }
+                        : undefined
+                    }
                     isRemoteRuntime={isRemoteRuntime}
                     setupRepair={chatSetupRepair}
                     modelRouteUnavailable={modelRouteUnavailable}
                     selectedModelIssue={selectedModelIssue}
                     modelMutationDisabled={selectedChatCancelling || workspaceDiscardPending}
+                    agentDiscoveryFailed={
+                      providersAndModels.state.agentCatalogFailed && !state.agentAdapters.length
+                    }
                     agentRouteUnavailable={isExternalAgentChat && agentRouteUnavailable}
                     needsFirstConnection={needsFirstConnection}
                     agentAdapters={state.agentAdapters}
@@ -1813,7 +1868,7 @@ function ChatWorkspace({
                       if (onNavigate) {
                         navigateFromChat("connections");
                       } else {
-                        setAddProviderOpen(true);
+                        setProviderSetup("local");
                       }
                     }}
                     onUseSuggestedModel={(model) => {
@@ -1845,6 +1900,7 @@ function ChatWorkspace({
                     firstConnection={
                       personalSetup
                         ? {
+                            headingRef: setupHeading,
                             onAddProvider: addPersonalProvider,
                             agentHealth: state.agentAdapterHealthByID,
                             busy:
@@ -2267,7 +2323,9 @@ function ChatWorkspace({
           </div>
         </Modal>
       )}
-      <AddProviderModal open={addProviderOpen} onClose={() => setAddProviderOpen(false)} />
+      {providerSetup && (
+        <AddProviderModal open initialTab={providerSetup} onClose={() => setProviderSetup(null)} />
+      )}
     </MasterDetailWorkspace>
   );
 }
@@ -2300,7 +2358,7 @@ function buildActiveChatHeaderSubline({
     const base = activeSession
       ? formatAgentSessionLabel(activeSession, selectedAgent)
       : `${chatAgentOption(newChatAgentID, adapters).label} · New chat`;
-    return [base, activeSession?.workspace || ""].filter(Boolean).join(" · ");
+    return [`Powered by ${base}`, activeSession?.workspace || ""].filter(Boolean).join(" · ");
   }
   if (activeSession?.teammate) {
     const scope = activeSession.project_id
@@ -2362,7 +2420,7 @@ function formatAgentSessionLabel(
     adapter?.name ||
     (session?.agent_id && session.agent_id !== "hecate"
       ? chatAgentOption(session.agent_id, []).label
-      : "External agent");
+      : "Coding agent");
   if (!session) {
     return adapter?.available ? `${agentName} · New chat` : `${agentName} · Not ready`;
   }

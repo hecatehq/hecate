@@ -48,8 +48,8 @@ export function resolveExternalAgentReadiness(
       needsRepair: true,
       launchBlocked: true,
       loginCommand: "",
-      setupHint: "Choose an available external agent in Connections.",
-      signInHint: "Choose an available external agent in Connections.",
+      setupHint: "Choose an available coding agent in Connections.",
+      signInHint: "Choose an available coding agent in Connections.",
       checkedByProbe: false,
     };
   }

@@ -70,8 +70,8 @@ export function DictationReadinessSection({
           </h2>
           <div style={{ fontSize: 11, color: "var(--t2)", lineHeight: 1.45 }}>
             Turns a short microphone recording into editable text before it reaches the chat target.
-            It works with Hecate Chat, Claude Code, Codex, and other External Agents; their sign-ins
-            do not provide speech-to-text. This checks routing only; recording still needs
+            It works with Hecate Chat, Claude Code, Codex, and other coding agents. Their sign-ins
+            do not provide speech-to-text. This only checks routing. Recording still requires
             microphone permission in your browser or desktop app.
           </div>
         </div>

@@ -51,7 +51,6 @@ import {
   buildAssistantToolCallMessage,
   buildSyntheticChatResult,
   defaultModelForProvider,
-  deriveChatSessionTitle,
   hasPinnedTeammateRoute,
   isModelValidForProvider,
   renderChatSessionSummary,
@@ -296,6 +295,21 @@ export type UseChatActionsParams = {
   setNoticeMessage: SettingsActions["setNoticeMessage"];
 };
 
+// A create response must confirm the selected owner before any draft, files
+// or follow-up request can be bound to the returned session.
+function confirmCodingAgentSession(session: ChatSessionRecord, agentID: string, projectID: string) {
+  if (
+    !session.id?.trim() ||
+    session.agent_id !== agentID ||
+    session.teammate ||
+    (session.project_id ?? "") !== projectID
+  ) {
+    throw new Error(
+      "The runtime did not confirm the selected coding agent and project. Nothing was sent.",
+    );
+  }
+}
+
 function chatSessionIsExternal(session: ChatSessionRecord | null): boolean {
   return Boolean(session?.agent_id && session.agent_id !== "hecate");
 }
@@ -486,7 +500,7 @@ function isExpectedHecateChatSetupError(error: unknown): boolean {
 
 function chatWorkspaceRequiredError(): ApiError {
   return new ApiError(
-    "Choose a workspace before using Hecate Chat tools or External Agent.",
+    "Choose a workspace before using Hecate Chat tools or a coding agent.",
     400,
     "chat.workspace_required",
     {
@@ -2563,7 +2577,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     const turnSystemPrompt = queued?.system_prompt ?? systemPrompt;
     setStreamingContent(
       isExternalAgent
-        ? "Starting external agent..."
+        ? "Starting coding agent..."
         : isDirectModelTurn
           ? "Waiting for model output..."
           : "Starting Hecate Chat tools...",
@@ -2786,15 +2800,9 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           }
           const created = await createChatSessionRequest(
             {
-              // Keep native drafts and filenames local until the runtime
-              // confirms the requested teammate and workspace.
-              ...(isExternalAgent
-                ? {
-                    title: deriveChatSessionTitle(
-                      content || attachmentDrafts[0]?.file.name || "File",
-                    ),
-                  }
-                : { title: "Personal · " + new Date().toLocaleString() }),
+              // The runtime supplies the agent label. Do not copy draft text or
+              // filenames into the create request before confirming the owner.
+              ...(!isExternalAgent ? { title: "Personal · " + new Date().toLocaleString() } : {}),
               ...(activeProjectID ? { project_id: activeProjectID } : {}),
               agent_id: isExternalAgent ? turnAgentID : "hecate",
               ...(!isExternalAgent
@@ -2818,6 +2826,8 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           if (discardDeletedCreatedSession(created.data, submitResetGeneration, activeProjectID)) {
             return;
           }
+          if (isExternalAgent)
+            confirmCodingAgentSession(created.data, turnAgentID, activeProjectID);
           if (firstPersonalTurn) {
             if (
               !confirmsTeammate(created.data, {
@@ -2993,7 +3003,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
               setStreamingContent(
                 last.content ||
                   (isExternalAgent
-                    ? "External agent is running..."
+                    ? "Coding agent is running..."
                     : isDirectModelTurn
                       ? "Model is responding..."
                       : "Hecate Chat tools are running..."),
@@ -3040,7 +3050,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
                 return;
               }
               if (externalAgentObserverFailureIsNonRetryable(streamError)) {
-                setChatErrorState(streamError, "Failed to follow the External Agent chat.");
+                setChatErrorState(streamError, "Failed to follow the coding agent chat.");
                 return;
               }
               failureMessage =
@@ -4130,7 +4140,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           const configOptions = configOptionsForExternalAgent(externalAgentID);
           const mcpServers = mcpServersForExternalAgent();
           const created = await createChatSessionRequest({
-            title: requestedTitle || (adapter ? `${adapter.name} chat` : "External agent chat"),
+            title: requestedTitle || (adapter ? `${adapter.name} chat` : "Coding agent chat"),
             ...(createProjectID ? { project_id: createProjectID } : {}),
             agent_id: externalAgentID,
             workspace,
@@ -4140,6 +4150,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           if (discardDeletedCreatedSession(created.data, createResetGeneration, createProjectID)) {
             return;
           }
+          confirmCodingAgentSession(created.data, externalAgentID, createProjectID);
           const createWon = canActivateCreatedSession();
           const createdDraft = pendingCreateDraft(transitionGeneration, requestedDraft);
           setComposerDraftsBySessionID((current) => {
@@ -4160,10 +4171,10 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
         } catch (error) {
           if (!isCurrentActiveChatTransition(transitionGeneration)) return;
           preservePendingCreateDraft(transitionGeneration, true);
-          setChatErrorState(error, "failed to create external agent chat");
+          setChatErrorState(error, "failed to start a coding agent conversation");
           params.setNoticeMessage(
             "error",
-            error instanceof Error ? error.message : "Failed to create external agent chat.",
+            error instanceof Error ? error.message : "Failed to start a coding agent conversation.",
           );
         }
         return;

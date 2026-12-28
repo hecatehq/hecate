@@ -23,6 +23,7 @@ import "./provider-mobile.css";
 
 type Props = {
   open: boolean;
+  initialTab?: "cloud" | "local";
   onClose: () => void;
 };
 
@@ -36,7 +37,7 @@ type AddFormState = {
   protocol: string;
 };
 
-export function AddProviderModal({ open, onClose }: Props) {
+export function AddProviderModal({ open, initialTab = "local", onClose }: Props) {
   const fieldIDPrefix = useId();
   useEnsureProviderPresetsLoaded(open);
   const settings = useSettings();
@@ -47,7 +48,7 @@ export function AddProviderModal({ open, onClose }: Props) {
   const settingsConfig = settings.state.config;
   const localProvidersAllowed = !isRemoteRuntimeSession(runtime.state.sessionInfo);
   const [step, setStep] = useState<"pick" | "form">("pick");
-  const [pickTab, setPickTab] = useState<"cloud" | "local">("local");
+  const [pickTab, setPickTab] = useState<"cloud" | "local">(initialTab);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState("");
   const [preset, setPreset] = useState<ProviderPresetRecord | null>(null);
@@ -65,7 +66,7 @@ export function AddProviderModal({ open, onClose }: Props) {
   useEffect(() => {
     localDiscoveryRequestRef.current++;
     if (!open) return;
-    const nextTab = localProvidersAllowed ? "local" : "cloud";
+    const nextTab = localProvidersAllowed ? initialTab : "cloud";
     setStep("pick");
     setPickTab(nextTab);
     setQuery("");
@@ -76,7 +77,7 @@ export function AddProviderModal({ open, onClose }: Props) {
     setLocalDiscovery([]);
     setLocalDiscoveryLoading(false);
     setLocalDiscoveryError("");
-  }, [localProvidersAllowed, open]);
+  }, [initialTab, localProvidersAllowed, open]);
 
   useEffect(() => {
     if (!open || step !== "pick" || pickTab !== "local" || !localProvidersAllowed) return;

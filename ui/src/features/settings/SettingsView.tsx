@@ -149,7 +149,7 @@ const RETENTION_SUBSYSTEMS = [
   },
   {
     id: "chat_approvals",
-    label: "External-agent approvals",
+    label: "Coding agent approvals",
     description: "Resolved approval prompts. Durable grants are kept.",
   },
 ] as const;
@@ -426,8 +426,8 @@ function RetentionSettings({
         title="Maintenance"
         description={
           remoteRuntime
-            ? `Clean up old runtime data on ${runtimeLabel}. Hecate keeps durable configuration, provider credentials, and external-agent grants unless you remove them from Connections.`
-            : "Clean up old local runtime data. Hecate keeps durable configuration, provider credentials, and external-agent grants unless you remove them from Connections."
+            ? `Clean up old runtime data on ${runtimeLabel}. Hecate keeps durable configuration, provider credentials, and coding agent grants unless you remove them from Connections.`
+            : "Clean up old local runtime data. Hecate keeps durable configuration, provider credentials, and coding agent grants unless you remove them from Connections."
         }
         meta={`${runs.length} run${runs.length === 1 ? "" : "s"}`}
       />
@@ -519,7 +519,7 @@ function RetentionSettings({
         </div>
         <div style={{ fontSize: 10, color: "var(--t3)", marginTop: 10, lineHeight: 1.45 }}>
           Cleanup follows the retention windows configured in the gateway environment. It never
-          deletes provider setup, saved secrets, workspaces, or durable external-agent grants.
+          deletes provider setup, saved secrets, workspaces, or durable coding agent grants.
         </div>
         {state.error && (
           <div style={{ marginTop: 8 }}>

@@ -10,7 +10,6 @@ import {
   buildSyntheticChatResult,
   defaultModelForProvider,
   defaultProviderForChat,
-  deriveChatSessionTitle,
   humanizeChatError,
   isModelValidForProvider,
   providerHasChatRouteEvidence,
@@ -67,7 +66,7 @@ describe("humanizeChatError", () => {
       "Hecate Chat is still working on this task. Open the task, resolve approval, or stop it before sending another message.",
     );
     expect(humanizeChatError("workspace is required")).toBe(
-      "Choose a workspace before using Hecate Chat tools or External Agent.",
+      "Choose a workspace before using Hecate Chat tools or a coding agent.",
     );
     expect(humanizeChatError("model does not support tools")).toBe(
       "This model is not marked as tool-capable. Hecate will send directly; choose a tool-capable model for task-backed Chat turns.",
@@ -102,24 +101,6 @@ describe("humanizeChatError", () => {
 
   it("returns unrelated errors verbatim", () => {
     expect(humanizeChatError("something unusual happened")).toBe("something unusual happened");
-  });
-});
-
-describe("deriveChatSessionTitle", () => {
-  it("returns 'New chat' for empty/whitespace input", () => {
-    expect(deriveChatSessionTitle("")).toBe("New chat");
-    expect(deriveChatSessionTitle("   \n\t  ")).toBe("New chat");
-  });
-
-  it("normalizes internal whitespace and uses short messages verbatim", () => {
-    expect(deriveChatSessionTitle("  hello   world  ")).toBe("hello world");
-  });
-
-  it("ellipsizes messages longer than 48 characters", () => {
-    const long = "a".repeat(60);
-    const out = deriveChatSessionTitle(long);
-    expect(out).toHaveLength(48);
-    expect(out.endsWith("...")).toBe(true);
   });
 });
 

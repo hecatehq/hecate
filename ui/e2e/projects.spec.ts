@@ -1930,7 +1930,7 @@ test("Projects External Agent continuity: preserve the right draft, complete a t
   await queuedStory.getByRole("button", { name: "Review & prepare chat" }).click();
   const preflight = page.getByRole("dialog", { name: /launch details/i });
   const launchPosture = preflight.getByRole("region", { name: "Resolved launch posture" });
-  await expect(launchPosture.getByTitle("External Agent")).toBeVisible();
+  await expect(launchPosture.getByTitle("Coding agent")).toBeVisible();
   await expect(launchPosture.getByTitle("Codex (codex)")).toBeVisible();
   const startRequestPromise = page.waitForRequest((request) => {
     return (
@@ -2033,7 +2033,7 @@ test("Projects External Agent continuity: preserve the right draft, complete a t
   });
   await expect(
     completedStory.getByText(
-      "External Agent work completed. Review the outcome and choose the follow-through.",
+      "Coding agent work completed. Review the outcome and choose the follow-through.",
     ),
   ).toBeVisible();
   await expect(completedStory.getByRole("button", { name: "Open chat" })).toBeVisible();

@@ -1648,13 +1648,13 @@ describe("ProjectWorkItemDetail", () => {
       name: "Resolved launch posture",
     });
 
-    expect(within(posture).getAllByText("External Agent").length).toBeGreaterThan(0);
+    expect(within(posture).getAllByText("Coding agent").length).toBeGreaterThan(0);
     expect(within(posture).getByText("Codex (codex)")).toBeTruthy();
     expect(within(posture).getByText("Implementation follow-up")).toBeTruthy();
     expect(within(posture).getByText("tools on · writes on · network off")).toBeTruthy();
-    expect(
-      within(posture).getAllByText("Not available for External Agent assignments"),
-    ).toHaveLength(2);
+    expect(within(posture).getAllByText("Not available for coding agent assignments")).toHaveLength(
+      2,
+    );
     expect(
       within(preflight).getByRole("status", {
         name: "Launch readiness warnings",

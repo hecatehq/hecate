@@ -306,7 +306,7 @@ describe("useAgentAdapterActions", () => {
       approved,
     );
     expect(result.current.providersAndModels.state.agentAdapterHealthByID.has("codex")).toBe(false);
-    expect(notices).toContainEqual(["success", "External agent app approved."]);
+    expect(notices).toContainEqual(["success", "Coding agent approved."]);
   });
 
   it("preserves a confirmed approval when the passive follow-up refresh fails", async () => {
@@ -345,7 +345,7 @@ describe("useAgentAdapterActions", () => {
     expect(result.current.providersAndModels.state.agentAdapters[0]?.executable_trust).toEqual(
       approved,
     );
-    expect(notices).toEqual([["success", "External agent app approved."]]);
+    expect(notices).toEqual([["success", "Coding agent approved."]]);
   });
 
   it("confirms approval when its response is lost after commit", async () => {
@@ -385,7 +385,7 @@ describe("useAgentAdapterActions", () => {
     expect(result.current.providersAndModels.state.agentAdapters[0]?.executable_trust).toEqual(
       approved,
     );
-    expect(notices).toEqual([["success", "External agent app approved."]]);
+    expect(notices).toEqual([["success", "Coding agent approved."]]);
   });
 
   it("does not confirm a lost approval response from a different reviewed identity", async () => {
@@ -431,12 +431,12 @@ describe("useAgentAdapterActions", () => {
     [
       "changed",
       changedExecutableTrust,
-      "The external agent app changed before approval could be confirmed. Review and approve its current identity.",
+      "The coding agent changed before approval could be confirmed. Review and approve its current identity.",
     ],
     [
       "unavailable",
       unavailableExecutableTrust,
-      "The external agent app became unavailable before approval could be confirmed. Refresh discovery and try again.",
+      "The coding agent became unavailable before approval could be confirmed. Refresh discovery and try again.",
     ],
   ] as const)(
     "does not report success when the approval response is already %s",
@@ -480,12 +480,12 @@ describe("useAgentAdapterActions", () => {
     [
       "changed",
       changedExecutableTrust,
-      "The external agent app changed before approval could be confirmed. Review and approve its current identity.",
+      "The coding agent changed before approval could be confirmed. Review and approve its current identity.",
     ],
     [
       "unavailable",
       unavailableExecutableTrust,
-      "The external agent app became unavailable before approval could be confirmed. Refresh discovery and try again.",
+      "The coding agent became unavailable before approval could be confirmed. Refresh discovery and try again.",
     ],
   ] as const)(
     "uses the refreshed %s state instead of an earlier approved response",
@@ -604,7 +604,7 @@ describe("useAgentAdapterActions", () => {
     expect(notices).toEqual([
       [
         "error",
-        "The external agent app changed before approval could be confirmed. Review and approve its current identity.",
+        "The coding agent changed before approval could be confirmed. Review and approve its current identity.",
       ],
     ]);
   });
@@ -670,7 +670,7 @@ describe("useAgentAdapterActions", () => {
     expect(result.current.providersAndModels.state.agentAdapters[0]?.executable_trust).toEqual(
       approved,
     );
-    expect(notices).toEqual([["success", "External agent app approved."]]);
+    expect(notices).toEqual([["success", "Coding agent approved."]]);
   });
 
   it("uses a newer matching catalog after an approval response is lost", async () => {
@@ -728,7 +728,7 @@ describe("useAgentAdapterActions", () => {
     });
 
     expect(succeeded).toBe(true);
-    expect(notices).toEqual([["success", "External agent app approved."]]);
+    expect(notices).toEqual([["success", "Coding agent approved."]]);
   });
 
   it("revokes executable approval immediately and invalidates prior session evidence", async () => {
@@ -758,7 +758,7 @@ describe("useAgentAdapterActions", () => {
       current: executableIdentity,
     });
     expect(result.current.providersAndModels.state.agentAdapterHealthByID.has("codex")).toBe(false);
-    expect(notices).toContainEqual(["success", "External agent app approval revoked."]);
+    expect(notices).toContainEqual(["success", "Coding agent approval revoked."]);
   });
 
   it("reconciles executable trust when a revoke response is lost after commit", async () => {
@@ -794,7 +794,7 @@ describe("useAgentAdapterActions", () => {
     expect(result.current.providersAndModels.state.agentAdapters[0]?.executable_trust).toEqual(
       unapproved,
     );
-    expect(notices).toEqual([["success", "External agent app approval revoked."]]);
+    expect(notices).toEqual([["success", "Coding agent approval revoked."]]);
   });
 
   it.each([
@@ -888,7 +888,7 @@ describe("useAgentAdapterActions", () => {
     expect(result.current.providersAndModels.state.agentAdapters[0]?.executable_trust).toEqual(
       unapproved,
     );
-    expect(notices).toEqual([["success", "External agent app approval revoked."]]);
+    expect(notices).toEqual([["success", "Coding agent approval revoked."]]);
   });
 
   it("refreshes a stale reviewed identity after approval is rejected", async () => {
@@ -987,7 +987,7 @@ describe("useAgentAdapterActions", () => {
     expect(
       resolveExternalAgentReadiness(result.current.providersAndModels.state.agentAdapters[0], null),
     ).toMatchObject({ kind: "unverified", authStatus: "ok" });
-    expect(notices).toContainEqual(["success", "External agent sign-in completed."]);
+    expect(notices).toContainEqual(["success", "Coding agent sign-in completed."]);
   });
 
   it("keeps cached health when authenticate fails", async () => {
@@ -1061,7 +1061,7 @@ describe("useAgentAdapterActions", () => {
       auth_status: "ok",
     });
     expect(result.current.providersAndModels.state.agentAdapterHealthByID.has("codex")).toBe(false);
-    expect(notices).toEqual([["success", "External agent sign-in completed."]]);
+    expect(notices).toEqual([["success", "Coding agent sign-in completed."]]);
   });
 
   it("keeps a silent check failure local to the adapter row", async () => {
@@ -1119,7 +1119,7 @@ describe("useAgentAdapterActions", () => {
     expect(
       resolveExternalAgentReadiness(result.current.providersAndModels.state.agentAdapters[0], null),
     ).toMatchObject({ kind: "sign_in", authStatus: "unauthenticated" });
-    expect(notices).toContainEqual(["success", "External agent signed out."]);
+    expect(notices).toContainEqual(["success", "Coding agent signed out."]);
   });
 
   it("keeps cached health when logout fails", async () => {

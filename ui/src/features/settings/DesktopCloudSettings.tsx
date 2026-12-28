@@ -289,9 +289,9 @@ function DesktopCloudConnectionSettings() {
                     </span>
                   </div>
                   <div style={{ marginTop: 4, color: "var(--t2)", fontSize: 12, lineHeight: 1.5 }}>
-                    Keep this app open to use this Hecate from your other devices. Remote External
-                    Agent work may use this computer&apos;s configured CLI sign-ins; credentials
-                    stay here.
+                    Keep this app open to use this Hecate from your other devices. Remote coding
+                    agents may use this computer&apos;s configured CLI sign-ins. Credentials stay
+                    here.
                   </div>
                   {status &&
                     (cloudReadPaused || (status.phase !== "disconnected" && !status.running)) && (

@@ -1018,10 +1018,10 @@ function describeChatSegment(segment: ChatSegmentRecord): {
         .filter(Boolean)
         .join(" · ");
       return {
-        kicker: "External",
-        title: model === "selected model" ? "External Agent" : model,
+        kicker: "Coding agent",
+        title: model === "selected model" ? "Agent session" : model,
         meta,
-        label: "External Agent segment",
+        label: "Coding agent segment",
         tone: "external",
       };
     }

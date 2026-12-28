@@ -94,7 +94,7 @@ export function resolveChatSetupRepairState({
         title: anyAgentAvailable ? `${agent} is unavailable` : "No available coding agent",
         message: anyAgentAvailable
           ? `Hecate cannot start ${agent} because its CLI or adapter runner is not ready in this environment.`
-          : "Install or connect a supported coding agent before starting an External Agent chat.",
+          : "Install or connect a supported coding agent to start a conversation.",
         action: "open_connections",
         actionLabel: "Open Connections",
         tone: "amber",
@@ -224,9 +224,9 @@ function externalAgentSetupMessage(
     case "grok_build":
       return "Install the Grok Build CLI in a standard location or on PATH, then run grok login.";
     case "claude_code":
-      return "Claude Code needs local CLI sign-in before Hecate can start an External Agent chat.";
+      return "Claude Code needs local CLI sign-in before Hecate can start a conversation.";
     default:
-      return `${agent} needs local CLI sign-in before Hecate can start an External Agent chat.`;
+      return `${agent} needs local CLI sign-in before Hecate can start a conversation.`;
   }
 }
 
