@@ -1,7 +1,7 @@
 import type { TeammateRecord } from "../types/teammate";
 
 type Contact = Pick<TeammateRecord, "id" | "name">;
-export const personalTeammateLabel = "Personal teammate";
+export const personalTeammateLabel = "Hecate";
 
 // Display names aren't unique. Keep disambiguation separate from the
 // editable name, and use the random suffix rather than the shared ID prefix.

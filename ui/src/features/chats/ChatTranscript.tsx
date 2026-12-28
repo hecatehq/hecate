@@ -198,12 +198,21 @@ export function ChatTranscript({
   });
   const streamingContent = chat.state.streamingContent;
   const activeChatSession = chat.state.activeChatSession;
+  // Personal conversations freeze one owner on the session. A project can
+  // change recipient each turn, so only a message can identify its speaker.
+  const owner =
+    isHecateAgentChat && activeChatSession?.id === activeSessionID && !activeChatSession.project_id
+      ? activeChatSession.teammate
+      : undefined;
   const labelTeammate = useMemo(
     () =>
-      activeChatSession?.teammate?.project_id
-        ? chatTeammateLabeler(activeChatSession.messages ?? [], activeChatSession.teammate)
+      activeChatSession?.teammate
+        ? chatTeammateLabeler(
+            owner ? chat.state.chatSessions : (activeChatSession.messages ?? []),
+            activeChatSession.teammate,
+          )
         : undefined,
-    [activeChatSession?.messages, activeChatSession?.teammate],
+    [owner, chat.state.chatSessions, activeChatSession?.messages, activeChatSession?.teammate],
   );
   const pendingToolCalls = chat.state.pendingToolCalls;
   const chatLoading = chat.state.chatLoading;
@@ -423,11 +432,13 @@ export function ChatTranscript({
             if (role === "user") {
               latestUserPrompt = visibleMessageContent(m);
             }
+            const speaker = m.teammate ?? (role === "assistant" ? owner : undefined);
             return (
               <ChatTranscriptRow
                 key={item.key}
                 message={m}
-                teammateLabel={m.teammate?.project_id ? labelTeammate?.(m.teammate) : undefined}
+                speakerID={speaker?.id}
+                teammateLabel={speaker && labelTeammate?.(speaker)}
                 isHecateAgentChat={isHecateAgentChat}
                 activeModel={activeChatSession?.model}
                 externalSessionID={
@@ -564,6 +575,7 @@ export function ChatTranscript({
 
 type ChatTranscriptRowProps = {
   message: VisibleChatMessage;
+  speakerID?: string;
   teammateLabel?: string;
   isHecateAgentChat: boolean;
   activeModel?: string;
@@ -589,7 +601,8 @@ type ChatTranscriptRowProps = {
 // stabilized by the parent, so the shallow prop compare bails for each
 // unchanged row — skipping its markdown re-parse and subtree render.
 const ChatTranscriptRow = memo(function ChatTranscriptRow({
-  message: m,
+  message,
+  speakerID,
   teammateLabel,
   isHecateAgentChat,
   activeModel,
@@ -608,6 +621,12 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
   onOpenWorkspaceChanges,
   openExternalAgentSetup,
 }: ChatTranscriptRowProps) {
+  // Project the session speaker only after the memo boundary. Fresh session
+  // objects from streaming snapshots must not invalidate unchanged rows.
+  const m =
+    !message.teammate && speakerID && teammateLabel
+      ? { ...message, teammate: { id: speakerID, name: teammateLabel } }
+      : message;
   const role = m.role === "assistant" ? "assistant" : "user";
   const content = visibleMessageContent(m);
   const time = m.created_at
@@ -652,7 +671,7 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
             : undefined
       }
       model={agentModel}
-      brand={messageBrand(m, isHecateAgentChat)}
+      brand={speakerID === "personal" ? "hecate" : messageBrand(m, isHecateAgentChat)}
       content={content}
       contentPrefix={<ChatAttachmentGallery attachments={m.attachments} />}
       diffStat={role === "assistant" ? m.diff_stat : undefined}
@@ -707,7 +726,7 @@ const ChatTranscriptRow = memo(function ChatTranscriptRow({
           : undefined
       }
       onOpenProjectProposal={
-        role === "assistant" ? (activity) => onOpenProjectProposal(m, activity) : undefined
+        role === "assistant" ? (activity) => onOpenProjectProposal(message, activity) : undefined
       }
       rawOutput={role === "assistant" ? m.raw_output : undefined}
       agentUsage={role === "assistant" ? m.usage : undefined}

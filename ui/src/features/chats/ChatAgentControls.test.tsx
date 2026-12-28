@@ -349,7 +349,7 @@ describe("NewChatAgentButton", () => {
     expect(option.title).toContain("agent catalog");
   });
 
-  it("names the Personal teammate on the compact primary action", async () => {
+  it("identifies Hecate on the compact primary action", async () => {
     const onCreate = vi.fn();
     render(
       <NewChatAgentButton
@@ -361,9 +361,9 @@ describe("NewChatAgentButton", () => {
       />,
     );
 
-    const create = screen.getByRole("button", { name: "New personal conversation" });
+    const create = screen.getByRole("button", { name: "New conversation" });
     expect(create).toHaveStyle({ minHeight: "30px" });
-    expect(create).toHaveAttribute("title", "Start a conversation with your Personal teammate");
+    expect(create).toHaveAttribute("title", "New conversation with Hecate");
     expect(chatAgentOptionStatus("hecate")).toMatchObject({
       label: "built-in",
       title: chatAgentOption("hecate", []).title,
@@ -574,7 +574,7 @@ describe("NewChatAgentButton", () => {
     );
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("hecate"));
-    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New conversation" })).toBeTruthy();
     onChange.mockClear();
 
     const user = userEvent.setup();
@@ -629,7 +629,7 @@ describe("NewChatAgentButton", () => {
       />,
     );
     expect(onChange).toHaveBeenCalledExactlyOnceWith("hecate");
-    expect(screen.getByRole("button", { name: "New personal conversation" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "New conversation" })).toBeVisible();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Choose agent for new conversation" }));
     expect(screen.queryByRole("option", { name: /Cursor Agent/ })).toBeNull();

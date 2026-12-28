@@ -530,9 +530,15 @@ export function RootEffects() {
     if (providerFilter !== "auto") return;
     if (retainedTeammateModel) return;
     const configuredProviders = settingsConfig?.providers ?? [];
+    // Runtime discovery may already advertise models before the first
+    // connection. Pinning one now would hide the app the user adds next.
+    if (emptyPersonalRoute && !configuredProviders.length) return;
     const nextProvider = defaultProviderForChat(models, configuredProviders, providers);
     if (nextProvider === providerFilter) return;
     setProviderFilter(nextProvider);
+    // Let the selected route below confirm a usable first model from the
+    // catalog, including when provider status arrives before discovery.
+    if (emptyPersonalRoute && configuredProviders.length === 1) return;
     const nextModel =
       model &&
       isModelValidForProvider(
@@ -553,6 +559,7 @@ export function RootEffects() {
           );
     setModel(nextModel);
   }, [
+    emptyPersonalRoute,
     model,
     models,
     providerFilter,
@@ -621,16 +628,19 @@ export function RootEffects() {
       configuredProviders,
       providerPresets,
     );
-    if (
-      fillDefault &&
-      !modelSelectionSupportsTaskMode({
-        models,
-        providerFilter,
-        model: nextModel,
-        configuredProviders,
-      })
-    )
-      return;
+    if (fillDefault) {
+      const selection = { models, providerFilter, model: nextModel, configuredProviders };
+      if (!modelSelectionSupportsTaskMode(selection)) {
+        // A running local server can still report an old default after
+        // loading another model. Never override an explicit configured model.
+        if (selected.kind !== "local" || selected.default_model) return;
+        const discovered = defaultModelForProvider(providerFilter, models, [], configuredProviders);
+        if (modelSelectionSupportsTaskMode({ ...selection, model: discovered })) {
+          setModel(discovered);
+        }
+        return;
+      }
+    }
     setModel(nextModel);
   }, [
     activeChatSession,
