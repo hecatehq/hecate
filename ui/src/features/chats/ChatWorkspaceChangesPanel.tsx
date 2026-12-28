@@ -25,7 +25,6 @@ import { DiffViewer } from "../shared/DiffViewer";
 import { Icon, Icons } from "../shared/Icons";
 import { formatDiffStatSummary } from "../transcript/transcriptActivityHelpers";
 
-import type { VisibleChatMessage } from "./ChatTranscript";
 import {
   hasReviewablePreview,
   useWorkspaceReviewProgress,
@@ -91,14 +90,6 @@ const NON_TEXT_DIFF_EXTENSIONS = new Set([
   "zip",
 ]);
 
-export type ChatWorkspaceChange = {
-  key: string;
-  messageID: string;
-  label: string;
-  diffStat?: string;
-  diff?: string;
-};
-
 type WorkspacePanelOwner = {
   sessionID: string;
   workspace: string;
@@ -144,36 +135,6 @@ type WorkspaceDiscardEntry = {
   id: string;
   path: string;
 };
-
-export function collectChatWorkspaceChanges(messages: VisibleChatMessage[]): ChatWorkspaceChange[] {
-  return messages.flatMap((message) => {
-    if (message.role !== "assistant" || (!message.diff_stat && !message.diff)) return [];
-    return [
-      {
-        key: `workspace-files:${message.id}`,
-        messageID: message.id,
-        label: workspaceChangeLabel(message),
-        diffStat: message.diff_stat,
-        diff: message.diff,
-      },
-    ];
-  });
-}
-
-export function workspaceChangeSummaryLabel(
-  change: ChatWorkspaceChange,
-  prefix = "Workspace changes",
-): string {
-  const summary = change.diffStat ? formatDiffStatSummary(change.diffStat) : "";
-  return `${prefix}${summary ? ` · ${summary}` : ""}`;
-}
-
-export function compactWorkspaceChangeLabel(diffStat?: string): string {
-  const summary = diffStat ? formatDiffStatSummary(diffStat) : "";
-  const files = summary.match(/\b(\d+)\s+files?\s+changed\b/i)?.[1];
-  if (files) return Number(files) === 1 ? "1 file" : `${files} files`;
-  return "Files changed";
-}
 
 export function ChatWorkspaceChangesPanel({
   sessionID,
@@ -3810,15 +3771,4 @@ function splitPathForDisplay(path: string): { directory: string; filename: strin
     directory: path.slice(0, lastSlash),
     filename: path.slice(lastSlash + 1) || path,
   };
-}
-
-function workspaceChangeLabel(message: VisibleChatMessage): string {
-  const time = message.created_at
-    ? new Date(message.created_at).toLocaleTimeString("en-US", {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "";
-  const actor = message.agent_name || message.agent_id || message.model || "Assistant";
-  return [actor, time].filter(Boolean).join(" · ");
 }
