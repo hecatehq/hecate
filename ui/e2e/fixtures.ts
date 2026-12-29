@@ -360,6 +360,14 @@ export const MOCK_FULL_PRESETS = [
     description: "DeepInfra provider.",
   },
   {
+    id: "meta_muse",
+    name: "Meta Muse",
+    kind: "cloud",
+    protocol: "openai",
+    base_url: "https://api.meta.ai/v1",
+    description: "Connect Muse Spark, Wonder and Ember with a Meta Model API key.",
+  },
+  {
     id: "moonshot",
     name: "Moonshot AI",
     kind: "cloud",

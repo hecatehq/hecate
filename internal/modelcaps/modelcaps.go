@@ -89,6 +89,7 @@ func staticCapability(provider, providerKind, model, _ string) types.ModelCapabi
 
 	modelKey := strings.ToLower(strings.TrimSpace(model))
 	providerKey := strings.ToLower(strings.TrimSpace(provider))
+	metaMuseChat := providerKey == "meta_muse" && providers.IsMetaMuseChatModel(modelKey)
 	toolCalling := ToolCallingUnknown
 	imageInput := ImageInputUnknown
 	switch {
@@ -101,6 +102,8 @@ func staticCapability(provider, providerKind, model, _ string) types.ModelCapabi
 	case providerKey == "gemini" && strings.HasPrefix(modelKey, "gemini-"):
 		toolCalling = ToolCallingBasic
 	case providerKey == "mistral" && (strings.Contains(modelKey, "mistral") || strings.Contains(modelKey, "codestral")):
+		toolCalling = ToolCallingBasic
+	case metaMuseChat:
 		toolCalling = ToolCallingBasic
 	case providerKey == "deepseek" && strings.HasPrefix(modelKey, "deepseek-"):
 		toolCalling = ToolCallingBasic
@@ -115,6 +118,8 @@ func staticCapability(provider, providerKind, model, _ string) types.ModelCapabi
 	case providerKey == "anthropic" && (strings.HasPrefix(modelKey, "claude-3") || strings.HasPrefix(modelKey, "claude-sonnet-4") || strings.HasPrefix(modelKey, "claude-opus-4") || strings.HasPrefix(modelKey, "claude-haiku-4")):
 		imageInput = ImageInputSupported
 	case providerKey == "gemini" && strings.HasPrefix(modelKey, "gemini-"):
+		imageInput = ImageInputSupported
+	case metaMuseChat:
 		imageInput = ImageInputSupported
 	case providerKey == "mistral" && strings.Contains(modelKey, "pixtral"):
 		imageInput = ImageInputSupported

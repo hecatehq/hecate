@@ -170,7 +170,7 @@ delete the saved record.
 
 ## Built-in presets
 
-Hecate ships with twenty-five provider presets. None of them are auto-added — operators pick from the catalog when adding a provider.
+Choose a preset when adding a provider. Presets do not create connections automatically.
 
 ### Cloud presets
 
@@ -186,6 +186,7 @@ Hecate ships with twenty-five provider presets. None of them are auto-added — 
 | `gemini`            | Google Gemini      | `https://generativelanguage.googleapis.com/v1beta/openai` |
 | `groq`              | Groq               | `https://api.groq.com/openai/v1`                          |
 | `huggingface`       | Hugging Face       | `https://router.huggingface.co/v1`                        |
+| `meta_muse`         | Meta Muse          | `https://api.meta.ai/v1`                                  |
 | `mistral`           | Mistral            | `https://api.mistral.ai/v1`                               |
 | `moonshot`          | Moonshot AI        | `https://api.moonshot.ai/v1`                              |
 | `nvidia`            | NVIDIA             | `https://integrate.api.nvidia.com/v1`                     |
@@ -197,6 +198,14 @@ Hecate ships with twenty-five provider presets. None of them are auto-added — 
 | `vercel_ai_gateway` | Vercel AI Gateway  | `https://ai-gateway.vercel.sh/v1`                         |
 | `xai`               | xAI                | `https://api.x.ai/v1`                                     |
 | `zai`               | z.ai               | `https://api.z.ai/api/paas/v4`                            |
+
+For **Meta Muse**, search for Muse, Spark, Wonder or Ember under **Cloud**, or
+open **More model providers**. Enter a [Meta Model API key](https://dev.meta.ai/docs/quickstart),
+then choose a chat model returned by your account. Hecate uses
+[Chat Completions](https://dev.meta.ai/docs/protocols) for streaming, image
+input and function calls. Meta's media-generation models use separate endpoints
+and stay out of this picker. For environment setup, set
+`PROVIDER_META_MUSE_PRECONFIGURED=1` and `PROVIDER_META_MUSE_API_KEY`.
 
 For Alibaba Cloud, copy the [Model Studio workspace endpoint](https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope)
 for the same region as your key:

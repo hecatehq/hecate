@@ -1186,6 +1186,30 @@ func TestLoadProvidersFromEnvIncludesCustomProviderFromCoreEnvKeys(t *testing.T)
 	}
 }
 
+func TestMetaMuse_EnvironmentRequiresOptIn(t *testing.T) {
+	t.Setenv("PROVIDER_META_MUSE_API_KEY", "fixture")
+	t.Setenv("PROVIDER_META_MUSE_BASE_URL", "")
+	t.Setenv("PROVIDER_META_MUSE_PRECONFIGURED", "0")
+	if _, ok := testProviderByName(LoadFromEnv().Providers.OpenAICompatible, "meta_muse"); ok {
+		t.Fatal("key alone enabled Meta Muse")
+	}
+	t.Setenv("PROVIDER_META_MUSE_PRECONFIGURED", "1")
+	p, ok := testProviderByName(LoadFromEnv().Providers.OpenAICompatible, "meta_muse")
+	if !ok || p.APIKey != "fixture" || p.BaseURL != "https://api.meta.ai/v1" || p.ProviderFamily != "meta_muse" {
+		t.Fatal("Meta Muse environment did not configure the expected connection")
+	}
+}
+
+func TestMetaMuse_CustomEnvironmentNameStaysDistinct(t *testing.T) {
+	t.Setenv("PROVIDER_METAMUSE_PRECONFIGURED", "1")
+	t.Setenv("PROVIDER_METAMUSE_BASE_URL", "https://example.test/v1")
+	t.Setenv("PROVIDER_METAMUSE_API_KEY", "custom")
+	cfg, ok := providerConfigFromEnv("metamuse")
+	if !ok || cfg.Name != "metamuse" || cfg.ProviderFamily != "" || cfg.APIKey != "custom" || cfg.BaseURL != "https://example.test/v1" {
+		t.Fatal("Meta Muse replaced a custom connection")
+	}
+}
+
 func TestLoadProvidersFromEnvSupportsXAIProviderEnv(t *testing.T) {
 	t.Setenv("PROVIDER_XAI_PRECONFIGURED", "1")
 	t.Setenv("PROVIDER_XAI_API_KEY", "xai-secret")

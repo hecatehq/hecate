@@ -334,14 +334,7 @@ func hydrateControlPlaneProviderDefaults(provider controlplane.Provider) control
 	// with id="anthropic-prod" must still hydrate from the "anthropic"
 	// preset), then id-as-preset (legacy single-instance creates), then
 	// name (catches old data with empty PresetID).
-	for _, candidate := range []string{provider.PresetID, provider.ID, provider.Name} {
-		if strings.TrimSpace(candidate) == "" {
-			continue
-		}
-		builtIn, ok := config.BuiltInProviderByID(candidate)
-		if !ok {
-			continue
-		}
+	if builtIn, ok := builtInForControlPlaneProvider(provider); ok {
 		provider.ExplicitFields = normalizeFieldNames(provider.ExplicitFields)
 		// Keep the stored family label separate from the runtime route ID.
 		provider.PresetID = builtIn.ID
@@ -361,21 +354,12 @@ func hydrateControlPlaneProviderDefaults(provider controlplane.Provider) control
 		if strings.TrimSpace(provider.DefaultModel) == "" {
 			provider.DefaultModel = builtIn.DefaultModel
 		}
-		return provider
 	}
 	return provider
 }
 
 func builtInForControlPlaneProvider(provider controlplane.Provider) (config.BuiltInProvider, bool) {
-	for _, candidate := range []string{provider.PresetID, provider.ID, provider.Name} {
-		if strings.TrimSpace(candidate) == "" {
-			continue
-		}
-		if builtIn, ok := config.BuiltInProviderByID(candidate); ok {
-			return builtIn, true
-		}
-	}
-	return config.BuiltInProvider{}, false
+	return config.ConnectionPreset(provider.PresetID, provider.ID, provider.Name)
 }
 
 func providerConfigKind(provider config.OpenAICompatibleProviderConfig) string {

@@ -35,6 +35,13 @@ model through both Chat and the gateway (`TestNamedPresetConnections`).
 For nonstandard OpenAI-compatible roots, assert the actual discovery and
 completion request paths, not only the configured base URL.
 
+For `meta_muse`, keep filtering specific to the official models endpoint.
+Use `IsMetaMuseChatModel` for both discovery and capability inference. Check
+[Meta's supported models](https://dev.meta.ai/docs/models) before adding a
+family. Do not infer the available models from a key or synthesize a default.
+Use `config.ConnectionPreset` for saved records so older custom names do not
+acquire the new preset. The environment prefix is `PROVIDER_META_MUSE_`.
+
 ## The capital/lowercase parallel-struct rule
 
 `internal/api/openai.go` defines `OpenAIChatMessage`, `OpenAIMessageContent`, `OpenAIContentBlock` (capital).

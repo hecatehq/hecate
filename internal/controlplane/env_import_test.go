@@ -39,6 +39,29 @@ func TestAutoImportEnvProviders_AddsMissing(t *testing.T) {
 	}
 }
 
+func TestAutoImportEnvProviders_MetaMuseKeepsCustomNameDistinct(t *testing.T) {
+	store := NewMemoryStore()
+	preset, _ := config.BuiltInProviderByID("meta_muse")
+	cfgs := []config.OpenAICompatibleProviderConfig{
+		preset.RuntimeConfig(),
+		{Name: "metamuse", Kind: "cloud", Protocol: "openai", BaseURL: "https://example.test/v1"},
+	}
+	if err := AutoImportEnvProviders(t.Context(), newImportTestLogger(), store, cfgs, true); err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.Snapshot(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, p := range state.Providers {
+		got[p.ID] = p.PresetID
+	}
+	if len(got) != 2 || got["meta-muse"] != "meta_muse" || got["metamuse"] != "" {
+		t.Fatalf("imported presets: %#v", got)
+	}
+}
+
 func TestAutoImportEnvProviders_NamedInstanceDoesNotHideBase(t *testing.T) {
 	store := NewMemoryStore()
 	if _, err := store.UpsertProvider(t.Context(), Provider{ID: "ollama-dev", PresetID: "ollama", Name: "ollama", Kind: "local", BaseURL: "http://localhost:9001/v1"}, nil); err != nil {

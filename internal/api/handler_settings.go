@@ -301,7 +301,7 @@ func renderSettingsProvider(provider controlplane.Provider, credentialSource str
 }
 
 func settingsInheritedFields(provider controlplane.Provider) []string {
-	builtIn, ok := config.BuiltInProviderByID(firstNonEmpty(provider.PresetID, provider.Name, provider.ID))
+	builtIn, ok := config.ConnectionPreset(provider.PresetID, firstNonEmpty(provider.PresetID, provider.Name, provider.ID))
 	if !ok {
 		return nil
 	}

@@ -34,6 +34,7 @@ export const PROVIDER_COLORS: Record<string, string> = {
   mistral: "var(--brand-mistral)",
   groq: "var(--brand-groq)",
   deepseek: "var(--teal)",
+  meta_muse: "var(--t2)",
   perplexity: "var(--teal)",
   together_ai: "var(--t2)",
   xai: "var(--t0)",
