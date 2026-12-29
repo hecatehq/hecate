@@ -537,8 +537,13 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   fence or cleanup cannot be verified, retain the row as a retry surface and
   direct the operator to free browser storage or clear Hecate site data; the
   backend DELETE is idempotent for that retry.
-- Hecate-owned chat slash commands are local UI shortcuts, not External Agent
-  ACP commands. Keep project-shaping commands (`/proposal`, `/plan`, `/work`,
+- Share availability between native `/` hints and the phone **+** menu. Offer
+  only `/goal` (existing reviewed goal setup), `/remember` (private draft),
+  `/plan` (project proposal), and `/compact` (older messages). Selection must
+  preserve drafts and wait for an explicit action before execution. Keep typed
+  shortcuts local even with pending files or live guidance. Leave coding agent
+  ACP hints and dispatch untouched.
+- Keep project-shaping commands (`/proposal`, `/plan`, `/work`,
   `/handoff`, `/review`) on the Project Assistant proposal/confirmation rail;
   navigation commands such as `/diff`, `/model`, `/settings`, `/status`,
   `/task`, `/project`, and `/connections` may open Hecate UI surfaces but must
