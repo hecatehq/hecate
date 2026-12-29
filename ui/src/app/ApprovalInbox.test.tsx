@@ -164,6 +164,28 @@ it("keeps reports below pending work and out of its count", async () => {
   expect(onReview).toHaveBeenCalledWith(report);
 });
 
+it("distinguishes similar reviews and opens the corresponding original", async () => {
+  const second = {
+    ...review,
+    task_id: "second-review",
+    run_id: "second-run",
+    source_run_id: "second-original",
+  };
+  fetchApprovals.mockResolvedValue({ ...snapshot, data: [] });
+  fetchTeammates.mockResolvedValue({ ...withReview, reviews: [review, second] });
+  const { user, onReview } = setup();
+  await user.click(await screen.findByRole("button", { name: "Reviews · 2" }));
+  await user.click(
+    await screen.findByRole("button", { name: /^Open original: .*One-time review 2/ }),
+  );
+  expect(onReview).toHaveBeenCalledWith({
+    source: "review_source",
+    project_id: second.project_id,
+    task_id: second.source_task_id,
+    run_id: second.source_run_id,
+  });
+});
+
 it("keeps reviews out of the action count and resurfaces progress when status changes", async () => {
   fetchApprovals.mockResolvedValue({ ...snapshot, data: [] });
   fetchTeammates.mockResolvedValue(withReview);

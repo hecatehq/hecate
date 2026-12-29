@@ -739,7 +739,13 @@ export function TaskDetail({
         (artifact.kind === "workflow_manifest" || artifact.kind === "workflow_report")),
   );
   const previewPatch = artifacts.find((a) => a.id === previewPatchID && a.kind === "patch") ?? null;
-  const pendingApprovals = approvals.filter((a) => a.status === "pending");
+  // The approvals endpoint covers the whole task, including other runs.
+  const pendingApprovals =
+    detailRun?.status === "awaiting_approval"
+      ? approvals.filter(
+          (a) => a.status === "pending" && a.task_id === task.id && a.run_id === detailRun.id,
+        )
+      : [];
   const taskHasRun = Boolean(task.latest_run_id || runs.length > 0);
   const conversationTurnRequired = Boolean(
     task.conversation_turn_required ||

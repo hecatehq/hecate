@@ -431,8 +431,9 @@ This discards pending work, not active runs or already delivered excerpts.
 ### Teammate inbox
 
 Open **Inbox** in the status bar. The button reads **Waiting for you**
-when something needs attention, or **Reports** when only completed work
-is available.
+when something needs attention. Otherwise it shows **Reports** for
+completed recurring work, **Reviews** for [one-time reviews](#one-time-reviews)
+or **Inbox** when both are available.
 
 **Approvals** appear first. Choose a request to jump to the exact action
 in its Task or open the coding agent's permission dialog in its conversation.
@@ -482,12 +483,12 @@ removes it from the inbox. Manual starts don't generate reports. Open
 **Tasks** to inspect past runs. Reports don't add to the **Waiting for you**
 count. Reading Inbox doesn't send messages or make extra model calls.
 
-Use **Hide** to set a teammate request or report aside until this tab reloads.
+Use **Hide** to set a teammate request, report or review aside until this tab reloads.
 **Show hidden** lets you restore it. A new launch, occurrence or changed
 status can bring the work back. You can't hide approvals.
 
 This is a view of current work, not a notification history. It shows up
-to 50 teammate requests and 20 reports, newest first in each section,
+to 50 teammate requests, 20 reports and 20 reviews, newest first in each section,
 considering the 200 most recently active goals. An unavailable
 section doesn't mean it's empty; refresh it to try again.
 

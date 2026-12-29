@@ -908,6 +908,10 @@ Run, a new claim or skip, or a paused Schedule suppresses the old report.
 Completion doesn't guarantee a final answer or verify its claims. Read
 the selected Run's artifacts for the retained agent-loop final answer.
 
+The independent `reviews` list contains the 20 most recently updated
+[one-time review tasks](#teammate-messages). The boolean `reviews_have_more`
+indicates whether there are older reviews.
+
 No transcript, answer, goal report, instructions, workspace path or failure detail
 is returned. A source error fails this snapshot independently of pending
 approvals. Re-read the owner before acting; this endpoint neither acknowledges
