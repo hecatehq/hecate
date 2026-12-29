@@ -30,7 +30,10 @@ test("publishes complete identity and sharing metadata", async ({ page, request 
       "content",
       "https://hecate.sh/product/chat-workspace-diff.png",
     );
-    await expect(meta("image:alt")).toHaveAttribute("content", /Git diff.*API guide/);
+    await expect(meta("image:alt")).toHaveAttribute(
+      "content",
+      /release checklist.*Git diff.*RELEASE\.md/,
+    );
   }
   await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
     "content",
@@ -111,22 +114,42 @@ test("shows the setup choices and explains who handles approval requests", async
   ]);
   await expect(setup).toContainText("installed coding agent uses its own sign-in");
   await expect(setup).toContainText("without adding a model provider");
-  await expect(setup).toContainText("Codex · Claude Code · Grok Build · Gemini CLI");
-  await expect(setup).toContainText("OpenRouter, Fireworks AI");
+  const agents = setup.getByRole("listitem").filter({ hasText: "Coding agent" });
+  for (const agent of [
+    "Claude Code",
+    "Codex",
+    "Grok Build",
+    "Gemini CLI",
+    "DeepSeek Harness",
+    "Mistral Vibe",
+  ]) {
+    await expect(agents).toContainText(agent);
+  }
+  await expect(setup).toContainText("OpenRouter, Fireworks AI, Meta Muse");
   await expect(setup).toContainText("Ollama or LM Studio");
   await expect(setup).toContainText("model with tool support");
   await expect(setup).toContainText("Other teammates are optional");
+  await expect(setup).toContainText("No project");
+  await expect(setup).toContainText("New teammate beside search");
+  await expect(setup).not.toContainText("Profiles");
   const workflow = page.locator("#operator-loop");
-  await expect(workflow).toContainText("Review and approve the app in Connections");
-  await expect(workflow).toContainText("choose a folder");
-  await expect(workflow).toContainText("Update the API guide");
-  await expect(workflow).toContainText("approve or deny the request");
+  await expect(workflow).toContainText("check the app in Connections");
+  await expect(workflow).toContainText("only if you trust it");
+  await expect(workflow).toContainText("choose a Git folder");
+  await expect(workflow).toContainText("release checklist");
+  await expect(workflow).toContainText("RELEASE.md");
+  await expect(workflow).toContainText("allow or deny the request");
   await expect(workflow).toContainText("Read the Git diff");
   await expect(page.locator("#acp")).toContainText(
     "Hecate shows its progress, permission requests and Git diffs",
   );
   await expect(page.locator("#acp")).toContainText("Cairnline tracks project roles");
   await expect(page.locator("#acp")).toContainText("Assigning work does not grant tool access");
+  const editor = page.locator("#acp article").filter({ hasText: "hecate acp serve" });
+  await expect(editor).toContainText("Start Hecate locally");
+  await expect(editor).toContainText("chooses the model automatically");
+  await expect(editor).toContainText("default Task policy");
+  await expect(editor).toContainText("ACP clients can’t select a profile");
   await expect(page.locator(".trust")).toContainText("outside Hecate’s task sandbox");
   await expect(
     page.getByText("The agent can take other actions without asking.", { exact: false }),
@@ -136,6 +159,14 @@ test("shows the setup choices and explains who handles approval requests", async
 test("loads bounded, described product imagery without layout overflow", async ({ page }) => {
   const belowFoldImages = page.locator(".product-figure img");
   await expect(belowFoldImages).toHaveCount(3);
+  await expect(page.locator(".product-figure--review img")).toHaveAttribute(
+    "alt",
+    /release checklist.*Git diff.*RELEASE\.md/,
+  );
+  await expect(page.locator(".product-figure--approval img")).toHaveAttribute(
+    "alt",
+    /permission to edit RELEASE\.md/,
+  );
   for (const image of await belowFoldImages.all()) {
     await expect(image).toHaveAttribute("loading", "lazy");
     await image.scrollIntoViewIfNeeded();
@@ -148,6 +179,12 @@ test("loads bounded, described product imagery without layout overflow", async (
         ),
       )
       .toBeTruthy();
+    // Keep the entire screenshot visible, including the last lines of the diff.
+    const clippedHeight = await image.evaluate((img: HTMLImageElement) => {
+      const { width, height } = img.getBoundingClientRect();
+      return (width * img.naturalHeight) / img.naturalWidth - height;
+    });
+    expect(Math.abs(clippedHeight)).toBeLessThan(1);
   }
 
   const images = page.locator("img");

@@ -15,34 +15,34 @@ const title = "Hecate — Local-first AI assistant for project work";
 const description =
   "Hecate is an open-source, local-first AI assistant for project work. Use a coding agent, a cloud model or a local model. Review file changes and approval requests.";
 const previewImage = "https://hecate.sh/product/chat-workspace-diff.png";
-const previewAlt = "A Hecate conversation beside a Git diff of edits to the API guide";
+const previewAlt = "Hecate’s release checklist alongside a Git diff for RELEASE.md";
 
 const setupOptions = [
-  ["Coding agent", "Codex · Claude Code · Grok Build · Gemini CLI"],
-  ["Cloud model", "Use your API key with OpenRouter, Fireworks AI or another provider."],
-  ["Local model", "Select a detected app like Ollama or LM Studio, or enter a local server address."],
+  ["Coding agent", "Claude Code, Codex, Grok Build, Gemini CLI, DeepSeek Harness or Mistral Vibe."],
+  ["Cloud model", "Use your API key with OpenRouter, Fireworks AI, Meta Muse or another provider."],
+  ["Local model", "Select a detected server like Ollama or LM Studio, or choose Browse local providers."],
 ];
 
 const steps = [
   {
     number: "01",
     title: "Choose a folder",
-    body: "Review and approve the app in Connections. Select it in Teammates, then choose a folder you trust it to read and edit.",
+    body: "If you see Review, check the app in Connections. Approve it only if you trust it. Back in Teammates, select the agent and choose a Git folder it can edit.",
   },
   {
     number: "02",
     title: "Ask for an edit",
-    body: "“Update the API guide to describe the new approval endpoints. Include an example request.”",
+    body: "“Split the checks in RELEASE.md into two groups. Which can I run locally, and which need a second pair of eyes?”",
   },
   {
     number: "03",
     title: "Review the request",
-    body: "When the agent asks to edit the guide, open Review. Check the file path and action, then approve or deny the request.",
+    body: "If the agent asks permission, choose Review. Check the file path and action, then allow or deny the request.",
   },
   {
     number: "04",
     title: "Inspect the changes",
-    body: "Read the Git diff alongside the conversation. Ask for a revision or copy the patch for a teammate to review.",
+    body: "Open Workspace changes and choose Review. Read the Git diff for RELEASE.md alongside the conversation. Ask for a revision if needed.",
   },
 ];
 
@@ -146,8 +146,9 @@ const downloadRows = [
           <p class="eyebrow">Getting started</p>
           <h2 id="surfaces-title">Choose what powers Hecate.</h2>
           <p>
-            Open Teammates and start with Hecate. An installed coding agent uses its
-            own sign-in and billing, so you can start without adding a model provider.
+            Open Teammates and select Hecate under No project. An installed coding
+            agent uses its own sign-in and billing, so you can start without adding
+            a model provider.
           </p>
         </div>
 
@@ -162,8 +163,8 @@ const downloadRows = [
           </ul>
           <p class="section-note">
             For either model option, choose a model with tool support. Hecate prepares
-            a workspace for you. Other teammates are optional. Add them in Profiles
-            or choose from a project roster.
+            a workspace for you. Other teammates are optional. To add one, choose
+            New teammate beside search under No project.
           </p>
         </div>
       </section>
@@ -171,7 +172,7 @@ const downloadRows = [
       <section class="operator-loop" id="operator-loop" aria-labelledby="operator-loop-title">
         <div class="section-heading">
           <p class="eyebrow">How it works</p>
-          <h2 id="operator-loop-title">Update an API guide with a coding agent.</h2>
+          <h2 id="operator-loop-title">Edit a release checklist with a coding agent.</h2>
         </div>
 
         <ol class="workflow-list">
@@ -197,14 +198,14 @@ const downloadRows = [
               decoding="async"
             />
           </div>
-          <figcaption>The Review panel shows additions and deletions in the API guide.</figcaption>
+          <figcaption>Hecate separates local checks from steps that need a reviewer.</figcaption>
         </figure>
         <div class="visual-band__copy">
           <p class="eyebrow">Change review</p>
           <h2 id="review-title">See exactly which lines changed.</h2>
           <p>
-            Open Workspace changes to filter files, inspect a diff and copy a patch.
-            Reopen the conversation to continue with the same files.
+            Search for a file in Review, copy its diff or mark it as reviewed.
+            Reopen the conversation to continue working with the same files.
           </p>
         </div>
       </section>
@@ -224,7 +225,7 @@ const downloadRows = [
             <p class="direction">Agents → Hecate</p>
             <h3>Supervise coding agents.</h3>
             <p>
-              Install the agent separately on desktop and sign in with its CLI.
+              Install the agent and sign in on the machine running Hecate.
               Hecate shows its progress, permission requests and Git diffs.
             </p>
           </article>
@@ -232,9 +233,10 @@ const downloadRows = [
             <p class="direction">Hecate → ACP clients</p>
             <h3>Use Hecate in your editor.</h3>
             <p>
-              Configure your editor to run <code translate="no">hecate acp serve</code>.
-              Hecate runs requests as Tasks with your model, work policy and approvals.
-              Open Hecate to review the results.
+              Start Hecate locally with a default model. Set your editor to run
+              <code translate="no">hecate acp serve</code>. Hecate chooses the model
+              automatically and applies its default Task policy in the folder your
+              editor selects. ACP clients can’t select a profile.
             </p>
           </article>
         </div>
@@ -264,14 +266,14 @@ const downloadRows = [
           <div class="product-frame">
             <img
               src="/product/approval-required.png"
-              alt="A coding agent waiting for approval to edit the API guide"
+              alt="A coding agent asking permission to edit RELEASE.md"
               width="1280"
               height="800"
               loading="lazy"
               decoding="async"
             />
           </div>
-          <figcaption>Review the coding agent’s request before it writes the file.</figcaption>
+          <figcaption>Choose Review to inspect the requested edit to RELEASE.md.</figcaption>
         </figure>
       </section>
 

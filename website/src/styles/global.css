@@ -514,7 +514,7 @@ code {
 
 .product-figure {
   min-width: 0;
-  margin-bottom: 0;
+  margin: 0;
 }
 
 .product-frame {
@@ -536,23 +536,7 @@ code {
 
 .product-frame img {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top center;
-  transition: transform 360ms ease;
-}
-
-.product-figure--review .product-frame,
-.product-figure--approval .product-frame {
-  aspect-ratio: 2.25 / 1;
-}
-
-.product-figure--observe .product-frame {
-  aspect-ratio: 1.75 / 1;
-}
-
-.product-figure:hover .product-frame img {
-  transform: scale(1.012);
+  height: auto;
 }
 
 .product-figure figcaption {
@@ -979,12 +963,6 @@ code {
   .interoperability article:first-child {
     border-right: 0;
     border-bottom: 1px solid var(--line);
-  }
-
-  .product-figure--review .product-frame,
-  .product-figure--approval .product-frame,
-  .product-figure--observe .product-frame {
-    aspect-ratio: 1.65 / 1;
   }
 
   .download-row {
