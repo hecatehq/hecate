@@ -637,13 +637,11 @@ can start in an empty managed workspace.
 Project-linked Hecate Chat also exposes a compact
 composer action that deterministically drafts a Project Assistant proposal from
 the current message and hands it to the Projects review surface. The same path
-is available as the Hecate-owned `/proposal <request>` chat command for
-operators who prefer a slash-command flow. Project-shaping commands such as
-`/plan`, `/work`, `/handoff`, and `/review` use the same proposal boundary:
-selecting one only inserts the command scaffold, and submitting it drafts from
-the text after the command. That handoff is proposal data only; it does not send
-a chat message, create project records, call the model-backed draft path, or
-apply the proposal.
+is available as `/plan <request>`. Selecting the hint inserts `/plan `.
+Submitting it drafts from the text after the command. Typing `/proposal`,
+`/work`, `/handoff`, or `/review` uses the same proposal boundary. This handoff
+leaves the conversation and project records unchanged until review and uses
+no model call.
 
 When tools are on, project-linked Hecate Chat can also let the model call the
 Hecate-owned `draft_project_proposal` tool from ordinary natural-language
@@ -1424,23 +1422,28 @@ session snapshot. This is the latest complete, provider-owned replacement
 snapshot, not a Hecate command registry: it can contain aliases or
 workspace-provided commands, and an explicit empty list clears older hints. A
 live ACP notification takes precedence over an older session-create,
-prompt-result, or config-result snapshot. These are agent-native slash command
-hints, not Hecate project commands; selecting one still sends ordinary prompt
-text to the coding agent. The operator UI may show these hints while the
-composer starts with `/`; choosing a hint only inserts the slash command text.
-Hecate-owned chat commands are separate local shortcuts and must still route
-through Hecate's proposal, validation, and operator-apply boundaries.
-The composer picker labels command provenance as **Coding agent** for
-ACP-advertised external commands, **Private memory** for teammate notebooks,
-**Project** for Hecate-owned project proposal
-shortcuts, and **Hecate** for local navigation/runtime shortcuts.
+prompt-result, or config-result snapshot. The picker labels these hints
+**Coding agent**. Selecting one inserts the command text. Submitting sends
+it to that agent even if Hecate has a local shortcut with the same name.
 
 ### Hecate-owned chat commands
 
-Hecate-owned commands are local UI shortcuts in Hecate Chat. They are not ACP
-commands and they do not run when submitted to a coding agent chat. Project
-commands draft Project Assistant proposals; navigation commands open Hecate UI
-surfaces without sending a chat message.
+Type `/` at the start of a message to see actions available here. On a phone,
+tap **+** for the same actions alongside **Attach files**. If only attachments
+are available, **+ Files** opens the file picker directly.
+
+- **Project** · `/goal` opens goal setup for the selected project teammate.
+  Review the owner and objective before starting or replacing a goal.
+  `/plan` prepares a request. **Draft plan** creates a proposal for review in
+  Projects without calling a model.
+- **Private memory** · `/remember` opens a private draft for the selected
+  teammate. Review the lesson before saving it.
+- **Hecate** · `/compact` appears when there are older messages to summarize.
+  The phone menu offers it only with an empty draft. **Summarize** can call
+  the configured model. Original messages stay in the conversation.
+
+The other shortcuts below still work when typed. Use local commands without
+file attachments. Selecting an action never sends a message or starts a task.
 
 Project-linked Hecate Chat also receives a bounded Hecate-owned prompt prelude
 with project-root metadata, role hints, enabled skill metadata, active work,
@@ -1454,6 +1457,7 @@ agent-owned and does not receive this Hecate prelude.
 
 | Command               | Available when                          | Behavior                                                                    |
 | --------------------- | --------------------------------------- | --------------------------------------------------------------------------- |
+| `/goal [objective]`   | Eligible project teammate selected      | Opens goal setup for review.                                                |
 | `/remember [text]`    | Native teammate conversation            | Opens the private lesson editor.                                            |
 | `/correct [text]`     | Native teammate conversation            | Pick a lesson and review replacement wording.                               |
 | `/forget [search]`    | Native teammate conversation            | Pick a lesson and review deletion of all its versions.                      |

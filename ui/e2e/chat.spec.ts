@@ -1733,7 +1733,7 @@ test("keeps the phone composer controls contained when dictation needs setup", a
   const controls = [
     page.getByRole("button", { name: /Provider picker:/ }),
     page.getByRole("button", { name: /Model picker:/ }),
-    page.getByRole("button", { name: "Files", exact: true }),
+    page.getByRole("button", { name: "Add files or actions", exact: true }),
     page.getByRole("button", { name: "Start dictation" }),
     dictationSetup,
     page.getByRole("button", { name: "Send message" }),
@@ -1763,7 +1763,7 @@ test("keeps the phone composer controls contained when dictation needs setup", a
   expect(actionsBox).not.toBeNull();
   const actionItems = [
     ...controls.slice(2).map((locator, index) => ({
-      name: ["image button", "dictation button", "dictation setup", "send button"][index]!,
+      name: ["add button", "dictation button", "dictation setup", "send button"][index]!,
       locator,
       touchTarget: true,
     })),
@@ -1796,6 +1796,51 @@ test("keeps the phone composer controls contained when dictation needs setup", a
   }
   await dictationSetup.focus();
   await expect(dictationSetup).toBeFocused();
+});
+
+test("phone + preserves the draft and keeps private memory and compaction explicit", async ({
+  page,
+}) => {
+  await openExistingChat(
+    page,
+    legacyChat({
+      teammate: { id: "personal", name: "Hecate" },
+      workspace_mode: "persistent",
+      messages: Array.from({ length: 10 }, (_, i) => ({
+        id: "message-" + i,
+        role: i % 2 ? "assistant" : "user",
+        status: "completed",
+        content: "Message " + i,
+      })),
+    }),
+  );
+  await page.setViewportSize({ width: 360, height: 740 });
+  const composer = page.getByRole("textbox", { name: "Message" });
+  const add = page.getByRole("button", { name: "Add files or actions" });
+  const actions = page.getByRole("dialog", { name: "Add to message" });
+  const compact = actions.getByRole("button", { name: "Summarize older messages" });
+  await add.click();
+  await expect(actions.getByRole("button", { name: "Attach files" })).toBeEnabled();
+  await expect(compact).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
+  await add.click();
+  const chooser = page.waitForEvent("filechooser");
+  await actions.getByRole("button", { name: "Attach files" }).click();
+  await (await chooser).setFiles([]);
+  await add.click();
+  await compact.click();
+  await expect(composer).toHaveValue("/compact ");
+  await expect(page.getByRole("button", { name: "Summarize", exact: true })).toBeEnabled();
+  await expect(composer).toBeFocused();
+
+  await composer.fill("Prefer short answers");
+  await add.click();
+  await expect(compact).toHaveCount(0);
+  await actions.getByRole("button", { name: "Remember privately" }).click();
+  await expect(composer).toHaveValue("/remember Prefer short answers");
+  await expect(composer).toBeFocused();
+  await expect(page.getByRole("button", { name: "Review memory" })).toBeVisible();
 });
 
 test("moves focus into and back from a phone replacement panel opened by slash command", async ({

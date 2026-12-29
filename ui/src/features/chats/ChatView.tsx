@@ -1061,8 +1061,7 @@ function ChatWorkspace({
     !workspaceDiscardPending &&
     !projectNavigationBlockReason() &&
     Boolean(activeSessionProjectID) &&
-    Boolean(onNavigate) &&
-    Boolean(state.message.trim());
+    Boolean(onNavigate);
   const composerWorkspaceChangesAvailable =
     selectedChatReady && isAgentChat && Boolean(activeWorkspacePath.trim());
 
@@ -1146,12 +1145,20 @@ function ChatWorkspace({
     const request = (explicitRequest ?? state.message).trim();
     if (!sessionID || !projectID || !request || projectProposalDrafting) return;
     if (!canOpenProject()) return;
+    const intent = chat.actions.currentChatSessionIntent();
+    const { revision } = runtime.actions.getMessageSnapshot();
     setProjectProposalDrafting(true);
     try {
       const payload = await draftChatProjectAssistant(sessionID, {
         request,
       });
-      if (!canOpenProject()) return;
+      // A newer draft owns the composer and navigation, even if its text matches.
+      if (
+        !chat.actions.isCurrentChatSessionIntent(intent) ||
+        runtime.actions.getMessageSnapshot().revision !== revision ||
+        !canOpenProject()
+      )
+        return;
       const handoffWritten = writeProjectAssistantChatHandoff({
         project_id: projectID,
         proposal: payload.data,
