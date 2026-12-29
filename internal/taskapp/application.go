@@ -16,6 +16,7 @@ import (
 	"github.com/hecatehq/hecate/internal/taskruncoord"
 	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/internal/taskworkflow"
+	"github.com/hecatehq/hecate/internal/workspacecoord"
 	"github.com/hecatehq/hecate/internal/workspaceskills"
 	"github.com/hecatehq/hecate/pkg/types"
 )
@@ -106,6 +107,7 @@ type Application struct {
 	now           func() time.Time
 	originRunGate *taskruncoord.Gate
 
+	managedRoot                  workspacecoord.ManagedRoot
 	beginScheduledResponsibility func(context.Context, string) (context.Context, func(), error)
 }
 
@@ -120,6 +122,7 @@ type Options struct {
 	Now           func() time.Time
 	OriginRunGate *taskruncoord.Gate
 
+	ManagedRoot workspacecoord.ManagedRoot
 	// Pins project and roster until a scheduled teammate Run is published.
 	BeginScheduledResponsibility func(context.Context, string) (context.Context, func(), error)
 }
@@ -230,6 +233,7 @@ func New(opts Options) *Application {
 		now:           opts.Now,
 		originRunGate: opts.OriginRunGate,
 
+		managedRoot:                  opts.ManagedRoot,
 		beginScheduledResponsibility: opts.BeginScheduledResponsibility,
 	}
 	if app.originRunGate == nil {
@@ -372,7 +376,7 @@ func (app *Application) prepareTask(ctx context.Context, cmd CreateCommand, owne
 		} else if !ok {
 			return types.Task{}, ErrProjectNotFound
 		} else if responsibility && sourceRoot != "" {
-			source, err := responsibilitySource(project, sourceRoot, true)
+			source, err := responsibilitySource(project, sourceRoot, true, app.managedRoot)
 			if err != nil {
 				return types.Task{}, Validation(err)
 			}

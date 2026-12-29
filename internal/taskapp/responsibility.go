@@ -53,7 +53,7 @@ func rosterTaskCommand(owner types.TaskTeammate, cmd ResponsibilityCommand) (Cre
 
 // CheckResponsibilitySource revalidates the frozen canonical path against
 // current project authority, both on enrollment and before each new attempt.
-func CheckResponsibilitySource(ctx context.Context, store ProjectStore, task types.Task) error {
+func CheckResponsibilitySource(ctx context.Context, store ProjectStore, task types.Task, root workspacecoord.ManagedRoot) error {
 	if task.OriginKind == types.ParallelTaskOrigin {
 		if task.WorkingDirectory == "" || task.ParallelBaseCommit == "" {
 			return ErrResponsibilitySource
@@ -77,14 +77,14 @@ func CheckResponsibilitySource(ctx context.Context, store ProjectStore, task typ
 	if task.WorkingDirectory == "" {
 		return nil
 	}
-	_, err = responsibilitySource(project, task.WorkingDirectory, false)
+	_, err = responsibilitySource(project, task.WorkingDirectory, false, root)
 	return err
 }
 
 // At creation require the exact selected root, before touching the filesystem.
 // Later a changed default must never silently retarget a saved responsibility.
-func responsibilitySource(project projects.Project, selected string, creating bool) (string, error) {
-	managed, err := workspacecoord.CanonicalWorkspaceForCreation(workspacecoord.DefaultManagedRoot())
+func responsibilitySource(project projects.Project, selected string, creating bool, managedRoot workspacecoord.ManagedRoot) (string, error) {
+	managed, err := managedRoot.Canonical()
 	if err != nil {
 		return "", ErrResponsibilitySource
 	}
@@ -96,7 +96,7 @@ func responsibilitySource(project projects.Project, selected string, creating bo
 			continue
 		}
 		path, err := workspacecoord.CanonicalWorkspace(root.Path)
-		if err != nil || (!creating && path != selected) || path != strings.TrimSpace(path) || path == filepath.Dir(path) || workspacecoord.CanonicalKeysOverlap(managed, path) {
+		if err != nil || (!creating && path != selected) || path != strings.TrimSpace(path) || path == filepath.Dir(path) || !managedRoot.IsolatedSource(managed, path) {
 			continue
 		}
 		if info, err := os.Stat(path); err == nil && info.IsDir() {

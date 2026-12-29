@@ -20,7 +20,7 @@ import (
 )
 
 type WorkspaceManager struct {
-	root string
+	root workspacecoord.ManagedRoot
 
 	// Test-only race seams. Production constructors leave these nil.
 	beforeProvisionRootOpen func()
@@ -55,7 +55,7 @@ func NewWorkspaceManager(root string) *WorkspaceManager {
 	if abs, err := filepath.Abs(root); err == nil {
 		root = abs
 	}
-	return &WorkspaceManager{root: root}
+	return &WorkspaceManager{root: workspacecoord.ManagedRoot{Path: root}}
 }
 
 func (m *WorkspaceManager) Provision(ctx context.Context, task types.Task, run types.TaskRun) (string, error) {
@@ -79,17 +79,27 @@ func (m *WorkspaceManager) managedRunWorkspacePath(task types.Task, run types.Ta
 	if strings.TrimSpace(run.WorkspacePath) == "" {
 		return "", fmt.Errorf("run workspace path is required")
 	}
-	_, expectedPath, _, err := m.plannedWorkspacePath(task.ID, run.ID)
+	_, expectedPath, relative, err := m.plannedWorkspacePath(task.ID, run.ID)
 	if err != nil {
 		return "", fmt.Errorf("plan managed workspace path: %w", err)
-	}
-	expectedCanonical, err := workspacecoord.CanonicalWorkspace(expectedPath)
-	if err != nil {
-		return "", fmt.Errorf("canonicalize expected managed workspace: %w", err)
 	}
 	actualCanonical, err := workspacecoord.CanonicalWorkspace(run.WorkspacePath)
 	if err != nil {
 		return "", fmt.Errorf("canonicalize run workspace: %w", err)
+	}
+	// A queued QA run can predate durable roots. Honor only its exact,
+	// already-canonical task/run path. Never follow a redirected legacy
+	// workspace or substitute a new directory when the old one is gone.
+	if m.root.Durable && actualCanonical == run.WorkspacePath && actualCanonical != expectedPath {
+		old := workspacecoord.DefaultManagedRoot()
+		parent, err := workspacecoord.CanonicalWorkspace(filepath.Dir(old))
+		if err == nil && actualCanonical == filepath.Join(parent, filepath.Base(old), relative) {
+			return actualCanonical, nil
+		}
+	}
+	expectedCanonical, err := workspacecoord.CanonicalWorkspace(expectedPath)
+	if err != nil {
+		return "", fmt.Errorf("canonicalize expected managed workspace: %w", err)
 	}
 	if actualCanonical != expectedCanonical {
 		return "", fmt.Errorf("run workspace %q is not managed path %q", actualCanonical, expectedCanonical)
@@ -161,11 +171,16 @@ func (m *WorkspaceManager) planProvision(task types.Task, run types.TaskRun) (wo
 	if err != nil {
 		return workspaceProvisionPlan{}, err
 	}
-	if source.parallelBase != "" && workspacecoord.CanonicalKeysOverlap(root, source.path) {
+	if source.parallelBase != "" && !m.root.IsolatedSource(root, source.path) {
 		return workspaceProvisionPlan{}, gitrunner.ErrParallelBase
 	}
-	if task.IsTeammateResponsibility() && source.path != "" && workspacecoord.CanonicalKeysOverlap(root, source.path) {
+	if task.IsTeammateResponsibility() && source.path != "" && !m.root.IsolatedSource(root, source.path) {
 		return workspaceProvisionPlan{}, fmt.Errorf("recurring work source overlaps the managed workspace directory")
+	}
+	// A directory snapshot must never copy the data volume, including
+	// credentials and its own staging tree, back into a generated run.
+	if source.kind == "directory" && workspacecoord.CanonicalKeysOverlap(workspacePath, source.path) {
+		return workspaceProvisionPlan{}, fmt.Errorf("move HECATE_DATA_DIR outside the source directory before copying a workspace")
 	}
 	return workspaceProvisionPlan{
 		workspacePath: workspacePath,
@@ -199,6 +214,13 @@ func (m *WorkspaceManager) provisionPlannedTracked(
 		return "", err
 	}
 	defer root.Close()
+	rootInfo, err := root.Stat(".")
+	if err != nil {
+		return "", err
+	}
+	if err := m.root.CheckDirectory(rootInfo); err != nil {
+		return "", err
+	}
 	if m != nil && m.afterProvisionRootOpen != nil {
 		m.afterProvisionRootOpen()
 	}
@@ -395,7 +417,7 @@ func (m *WorkspaceManager) cleanupManagedWorkspaceProvision(
 }
 
 func (m *WorkspaceManager) plannedWorkspacePath(taskID, runID string) (root, workspacePath, relativePath string, err error) {
-	root, err = workspacecoord.CanonicalWorkspaceForCreation(m.root)
+	root, err = m.root.Canonical()
 	if err != nil {
 		return "", "", "", err
 	}
@@ -631,7 +653,7 @@ func openOrCreatePlannedRoot(rootPath string) (*os.Root, error) {
 		return nil, fmt.Errorf("open workspace root ancestor: %w", err)
 	}
 	for index := len(missing) - 1; index >= 0; index-- {
-		next, createErr := openOrCreateChildRoot(current, missing[index], 0o755)
+		next, createErr := openOrCreateChildRoot(current, missing[index], 0o700)
 		closeErr := current.Close()
 		if createErr != nil {
 			return nil, errors.Join(fmt.Errorf("create workspace root component %q: %w", missing[index], createErr), closeErr)

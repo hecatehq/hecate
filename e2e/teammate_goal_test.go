@@ -88,7 +88,8 @@ func TestTeammateGoalSQLiteRestart(t *testing.T) {
 	dir := t.TempDir()
 	start := func(t *testing.T) string {
 		t.Helper()
-		api := gatewayServer(t, "HECATE_BACKEND=sqlite", "HECATE_DATA_DIR="+dir, "HECATE_SQLITE_PATH="+filepath.Join(dir, "goal.db"), "HECATE_TASK_APPROVAL_POLICIES=",
+		temp := t.TempDir()
+		api := gatewayServer(t, "TMPDIR="+temp, "TMP="+temp, "TEMP="+temp, "HECATE_BACKEND=sqlite", "HECATE_DATA_DIR="+dir, "HECATE_SQLITE_PATH="+filepath.Join(dir, "goal.db"), "HECATE_TASK_APPROVAL_POLICIES=",
 			"PROVIDER_FAKE_API_KEY=dummy", "PROVIDER_FAKE_BASE_URL="+upstream, "PROVIDER_FAKE_KIND=local", "PROVIDER_FAKE_MODELS="+agentLoopE2EModel) + "/hecate/v1"
 		route := fmt.Sprintf(`{"provider":"fake","model":%q}`, agentLoopE2EModel)
 		probe := postJSONDecode[e2eModelToolProbeResponse](t, api+"/model-capabilities/tool-probes", route)

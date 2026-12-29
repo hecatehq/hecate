@@ -45,6 +45,7 @@ func (h *Handler) taskApplication() *taskapp.Application {
 		IDGenerator:   newOpaqueTaskResourceID,
 		OriginRunGate: h.taskRunOriginGate(),
 
+		ManagedRoot:                  h.managedRoot,
 		BeginScheduledResponsibility: h.beginTeammateExperience,
 	})
 }
@@ -85,7 +86,7 @@ func (h *Handler) taskRunOriginGate() *taskruncoord.Gate {
 type rosterAdmissionReleaseKey struct{}
 
 func (h *Handler) validateResponsibilitySource(ctx context.Context, task types.Task) error {
-	return taskapp.CheckResponsibilitySource(ctx, h.taskProjectStore(), task)
+	return taskapp.CheckResponsibilitySource(ctx, h.taskProjectStore(), task, h.managedRoot)
 }
 
 func (h *Handler) validateTaskTeammate(ctx context.Context, task types.Task, runID string) error {
