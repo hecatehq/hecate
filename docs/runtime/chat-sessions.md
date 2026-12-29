@@ -8,7 +8,7 @@ conversation, [choose a roster member](#project-teammate-conversations).
 All chat persistence in Hecate today goes through chat sessions under
 `/hecate/v1/chat/sessions`. The same store backs two session-owner categories
 in the Teammates workspace: Hecate-owned chats and supervised coding agent
-sessions (Codex, Claude Code, Grok Build, Gemini CLI or DeepSeek Harness).
+sessions (Codex, Claude Code, Grok Build, Gemini CLI, DeepSeek Harness or Mistral Vibe).
 Hecate-owned chats can contain
 direct-model turns and task-backed tools-on turns with a backing `agent_loop` task — see
 [agent-runtime.md](agent-runtime.md) for the runtime.
@@ -608,6 +608,8 @@ session. [DeepSeek Harness](external-agents.md#deepseek-harness) requires
 a local runtime. It resumes the saved session without replaying messages.
 If a request fails, check your workspace before retrying. Harness can queue
 input even when it reports an error.
+
+[Mistral Vibe](external-agents.md#mistral-vibe) also requires a local runtime.
 
 For Hecate, the operator may choose a tools-enabled Agent Preset
 whose `surface` is `hecate_chat` or `any`. Hecate stores a narrow immutable

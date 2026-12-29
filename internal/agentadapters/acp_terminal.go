@@ -276,7 +276,8 @@ func (c *acpChatClient) approveTerminalCreate(ctx context.Context, params acp.Cr
 		return err
 	}
 
-	resp, err := c.RequestPermission(ctx, acp.RequestPermissionRequest{
+	// This is our own request, not a permission received from the peer.
+	resp, err := c.requestPermission(ctx, acp.RequestPermissionRequest{
 		SessionId: params.SessionId,
 		Options: []acp.PermissionOption{
 			{OptionId: acpTerminalAllowOnceOptionID, Kind: acp.PermissionOptionKindAllowOnce, Name: "Allow once"},
@@ -291,7 +292,7 @@ func (c *acpChatClient) approveTerminalCreate(ctx context.Context, params acp.Cr
 			Title:      acp.PatchSet(title),
 			RawInput:   acp.PatchSet(json.RawMessage(rawInput)),
 		},
-	})
+	}, c.adapterID == "mistral_vibe")
 	if err != nil {
 		return err
 	}

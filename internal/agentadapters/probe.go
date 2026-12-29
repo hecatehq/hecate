@@ -376,6 +376,9 @@ func ApplyProbeCapabilities(status Status, result ProbeResult) Status {
 
 func adapterProbeFailure(adapter Adapter, errText, stderr string) (string, string) {
 	status, hint := classifyAdapterError(errText, stderr)
+	if adapter.ID == "mistral_vibe" && (status == ProbeStatusAuthRequired || strings.Contains(errText, "Sign in to Mistral to continue.")) {
+		return ProbeStatusAuthRequired, vibeSignInHint
+	}
 	if (adapter.ID == "gemini_cli" && status == ProbeStatusAuthRequired) ||
 		(adapter.ID == "claude_code" && claudeCodeErrorNeedsAdapterVisibleAuth(errText, stderr)) {
 		hint = adapterSignInHint(adapter)

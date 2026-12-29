@@ -544,7 +544,7 @@ internal/retention/        retention worker (subsystems: traces, usage_events, a
                              chat_approvals)
 internal/mcp/              stdio MCP server (operator tools or a read-only project bot)
 internal/agentadapters/    ACP/process adapters for Codex, Claude Code, Grok Build,
-                             Gemini CLI and DeepSeek Harness
+                             Gemini CLI, DeepSeek Harness and Mistral Vibe
 internal/acpserver/        local ACP agent bridge: ACP sessions to native tasks/runs
 internal/chat/        chat transcript persistence and runtime linkage
 internal/chatattachments/ session-scoped attachment bodies outside transcript JSON

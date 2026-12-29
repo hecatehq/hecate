@@ -5052,6 +5052,13 @@ func (a *fakeACPAgent) Prompt(ctx context.Context, params acp.PromptRequest) (ac
 			return acp.PromptResponse{}, err
 		}
 		req := fakeACPRequestPermission()
+		if prompt == "permission prompt vibe" {
+			update, permission := fakeVibePermission(params.SessionId)
+			if err := conn.SessionUpdate(turnCtx, update); err != nil {
+				return acp.PromptResponse{}, err
+			}
+			req = permission
+		}
 		if strings.HasPrefix(prompt, "mcp permission prompt") {
 			req = fakeACPMCPRequestPermission()
 		}
@@ -5062,7 +5069,7 @@ func (a *fakeACPAgent) Prompt(ctx context.Context, params acp.PromptRequest) (ac
 		switch {
 		case resp.Outcome.Selected != nil:
 			switch string(resp.Outcome.Selected.OptionId) {
-			case "allow_once_id", "allow_always_id":
+			case "allow_once_id", "allow_always_id", "allow_once":
 				if err := conn.SessionUpdate(turnCtx, acp.SessionNotification{
 					SessionId: params.SessionId,
 					Update:    acp.UpdateAgentMessageText("permission approved"),
@@ -5308,6 +5315,20 @@ func (a *fakeACPAgent) waitForTerminalOutput(ctx context.Context, sessionID acp.
 		}
 	}
 	return last, fmt.Errorf("terminal output = %q, want %q before deadline", last.Output, want)
+}
+
+func fakeVibePermission(id acp.SessionId) (acp.SessionNotification, acp.RequestPermissionRequest) {
+	return acp.SessionNotification{SessionId: id, Update: acp.SessionUpdate{ToolCall: &acp.SessionUpdateToolCall{
+		SessionUpdate: "tool_call", ToolCallId: "tool-1", Title: "Write README.md", Kind: acp.ToolKindEdit, Status: acp.ToolCallStatusPending,
+		RawInput: testACPJSON(map[string]any{"path": "README.md"}),
+	}}}, acp.RequestPermissionRequest{
+		SessionId: id, ToolCall: acp.ToolCallUpdate{ToolCallId: "tool-1"},
+		Options: []acp.PermissionOption{
+			{OptionId: "allow_always_permanent", Kind: acp.PermissionOptionKindAllowAlways, Name: "Always"},
+			{OptionId: "allow_once", Kind: acp.PermissionOptionKindAllowOnce, Name: "Allow once"},
+			{OptionId: "reject_once", Kind: acp.PermissionOptionKindRejectOnce, Name: "Deny"},
+		},
+	}
 }
 
 func fakeACPRequestPermission() acp.RequestPermissionRequest {

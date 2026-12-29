@@ -610,6 +610,7 @@ func BuiltIns() []Adapter {
 			},
 		},
 		deepSeekHarnessAdapter(),
+		mistralVibeAdapter(),
 	})
 }
 
@@ -1713,6 +1714,8 @@ func sanitizedEnvForAdapter(adapterID string, env []string) []string {
 		allowedPrefixes = append(allowedPrefixes, "ANTHROPIC_", "CLAUDE_")
 	case deepSeekHarnessID:
 		allowedPrefixes = append(allowedPrefixes, "DEEPSEEK_API_KEY=")
+	case "mistral_vibe":
+		allowedPrefixes = append(allowedPrefixes, "MISTRAL_API_KEY=")
 	case "gemini_cli":
 		// The gateway's provider keys, Google application credentials and
 		// arbitrary CLI configuration overrides stay outside the child.
@@ -1751,6 +1754,9 @@ func sanitizedEnvForAdapter(adapterID string, env []string) []string {
 		}
 		// Keep supervised session logs out of the vendor feedback exporter.
 		out = append(out, "DSH_TELEMETRY_DISABLED=1")
+	}
+	if strings.EqualFold(strings.TrimSpace(adapterID), "mistral_vibe") {
+		return withVibePolicy(env, out)
 	}
 	return withGrokProfile(adapterID, env, out)
 }

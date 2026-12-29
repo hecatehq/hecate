@@ -85,7 +85,7 @@ internal/
   workspacecoord/       process-scoped canonical workspace writer admission
                           and overlapping-root destructive-mutation closure
   agentadapters/        ACP/process adapters for Codex, Claude Code, Grok Build,
-                          Gemini CLI and DeepSeek Harness
+                          Gemini CLI, DeepSeek Harness and Mistral Vibe
   eventprotocol/        agent-runtime event protocol v1 envelopes (API-facing shape)
   chat/                 chat transcript persistence (memory / sqlite / postgres)
   chatattachments/      session-scoped attachment bodies kept outside transcript JSON
@@ -285,7 +285,7 @@ Full ladder: [`docs-ai/core/verification.md`](docs-ai/core/verification.md).
 | [`docs/operator/security.md`](docs/operator/security.md)               | Local-first threat model, workspace safety, approvals, secrets, advisories  |
 | [`docs/operator/providers.md`](docs/operator/providers.md)             | Provider catalog, configuration                                             |
 | [`docs/runtime/mcp.md`](docs/runtime/mcp.md)                           | MCP server: tools, transport, configure                                     |
-| [`docs/runtime/external-agents.md`](docs/runtime/external-agents.md)   | Supervising installed coding agents, including DeepSeek Harness             |
+| [`docs/runtime/external-agents.md`](docs/runtime/external-agents.md)   | Supervising installed coding agents via ACP                                 |
 | [`docs/operator/deployment.md`](docs/operator/deployment.md)           | Compose profiles, image pinning, lost-token recovery                        |
 | [`docs/contributor/development.md`](docs/contributor/development.md)   | Local build, testing, screenshot tooling, `[skip ci]` convention            |
 | [`docs/operator/desktop-app.md`](docs/operator/desktop-app.md)         | Native Tauri 2.x app: distribution, current state, roadmap, footguns        |
