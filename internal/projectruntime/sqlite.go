@@ -20,6 +20,7 @@ type SQLiteStore struct {
 	projectDefaultsTable string
 	roleDefaultsTable    string
 	teammatesTable       string
+	jobReceiptsTable     string
 	rosterTable          string
 	personalMemoryTable  string
 	sharesTable          string
@@ -45,6 +46,7 @@ func newSQLStore(ctx context.Context, client storage.SQLClient) (*SQLiteStore, e
 		projectDefaultsTable: client.QualifiedTable("project_runtime_defaults"),
 		roleDefaultsTable:    client.QualifiedTable("project_role_runtime_defaults"),
 		teammatesTable:       client.QualifiedTable("teammates"),
+		jobReceiptsTable:     client.QualifiedTable("teammate_job_receipts"),
 		rosterTable:          client.QualifiedTable("project_roster"),
 		personalMemoryTable:  client.QualifiedTable("personal_teammate_memory"),
 		sharesTable:          client.QualifiedTable("teammate_lesson_shares"),
@@ -348,8 +350,10 @@ func (s *SQLiteStore) deleteRuntimeData(ctx context.Context, projectID *string) 
 	var args []any
 	if projectID == nil {
 		tables = append(tables, s.teammatesTable)
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+s.personalMemoryTable); err != nil {
-			return 0, err
+		for _, table := range []string{s.personalMemoryTable, s.jobReceiptsTable} {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+				return 0, err
+			}
 		}
 	} else {
 		where = " WHERE project_id = ?"

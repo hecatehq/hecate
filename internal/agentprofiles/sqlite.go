@@ -234,7 +234,27 @@ func (s *SQLiteStore) upsert(ctx context.Context, profile Profile) error {
 	return s.upsertWith(ctx, s.client.DB(), profile)
 }
 
+// InsertNew binds a new policy to a caller's transaction on the same runtime.
+// A plain INSERT keeps an ID collision from editing another policy.
+func (s *SQLiteStore) InsertNew(ctx context.Context, client storage.SQLClient, tx storage.Tx, profile Profile) error {
+	if client != s.client || tx == nil {
+		return ErrInvalid
+	}
+	profile = normalizeProfile(profile, time.Now().UTC())
+	if IsBuiltInProfileID(profile.ID) || profile.BuiltIn {
+		return ErrBuiltIn
+	}
+	if err := validateProfile(profile); err != nil {
+		return err
+	}
+	return s.writeWith(ctx, tx, profile, false)
+}
+
 func (s *SQLiteStore) upsertWith(ctx context.Context, executor profileExecutor, profile Profile) error {
+	return s.writeWith(ctx, executor, profile, true)
+}
+
+func (s *SQLiteStore) writeWith(ctx context.Context, executor profileExecutor, profile Profile, replace bool) error {
 	skills, err := json.Marshal(profile.SkillIDs)
 	if err != nil {
 		return err
@@ -247,14 +267,16 @@ func (s *SQLiteStore) upsertWith(ctx context.Context, executor profileExecutor, 
 	if err != nil {
 		return err
 	}
-	_, err = executor.ExecContext(ctx, `
-INSERT INTO `+s.table+` (
+	query := `
+INSERT INTO ` + s.table + ` (
     id, name, description, instructions, surface, provider_hint, model_hint,
     execution_profile, tools_enabled, writes_allowed, network_allowed,
     browser_allowed, browser_interactions_allowed, browser_text_entry_allowed, browser_allowed_origins,
     approval_policy, project_memory_policy, context_source_policy, skill_ids,
     external_agent_kind, external_agent_options, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	if replace {
+		query += `
 ON CONFLICT(id) DO UPDATE SET
     name = excluded.name,
     description = excluded.description,
@@ -276,7 +298,9 @@ ON CONFLICT(id) DO UPDATE SET
     skill_ids = excluded.skill_ids,
     external_agent_kind = excluded.external_agent_kind,
     external_agent_options = excluded.external_agent_options,
-    updated_at = excluded.updated_at`,
+    updated_at = excluded.updated_at`
+	}
+	_, err = executor.ExecContext(ctx, query,
 		profile.ID,
 		profile.Name,
 		profile.Description,

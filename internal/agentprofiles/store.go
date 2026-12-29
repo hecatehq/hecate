@@ -107,6 +107,17 @@ func NewMemoryStore() *MemoryStore {
 func (s *MemoryStore) Backend() string { return "memory" }
 
 func (s *MemoryStore) Create(_ context.Context, profile Profile) (Profile, error) {
+	return s.create(profile, true)
+}
+
+// InsertNew is for callers binding a fresh policy. Never overwrite another
+// policy, even if an operator has already chosen the generated ID.
+func (s *MemoryStore) InsertNew(profile Profile) error {
+	_, err := s.create(profile, false)
+	return err
+}
+
+func (s *MemoryStore) create(profile Profile, replace bool) (Profile, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	profile = normalizeProfile(profile, time.Now().UTC())
@@ -115,6 +126,9 @@ func (s *MemoryStore) Create(_ context.Context, profile Profile) (Profile, error
 	}
 	if err := validateProfile(profile); err != nil {
 		return Profile{}, err
+	}
+	if _, exists := s.profiles[profile.ID]; exists && !replace {
+		return Profile{}, ErrInvalid
 	}
 	s.profiles[profile.ID] = cloneProfile(profile)
 	return cloneProfile(profile), nil

@@ -3843,9 +3843,45 @@ Hecate trims both fields. Optionally link an existing Chat profile by
 
 The preset must have `tools_enabled=true` and `surface` set to `hecate_chat`
 or `any`. A missing or incompatible preset, a whitespace-padded ID or
-`null` returns `400`. Omitting `agent_preset_id` on create leaves the
-teammate without a profile. On `PUT`, omission preserves the existing link,
-even if unavailable; send `"agent_preset_id": ""` to clear it.
+`null` returns `400`. Omit both `agent_preset_id` and `job` on create to leave
+the teammate without a profile. On `PUT`, omission preserves the existing
+link even if unavailable. Send `"agent_preset_id": ""` to clear it.
+
+To create a teammate and a new native Work policy together, send a `job`
+on `POST /hecate/v1/teammates`.
+
+```json
+{
+  "name": "Release reviewer",
+  "job": {
+    "request_id": "8549a43abd216fbabc52acf95fc22cf6",
+    "instructions": "Compare release notes with merged changes and flag omissions.",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6"
+  }
+}
+```
+
+All four strings are required. Send trimmed instructions (1–2,000 characters,
+no NUL), a concrete provider ID (no `auto`) and a model ID. The IDs are
+trimmed, single-line values of up to 512 bytes each. They set defaults for
+new conversations. Saving makes no inference or connection check. A `job`
+with extra fields, an accompanying `agent_preset_id` or a `PUT` returns `400`.
+
+Hecate saves the directory entry and its `hecate_chat` policy atomically
+and returns `201`. The policy uses the read-only review profile and requires
+approval for every permitted tool call. It grants no writes, tool network
+or browser access. The policy stores `project_memory_policy` and
+`context_source_policy` as `exclude`. Project conversations still use their
+usual Chat context rules. The description remains directory metadata. The directory response
+omits the instructions and request ID.
+
+Generate a fresh 16-byte random `request_id` as 32 lowercase hex digits per
+draft. If the response is lost, repeat the exact request. A matching retry
+returns the saved identity with `200`. A different request or a changed
+name, description, binding or effective policy returns `409` without changes.
+A private receipt with the request ID, teammate ID and request digest
+survives directory deletion so a late retry returns `409` too.
 
 Directory responses include `agent_preset_id` when linked. A usable profile
 also includes an `agent_preset` preview without instructions and an opaque
