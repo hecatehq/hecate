@@ -7855,6 +7855,11 @@ inventory too large to enumerate safely or an unsafe path representation
 returns `422 invalid_request`; a workspace that keeps changing during both
 capture attempts returns `409 conflict`.
 
+The runtime needs a temporary directory outside the Git checkout to prepare
+its read-only Git metadata. If the directories overlap, review, single-file
+diffs and the initial discard check return `422 invalid_request` with restart
+instructions. No file changes are applied. The response omits local paths.
+
 Responses set `Cache-Control: private, no-store`. In remote runtime mode, an
 authorized caller can therefore receive raw bounded text from untracked files;
 protect this route with the same operator authentication and transport controls
@@ -8074,7 +8079,8 @@ Status codes:
 - `413 invalid_request` when the request body exceeds 1 MiB.
 - `422 invalid_request` when the initial discard snapshot is unavailable
   because the scoped workspace has staged or hidden index state, unsafe path
-  representation, or an exact unstaged tracked patch above the safe limit.
+  representation, an exact unstaged tracked patch above the safe limit, or
+  the runtime temporary directory inside the checkout.
 - `500 gateway_error` when Hecate cannot capture or apply the snapshot for an
   unclassified internal failure, cannot verify durable ownership, or cannot
   release a pre-mutation Git index reservation safely.

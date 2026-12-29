@@ -555,6 +555,49 @@ func TestRevertChatWorkspaceFilesRejectsStagingAfterFinalSnapshot(t *testing.T) 
 	}
 }
 
+func TestChatWorkspaceDiff_TemporaryDirectoryInsideCheckout(t *testing.T) {
+	fixture := newChatWorkspaceRevertFixture(t)
+	const sessionID = "nested_personal"
+	if _, err := fixture.store.Create(t.Context(), chat.Session{
+		ID: sessionID, AgentID: chat.DefaultAgentID, Workspace: fixture.nested, Status: "completed",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A managed workspace can be a plain subdirectory of the runtime's
+	// temporary directory. Git discovery then finds the enclosing checkout.
+	const path = "/hecate/v1/chat/sessions/" + sessionID + "/workspace-diff"
+	t.Run("overlap", func(t *testing.T) {
+		client := newAPITestClient(t, fixture.client.handler)
+		for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
+			t.Setenv(key, fixture.workspace)
+		}
+		for _, req := range []struct{ method, route, body string }{
+			{http.MethodGet, path, ""},
+			{http.MethodGet, path + "/files/.keep", ""},
+			{http.MethodPost, fixture.revertPath(), fixture.revertBody()},
+		} {
+			rec := client.mustRequestStatus(http.StatusUnprocessableEntity, req.method, req.route, req.body)
+			body := rec.Body.String()
+			if rec.Header().Get("Cache-Control") != "private, no-store" ||
+				decodeErrorType(t, rec.Body.Bytes()) != errCodeInvalidRequest ||
+				!strings.Contains(decodeErrorMessage(t, rec.Body.Bytes()), "Restart Hecate with a temporary directory outside the Git checkout") ||
+				!strings.Contains(body, "TMPDIR") ||
+				strings.Contains(body, "TestChatWorkspaceDiff") || strings.Contains(body, fixture.revision) {
+				t.Fatalf("unexpected temporary-directory refusal for %s: %s", req.route, body)
+			}
+		}
+	})
+	if content, err := os.ReadFile(fixture.filePath); err != nil || string(content) != "modified\n" {
+		t.Fatalf("discard modified the file: %q, err=%v", content, err)
+	}
+	// With the original external temporary directory restored, live scoped
+	// review is available again, without the parent checkout's modified file.
+	review := mustRequestJSON[ChatWorkspaceDiffResponse](fixture.client, http.MethodGet, path, "")
+	if !review.Data.ReviewComplete || review.Data.HasChanges || review.Data.Discard.Available {
+		t.Fatal("expected a clean nested workspace after restoring the temporary directory")
+	}
+}
+
 func TestChatWorkspaceDiffReviewsStagedChangesButKeepsDiscardClosed(t *testing.T) {
 	fixture := newChatWorkspaceRevertFixture(t)
 	runTestGit(t, fixture.workspace, "add", "notes.md")

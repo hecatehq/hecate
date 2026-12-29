@@ -633,6 +633,7 @@ supervised External Agent.
 ```mermaid
 flowchart TB
     ReviewRequest["GET live Workspace review"] --> Passive["GitRunner passive view<br/>snapshot ignores, index flags, and status"]
+    Passive -->|"temporary metadata inside checkout"| TempOverlap["422 · restart with an external temporary directory"]
     Passive --> Stability{"Inventory stable<br/>across capture?"}
     Stability -->|"no after retry"| ReviewConflict["409; refresh after writers settle"]
     Stability -->|"yes"| Layers["Fixed read-only layers<br/>staged / working_tree / untracked"]
@@ -663,6 +664,7 @@ flowchart TB
 
     Token -. "operator confirms" .-> Discard["POST discard<br/>strict body + selected working-tree paths"]
     Discard --> Initial["Validate exact live DiffSnapshot<br/>and expected revision"]
+    Initial -->|"temporary metadata inside checkout"| TempOverlap
     Initial -->|"not exact / staged / hidden / incomplete"| Refuse["409 or 422; no mutation"]
     Initial -->|"exact match"| Session["Close and drain<br/>session lifecycle"]
     Session --> Exclusive

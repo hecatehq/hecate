@@ -261,7 +261,7 @@ func (r *LocalRunner) NewReadOnlyView(ctx context.Context, workspace string) (*R
 		return nil, err
 	}
 	if pathWithinDirectory(workTree, tempDir) {
-		return cleanup(errors.New("passive Git metadata directory overlaps the inspected worktree"))
+		return cleanup(ErrPassiveTempOverlap)
 	}
 	tempHandle, err := os.Open(tempDir)
 	if err != nil {

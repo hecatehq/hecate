@@ -35,6 +35,7 @@ var (
 	ErrReviewSnapshotTooLarge      = errors.New("git workspace review exceeds the safe snapshot limit")
 	ErrReviewSnapshotChanged       = errors.New("git workspace changed while its review snapshot was captured")
 	ErrReviewSnapshotInvalid       = errors.New("git workspace review snapshot is invalid")
+	ErrPassiveTempOverlap          = errors.New("passive Git metadata directory overlaps the inspected worktree")
 	ErrDiffSnapshotApplied         = errors.New("git diff snapshot was applied but cleanup did not complete")
 	ErrDiffSnapshotCleanupFailed   = errors.New("git diff snapshot cleanup did not complete")
 	ErrDiffSnapshotOutcomeUnknown  = errors.New("git diff snapshot mutation outcome is unknown")

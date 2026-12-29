@@ -1029,7 +1029,7 @@ func TestLocalRunner_SnapshotReviewRejectsTemporaryDirectoryInsideWorktree(t *te
 	runner.tempDir = func() string { return dir }
 
 	_, err := runner.SnapshotReview(t.Context(), dir, 64*1024)
-	if err == nil || !strings.Contains(err.Error(), "overlaps the inspected worktree") {
+	if !errors.Is(err, ErrPassiveTempOverlap) {
 		t.Fatalf("SnapshotReview error = %v, want overlapping temporary-directory refusal", err)
 	}
 	entries, readErr := os.ReadDir(dir)
@@ -1050,7 +1050,7 @@ func TestLocalRunner_SnapshotReviewRejectsRelativeTemporaryDirectoryInsideWorktr
 	runner.tempDir = func() string { return "." }
 
 	_, err := runner.SnapshotReview(t.Context(), dir, 64*1024)
-	if err == nil || !strings.Contains(err.Error(), "overlaps the inspected worktree") {
+	if !errors.Is(err, ErrPassiveTempOverlap) {
 		t.Fatalf("SnapshotReview error = %v, want relative overlapping temporary-directory refusal", err)
 	}
 }
