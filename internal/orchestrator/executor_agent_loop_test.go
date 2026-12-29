@@ -22,6 +22,7 @@ import (
 	"github.com/hecatehq/hecate/internal/gitrunner"
 	"github.com/hecatehq/hecate/internal/runtimeevents"
 	"github.com/hecatehq/hecate/internal/sandbox"
+	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/internal/telemetry"
 	"github.com/hecatehq/hecate/internal/websearch"
 	"github.com/hecatehq/hecate/internal/workspace"
@@ -231,6 +232,67 @@ func TestAgentLoop_FinalAnswerOnFirstModelCall(t *testing.T) {
 	convo := findArtifactByKind(res.Artifacts, "agent_conversation")
 	if convo == nil {
 		t.Fatalf("no agent_conversation artifact persisted; got: %+v", res.Artifacts)
+	}
+}
+
+func TestAgentLoop_ModelDispatchRequiresDurableCheckpoint(t *testing.T) {
+	for _, failure := range []string{"reserve", "stream", "step", "conversation", "confirm", "none"} {
+		t.Run(failure, func(t *testing.T) {
+			llm := &streamingScriptedLLM{chunks: []string{"partial"}, response: makeChatResp(makeAssistantMsg("complete"))}
+			if failure == "stream" {
+				llm.err = io.ErrUnexpectedEOF
+			}
+			loop := NewAgentLoopExecutor(llm, nil, nil, nil, 2, nil, HTTPRequestPolicy{})
+			spec := newAgentLoopSpec(t)
+			var reserved, step, partial, response, confirmed bool
+			spec.recordModelCallDispatch = func(update taskstate.ModelCallDispatch) error {
+				if update.Index != 1 {
+					t.Fatalf("unexpected call index %d", update.Index)
+				}
+				if !update.Checkpointed {
+					if reserved || llm.streamCalls.Load() != 0 {
+						t.Fatal("late or duplicate reservation")
+					}
+					if failure == "reserve" {
+						return errors.New("unavailable")
+					}
+					reserved = true
+					return nil
+				}
+				if !reserved || !step || !partial || !response || confirmed {
+					t.Fatal("checkpoint confirmed without a completed step and full response")
+				}
+				if failure == "confirm" {
+					return errors.New("unavailable")
+				}
+				confirmed = true
+				return nil
+			}
+			spec.UpsertStep = func(s types.TaskStep) error {
+				if failure == "step" {
+					return errors.New("unavailable")
+				}
+				step = s.Kind == "model" && s.Status == "completed"
+				return nil
+			}
+			spec.UpsertArtifact = func(a types.TaskArtifact) error {
+				if a.Kind == "agent_conversation" {
+					if a.Status == "streaming" {
+						partial = true
+					} else if failure == "conversation" {
+						return errors.New("unavailable")
+					} else {
+						response = strings.Contains(a.ContentText, "complete")
+					}
+				}
+				return nil
+			}
+			res, err := loop.Execute(t.Context(), spec)
+			success := err == nil && res != nil && res.Status == "completed"
+			if success != (failure == "none") || confirmed != success || reserved != (failure != "reserve") || (llm.streamCalls.Load() == 1) != reserved {
+				t.Fatalf("reserved=%v confirmed=%v requests=%d error=%v", reserved, confirmed, llm.streamCalls.Load(), err)
+			}
+		})
 	}
 }
 

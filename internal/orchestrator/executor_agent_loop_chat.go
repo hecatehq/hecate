@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/internal/telemetry"
 	"github.com/hecatehq/hecate/internal/workspaceskills"
 	"github.com/hecatehq/hecate/pkg/types"
@@ -37,6 +38,13 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	// that exact route with metadata from an earlier response.
 	if !spec.Run.DelegationProviderInstance.Valid() && !spec.Run.GoalProviderInstance.Valid() {
 		runState.fenceProviderBoundRequest(&req)
+	}
+	// Reserve the logical call before entering either streaming or unary
+	// dispatch. A partial response, error, or failed write cannot release it.
+	if spec.recordModelCallDispatch != nil {
+		if err := spec.recordModelCallDispatch(taskstate.ModelCallDispatch{Index: modelCall}); err != nil {
+			return agentLoopModelCall{}, nil, errors.New("could not reserve model call before dispatch. No new request was sent. Check provider usage before retrying")
+		}
 	}
 	resp, err := e.dispatchModelCall(ctx, spec, conversation.ArtifactID(), messages, modelCall, req)
 	runState.RecordRoute(resp)
@@ -120,6 +128,13 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 		return agentLoopModelCall{}, nil, err
 	} else {
 		runState.TrackConversationArtifact(art)
+	}
+	if spec.recordModelCallDispatch != nil {
+		if err := spec.recordModelCallDispatch(taskstate.ModelCallDispatch{
+			Index: modelCall, Checkpointed: true, TotalCostMicrosUSD: runState.CostSpent(),
+		}); err != nil {
+			return agentLoopModelCall{}, nil, errors.New("could not confirm the model response checkpoint. Check provider usage before retrying")
+		}
 	}
 	if toolCallValidationErr != nil {
 		failed, failureErr := e.failedFromError(

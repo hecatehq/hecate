@@ -95,10 +95,11 @@ type ExecutionSpec struct {
 	// RecordProviderAttempt durably records the final rich-input route before
 	// gateway I/O. The runner supplies it for task-backed inputs so crash
 	// recovery cannot reroute bytes that may have been disclosed.
-	RecordProviderAttempt  func(types.RouteDecision) error
-	teammateRecall         func(context.Context) (string, error)
-	observePackage         func(projectlearning.Observation)
-	recordTeammateDelivery func(context.Context, taskstate.TeammateDeliveryAction) error
+	RecordProviderAttempt   func(types.RouteDecision) error
+	recordModelCallDispatch func(taskstate.ModelCallDispatch) error
+	teammateRecall          func(context.Context) (string, error)
+	observePackage          func(projectlearning.Observation)
+	recordTeammateDelivery  func(context.Context, taskstate.TeammateDeliveryAction) error
 }
 
 type ResumeCheckpoint struct {

@@ -67,45 +67,9 @@ func (u TeammateDeliveryUpdate) apply(task types.Task, run *types.TaskRun) error
 }
 
 func (s *MemoryStore) RecordTeammateDelivery(ctx context.Context, update TeammateDeliveryUpdate) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	run := s.runs[update.RunID]
-	if err := update.apply(s.tasks[update.TaskID], &run); err != nil {
-		return err
-	}
-	s.runs[run.ID] = run
-	s.signalRun(run.ID)
-	return nil
+	return s.updateDispatchMetadata(ctx, update.TaskID, update.RunID, update.apply)
 }
 
 func (s *SQLiteStore) RecordTeammateDelivery(ctx context.Context, update TeammateDeliveryUpdate) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	// Match lifecycle lock order: Task, then Run. The transaction holds both
-	// through commit (BEGIN IMMEDIATE on SQLite, FOR UPDATE on PostgreSQL).
-	task, err := s.sqliteGetTaskTx(ctx, tx, update.TaskID)
-	if err != nil {
-		return err
-	}
-	run, err := s.sqliteGetRunTx(ctx, tx, update.TaskID, update.RunID)
-	if err != nil {
-		return err
-	}
-	if err := update.apply(task, &run); err != nil {
-		return err
-	}
-	if err := s.sqliteUpdateRunTx(ctx, tx, run); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	s.signalRun(run.ID)
-	return nil
+	return s.updateDispatchMetadata(ctx, update.TaskID, update.RunID, update.apply)
 }

@@ -90,6 +90,12 @@ own text. Route recovery by typed failure evidence.
   child cleanup without another terminal event or overwriting a newer run's
   authoritative task projection. Boot recovery must cursor
   through every pending-run page rather than treating a page size as a cap.
+- **Reserve each agent-loop model call before gateway dispatch.** Keep the
+  private Run marker bound to the call index and worker trace across stale
+  state transitions on all storage tiers. Clear it only after saving the
+  completed Step and conversation. Reclaim with an outstanding marker must
+  fail before executor startup. Never infer dispatch safety from prunable
+  run events, partial streams or an absent conversation.
 - **Events are appended, not mutated.** Every state transition writes a `run_event` with a monotonic sequence. The SSE stream replays from `after_sequence`. New event types must follow the event-protocol v1 taxonomy (`run.*`, `model.call.*`, `assistant.*`, `tool.*`, `policy.*`, `gap.*`, `error.*`) and be documented in `docs/runtime/events.md`.
 - **Chat message idempotency is a storage commit boundary.** The optional
   `client_request_id` on Hecate-native chat message creation is scoped to one

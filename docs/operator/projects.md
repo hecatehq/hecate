@@ -338,6 +338,11 @@ responsibility (role). A teammate doesn't need a role to own one.
    stop new triggers without interrupting an active run. Deleting the
    Schedule removes its trigger history, not the Task or its runs.
 
+If Hecate restarts during a model request, **Open Task** may show an
+interrupted call and a failed Run. Check usage with the provider before
+choosing **Retry**. The first request may have incurred a charge. A retry
+starts a new Run. Future scheduled triggers remain independent.
+
 For a failure-triggered review, choose **Set schedule → When a Task fails**
 and select one Task in the same project. For example, watch a build Task
 and give Athena these instructions: “Inspect the release configuration in

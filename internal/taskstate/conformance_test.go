@@ -90,6 +90,10 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreTeammateDelivery(t, factory(t))
 	})
+	t.Run(name+"/ModelCallDispatch", func(t *testing.T) {
+		t.Parallel()
+		runStoreModelCallDispatch(t, factory(t))
+	})
 	t.Run(name+"/ApprovalRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		runStoreApprovalRoundTrip(t, factory(t))

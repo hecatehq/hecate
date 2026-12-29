@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -151,11 +152,11 @@ func (p *claimedRunProcessor) startClaimedRun(ctx context.Context) bool {
 		WaitMS:       transition.QueueWaitMS,
 	})
 
-	applied, err := persistClaimedRunStartTransition(ctx, p.runner.store, transition)
+	result, err := persistClaimedRunStartTransition(ctx, p.runner.store, transition)
 	if err != nil {
 		return false
 	}
-	if !applied {
+	if !result.Applied {
 		// A concurrent cancellation or another valid claimant won the
 		// queued-state compare-and-swap. This queue claim is obsolete.
 		p.ackClaim()
@@ -164,8 +165,8 @@ func (p *claimedRunProcessor) startClaimedRun(ctx context.Context) bool {
 
 	// Downstream run.started emission, execution, and queue-ack telemetry
 	// all read the processor's current run/task snapshots.
-	p.run = transition.Run
-	p.task = transition.Task
+	p.run = result.Run
+	p.task = result.Task
 
 	recordOrchestratorRunStarted(p.trace, p.task.ID, p.run)
 	return true
@@ -181,7 +182,15 @@ func (p *claimedRunProcessor) settleUnavailableOriginClaim(ctx context.Context, 
 }
 
 func (p *claimedRunProcessor) emitRunStarted(ctx context.Context) (*ResumeCheckpoint, error) {
-	resumeCheckpoint, checkpointErr := p.runner.resumeCheckpointForRun(ctx, p.task.ID, p.run.ID)
+	var resumeCheckpoint *ResumeCheckpoint
+	var checkpointErr error
+	// Check the committed claim before falling back to an earlier Run or
+	// treating a missing conversation as a fresh first model call.
+	if pending := p.run.ModelCallInFlight; pending != (types.ModelDispatchFence{}) {
+		checkpointErr = fmt.Errorf("model call %d was interrupted. The provider may have processed it. Check provider usage before retrying manually", pending.Index)
+	} else {
+		resumeCheckpoint, checkpointErr = p.runner.resumeCheckpointForRun(ctx, p.task.ID, p.run.ID)
+	}
 	if checkpointErr != nil {
 		_, _ = p.runner.emitRunEvent(ctx, p.task.ID, p.run.ID, runtimeevents.EventGapRunDisconnected.String(), p.requestID, p.trace.TraceID, map[string]any{
 			"reason":  "resume_checkpoint_unavailable",

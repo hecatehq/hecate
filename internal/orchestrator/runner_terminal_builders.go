@@ -62,6 +62,7 @@ func failedRunTerminalTransition(task types.Task, run types.TaskRun, requestID, 
 		TraceID:                    trace.TraceID,
 		Trace:                      trace,
 		Now:                        now,
+		CancelStreamingArtifacts:   run.ModelCallInFlight != (types.ModelDispatchFence{}),
 		SkipIfStoredTerminalStatus: true,
 	}
 }

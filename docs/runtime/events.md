@@ -40,7 +40,7 @@ These are **persisted events** (rows in the `task_state_run_events` table). They
 | `run.failed`                   | Run lifecycle           | Execution failed                                                                     |
 | `run.cancelled`                | Run lifecycle           | Run was cancelled (operator or system)                                               |
 | `run.resumed_from_event`       | Run lifecycle           | Run is a continuation of a prior run                                                 |
-| `gap.run_disconnected`         | Gap / recovery          | Runtime continuity was broken and Hecate recovered by re-queueing or starting fresh  |
+| `gap.run_disconnected`         | Gap / recovery          | Hecate requeued disconnected work or stopped recovery at an unsafe checkpoint        |
 | `model.call.started`           | Agent loop              | An `agent_loop` model call is about to start                                         |
 | `assistant.text_complete`      | Agent loop              | Assistant text content for a model call is available                                 |
 | `assistant.tool_call_proposed` | Agent loop              | Assistant proposed a tool call before runtime dispatch                               |
@@ -215,16 +215,16 @@ The run was cancelled before it could complete. May arrive while the run is stil
 
 ### `gap.run_disconnected`
 
-Runtime continuity was broken and Hecate recovered the run automatically. This fires in three situations:
+Hecate reports interrupted execution in three situations.
 
 - On gateway boot, when a previous process left a `queued` or `running` run behind and Hecate re-queues it.
 - During periodic background reconciliation, when a run is stuck in `running` longer than 3x the queue lease duration and Hecate re-queues it.
-- During resume, when checkpoint hydration fails and Hecate starts fresh instead of silently pretending the checkpoint was used.
+- During resume, when a checkpoint is unavailable or a previous worker left a model request unconfirmed. Hecate fails the Run. Check provider usage before a manual retry.
 
 | Extra key            | Type     | Notes                                                                                     |
 | -------------------- | -------- | ----------------------------------------------------------------------------------------- |
 | `reason`             | `string` | `boot_reconcile`, `worker_lease_expired`, or `resume_checkpoint_unavailable`              |
-| `action`             | `string` | `requeued` or `start_fresh`                                                               |
+| `action`             | `string` | `requeued` or `fail_run`                                                                  |
 | `message`            | `string` | Diagnostic message, present for checkpoint hydration failures                             |
 | `prior_status`       | `string` | Status before reconciliation (e.g. `running`)                                             |
 | `recovered_status`   | `string` | Status after reconciliation (typically `queued`)                                          |
