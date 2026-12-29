@@ -85,6 +85,15 @@ conversation**. Search finds both teammates and conversations in this scope.
   choose a roster member. Reopen the conversation to continue with the same
   files in the managed workspace.
 
+In an open conversation with Hecate, tap **+** beside the message field to
+attach files or choose an available action. Try **Remember privately** to
+review a lesson before saving it. In a project, **Work toward a goal** opens
+goal setup. Select **Draft a project plan**, describe the work, then tap
+**Draft plan** to review the proposal in Projects. No model is required for
+this step. **Summarize older messages** is available with an empty draft in
+longer conversations. When there are no actions to show, **+ Files** opens the file
+picker directly.
+
 ## Sign-in and connection security
 
 The native client sends a random app token to Cloud once over HTTPS, and Cloud

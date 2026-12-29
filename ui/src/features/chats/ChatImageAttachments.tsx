@@ -325,6 +325,7 @@ function unsupportedNativeChatFileMessage(filename: string): string {
 }
 
 export function ChatAttachmentDrafts({
+  actions = [],
   attachments,
   acceptance = "native",
   enabled,
@@ -344,11 +345,17 @@ export function ChatAttachmentDrafts({
   error?: string;
   compact?: boolean;
   nativeTextToolsEnabled?: boolean;
+  actions?: { label: string; icon: string | string[]; select: () => void }[];
   onAddFiles: (files: File[]) => void;
   onRemove: (id: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const hasActions = actions.length > 0;
+  useEffect(() => {
+    if (!hasActions) setActionsOpen(false);
+  }, [hasActions]);
   const unavailableStatusRef = useRef<HTMLSpanElement>(null);
   const removeButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const previousAttachmentsRef = useRef(attachments);
@@ -513,15 +520,19 @@ export function ChatAttachmentDrafts({
           ref={addButtonRef}
           type="button"
           className="btn btn-ghost btn-sm chat-composer-touch-action"
-          disabled={!canAdd}
-          aria-describedby={attachmentDescriptionIDs || undefined}
-          onClick={() => inputRef.current?.click()}
+          disabled={!hasActions && !canAdd}
+          aria-haspopup={hasActions ? "dialog" : undefined}
+          aria-label={hasActions ? "Add files or actions" : undefined}
+          aria-describedby={hasActions ? undefined : attachmentDescriptionIDs || undefined}
+          onClick={() => (hasActions ? setActionsOpen(true) : inputRef.current?.click())}
           title={
-            canAdd
-              ? acceptsFiles
-                ? "Attach files · 4 files · 5 MiB each · 12 MiB total"
-                : `Attach UTF-8 text/code or PNG, JPEG, WebP images · 4 files · 5 MiB each · 12 MiB total. ${nativeTextUsage}`
-              : unavailableReason
+            hasActions
+              ? "Add files or actions"
+              : canAdd
+                ? acceptsFiles
+                  ? "Attach files · 4 files · 5 MiB each · 12 MiB total"
+                  : `Attach UTF-8 text/code or PNG, JPEG, WebP images · 4 files · 5 MiB each · 12 MiB total. ${nativeTextUsage}`
+                : unavailableReason
           }
           style={{
             padding: "2px 7px",
@@ -530,8 +541,50 @@ export function ChatAttachmentDrafts({
             gap: 5,
           }}
         >
-          <Icon d={Icons.plus} size={11} /> Files
+          <Icon d={Icons.plus} size={hasActions ? 19 : 11} />
+          {!hasActions && "Files"}
         </button>
+        {hasActions && actionsOpen && (
+          <Modal
+            title="Add to message"
+            width={340}
+            returnFocusRef={addButtonRef}
+            onClose={() => setActionsOpen(false)}
+            footer={
+              <button
+                type="button"
+                className="btn btn-ghost chat-composer-touch-action"
+                style={{ width: "100%", justifyContent: "flex-start" }}
+                disabled={!canAdd}
+                aria-describedby={attachmentDescriptionIDs || undefined}
+                onClick={() => {
+                  setActionsOpen(false);
+                  inputRef.current?.click();
+                }}
+              >
+                <Icon d={Icons.folder} /> Attach files
+              </button>
+            }
+          >
+            <div style={{ display: "grid", gap: 4 }}>
+              {actions.map((action) => (
+                <button
+                  type="button"
+                  key={action.label}
+                  className="btn btn-ghost chat-composer-touch-action"
+                  style={{ justifyContent: "flex-start", gap: 12 }}
+                  onClick={() => {
+                    setActionsOpen(false);
+                    action.select();
+                  }}
+                >
+                  <Icon d={action.icon} />
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          </Modal>
+        )}
         <span
           className={`chat-composer-attachment-copy${
             dragging || !canAdd ? " chat-composer-attachment-copy--active" : ""

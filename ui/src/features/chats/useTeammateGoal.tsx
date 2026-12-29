@@ -102,6 +102,13 @@ export function useTeammateGoal({
     setChoice({ sessionID: session.id, key, request, targets: [] });
     focusMessage();
   }
+  function start() {
+    choose(
+      goal
+        ? { action: "start", goal_id: goal.id, expected_turn_id: goal.turn_id }
+        : { action: "start" },
+    );
+  }
   async function acceptReview() {
     if (!reviewing || pending || acceptanceBlocked) return;
     const turn = goal.turn_id;
@@ -222,7 +229,13 @@ export function useTeammateGoal({
         !pending &&
         owner &&
         !unavailable && (
-          <GoalActions goal={goal} reason={reason} canContinue={canContinue} choose={choose} />
+          <GoalActions
+            goal={goal}
+            reason={reason}
+            canContinue={canContinue}
+            choose={choose}
+            start={start}
+          />
         )
       )}
       {selected && valid && (
@@ -237,6 +250,8 @@ export function useTeammateGoal({
   );
   return {
     controls,
+    canStart: Boolean(key && !selected),
+    start,
     request: selected?.request,
     targets: valid && selected?.targets.length ? selected.targets : undefined,
     label: selected ? label : undefined,
@@ -250,11 +265,13 @@ function GoalActions({
   reason,
   canContinue,
   choose,
+  start,
 }: {
   goal?: ChatGoalRecord;
   reason?: string;
   canContinue: boolean;
   choose: (request: ChatGoalRequest) => void;
+  start: () => void;
 }) {
   if (reason)
     return (
@@ -280,11 +297,7 @@ function GoalActions({
         ) : (
           <span>Choose the original owner to continue.</span>
         ))}
-      <button
-        className="btn btn-ghost btn-sm"
-        type="button"
-        onClick={() => choose(previous ? { action: "start", ...previous } : { action: "start" })}
-      >
+      <button className="btn btn-ghost btn-sm" type="button" onClick={start}>
         {goal?.status === "accepted" ? "New goal" : goal ? "Replace this goal" : "Background goal"}
       </button>
     </>

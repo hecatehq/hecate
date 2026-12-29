@@ -714,6 +714,33 @@ async function selectProjectModel(page: Page) {
   await page.getByRole("option", { name: /gpt-4o-mini/ }).click();
 }
 
+test("phone project actions prepare a plan or goal without starting work", async ({ page }) => {
+  await openProjectConversation(page);
+  await selectProjectModel(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const input = page.getByRole("textbox", { name: "Message" });
+  const add = page.getByRole("button", { name: "Add files or actions" });
+  const actions = page.getByRole("dialog", { name: "Add to message" });
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("/chat/sessions/"))
+      writes.push(request.url());
+  });
+  await add.click();
+  await actions.getByRole("button", { name: "Draft a project plan" }).click();
+  await expect(input).toHaveValue("/plan ");
+  const draft = page.getByRole("button", { name: "Draft plan" });
+  await expect(draft).toBeDisabled();
+  await input.fill("/plan Prepare the release");
+  await expect(draft).toBeEnabled();
+  await input.fill("Prepare the release");
+  await add.click();
+  await actions.getByRole("button", { name: "Work toward a goal" }).click();
+  await expect(input).toHaveValue("Prepare the release");
+  await expect(page.getByRole("button", { name: "Start goal" })).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
 test("start a background goal, reopen it and explicitly continue after a blocker", async ({
   page,
 }) => {

@@ -52,9 +52,9 @@ reviewed and explicitly applied.
 
 Project-linked Hecate Chat has a compact `Draft proposal` composer action for
 turning the current draft message into the same Project Assistant proposal
-shape. The same deterministic handoff is available as `/proposal <request>` in
-the chat composer; choosing the slash-command hint only inserts `/proposal `,
-and submitting it drafts from the text after the command. That chat-session
+shape. Select `/plan` in the composer or type `/proposal <request>` for the
+same deterministic handoff. Choosing the hint only inserts `/plan `.
+Submitting it drafts from the text after the command. That chat-session
 route derives `project_id` from the linked session instead of accepting it from
 the request body, always uses deterministic drafting, and hands the proposal to
 the Projects workspace for review. It does not append a chat message, call the

@@ -1787,6 +1787,64 @@ describe("ChatView input", () => {
     expect(screen.getByLabelText("Foreground owner")).toHaveTextContent(foreground);
   });
 
+  it("reviews /goal text before starting a project goal with just the objective", async () => {
+    const { state, initial } = projectTeammateFixture();
+    vi.mocked(createChatMessage).mockResolvedValue({
+      object: "chat_session",
+      data: state.activeChatSession,
+    });
+    const user = userEvent.setup();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={null}>
+          <ChatView />
+        </CoordinatorOverridesProvider>,
+        setup({ ...state, message: "/goal Verify the build", providerFilter: "openai" }),
+      ),
+    );
+    await screen.findByRole("button", { name: "Project recipient: @Avery" });
+    const input = screen.getByRole("textbox", { name: "Message" });
+    await user.click(input);
+    await user.keyboard("{Enter}");
+    expect(input).toHaveValue("Verify the build");
+    expect(screen.getByText(/Up to 3 consecutive tasks/)).toBeVisible();
+    expect(createChatMessage).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Start goal" }));
+    expect(createChatMessage).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(createChatMessage).mock.calls[0][1]).toMatchObject({
+      goal: { action: "start" },
+      content: "Verify the build",
+      teammate_id: initial.id,
+      expected_membership_revision: initial.membership_revision,
+    });
+  });
+
+  it.each([
+    { message: "/goal Verify the build", withFile: false },
+    { message: "/plan Verify the build", withFile: true },
+    { message: "/compact with a draft", withFile: false },
+  ])("keeps an unavailable $message draft out of ordinary chat", ({ message, withFile }) => {
+    const submitChat = vi.fn();
+    const setMessage = vi.fn();
+    const compactChatSession = vi.fn();
+    const pendingChatAttachments = withFile
+      ? [{ id: "draft", file: new File(["sample"], "sample.txt") }]
+      : [];
+    render(
+      withRuntimeConsole(
+        <ChatView />,
+        setup({ message, pendingChatAttachments }, { submitChat, setMessage, compactChatSession }),
+      ),
+    );
+    const input = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.submit(input.closest("form")!);
+    expect(submitChat).not.toHaveBeenCalled();
+    expect(setMessage).not.toHaveBeenCalled();
+    expect(input).toHaveValue(message);
+    expect(compactChatSession).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Start goal" })).toBeNull();
+  });
+
   it("keeps command-shaped goal text out of the picker and Project Assistant", async () => {
     const { state } = projectTeammateFixture();
     const user = userEvent.setup();
@@ -2539,12 +2597,10 @@ describe("ChatView input", () => {
     await user.click(screen.getByRole("option", { name: "Jordan" }));
     const input = screen.getByRole("textbox", { name: "Message" });
     await user.type(input, "/");
-    for (const verb of ["remember", "correct", "forget"]) {
-      expect(screen.getByRole("option", { name: `Insert /${verb} command` })).toHaveTextContent(
-        "Private memory",
-      );
-    }
-    await user.click(screen.getByRole("option", { name: "Insert /remember command" }));
+    const remember = screen.getByRole("option", { name: "Insert /remember command" });
+    expect(remember).toHaveTextContent("Private memory");
+    expect(screen.queryByRole("option", { name: /Insert \/(correct|forget) command/ })).toBeNull();
+    await user.click(remember);
     await user.type(input, "Only in this project");
     expect(screen.queryByRole("button", { name: /Draft Project Assistant/ })).toBeNull();
     expect(getTeammateMemory).not.toHaveBeenCalled();
@@ -7063,78 +7119,55 @@ describe("ChatView input", () => {
     expect(submitChat).not.toHaveBeenCalled();
   });
 
-  it("suggests Hecate utility slash commands for Hecate Chat", () => {
-    const { state, actions } = setup({
-      chatTarget: "agent",
-      defaultChatToolsEnabled: false,
-      message: "/",
-      activeChatSession: {
-        id: "chat_hecate",
-        title: "Hecate",
-        agent_id: "hecate",
-        execution_mode: "hecate_task",
-        status: "idle",
-        workspace: "/tmp/hecate",
-        available_commands: [{ name: "plan", description: "Create a plan" }],
-        messages: [],
-      },
-    });
-    render(withRuntimeConsole(<ChatView onNavigate={() => undefined} />, { state, actions }));
+  it.each([
+    { count: 8, names: ["goal", "remember", "plan"] },
+    { count: 9, names: ["goal", "remember", "plan", "compact"] },
+  ])(
+    "offers only applicable teammate commands with $count usable messages",
+    async ({ count, names }) => {
+      const { state } = projectTeammateFixture();
+      state.activeChatSession.messages = [
+        { id: "empty", role: "user", content: " " },
+        ...Array.from({ length: count }, (_, index) => ({
+          id: `m${index}`,
+          role: index % 2 ? "user" : "assistant",
+          status: "completed",
+          content: `Message ${index}`,
+        })),
+      ];
+      render(
+        withRuntimeConsole(
+          <ChatView onNavigate={vi.fn()} />,
+          setup({ ...state, message: "/", providerFilter: "openai" }),
+        ),
+      );
+      await screen.findByRole("option", { name: "Insert /goal command" });
+      const commands = screen.getByRole("listbox", { name: "Message commands" });
+      expect(
+        within(commands)
+          .getAllByRole("option")
+          .map((item) => item.getAttribute("aria-label")),
+      ).toEqual(names.map((name) => `Insert /${name} command`));
+    },
+  );
 
-    const commands = screen.getByRole("listbox", { name: "Message commands" });
-    expect(
-      within(commands).getByRole("option", { name: "Insert /diff command" }),
-    ).toHaveTextContent("Hecate");
-    expect(within(commands).getByRole("option", { name: "Insert /model command" })).toBeTruthy();
-    expect(within(commands).getByRole("option", { name: "Insert /settings command" })).toBeTruthy();
-    expect(within(commands).getByRole("option", { name: "Insert /status command" })).toBeTruthy();
-    expect(within(commands).getByRole("option", { name: "Insert /context command" })).toBeTruthy();
-    expect(within(commands).getByRole("option", { name: "Insert /compact command" })).toBeTruthy();
-    expect(within(commands).getByRole("option", { name: "Insert /task command" })).toBeTruthy();
-    expect(
-      within(commands).getByRole("option", { name: "Insert /connections command" }),
-    ).toBeTruthy();
-    expect(within(commands).queryByRole("option", { name: "Insert /proposal command" })).toBeNull();
-  });
-
-  it("suggests the project proposal slash command for project-linked Hecate chats", async () => {
+  it("offers only /plan in a short project conversation without a teammate", async () => {
     const setMessage = vi.fn();
-    const { state, actions } = setup(
-      {
-        chatTarget: "agent",
-        defaultChatToolsEnabled: false,
-        message: "/",
-        activeChatSession: {
-          id: "chat_project_commands",
-          title: "Project chat",
-          agent_id: "hecate",
-          execution_mode: "hecate_task",
-          project_id: "proj_1",
-          status: "idle",
-          workspace: "/tmp/hecate",
-          messages: [],
-        },
-      },
+    const fixture = setup(
+      { message: "/", activeChatSession: linkedHecateChatFixture() },
       { setMessage },
     );
-    render(withRuntimeConsole(<ChatView onNavigate={() => undefined} />, { state, actions }));
+    render(withRuntimeConsole(<ChatView onNavigate={vi.fn()} />, fixture));
 
     const commands = screen.getByRole("listbox", { name: "Message commands" });
-    expect(
-      within(commands).getByRole("option", { name: "Insert /proposal command" }),
-    ).toHaveTextContent("/proposal");
-    expect(
-      within(commands).getByRole("option", { name: "Insert /proposal command" }),
-    ).toHaveTextContent("Project");
-    expect(within(commands).getByText("Draft a Project Assistant proposal")).toBeTruthy();
-
-    const user = userEvent.setup();
-    await user.click(within(commands).getByRole("option", { name: "Insert /proposal command" }));
-
-    expect(setMessage).toHaveBeenLastCalledWith("/proposal ");
+    const plan = within(commands).getByRole("option");
+    expect(plan).toHaveAccessibleName("Insert /plan command");
+    expect(plan).toHaveTextContent("Project");
+    await userEvent.click(plan);
+    expect(setMessage).toHaveBeenLastCalledWith("/plan ");
   });
 
-  it("does not add Hecate project commands to External Agent command hints", () => {
+  it("shows only the coding agent's own commands in a project", () => {
     const { state, actions } = setup({
       chatTarget: "external_agent",
       agentAdapterID: "claude_code",
@@ -7155,8 +7188,7 @@ describe("ChatView input", () => {
     render(withRuntimeConsole(<ChatView onNavigate={() => undefined} />, { state, actions }));
 
     const commands = screen.getByRole("listbox", { name: "Message commands" });
-    expect(within(commands).getByRole("option", { name: "Insert /web command" })).toBeTruthy();
-    expect(within(commands).queryByRole("option", { name: "Insert /proposal command" })).toBeNull();
+    expect(within(commands).getByRole("option")).toHaveAccessibleName("Insert /web command");
   });
 
   it("drafts a Project Assistant proposal with /proposal without sending chat", async () => {
@@ -7204,6 +7236,71 @@ describe("ChatView input", () => {
       source_session_id: "s1",
       proposal: { id: "pa_chat" },
     });
+  });
+
+  it.each(["/plan Review the build", "/compact"])(
+    "leaves a newer draft intact when %s finishes",
+    async (message) => {
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const compactChatSession = vi.fn(async () => {
+        await pending;
+        return true;
+      });
+      const draft = vi.mocked(draftChatProjectAssistant).getMockImplementation()!;
+      vi.mocked(draftChatProjectAssistant).mockImplementationOnce(async (...args) => {
+        await pending;
+        return draft(...args);
+      });
+      const onNavigate = vi.fn();
+      render(
+        withRuntimeConsole(
+          <CoordinatorOverridesProvider value={{ chat: { compactChatSession } }}>
+            <ChatView onNavigate={onNavigate} />
+          </CoordinatorOverridesProvider>,
+          setup({ message, activeChatSession: linkedHecateChatFixture() }),
+        ),
+      );
+      const input = screen.getByRole("textbox", { name: "Message" });
+      fireEvent.submit(input.closest("form")!);
+      expect(
+        message === "/compact" ? compactChatSession : draftChatProjectAssistant,
+      ).toHaveBeenCalledOnce();
+      fireEvent.change(input, { target: { value: "Keep this new draft" } });
+      expect(input).toHaveValue("Keep this new draft");
+      await act(async () => finish());
+      expect(input).toHaveValue("Keep this new draft");
+      expect(onNavigate).not.toHaveBeenCalled();
+      expect(readProjectAssistantChatHandoff()).toBeNull();
+    },
+  );
+
+  it("can draft a plan on a phone without a model route", async () => {
+    stubPhoneViewport();
+    const user = userEvent.setup();
+    const submitChat = vi.fn();
+    render(
+      withRuntimeConsole(
+        <CoordinatorOverridesProvider value={{ chat: { submitChat } }}>
+          <ChatView onNavigate={vi.fn()} />
+        </CoordinatorOverridesProvider>,
+        setup({
+          activeChatSession: { ...linkedHecateChatFixture(), provider: "", model: "" },
+          models: [],
+          providerFilter: "",
+          model: "",
+          message: "Check the release",
+        }),
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Add files or actions" }));
+    await user.click(screen.getByRole("button", { name: "Draft a project plan" }));
+    await user.click(screen.getByRole("button", { name: "Draft plan" }));
+    expect(draftChatProjectAssistant).toHaveBeenCalledWith("s1", { request: "Check the release" });
+    expect(submitChat).not.toHaveBeenCalled();
   });
 
   it("drafts a Project Assistant proposal with /plan without sending chat", async () => {
@@ -7381,7 +7478,7 @@ describe("ChatView input", () => {
     expect(composer).toHaveFocus();
   });
 
-  it("opens chat context with /context without sending chat", () => {
+  it("opens chat context with the hidden /context shortcut without sending chat", () => {
     const setMessage = vi.fn();
     const submitChat = vi.fn(async () => undefined);
     const { state, actions } = setup(
@@ -7412,6 +7509,7 @@ describe("ChatView input", () => {
     );
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
+    expect(screen.queryByRole("listbox", { name: "Message commands" })).toBeNull();
     fireEvent.submit(screen.getByRole("textbox", { name: "Message" }).closest("form")!);
 
     expect(screen.getByLabelText("Chat settings panel")).toBeTruthy();
@@ -7498,13 +7596,14 @@ describe("ChatView input", () => {
     expect(submitChat).not.toHaveBeenCalled();
   });
 
-  it("submits external-agent slash commands as ordinary prompt text", () => {
+  it.each(["plan", "goal"])("passes /%s through to the coding agent unchanged", (name) => {
     const submitChat = vi.fn(async () => undefined);
+    const setMessage = vi.fn();
     const { state, actions } = setup(
       {
         chatTarget: "external_agent",
         agentAdapterID: "claude_code",
-        message: "/plan keep this in Claude",
+        message: `/${name} keep this in Claude`,
         agentWorkspace: "/tmp/hecate",
         agentAdapters: [
           {
@@ -7526,17 +7625,18 @@ describe("ChatView input", () => {
           execution_mode: "external_agent",
           status: "idle",
           workspace: "/tmp/hecate",
-          available_commands: [{ name: "plan", description: "Create a plan" }],
+          available_commands: [{ name, description: "Start work" }],
           messages: [],
         },
       },
-      { submitChat },
+      { submitChat, setMessage },
     );
     render(withRuntimeConsole(<ChatView onNavigate={() => undefined} />, { state, actions }));
 
     fireEvent.submit(screen.getByRole("textbox", { name: "Message" }).closest("form")!);
 
-    expect(submitChat).toHaveBeenCalled();
+    expect(submitChat).toHaveBeenCalledExactlyOnceWith(expect.anything());
+    expect(setMessage).not.toHaveBeenCalled();
     expect(draftChatProjectAssistant).not.toHaveBeenCalled();
   });
 

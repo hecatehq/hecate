@@ -28,7 +28,11 @@ import type { TeammateOutcomeTarget } from "../../types/teammate";
 import { TeammateMemory } from "../shared/TeammateMemory";
 import { useTeammateMemoryDraft } from "./useTeammateMemoryDraft";
 import { useTeammateRecall } from "../shared/useTeammateRecall";
-import type { ChatAvailableCommandRecord, ChatConfigOptionRecord } from "../../types/chat";
+import type {
+  ChatAvailableCommandRecord,
+  ChatConfigOptionRecord,
+  ChatSessionRecord,
+} from "../../types/chat";
 import type { ModelRecord } from "../../types/model";
 import type {
   ConfiguredProviderRecord,
@@ -60,85 +64,52 @@ import { mcpServerFormEntriesToPayload } from "../../lib/mcp-server-form";
 
 const COMPOSER_TEXTAREA_MAX_LINES = 10;
 const COMPOSER_TEXTAREA_MIN_HEIGHT = 42;
-const PROJECT_PROPOSAL_COMMAND = {
-  name: "proposal",
-  description: "Draft a Project Assistant proposal",
-  inputHint: "request",
-};
-const HECATE_MESSAGE_COMMANDS: Record<
-  HecateMessageCommandName,
-  { description: string; inputHint?: string }
-> = {
-  proposal: PROJECT_PROPOSAL_COMMAND,
-  plan: {
-    description: "Draft a Project Assistant plan",
-    inputHint: "request",
+// Only these actions are advertised. Older shortcuts remain valid when typed.
+const COMPOSER_ACTIONS = [
+  {
+    name: "goal",
+    description: "Work toward a goal",
+    submitLabel: "Review goal",
+    sourceLabel: "Project",
+    icon: Icons.tasks,
   },
-  work: {
-    description: "Draft project work from this chat",
-    inputHint: "title or request",
+  {
+    name: "remember",
+    description: "Remember something",
+    submitLabel: undefined,
+    sourceLabel: "Private memory",
+    icon: Icons.user,
   },
-  handoff: {
-    description: "Draft a project handoff proposal",
-    inputHint: "role and request",
+  {
+    name: "plan",
+    description: "Draft a project plan",
+    submitLabel: "Draft plan",
+    sourceLabel: "Project",
+    icon: Icons.projects,
   },
-  review: {
-    description: "Draft a project review proposal",
-    inputHint: "target",
+  {
+    name: "compact",
+    description: "Summarize older messages",
+    submitLabel: "Summarize",
+    sourceLabel: "Hecate",
+    icon: Icons.chat,
   },
-  diff: {
-    description: "Open workspace changes",
-  },
-  model: {
-    description: "Open chat model controls",
-  },
-  settings: {
-    description: "Open chat settings",
-  },
-  status: {
-    description: "Open chat status details",
-  },
-  context: {
-    description: "Open chat context details",
-  },
-  compact: {
-    description: "Compact older chat context",
-  },
-  task: {
-    description: "Open the active task or Tasks",
-  },
-  project: {
-    description: "Open the linked project",
-  },
-  connections: {
-    description: "Open Connections",
-  },
-};
-// Keep proposal-oriented project commands here so the picker labels them as
-// Project, not as generic Hecate navigation/runtime shortcuts.
-const HECATE_PROJECT_COMMAND_NAMES = new Set<string>([
-  "proposal",
-  "plan",
-  "work",
-  "handoff",
-  "review",
+] as const;
+const HECATE_PROJECT_COMMAND_NAMES = new Set(["proposal", "plan", "work", "handoff", "review"]);
+const HECATE_MESSAGE_COMMANDS = new Set([
+  ...HECATE_PROJECT_COMMAND_NAMES,
+  "goal",
+  "diff",
+  "model",
+  "settings",
+  "status",
+  "context",
+  "compact",
+  "task",
+  "project",
+  "connections",
 ]);
 
-type HecateMessageCommandName =
-  | "proposal"
-  | "plan"
-  | "work"
-  | "handoff"
-  | "review"
-  | "diff"
-  | "model"
-  | "settings"
-  | "status"
-  | "context"
-  | "compact"
-  | "task"
-  | "project"
-  | "connections";
 type ComposerTextareaNumericStyle =
   | "paddingTop"
   | "paddingBottom"
@@ -560,9 +531,16 @@ export function ChatComposer(props: ChatComposerProps) {
   const composerStatusText =
     workspaceModeStatusText || activeTurnStatusText || baselineComposerStatus;
   const compactComposerStatusText = workspaceModeStatusText || activeTurnStatusText;
+  const parsed = isHecateChat && !goal.request ? parseHecateMessageCommand(message) : null;
+  const hecateCommand = parsed && HECATE_MESSAGE_COMMANDS.has(parsed.name) ? parsed : null;
+  const showProposal =
+    projectProposalAvailable &&
+    !goal.request &&
+    !memory.request &&
+    !hecateCommand &&
+    Boolean(message.trim());
   const composerFooterVisible =
-    !compactLayout ||
-    Boolean(compactComposerStatusText || rawChatCancelling || projectProposalAvailable);
+    !compactLayout || Boolean(compactComposerStatusText || rawChatCancelling || showProposal);
 
   const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
   const modKey = isMac ? "⌘" : "Ctrl";
@@ -610,78 +588,71 @@ export function ChatComposer(props: ChatComposerProps) {
   const [activeCommandIndex, setActiveCommandIndex] = useState(0);
   const [composerFocused, setComposerFocused] = useState(false);
   const commandQuery = memory.request || goal.request ? null : messageCommandQuery(message);
-  const commandSuggestions = useMemo(() => {
-    if (commandQuery === null) return [];
-    const query = commandQuery.toLowerCase();
-    const suggestions: MessageCommandSuggestion[] = [];
-
-    if (isHecateChat) {
-      if (teammate) {
-        for (const [name, description] of [
-          ["remember", "Add a private lesson"],
-          ["correct", "Choose a private lesson to correct"],
-          ["forget", "Choose a private lesson to forget"],
-        ]) {
-          if (name.startsWith(query))
-            suggestions.push({ kind: "hecate", name, description, sourceLabel: "Private memory" });
+  const canCompact = useMemo(() => hasOlderMessages(activeChatSession), [activeChatSession]);
+  const actionsAvailable =
+    isHecateChat &&
+    !composerInputDisabled &&
+    !composerRouteControlsDisabled &&
+    !memory.reviewing &&
+    !memory.request &&
+    !goal.request &&
+    !projectTurn.attachments;
+  const availableActions = actionsAvailable
+    ? COMPOSER_ACTIONS.filter(({ name }) => {
+        switch (name) {
+          case "goal":
+            return goal.canStart;
+          case "remember":
+            return Boolean(teammate && !memoryBlocked);
+          case "plan":
+            return (
+              projectProposalAvailable &&
+              !projectProposalDrafting &&
+              Boolean(onDraftProjectProposal)
+            );
+          case "compact":
+            return Boolean(
+              activeSessionID &&
+              canCompact &&
+              !projectTurn.unavailable &&
+              !chat.state.chatLoading &&
+              !chat.state.chatTurnActive &&
+              !chatCancelling,
+            );
         }
-      }
-      for (const command of availableHecateMessageCommands({
-        projectProposalAvailable:
-          projectProposalAvailable && !projectProposalDrafting && Boolean(onDraftProjectProposal),
-        workspaceChangesAvailable: workspaceChangesAvailable && Boolean(onOpenWorkspaceChanges),
-        chatSettingsAvailable: Boolean(onOpenChatSettings),
-        compactAvailable: Boolean(activeSessionID),
-        taskAvailable: Boolean(onOpenTask && activeHecateTaskID) || Boolean(onNavigate),
-        projectAvailable: Boolean(onOpenLinkedProject),
-        connectionsAvailable: Boolean(onNavigate),
-      })) {
-        if (!command.name.startsWith(query)) continue;
-        suggestions.push({
-          kind: "hecate",
-          name: command.name,
+      })
+    : [];
+  const selectedAction = availableActions.find((action) => action.name === hecateCommand?.name);
+  const commandSuggestions: MessageCommandSuggestion[] = [];
+  if (commandQuery !== null) {
+    const query = commandQuery.toLowerCase();
+    for (const action of availableActions) {
+      if (action.name.startsWith(query)) commandSuggestions.push({ kind: "hecate", ...action });
+    }
+    if (isExternalAgentChat) {
+      for (const command of activeChatSession?.available_commands ?? []) {
+        const name = externalAgentCommandName(command);
+        if (!name || !name.toLowerCase().startsWith(query)) continue;
+        commandSuggestions.push({
+          kind: "external_agent",
+          name,
           description: command.description,
-          inputHint: command.inputHint,
-          sourceLabel: hecateMessageCommandSourceLabel(command.name),
+          inputHint: command.input_hint,
+          sourceLabel: "Coding agent",
         });
       }
     }
-
-    if (isExternalAgentChat) {
-      const commands = activeChatSession?.available_commands ?? [];
-      suggestions.push(
-        ...commands
-          .map((command) => ({
-            kind: "external_agent" as const,
-            name: externalAgentCommandName(command),
-            description: command.description,
-            inputHint: command.input_hint,
-            sourceLabel: "Coding agent",
+  }
+  const phoneActions =
+    compactLayout && !message.trimStart().startsWith("/")
+      ? availableActions
+          .filter(({ name }) => name !== "compact" || !message.trim())
+          .map((action) => ({
+            label: action.name === "remember" ? "Remember privately" : action.description,
+            icon: action.icon,
+            select: () => selectCommandSuggestion({ kind: "hecate", ...action }, message),
           }))
-          .filter((command) => command.name !== "")
-          .filter((command) => command.name.toLowerCase().startsWith(query)),
-      );
-    }
-
-    return suggestions;
-  }, [
-    activeChatSession?.available_commands,
-    teammate,
-    activeHecateTaskID,
-    activeSessionID,
-    commandQuery,
-    isExternalAgentChat,
-    isHecateChat,
-    onDraftProjectProposal,
-    onNavigate,
-    onOpenChatSettings,
-    onOpenLinkedProject,
-    onOpenTask,
-    onOpenWorkspaceChanges,
-    projectProposalAvailable,
-    projectProposalDrafting,
-    workspaceChangesAvailable,
-  ]);
+      : [];
   const commandPickerVisible =
     composerVisible && !commandPickerDismissed && commandSuggestions.length > 0;
   const activeCommandOptionID = commandPickerVisible
@@ -881,13 +852,32 @@ export function ChatComposer(props: ChatComposerProps) {
     return true;
   }
 
-  function selectCommandSuggestion(command: MessageCommandSuggestion) {
-    const nextMessage = messageCommandInsertion(command);
+  function selectCommandSuggestion(command: MessageCommandSuggestion, draft = "") {
+    if (command.kind === "hecate" && command.name === "goal") {
+      startGoalSetup(draft);
+      return;
+    }
+    const nextMessage = messageCommandInsertion(command) + draft;
     if (!nextMessage) return;
     messageHistoryCursorRef.current = null;
     messageHistoryPendingTextRef.current = nextMessage;
     setCommandPickerDismissed(true);
     setComposerText(nextMessage, true);
+    textareaRef.current?.focus();
+  }
+
+  function startGoalSetup(objective: string) {
+    if (!goal.canStart) {
+      settingsActions.setNoticeMessage(
+        "error",
+        "Choose an available project teammate and check Background goal requirements before using /goal.",
+      );
+      return;
+    }
+    messageHistoryCursorRef.current = null;
+    messageHistoryPendingTextRef.current = objective;
+    setComposerText(objective, true);
+    goal.start();
   }
 
   function handleCommandPickerKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -986,14 +976,18 @@ export function ChatComposer(props: ChatComposerProps) {
       e.preventDefault();
       return;
     }
-    const hecateCommand = goal.request ? null : parseHecateMessageCommand(message);
-    if (
-      chat.state.pendingChatAttachments.length === 0 &&
-      hecateCommand &&
-      isHecateChat &&
-      hecateCommandDefinition(hecateCommand.name)
-    ) {
+    // A local action must never turn into guidance or a queued prompt
+    // because files were added or the destination became unavailable.
+    if (hecateCommand) {
       e.preventDefault();
+      if (projectTurn.attachments) {
+        settingsActions.setNoticeMessage("error", "Remove attached files before using a command.");
+        return;
+      }
+      if (hecateCommand.name === "goal") {
+        startGoalSetup(hecateCommand.args);
+        return;
+      }
       attachmentSelectionGenerationRef.current += 1;
       delegation.clear();
       void handleHecateMessageCommand(hecateCommand);
@@ -1082,15 +1076,27 @@ export function ChatComposer(props: ChatComposerProps) {
         onOpenChatSettings();
         clearLocalCommandMessage();
         return;
-      case "compact":
+      case "compact": {
+        if (command.args) {
+          settingsActions.setNoticeMessage(
+            "error",
+            "Use /compact on its own. Save your draft first.",
+          );
+          return;
+        }
         if (!activeSessionID) {
           settingsActions.setNoticeMessage("error", "Open a Hecate chat before using /compact.");
           return;
         }
-        if (await chatActions.compactChatSession(activeSessionID)) {
+        const { revision } = runtime.actions.getMessageSnapshot();
+        if (
+          (await chatActions.compactChatSession(activeSessionID)) &&
+          runtime.actions.getMessageSnapshot().revision === revision
+        ) {
           clearLocalCommandMessage();
         }
         return;
+      }
       case "task":
         if (activeHecateTaskID && onOpenTask) {
           onOpenTask(activeHecateTaskID, activeHecateRunID);
@@ -1685,6 +1691,8 @@ export function ChatComposer(props: ChatComposerProps) {
             </div>
             <div className="chat-composer-actions" aria-label="Composer actions" role="group">
               <ChatAttachmentDrafts
+                key={`attachments-${activeSessionID}`}
+                actions={phoneActions}
                 attachments={chat.state.pendingChatAttachments}
                 acceptance={attachmentAcceptance}
                 enabled={attachmentsEnabled}
@@ -1702,7 +1710,7 @@ export function ChatComposer(props: ChatComposerProps) {
                 onOpenConnections={onNavigate ? openDictationSetup : undefined}
                 onTranscript={insertDictationTranscript}
               />
-              {liveSteeringAvailable && !memory.request && (
+              {liveSteeringAvailable && !memory.request && !hecateCommand && (
                 <button
                   className="btn btn-ghost btn-sm chat-composer-touch-action"
                   type="button"
@@ -1734,13 +1742,18 @@ export function ChatComposer(props: ChatComposerProps) {
                 >
                   Review memory
                 </button>
-              ) : goal.label ? (
+              ) : goal.label || selectedAction ? (
                 <button
                   type="submit"
                   className="btn btn-primary btn-sm chat-composer-touch-action chat-composer-send"
-                  disabled={sendDisabled || steeringSending}
+                  disabled={
+                    steeringSending ||
+                    (selectedAction
+                      ? selectedAction.name === "plan" && !hecateCommand?.args
+                      : sendDisabled)
+                  }
                 >
-                  {goal.label}
+                  {goal.label ?? selectedAction?.submitLabel}
                 </button>
               ) : (
                 <button
@@ -1965,29 +1978,26 @@ export function ChatComposer(props: ChatComposerProps) {
                       Stop
                     </button>
                   )}
-                {!goal.request &&
-                  !memory.request &&
-                  projectProposalAvailable &&
-                  onDraftProjectProposal && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      aria-label="Draft Project Assistant proposal from message"
-                      disabled={projectProposalDrafting}
-                      title="Draft a Project Assistant proposal from this message"
-                      onClick={() => onDraftProjectProposal()}
-                      style={{
-                        flexShrink: 0,
-                        fontFamily: "var(--font-mono)",
-                        fontSize: 10,
-                        padding: "2px 6px",
-                        color: "var(--teal)",
-                      }}
-                    >
-                      <Icon d={Icons.projects} size={12} />
-                      {projectProposalDrafting ? "Drafting..." : "Draft proposal"}
-                    </button>
-                  )}
+                {showProposal && onDraftProjectProposal && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label="Draft Project Assistant proposal from message"
+                    disabled={projectProposalDrafting}
+                    title="Draft a Project Assistant proposal from this message"
+                    onClick={() => onDraftProjectProposal()}
+                    style={{
+                      flexShrink: 0,
+                      fontFamily: "var(--font-mono)",
+                      fontSize: 10,
+                      padding: "2px 6px",
+                      color: "var(--teal)",
+                    }}
+                  >
+                    <Icon d={Icons.projects} size={12} />
+                    {projectProposalDrafting ? "Drafting..." : "Draft proposal"}
+                  </button>
+                )}
               </span>
               {!compactLayout && (
                 <button
@@ -2088,46 +2098,23 @@ function externalAgentCommandName(command: ChatAvailableCommandRecord) {
   return command.name.trim().replace(/^\/+/, "");
 }
 
-function hecateMessageCommandSourceLabel(name: HecateMessageCommandName) {
-  return HECATE_PROJECT_COMMAND_NAMES.has(name) ? "Project" : "Hecate";
-}
-
-type HecateMessageCommandAvailability = {
-  projectProposalAvailable: boolean;
-  workspaceChangesAvailable: boolean;
-  chatSettingsAvailable: boolean;
-  compactAvailable: boolean;
-  taskAvailable: boolean;
-  projectAvailable: boolean;
-  connectionsAvailable: boolean;
-};
-
-function availableHecateMessageCommands(availability: HecateMessageCommandAvailability) {
-  const out: Array<{ name: HecateMessageCommandName; description: string; inputHint?: string }> =
-    [];
-  const push = (name: HecateMessageCommandName) =>
-    out.push({ name, ...HECATE_MESSAGE_COMMANDS[name] });
-
-  if (availability.projectProposalAvailable) {
-    push("proposal");
-    push("plan");
-    push("work");
-    push("handoff");
-    push("review");
+// Mirror the manual compaction window in internal/chat/compaction.go for
+// discovery only. The runtime still checks history boundaries and eligibility.
+function hasOlderMessages(session?: ChatSessionRecord | null) {
+  const messages = session?.messages ?? [];
+  const through = session?.context_summary?.through_message_id;
+  let count = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (through && message.id === through) break;
+    if (
+      message.role === "assistant" &&
+      !["completed", "failed", "cancelled"].includes(message.status ?? "")
+    )
+      continue;
+    if (message.content.trim() && ++count > 8) return true;
   }
-  if (availability.workspaceChangesAvailable) push("diff");
-  if (availability.chatSettingsAvailable) {
-    push("model");
-    push("settings");
-    push("status");
-    push("context");
-  }
-  if (availability.compactAvailable) push("compact");
-  if (availability.taskAvailable) push("task");
-  if (availability.projectAvailable) push("project");
-  if (availability.connectionsAvailable) push("connections");
-
-  return out;
+  return false;
 }
 
 function messageCommandInsertion(command: MessageCommandSuggestion) {
@@ -2154,10 +2141,6 @@ function parseHecateMessageCommand(message: string): ParsedHecateMessageCommand 
     name: match[1].toLowerCase(),
     args: (match[2] ?? "").trim(),
   };
-}
-
-function hecateCommandDefinition(name: string) {
-  return HECATE_MESSAGE_COMMANDS[name as HecateMessageCommandName];
 }
 
 function projectAssistantRequestForHecateCommand(name: string, request: string) {
