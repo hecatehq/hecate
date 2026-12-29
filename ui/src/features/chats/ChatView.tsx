@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ProjectNavigationDestination } from "../../app/navigation";
 import { useApprovals } from "../../app/state/approvals";
 import { useChat } from "../../app/state/chat";
@@ -73,6 +73,7 @@ import { ChatEmptyState } from "./ChatEmptyState";
 import { ChatHeader } from "./ChatHeader";
 import { ChatRightPanel } from "./ChatRightPanel";
 import { ChatSettingsPanel } from "./ChatSettingsPanel";
+import { ConversationRoster, useChatTeammates } from "./useChatTeammates";
 import { ChatSidebar, sidebarSessionAgentLabel, sidebarSessionBrand } from "./ChatSidebar";
 import {
   ChatTranscript,
@@ -172,9 +173,12 @@ export function ChatView(props: Props) {
     activeChatSessionID && activeChatSession?.id === activeChatSessionID
       ? (activeChatSession.project_id?.trim() ?? "")
       : undefined;
+  const roster = useChatTeammates(activeChatSession?.teammate ? projectID : undefined);
   return (
     <ConversationProjectScope projectID={projectID}>
-      <ChatWorkspace {...props} />
+      <ConversationRoster value={roster}>
+        <ChatWorkspace {...props} />
+      </ConversationRoster>
     </ConversationProjectScope>
   );
 }
@@ -322,6 +326,24 @@ function ChatWorkspace({
   const [sidebarOpen, setSidebarOpen] = useState(
     () => !phoneMasterDetailLayout || !state.activeChatSessionID,
   );
+  // The phone drawer unmounts while reading. Retain navigation hints only
+  // for this view, and re-check them against current membership on every use.
+  const [sidebarSearch, setSidebarSearch] = useState({ projectID: "", query: "" });
+  const [expandedRoster, setExpandedRoster] = useState<string>();
+  const sidebarPosition = useRef({ projectID: "", top: 0 });
+  const sidebarListRef = useCallback(
+    (list: HTMLDivElement | null) => {
+      if (!list) return;
+      const projectID = projects.activeProjectID;
+      const saved = sidebarPosition.current;
+      list.scrollTop = saved.projectID === projectID ? saved.top : 0;
+      return () => {
+        sidebarPosition.current = { projectID, top: list.scrollTop };
+      };
+    },
+    [projects.activeProjectID],
+  );
+  const [recentSessionIDs, setRecentSessionIDs] = useState<string[]>([]);
   const phoneAutoCollapsedSessionRef = useRef("");
   const setupHeading = useRef<HTMLHeadingElement>(null);
   const sidebarCloseButtonRef = useRef<HTMLButtonElement>(null);
@@ -1583,6 +1605,14 @@ function ChatWorkspace({
     <MasterDetailWorkspace className={`chat-view${sidebarOpen ? " chat-view--sidebar-open" : ""}`}>
       {sidebarOpen && (
         <ChatSidebar
+          recentSessionIDs={recentSessionIDs}
+          listRef={sidebarListRef}
+          expanded={expandedRoster === projects.activeProjectID}
+          onExpand={(open) => setExpandedRoster(open ? projects.activeProjectID : undefined)}
+          query={sidebarSearch.projectID === projects.activeProjectID ? sidebarSearch.query : ""}
+          onQueryChange={(query) =>
+            setSidebarSearch({ projectID: projects.activeProjectID, query })
+          }
           onOpenProjectRoster={
             onNavigate &&
             ((projectID) => {
@@ -1606,6 +1636,10 @@ function ChatWorkspace({
             onSelectChatIntent?.(sessionID);
             const selected = await actions.selectChatSession(sessionID);
             if (!selected) return false;
+            if (sessionID)
+              setRecentSessionIDs((ids) =>
+                [sessionID, ...ids.filter((id) => id !== sessionID)].slice(0, 100),
+              );
             if (mode) onSelectChat?.(sessionID, mode);
             else onSelectChat?.(sessionID);
             setApprovalModal(null);

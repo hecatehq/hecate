@@ -165,7 +165,7 @@ flowchart TD
     Cloud --> Model["Select model with tool support"]
     Local --> Model
     Model --> Native{"Project selected?"}
-    Native -->|"No project"| Personal["Hecate by default · optional Profiles selection"]
+    Native -->|"No project"| Personal["Hecate by default · optional teammate"]
     Native -->|"Project"| Roster["Choose member and check membership revision"]
     Personal --> Create["Create persistent teammate session"]
     Roster --> Create
@@ -178,9 +178,12 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    UI["Teammates · /teammates"] --> Picker["Conversations · Hecate by default"]
+    UI["Teammates · /teammates"] --> Picker["New conversation · Hecate by default"]
+    UI -->|select name| Resume{"Single eligible thread?"}
+    Resume -->|yes| Existing["Open saved conversation"]
+    Resume -->|no| Operator
     Picker --> App["chatapp"]
-    UI -->|on demand| Operator["Operator · Profiles"]
+    UI -->|profile button| Operator["Teammate profile"]
     Operator -->|same guarded start| Picker
     Operator -->|identity| Directory
     Operator -->|expand history| Outcomes
@@ -812,7 +815,7 @@ flowchart TD
     State -->|"Active teammate Runs"| Activity["teammateactivity · scoped snapshot"]
     GoalMetadata -->|"Project goal owner + latest launch"| Activity
     Owners["Personal directory or current roster"] --> Activity
-    Activity -->|"Status + goal links only"| Profiles["Teammates · Profiles"]
+    Activity -->|"Status + goal links only"| Profiles["Teammates sidebar"]
     Signals -->|"Goal alerts + recurring failures"| Waiting
     Signals -->|"Completed occurrences · metadata only"| Reports["Reports · separate limit"]
     Reports -->|"Open exact Task and Run"| Answer["Task detail · unverified final answer"]

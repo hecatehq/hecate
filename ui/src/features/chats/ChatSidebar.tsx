@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type Ref } from "react";
+import { useCallback, useId, useRef, useState, type Ref } from "react";
 
 import { chatNavigationURL } from "../../app/navigation";
 import { composerDraftScope, composerDraftScopesMatch, useChat } from "../../app/state/chat";
@@ -37,7 +37,7 @@ import { NewChatAgentButton, chatAgentOption, chatAgentOptionStatus } from "./Ch
 import type { ChatAgentOptionID } from "./ChatAgentControls";
 import { ChatBrowserPolicySummary } from "./ChatBrowserPolicySummary";
 import { ChatTeammatePicker, type PickerTrigger } from "./ChatTeammatePicker";
-import { TeammateProfiles, type ProfileConversation } from "./TeammateProfiles";
+import { TeammateProfiles, TeammateSearch, type ProfileConversation } from "./TeammateProfiles";
 
 type ConversationStart =
   | (ProfileConversation & { projectID?: string; agentPresetID?: string })
@@ -61,6 +61,12 @@ export type SidebarSession = {
 
 type Props = {
   workspaceMutationPending?: boolean;
+  recentSessionIDs?: string[];
+  query?: string;
+  listRef?: Ref<HTMLDivElement>;
+  expanded?: boolean;
+  onExpand?: (expanded: boolean) => void;
+  onQueryChange?: (query: string) => void;
   // Session activation: ChatView wires this to focus the composer
   // textarea and dispatch selectChatSession. Keeping the
   // coordination on the parent side avoids the sidebar reaching across
@@ -79,6 +85,12 @@ type Props = {
 
 export function ChatSidebar({
   workspaceMutationPending = false,
+  recentSessionIDs,
+  query,
+  listRef,
+  expanded,
+  onExpand,
+  onQueryChange,
   onSelectSession,
   onCreateChat,
   onChooseWorkspace,
@@ -124,8 +136,19 @@ export function ChatSidebar({
         ? "Refresh coding agent discovery in Connections"
         : undefined;
   const agentAdapterHealthByID = providersAndModels.state.agentAdapterHealthByID;
-  const [sidebarQuery, setSidebarQuery] = useState("");
-  const [profiles, setProfiles] = useState(false);
+  // Wait for the contact rows before restoring a phone scroll position.
+  // Browsers would clamp it to the height of the initial, empty list.
+  const [readyScope, setReadyScope] = useState<string>();
+  const onDirectoryReady = useCallback(
+    () => setReadyScope(projects.activeProjectID),
+    [projects.activeProjectID],
+  );
+  const [localQuery, setQuery] = useState("");
+  const sidebarQuery = query ?? localQuery;
+  function setSidebarQuery(value: string) {
+    if (query === undefined) setQuery(value);
+    onQueryChange?.(value);
+  }
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [deleteChatID, setDeleteChatID] = useState<string | null>(null);
@@ -193,7 +216,6 @@ export function ChatSidebar({
   );
   const sessions = [...cleanupRecoverySessions, ...serverSessions];
   const projectSessions = filterSidebarSessionsByProject(sessions, projects.activeProjectID);
-  const showSearch = sessions.length > 0 || Boolean(sidebarQuery);
   const filteredSessions = filterSidebarSessions(projectSessions, sidebarQuery);
   const groupedSessions = groupSidebarSessions(filteredSessions);
   const activeSessionID = activeChatSessionID;
@@ -242,6 +264,7 @@ export function ChatSidebar({
   const useRosterButton = newChatAgentID === "hecate" && Boolean(projects.activeProjectID);
   const personalLaunch = newChatAgentID === "hecate" && !projects.activeProjectID;
   const connectPersonal = personalLaunch && onOpenSetup;
+  const showDirectory = !connectPersonal || sessions.length > 0;
   const showPersonalPolicy =
     personalLaunch && (!connectPersonal || selectedHecatePreset || recoverableComposerDraft);
   const policyNeedsReview = Boolean(selectedHecatePreset || recoverableComposerDraft);
@@ -452,8 +475,7 @@ export function ChatSidebar({
     if (!activeSessionAlreadyScoped) {
       // Browsing another roster must not fetch a transcript or leave the
       // directory on phones. Clear through the normal guarded transition.
-      const nextSession = profiles ? undefined : scopedSessions[0];
-      const selected = await onSelectSession(nextSession?.id ?? "");
+      const selected = await onSelectSession("");
       if (!selected) return false;
     }
     const ownershipBlockReason = chat.actions.chatOwnershipMutationBlockReason();
@@ -461,6 +483,7 @@ export function ChatSidebar({
       settingsActions.setNoticeMessage("error", ownershipBlockReason);
       return false;
     }
+    setSidebarQuery("");
     chat.actions.setAgentWorkspace(projectID ? projectDefaultWorkspace(project) : "");
     chat.actions.setAgentWorkspaceBranch("");
     return true;
@@ -510,13 +533,6 @@ export function ChatSidebar({
         />
         <EntityIndexHeader style={{ maxHeight: "60%", overflowY: "auto" }}>
           <div className="chat-sidebar-views">
-            {projectSessions.length > 0 && (
-              <EntityIndexHeading>
-                Teammates
-                {!profiles &&
-                  ` · ${filteredSessions.length}${filteredSessions.length === projectSessions.length ? "" : `/${projectSessions.length}`}`}
-              </EntityIndexHeading>
-            )}
             {onClose && (
               <button
                 aria-label="Close teammates sidebar"
@@ -529,223 +545,12 @@ export function ChatSidebar({
                 <Icon d={Icons.chevL} size={18} />
               </button>
             )}
-            <div className="teammate-sections" role="group" aria-label="Teammate views">
-              <button
-                type="button"
-                ref={showSearch ? undefined : setDeleteReturnFocus}
-                aria-pressed={!profiles}
-                onClick={() => setProfiles(false)}
-              >
-                Conversations
-              </button>
-              <button type="button" aria-pressed={profiles} onClick={() => setProfiles(true)}>
-                Profiles
-              </button>
-            </div>
+            <EntityIndexHeading style={{ fontSize: 12, color: "var(--t2)" }}>
+              Teammates
+            </EntityIndexHeading>
           </div>
-          {!profiles && (
-            <>
-              <div style={{ padding: "4px 8px 8px" }}>
-                {useRosterButton ? (
-                  <ChatTeammatePicker
-                    key={projects.activeProjectID}
-                    projectID={projects.activeProjectID}
-                    workspace={selectedProjectWorkspace}
-                    disabled={createDisabled || !activeProject}
-                    onCreate={startTeammate}
-                    onOpenProjectRoster={onOpenProjectRoster}
-                    renderTrigger={newChatButton}
-                  />
-                ) : (
-                  newChatButton()
-                )}
-                {showPersonalPolicy && !policyNeedsReview && (
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    type="button"
-                    style={{ color: "var(--t2)", marginTop: 4, paddingLeft: 2 }}
-                    onClick={() => setShowPolicyOptions(!showPolicyOptions)}
-                    aria-expanded={showPolicyOptions}
-                  >
-                    <Icon d={showPolicyOptions ? Icons.chevD : Icons.chevR} size={12} />
-                    Work policy · Default
-                  </button>
-                )}
-                {showPersonalPolicy && (showPolicyOptions || policyNeedsReview) && (
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "minmax(0, 1fr)",
-                      gap: 5,
-                      marginTop: 8,
-                      fontSize: 11,
-                      color: "var(--t3)",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                      }}
-                    >
-                      <label htmlFor={newChatPolicySelectID}>Hecate · Work policy</label>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        aria-label="Refresh work policies"
-                        title="Refresh work policies"
-                        aria-disabled={hecatePresetsLoading}
-                        onClick={() => loadHecatePresets(true)}
-                      >
-                        <Icon d={Icons.refresh} size={13} />
-                      </button>
-                    </div>
-                    <select
-                      ref={policySelectRef}
-                      style={{ minWidth: 0 }}
-                      id={newChatPolicySelectID}
-                      className="input"
-                      aria-describedby={`${policyStatusID} ${newChatPolicySummaryID}`}
-                      aria-invalid={policyStale || undefined}
-                      value={policyStale ? previousPolicyValue : newHecatePresetID}
-                      disabled={
-                        chatCreating ||
-                        chatSessionCreateInFlight ||
-                        workspaceMutationPending ||
-                        Boolean(mismatchedDraftRoute)
-                      }
-                      onFocus={() => loadHecatePresets()}
-                      onPointerDown={() => loadHecatePresets()}
-                      onChange={(event) => choosePersonalPolicy(event.target.value)}
-                    >
-                      <option value="">Default policy</option>
-                      {policyStale ? (
-                        <option value={previousPolicyValue} disabled>
-                          {selectedHecatePreset?.name || newHecatePresetID} · review required
-                        </option>
-                      ) : (
-                        selectedHecatePreset &&
-                        !currentPreset && (
-                          <option value={newHecatePresetID}>
-                            {selectedHecatePreset.name || newHecatePresetID}
-                          </option>
-                        )
-                      )}
-                      {compatibleHecatePresets.map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {preset.name || preset.id}
-                        </option>
-                      ))}
-                    </select>
-                    <div id={policyStatusID} role="status" style={{ overflowWrap: "anywhere" }}>
-                      {mismatchedDraftRoute ? (
-                        <span style={{ color: "var(--amber)" }}>
-                          {mismatchedDraftRoute.workspaceOriginID
-                            ? "Choose the same shared workspace in Profiles to restore this draft."
-                            : `Restore ${mismatchedDraftRoute.provider} / ${mismatchedDraftRoute.model} before changing the work policy for this draft.`}
-                        </span>
-                      ) : hecatePresetsLoading ? (
-                        "Loading work policies…"
-                      ) : hecatePresetsError ? (
-                        <span style={{ color: "var(--amber)" }}>{hecatePresetsError}</span>
-                      ) : policyStale ? (
-                        <span style={{ color: "var(--amber)" }}>
-                          {currentPreset
-                            ? `Work policy changed. Review it in Settings → Work policies and select it again, or choose another. Updated: ${currentPreset.name} · ${teammatePermissions(currentPreset)}`
-                            : "This work policy is no longer available for Hecate. Choose another policy."}
-                        </span>
-                      ) : compatibleHecatePresets.length > 0 ? (
-                        <span>
-                          This applies only to new conversations with Hecate. The policy is fixed
-                          when the conversation starts.
-                        </span>
-                      ) : hecatePresetsLoaded ? (
-                        <span>No tools-enabled Chat policies are available yet.</span>
-                      ) : null}
-                    </div>
-                    {policyStale && <span>Previous selection:</span>}
-                    <ChatBrowserPolicySummary
-                      id={newChatPolicySummaryID}
-                      preset={selectedHecatePreset}
-                      readiness={settings.state.config?.browser_evidence}
-                      compact
-                      live
-                    />
-                  </div>
-                )}
-                {projectRepair && (
-                  <div
-                    role="status"
-                    style={{
-                      color: "var(--yellow)",
-                      fontSize: 11,
-                      lineHeight: 1.35,
-                      padding: "6px 2px 0",
-                    }}
-                  >
-                    {projectRepair.message}
-                  </div>
-                )}
-                {!chatCreating && savedRecoveryNotice && (
-                  <div
-                    role="status"
-                    style={{
-                      color: "var(--amber)",
-                      fontSize: 11,
-                      lineHeight: 1.35,
-                      padding: "6px 2px 0",
-                    }}
-                  >
-                    A previous unsent draft is saved. Start a matching new chat with an empty
-                    composer to restore it.
-                  </div>
-                )}
-              </div>
-              {showSearch && (
-                <div style={{ padding: "4px 8px 8px" }}>
-                  <input
-                    aria-label="Search conversations"
-                    className="input"
-                    onChange={(e) => setSidebarQuery(e.target.value)}
-                    placeholder="Search conversations"
-                    ref={setDeleteReturnFocus}
-                    style={{ height: 28, fontSize: 12, padding: "0 8px" }}
-                    value={sidebarQuery}
-                  />
-                </div>
-              )}
-            </>
-          )}
-        </EntityIndexHeader>
-        {profiles ? (
-          projects.activeProjectID && !activeProject ? (
-            <EntityIndexState>Choose an available project to see its teammates.</EntityIndexState>
-          ) : (
-            <TeammateProfiles
-              key={projects.activeProjectID}
-              projectID={projects.activeProjectID}
-              projectName={activeProject?.name}
-              workspace={selectedProjectWorkspace}
-              personalPolicy={selectedHecatePreset}
-              sessions={chat.state.chatSessions}
-              activeSessionID={activeSessionID}
-              disabled={createDisabled}
-              onCreate={(selection) => {
-                startTeammate(selection);
-                setProfiles(false);
-              }}
-              onOpenSession={async (id) => {
-                if (await onSelectSession(id)) setProfiles(false);
-              }}
-              onOpenTask={onOpenTask}
-              onOpenProjectRoster={onOpenProjectRoster}
-              onMemoryChange={onMemoryChange}
-            />
-          )
-        ) : (
-          <EntityIndexList style={{ padding: "2px 0 6px" }}>
-            {projects.activeProjectID && !useRosterButton && (
+          <div style={{ padding: "4px 8px 8px" }}>
+            {useRosterButton ? (
               <ChatTeammatePicker
                 key={projects.activeProjectID}
                 projectID={projects.activeProjectID}
@@ -753,209 +558,407 @@ export function ChatSidebar({
                 disabled={createDisabled || !activeProject}
                 onCreate={startTeammate}
                 onOpenProjectRoster={onOpenProjectRoster}
+                renderTrigger={newChatButton}
               />
+            ) : (
+              newChatButton()
             )}
-            {groupedSessions.map((group) => (
-              <div key={group.label}>
-                <EntityIndexGroupLabel>{group.label}</EntityIndexGroupLabel>
-                {group.sessions.map((s) => {
-                  const renaming = renamingId === s.id;
-                  const title = s.title || "Untitled";
-                  const activate = () => {
-                    if (reportWorkspaceMutationBlock()) return;
-                    if (s.cleanup_required) {
-                      setDeleteChatID(s.id);
-                      return;
+            {showPersonalPolicy && !policyNeedsReview && (
+              <button
+                className="btn btn-ghost btn-sm"
+                type="button"
+                style={{ color: "var(--t2)", marginTop: 4, paddingLeft: 2 }}
+                onClick={() => setShowPolicyOptions(!showPolicyOptions)}
+                aria-expanded={showPolicyOptions}
+              >
+                <Icon d={showPolicyOptions ? Icons.chevD : Icons.chevR} size={12} />
+                Work policy · Default
+              </button>
+            )}
+            {showPersonalPolicy && (showPolicyOptions || policyNeedsReview) && (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "minmax(0, 1fr)",
+                  gap: 5,
+                  marginTop: 8,
+                  fontSize: 11,
+                  color: "var(--t3)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <label htmlFor={newChatPolicySelectID}>Hecate · Work policy</label>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label="Refresh work policies"
+                    title="Refresh work policies"
+                    aria-disabled={hecatePresetsLoading}
+                    onClick={() => loadHecatePresets(true)}
+                  >
+                    <Icon d={Icons.refresh} size={13} />
+                  </button>
+                </div>
+                <select
+                  ref={policySelectRef}
+                  style={{ minWidth: 0 }}
+                  id={newChatPolicySelectID}
+                  className="input"
+                  aria-describedby={`${policyStatusID} ${newChatPolicySummaryID}`}
+                  aria-invalid={policyStale || undefined}
+                  value={policyStale ? previousPolicyValue : newHecatePresetID}
+                  disabled={
+                    chatCreating ||
+                    chatSessionCreateInFlight ||
+                    workspaceMutationPending ||
+                    Boolean(mismatchedDraftRoute)
+                  }
+                  onFocus={() => loadHecatePresets()}
+                  onPointerDown={() => loadHecatePresets()}
+                  onChange={(event) => choosePersonalPolicy(event.target.value)}
+                >
+                  <option value="">Default policy</option>
+                  {policyStale ? (
+                    <option value={previousPolicyValue} disabled>
+                      {selectedHecatePreset?.name || newHecatePresetID} · review required
+                    </option>
+                  ) : (
+                    selectedHecatePreset &&
+                    !currentPreset && (
+                      <option value={newHecatePresetID}>
+                        {selectedHecatePreset.name || newHecatePresetID}
+                      </option>
+                    )
+                  )}
+                  {compatibleHecatePresets.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name || preset.id}
+                    </option>
+                  ))}
+                </select>
+                <div id={policyStatusID} role="status" style={{ overflowWrap: "anywhere" }}>
+                  {mismatchedDraftRoute ? (
+                    <span style={{ color: "var(--amber)" }}>
+                      {mismatchedDraftRoute.workspaceOriginID
+                        ? "Choose the same shared workspace in the teammate’s profile to restore this draft."
+                        : `Restore ${mismatchedDraftRoute.provider} / ${mismatchedDraftRoute.model} before changing the work policy for this draft.`}
+                    </span>
+                  ) : hecatePresetsLoading ? (
+                    "Loading work policies…"
+                  ) : hecatePresetsError ? (
+                    <span style={{ color: "var(--amber)" }}>{hecatePresetsError}</span>
+                  ) : policyStale ? (
+                    <span style={{ color: "var(--amber)" }}>
+                      {currentPreset
+                        ? `Work policy changed. Review it in Settings → Work policies and select it again, or choose another. Updated: ${currentPreset.name} · ${teammatePermissions(currentPreset)}`
+                        : "This work policy is no longer available for Hecate. Choose another policy."}
+                    </span>
+                  ) : compatibleHecatePresets.length > 0 ? (
+                    <span>
+                      This applies only to new conversations with Hecate. The policy is fixed when
+                      the conversation starts.
+                    </span>
+                  ) : hecatePresetsLoaded ? (
+                    <span>No tools-enabled Chat policies are available yet.</span>
+                  ) : null}
+                </div>
+                {policyStale && <span>Previous selection:</span>}
+                <ChatBrowserPolicySummary
+                  id={newChatPolicySummaryID}
+                  preset={selectedHecatePreset}
+                  readiness={settings.state.config?.browser_evidence}
+                  compact
+                  live
+                />
+              </div>
+            )}
+            {projectRepair && (
+              <div
+                role="status"
+                style={{
+                  color: "var(--yellow)",
+                  fontSize: 11,
+                  lineHeight: 1.35,
+                  padding: "6px 2px 0",
+                }}
+              >
+                {projectRepair.message}
+              </div>
+            )}
+            {!chatCreating && savedRecoveryNotice && (
+              <div
+                role="status"
+                style={{
+                  color: "var(--amber)",
+                  fontSize: 11,
+                  lineHeight: 1.35,
+                  padding: "6px 2px 0",
+                }}
+              >
+                A previous unsent draft is saved. Start a matching new chat with an empty composer
+                to restore it.
+              </div>
+            )}
+          </div>
+        </EntityIndexHeader>
+        <EntityIndexList
+          ref={!showDirectory || readyScope === projects.activeProjectID ? listRef : undefined}
+          style={{ padding: "2px 0 6px" }}
+        >
+          {showDirectory &&
+            (projects.activeProjectID && !activeProject ? (
+              <>
+                <div className="teammate-profile-controls">
+                  <TeammateSearch
+                    query={sidebarQuery}
+                    onQueryChange={setSidebarQuery}
+                    searchRef={setDeleteReturnFocus}
+                  />
+                </div>
+                <EntityIndexState>
+                  Choose an available project to see its teammates.
+                </EntityIndexState>
+              </>
+            ) : (
+              <TeammateProfiles
+                key={projects.activeProjectID}
+                projectID={projects.activeProjectID}
+                projectName={activeProject?.name}
+                workspace={selectedProjectWorkspace}
+                personalPolicy={selectedHecatePreset}
+                sessions={chatSessions}
+                recentSessionIDs={recentSessionIDs}
+                onReady={onDirectoryReady}
+                expanded={expanded}
+                onExpand={onExpand}
+                activeSessionID={activeSessionID}
+                query={sidebarQuery}
+                onQueryChange={setSidebarQuery}
+                searchRef={setDeleteReturnFocus}
+                disabled={createDisabled}
+                onCreate={startTeammate}
+                onOpenSession={async (id) => {
+                  if (!reportWorkspaceMutationBlock()) await onSelectSession(id);
+                }}
+                onOpenTask={onOpenTask}
+                onMemoryChange={onMemoryChange}
+              />
+            ))}
+          {projects.activeProjectID && !useRosterButton && (
+            <ChatTeammatePicker
+              key={projects.activeProjectID}
+              projectID={projects.activeProjectID}
+              workspace={selectedProjectWorkspace}
+              disabled={createDisabled || !activeProject}
+              onCreate={startTeammate}
+              onOpenProjectRoster={onOpenProjectRoster}
+            />
+          )}
+          {groupedSessions.map((group) => (
+            <div key={group.label}>
+              <EntityIndexGroupLabel>{group.label}</EntityIndexGroupLabel>
+              {group.sessions.map((s) => {
+                const renaming = renamingId === s.id;
+                const title = s.title || "Untitled";
+                const activate = () => {
+                  if (reportWorkspaceMutationBlock()) return;
+                  if (s.cleanup_required) {
+                    setDeleteChatID(s.id);
+                    return;
+                  }
+                  void onSelectSession(s.id);
+                };
+                return (
+                  <EntityListRow
+                    key={s.id}
+                    active={activeSessionID === s.id}
+                    aria-label={
+                      renaming
+                        ? undefined
+                        : `Chat ${title}${s.agent_label ? `, ${s.agent_label}` : ""}`
                     }
-                    void onSelectSession(s.id);
-                  };
-                  return (
-                    <EntityListRow
-                      key={s.id}
-                      active={activeSessionID === s.id}
-                      aria-label={
-                        renaming
-                          ? undefined
-                          : `Chat ${title}${s.agent_label ? `, ${s.agent_label}` : ""}`
-                      }
-                      disabled={workspaceMutationPending || cancellingSessionID === s.id}
-                      href={
-                        renaming || s.cleanup_required || workspaceMutationPending
-                          ? undefined
-                          : chatNavigationURL(window.location, { chatID: s.id })
-                      }
-                      onActivate={renaming ? undefined : activate}
-                      style={{ borderBottom: 0 }}
-                      actions={
-                        renaming ? undefined : (
-                          <>
-                            {!s.cleanup_required && (
-                              <button
-                                className="btn btn-ghost btn-sm"
-                                aria-label={`Rename chat ${title}`}
-                                disabled={workspaceMutationPending || cancellingSessionID === s.id}
-                                type="button"
-                                onClick={() => {
-                                  setRenamingId(s.id);
-                                  setRenameValue(s.title || "");
-                                }}
-                                style={{ padding: "1px 3px" }}
-                                title="Rename"
-                              >
-                                <Icon d={Icons.edit} size={10} />
-                              </button>
-                            )}
+                    disabled={workspaceMutationPending || cancellingSessionID === s.id}
+                    href={
+                      renaming || s.cleanup_required || workspaceMutationPending
+                        ? undefined
+                        : chatNavigationURL(window.location, { chatID: s.id })
+                    }
+                    onActivate={renaming ? undefined : activate}
+                    style={{ borderBottom: 0 }}
+                    actions={
+                      renaming ? undefined : (
+                        <>
+                          {!s.cleanup_required && (
                             <button
                               className="btn btn-ghost btn-sm"
-                              aria-label={`Delete chat ${title}`}
+                              aria-label={`Rename chat ${title}`}
                               disabled={workspaceMutationPending || cancellingSessionID === s.id}
                               type="button"
                               onClick={() => {
-                                if (reportWorkspaceMutationBlock()) return;
-                                if (cancellingSessionID === s.id) return;
-                                setDeleteChatID(s.id);
+                                setRenamingId(s.id);
+                                setRenameValue(s.title || "");
                               }}
-                              style={{ padding: "1px 3px", color: "var(--red)" }}
-                              title="Delete"
+                              style={{ padding: "1px 3px" }}
+                              title="Rename"
                             >
-                              <Icon d={Icons.trash} size={10} />
+                              <Icon d={Icons.edit} size={10} />
                             </button>
-                          </>
-                        )
-                      }
-                    >
-                      {renaming ? (
-                        <input
-                          aria-label={`Rename chat ${title}`}
-                          autoFocus
-                          disabled={workspaceMutationPending || cancellingSessionID === s.id}
-                          value={renameValue}
-                          onChange={(e) => setRenameValue(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              if (workspaceMutationPending || cancellingSessionID === s.id) return;
-                              void chatActions.renameChatSession(s.id, renameValue);
-                              setRenamingId(null);
-                            }
-                            if (e.key === "Escape") setRenamingId(null);
-                          }}
-                          onBlur={() => {
-                            if (!workspaceMutationPending && cancellingSessionID !== s.id) {
-                              void chatActions.renameChatSession(s.id, renameValue);
-                            }
-                            setRenamingId(null);
-                          }}
-                          style={{
-                            width: "100%",
-                            minWidth: 0,
-                            height: 18,
-                            boxSizing: "border-box",
-                            fontSize: 12,
-                            background: "var(--bg3)",
-                            border: "1px solid var(--teal)",
-                            borderRadius: "var(--radius-sm)",
-                            color: "var(--t0)",
-                            padding: "0 4px",
-                            outline: "none",
-                            fontFamily: "var(--font-sans)",
-                            lineHeight: "16px",
-                          }}
-                        />
-                      ) : (
-                        <>
-                          <div
-                            style={{ display: "flex", alignItems: "center", gap: 7, minHeight: 22 }}
+                          )}
+                          <button
+                            className="btn btn-ghost btn-sm"
+                            aria-label={`Delete chat ${title}`}
+                            disabled={workspaceMutationPending || cancellingSessionID === s.id}
+                            type="button"
+                            onClick={() => {
+                              if (reportWorkspaceMutationBlock()) return;
+                              if (cancellingSessionID === s.id) return;
+                              setDeleteChatID(s.id);
+                            }}
+                            style={{ padding: "1px 3px", color: "var(--red)" }}
+                            title="Delete"
                           >
-                            <div
+                            <Icon d={Icons.trash} size={10} />
+                          </button>
+                        </>
+                      )
+                    }
+                  >
+                    {renaming ? (
+                      <input
+                        aria-label={`Rename chat ${title}`}
+                        autoFocus
+                        disabled={workspaceMutationPending || cancellingSessionID === s.id}
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            if (workspaceMutationPending || cancellingSessionID === s.id) return;
+                            void chatActions.renameChatSession(s.id, renameValue);
+                            setRenamingId(null);
+                          }
+                          if (e.key === "Escape") setRenamingId(null);
+                        }}
+                        onBlur={() => {
+                          if (!workspaceMutationPending && cancellingSessionID !== s.id) {
+                            void chatActions.renameChatSession(s.id, renameValue);
+                          }
+                          setRenamingId(null);
+                        }}
+                        style={{
+                          width: "100%",
+                          minWidth: 0,
+                          height: 18,
+                          boxSizing: "border-box",
+                          fontSize: 12,
+                          background: "var(--bg3)",
+                          border: "1px solid var(--teal)",
+                          borderRadius: "var(--radius-sm)",
+                          color: "var(--t0)",
+                          padding: "0 4px",
+                          outline: "none",
+                          fontFamily: "var(--font-sans)",
+                          lineHeight: "16px",
+                        }}
+                      />
+                    ) : (
+                      <>
+                        <div
+                          style={{ display: "flex", alignItems: "center", gap: 7, minHeight: 22 }}
+                        >
+                          <div
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              fontSize: 12,
+                              lineHeight: "18px",
+                              color: activeSessionID === s.id ? "var(--t0)" : "var(--t1)",
+                              fontWeight: activeSessionID === s.id ? 500 : 400,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {title}
+                          </div>
+                          {sidebarSessionTimeLabel(s.updated_at || s.created_at) && (
+                            <span
+                              title={formatAbsoluteTime(s.updated_at || s.created_at)}
                               style={{
-                                flex: 1,
-                                minWidth: 0,
-                                fontSize: 12,
+                                color: "var(--t3)",
+                                flexShrink: 0,
+                                fontFamily: "var(--font-mono)",
+                                fontSize: 9,
                                 lineHeight: "18px",
-                                color: activeSessionID === s.id ? "var(--t0)" : "var(--t1)",
-                                fontWeight: activeSessionID === s.id ? 500 : 400,
+                              }}
+                            >
+                              {sidebarSessionTimeLabel(s.updated_at || s.created_at)}
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 6,
+                            fontSize: 11,
+                            color: "var(--t2)",
+                            marginTop: 2,
+                          }}
+                        >
+                          {s.agent_brand && (
+                            <BrandAvatar
+                              brand={s.agent_brand}
+                              fallback={s.agent_label || s.agent_brand}
+                              title={s.agent_label || s.agent_brand}
+                              boxed={false}
+                              size={13}
+                              style={{ flexShrink: 0 }}
+                            />
+                          )}
+                          {s.agent_label && (
+                            <span
+                              title={s.agent_label}
+                              style={{
                                 overflow: "hidden",
                                 textOverflow: "ellipsis",
                                 whiteSpace: "nowrap",
                               }}
                             >
-                              {title}
-                            </div>
-                            {sidebarSessionTimeLabel(s.updated_at || s.created_at) && (
-                              <span
-                                title={formatAbsoluteTime(s.updated_at || s.created_at)}
-                                style={{
-                                  color: "var(--t3)",
-                                  flexShrink: 0,
-                                  fontFamily: "var(--font-mono)",
-                                  fontSize: 9,
-                                  lineHeight: "18px",
-                                }}
-                              >
-                                {sidebarSessionTimeLabel(s.updated_at || s.created_at)}
-                              </span>
-                            )}
-                          </div>
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 6,
-                              fontSize: 11,
-                              color: "var(--t2)",
-                              marginTop: 2,
-                            }}
-                          >
-                            {s.agent_brand && (
-                              <BrandAvatar
-                                brand={s.agent_brand}
-                                fallback={s.agent_label || s.agent_brand}
-                                title={s.agent_label || s.agent_brand}
-                                boxed={false}
-                                size={13}
-                                style={{ flexShrink: 0 }}
-                              />
-                            )}
-                            {s.agent_label && (
-                              <span
-                                title={s.agent_label}
-                                style={{
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                {s.agent_label}
-                              </span>
-                            )}
-                            {sidebarSessionIsDraft(s) ? (
-                              <span>draft</span>
-                            ) : s.status_label &&
-                              !["idle", "completed"].includes(s.status_label) ? (
-                              <span style={{ flexShrink: 0 }}>{s.status_label}</span>
-                            ) : null}
-                          </div>
-                        </>
-                      )}
-                    </EntityListRow>
-                  );
-                })}
-              </div>
-            ))}
-            {projectSessions.length === 0 && (sessions.length > 0 || projects.activeProjectID) && (
-              <EntityIndexState style={{ padding: "16px 12px" }}>
-                {projects.activeProjectID
-                  ? "No conversations in this project yet"
-                  : "No conversations outside projects yet"}
-              </EntityIndexState>
-            )}
-            {projectSessions.length > 0 && filteredSessions.length === 0 && (
-              <EntityIndexState style={{ padding: "16px 12px" }}>
-                No matching conversations
-              </EntityIndexState>
-            )}
-          </EntityIndexList>
-        )}
+                              {s.agent_label}
+                            </span>
+                          )}
+                          {sidebarSessionIsDraft(s) ? (
+                            <span>draft</span>
+                          ) : s.status_label && !["idle", "completed"].includes(s.status_label) ? (
+                            <span style={{ flexShrink: 0 }}>{s.status_label}</span>
+                          ) : null}
+                        </div>
+                      </>
+                    )}
+                  </EntityListRow>
+                );
+              })}
+            </div>
+          ))}
+          {projectSessions.length === 0 && (sessions.length > 0 || projects.activeProjectID) && (
+            <EntityIndexState style={{ padding: "16px 12px" }}>
+              {projects.activeProjectID
+                ? "No conversations in this project yet"
+                : "No conversations outside projects yet"}
+            </EntityIndexState>
+          )}
+          {projectSessions.length > 0 && filteredSessions.length === 0 && (
+            <EntityIndexState style={{ padding: "16px 12px" }}>
+              No matching conversations
+            </EntityIndexState>
+          )}
+        </EntityIndexList>
       </EntityIndexPanel>
       {policyChange && (
         <ConfirmModal

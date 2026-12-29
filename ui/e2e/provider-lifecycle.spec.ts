@@ -402,7 +402,11 @@ test("saving a tool-capable cloud provider returns to the first message without 
     }),
   );
   await page.goto("/teammates");
-  await page.getByRole("button", { name: "Cloud model", exact: true }).click();
+  const cloud = page.getByRole("button", { name: "Cloud model", exact: true });
+  const search = page.getByRole("textbox", { name: "Search teammates and conversations" });
+  await expect(cloud).toBeVisible();
+  await expect(search).toHaveCount(0);
+  await cloud.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("searchbox", { name: "Search providers" })).toBeVisible();
   await dialog.getByText("Anthropic", { exact: true }).click();
@@ -418,7 +422,8 @@ test("saving a tool-capable cloud provider returns to the first message without 
     "aria-expanded",
     "false",
   );
-  await expect(page.getByRole("textbox", { name: "Search conversations" })).toHaveCount(0);
+  await expect(search).toBeVisible();
+  await expect(page.getByRole("button", { name: "Profile for Hecate" })).toBeVisible();
   await page.getByRole("textbox", { name: "Message" }).fill("Help me write a checklist");
   await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
   expect(sessions).toEqual([]);

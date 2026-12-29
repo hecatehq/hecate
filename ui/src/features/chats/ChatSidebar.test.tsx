@@ -68,7 +68,7 @@ describe("ChatSidebar new-chat creation", () => {
   beforeEach(() => {
     window.localStorage.clear();
     mockedGetAgentPresets.mockReset();
-    vi.mocked(getTeammates).mockReset();
+    vi.mocked(getTeammates).mockReset().mockResolvedValue({ object: "teammates", data: [] });
     vi.mocked(getTeammateActivity).mockReset().mockRejectedValue(new Error("offline"));
     vi.mocked(getProjectRoster).mockReset();
   });
@@ -76,7 +76,7 @@ describe("ChatSidebar new-chat creation", () => {
     vi.restoreAllMocks();
     window.localStorage.clear();
   });
-  it("groups all conversations by date and loads other teammates only on demand", async () => {
+  it("groups history by date and searches conversations and teammates together", async () => {
     const onCreateChat = vi.fn();
     const onSelectSession = vi.fn(async () => true);
     vi.mocked(getTeammates).mockResolvedValue({
@@ -128,7 +128,7 @@ describe("ChatSidebar new-chat creation", () => {
     expect(links).toHaveLength(2);
     expect(links[0]).toHaveAccessibleName("Chat Work, Grok Build");
     expect(links[1]).toHaveAccessibleName("Chat Budget, Samuel");
-    fireEvent.change(screen.getByRole("textbox", { name: "Search conversations" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Search teammates and conversations" }), {
       target: { value: "samuel" },
     });
     expect(screen.queryByRole("link", { name: "Chat Work, Grok Build" })).toBeNull();
@@ -138,17 +138,20 @@ describe("ChatSidebar new-chat creation", () => {
     fireEvent.click(link);
     expect(onSelectSession).toHaveBeenCalledWith("history");
     expect(onCreateChat).not.toHaveBeenCalled();
-    expect(getTeammates).not.toHaveBeenCalled();
-    expect(getTeammateActivity).not.toHaveBeenCalled();
+    expect(getTeammates).toHaveBeenCalledTimes(1);
+    expect(getTeammateActivity).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "New teammate conversation" })).toBeNull();
-    const profiles = screen.getByRole("button", { name: "Profiles" });
-    fireEvent.click(profiles);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search teammates and conversations" }), {
+      target: { value: "Sam" },
+    });
     fireEvent.click(await screen.findByRole("button", { name: "Profile for Sam · 87654321" }));
-    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "New conversation" }),
+    );
     expect(onCreateChat).toHaveBeenCalledWith({
       teammateID: "tm_87654321",
     });
-    expect(profiles).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(getTeammates).toHaveBeenCalledTimes(1);
   });
 
@@ -200,12 +203,13 @@ describe("ChatSidebar new-chat creation", () => {
         label,
       );
     }
-    expect(getTeammates).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
+    expect(getTeammates).toHaveBeenCalledTimes(1);
     const named = await screen.findByRole("button", { name: "Profile for Hecate · 11111111" });
     expect(screen.getByRole("button", { name: "Profile for Hecate" })).toBeVisible();
     fireEvent.click(named);
-    fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "New conversation" }),
+    );
     expect(onCreateChat).toHaveBeenCalledWith({
       teammateID: reserved.id,
     });
@@ -225,9 +229,7 @@ describe("ChatSidebar new-chat creation", () => {
         { state: createRuntimeConsoleFixture(), actions: createRuntimeConsoleActions() },
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     expect(await screen.findByText(/Could not load the directory/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Conversations" }));
     fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
     expect(onCreateChat).toHaveBeenCalledWith({
       teammateID: "personal",
@@ -251,7 +253,9 @@ describe("ChatSidebar new-chat creation", () => {
     );
     expect(screen.queryByRole("button", { name: "New teammate conversation" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Work policy · Default" })).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Search conversations" })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: "Search teammates and conversations" }),
+    ).toBeNull();
     const setup = screen.getByRole("button", { name: "Set up Hecate" });
     expect(setup).toHaveAttribute("title", "Choose what powers Hecate");
     fireEvent.click(setup);
@@ -341,7 +345,7 @@ describe("ChatSidebar new-chat creation", () => {
       teammateID: "personal",
     });
     expect(onSelectSession).not.toHaveBeenCalled();
-    expect(getTeammates).not.toHaveBeenCalled();
+    expect(getTeammates).toHaveBeenCalledTimes(1);
   });
 
   it.each(["hecate", "grok_build"])(
@@ -355,6 +359,7 @@ describe("ChatSidebar new-chat creation", () => {
         data: [{ id: "tm", name: "Sasha", created_at: "", updated_at: "" }],
       });
       vi.mocked(getProjectRoster)
+        .mockResolvedValueOnce({ object: "project_roster", data: [] })
         .mockResolvedValueOnce({ object: "project_roster", data: [] })
         .mockResolvedValue({
           object: "project_roster",
@@ -389,7 +394,7 @@ describe("ChatSidebar new-chat creation", () => {
       expect(screen.queryByRole("button", { name: "New conversation" })).toBeNull();
       expect(screen.queryByRole("combobox", { name: "Hecate · Work policy" })).toBeNull();
       const trigger = screen.getByRole("button", { name: "New project teammate conversation" });
-      expect(getProjectRoster).not.toHaveBeenCalled();
+      expect(getProjectRoster).toHaveBeenCalledTimes(1);
       fireEvent.click(trigger);
       expect(await screen.findByText(/Add a teammate to this project/)).toBeVisible();
       const choices = screen.getByRole("group", { name: "Choose a project teammate" });
@@ -664,7 +669,6 @@ describe("ChatSidebar new-chat creation", () => {
     });
     rerender(sidebar("claude_code"));
     expect(screen.queryByRole("combobox", { name: "Hecate · Work policy" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
     fireEvent.click(await screen.findByRole("button", { name: "Profile for Hecate" }));
     const personal = screen.getByRole("dialog", { name: "Profile for Hecate" });
     expect(personal).toHaveTextContent(
@@ -676,7 +680,7 @@ describe("ChatSidebar new-chat creation", () => {
       agentPresetID: "chat_review",
       teammateID: "personal",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Profiles" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh profiles" }));
     fireEvent.click(await screen.findByRole("button", { name: "Profile for Sasha" }));
     fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
     expect(onCreateChat).toHaveBeenLastCalledWith({
@@ -945,7 +949,7 @@ describe("ChatSidebar new-chat creation", () => {
     const storageGetter = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
       throw new DOMException("storage denied", "SecurityError");
     });
-    fireEvent.change(screen.getByRole("textbox", { name: "Search conversations" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Search teammates and conversations" }), {
       target: { value: "cleanup" },
     });
 

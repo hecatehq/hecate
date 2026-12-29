@@ -139,7 +139,7 @@ describe("TeammateEditor", () => {
     expect(save).toBeDisabled();
     fireEvent.change(name, { target: { value: "Sam" } });
     await user.click(save);
-    expect(await screen.findByText(/Check Profiles/)).toBeVisible();
+    expect(await screen.findByText(/Check Teammates/)).toBeVisible();
     expect(save).toBeDisabled();
     await user.keyboard("{Enter}");
     expect(createTeammate).toHaveBeenCalledOnce();

@@ -147,7 +147,7 @@ A teammate has one name, description and optional Chat profile across this
 Hecate runtime. For example, Athena can be the Architect on one project and
 a reviewer on another.
 
-Open **Teammates → Profiles** and choose the scope in the sidebar:
+Open **Teammates** and choose a scope. Use **…** beside a name for the profile.
 
 - **No project** shows the personal directory. Choose **New teammate** to
   create someone without adding them to a project, or open a named profile
@@ -157,7 +157,7 @@ Open **Teammates → Profiles** and choose the scope in the sidebar:
   **Current work** to see recurring work and active assignments among the
   last 30 project tasks. Reopen this section for a fresh snapshot.
 
-Status updates about every 10 seconds while **Profiles** is visible. It
+Status updates about every 10 seconds while the sidebar is visible. It
 reflects work in the selected scope only. A pending approval takes priority
 over running work. Missing or incomplete data doesn't mean someone is idle.
 
@@ -170,7 +170,7 @@ its owner, including while a helper waits for approval.
 
 Use **Projects → Project roster** to manage membership, responsibilities
 and removal. If a selected project has no teammates, choose **Open project
-roster** in **Teammates → Profiles** or the new conversation picker.
+roster** in the new conversation picker.
 This opens the roster for that project without adding anyone or starting
 a conversation. To add someone:
 
@@ -232,7 +232,7 @@ a new assignment or a fresh review before launch. The notebook and delivery
 records stay in Hecate, separate from portable coordination.
 
 To work together in one thread, select the project in **Teammates**, open
-**Profiles**, choose the first responder and select **New conversation**. Switch with the
+the first responder’s profile and select **New conversation**. Switch with the
 **@** picker to [hand over the next turn](../runtime/chat-sessions.md#project-teammate-conversations).
 Members without a responsibility can participate too. These conversations
 use Hecate's task runtime and do not create portable assignments.
@@ -293,7 +293,7 @@ Check the excerpt for sensitive information before choosing **Send to
 mailbox**. This works with native project teammate conversations,
 assignments and recurring work. It doesn't start a Run.
 
-In **Teammates → Profiles**, select the same project, open Hermes's profile
+In **Teammates**, select the same project, open Hermes's profile
 and expand **Messages**. Choose **Review message** to read the unverified
 excerpt or **Source run** to inspect the original. **Open draft** checks the
 message again and starts a fresh conversation with Hermes under his current

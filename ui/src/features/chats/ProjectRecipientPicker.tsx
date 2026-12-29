@@ -2,12 +2,12 @@ import { useChat } from "../../app/state/chat";
 import { resolveProjectChatRecipient } from "../../lib/project-chat-recipient";
 import { DropdownPicker } from "../shared/DropdownPicker";
 import { Icon, Icons } from "../shared/ui";
-import { useChatTeammates } from "./useChatTeammates";
+import { useConversationRoster } from "./useChatTeammates";
 
 export function useProjectRecipient() {
   const { activeChatSession: session, projectChatRecipient } = useChat().state;
   const projectID = session?.teammate ? session.project_id : undefined;
-  const roster = useChatTeammates(projectID);
+  const roster = useConversationRoster(projectID);
   if (!projectID || !session) return null;
   const address = resolveProjectChatRecipient(session, projectChatRecipient);
   const choices = session.agent_preset
