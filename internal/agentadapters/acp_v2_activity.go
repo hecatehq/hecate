@@ -223,6 +223,10 @@ func (m *SessionManager) v2Session(id string) (*acpV2Connection, string) {
 	m.mu.Lock()
 	s := m.sessions[id]
 	m.mu.Unlock()
+	return s.v2Session()
+}
+
+func (s *acpSession) v2Session() (*acpV2Connection, string) {
 	if s == nil {
 		return nil, ""
 	}
@@ -233,7 +237,10 @@ func (m *SessionManager) v2Session(id string) (*acpV2Connection, string) {
 // ActivityStops projects live capabilities onto the exact originating message.
 // The opaque value is short-lived, never persisted, and cannot start work.
 func (m *SessionManager) ActivityStops(sessionID string) map[ActivityTarget]string {
-	c, root := m.v2Session(sessionID)
+	return activityStops(m.v2Session(sessionID))
+}
+
+func activityStops(c *acpV2Connection, root string) map[ActivityTarget]string {
 	if c == nil {
 		return nil
 	}

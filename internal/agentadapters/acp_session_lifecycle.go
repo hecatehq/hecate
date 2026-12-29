@@ -777,6 +777,7 @@ func (s *acpSession) publishAvailableCommands(update AvailableCommandsUpdate, ca
 	current := s.availableCommandsKnown && update.revision == s.availableCommandsRevision
 	s.commandMu.Unlock()
 	if current {
+		update.ActivityStops = activityStops(s.v2Session())
 		callback(update)
 	}
 }

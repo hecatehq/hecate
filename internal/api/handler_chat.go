@@ -371,7 +371,9 @@ func (h *Handler) handleAgentChatAvailableCommandsUpdate(update agentadapters.Av
 		return
 	}
 	if h.agentChatLive != nil {
-		h.agentChatLive.publishSession(updated)
+		// The manager holds its identity fence through this callback. Render
+		// with the publishing peer's stops, even when it has none.
+		h.agentChatLive.publishSessionSnapshot(updated, "", update.ActivityStops)
 	}
 }
 

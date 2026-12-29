@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -300,7 +301,8 @@ func TestACPV2ScopedBackgroundCancellationAndLateOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := string(session.SessionId)
-	manager := &SessionManager{sessions: map[string]*acpSession{"host": {nativeID: id, conn: c}}}
+	peer := &acpSession{sessionID: "host", nativeID: id, conn: c}
+	manager := &SessionManager{sessions: map[string]*acpSession{"host": peer}}
 	if _, err := c.Prompt(ctx, testV2Prompt(session.SessionId)); err != nil {
 		t.Fatal(err)
 	}
@@ -329,6 +331,12 @@ func TestACPV2ScopedBackgroundCancellationAndLateOutput(t *testing.T) {
 		if stops[target(activity)] == "" {
 			t.Fatalf("missing stop for %s", activity)
 		}
+	}
+	updates := make(chan AvailableCommandsUpdate, 1)
+	manager.SetAvailableCommandsUpdateHook(func(update AvailableCommandsUpdate) { updates <- update })
+	peer.setAvailableCommands([]agentcontrols.Command{{Name: "inspect"}})
+	if !maps.Equal(waitForAvailableCommandsUpdate(t, updates).ActivityStops, stops) {
+		t.Fatal("command update lost live activity stops")
 	}
 	if err := manager.CancelActivity(ctx, "host", ActivityTarget{MessageID: "second", ActivityID: "tool:x"}, stops[target("tool:x")]); !errors.Is(err, ErrActivityNotActive) {
 		t.Fatal("wrong message cancelled")

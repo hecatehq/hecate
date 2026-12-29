@@ -65,6 +65,64 @@ func TestChatSessionApplicationLayerLifecycleE2E(t *testing.T) {
 	resp.Body.Close()
 }
 
+func TestExternalAgentChatCommandUpdatesE2E(t *testing.T) {
+	fake := buildFakeACPAgentTestBinary(t)
+	for _, tc := range []struct{ name, delay string }{{"during_setup", "10ms"}, {"after_setup", "1500ms"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			bin := t.TempDir()
+			installFakeACPAdapterExecutable(t, bin, "grok", fake, map[string]string{
+				"HECATE_FAKE_ACP_COMMANDS_DELAY": tc.delay,
+			})
+			base := gatewayServer(t, "HECATE_BACKEND=sqlite", "HOME="+t.TempDir(), "PATH="+bin+":/bin:/usr/bin")
+			approveExternalAgentExecutable(t, base, "grok_build")
+			// A stalled command callback also blocks subsequent reads of the
+			// shared manager. Bound both requests independently of server shutdown.
+			client := http.Client{Timeout: 5 * time.Second}
+			type snapshot struct {
+				Data struct {
+					ID       string
+					Commands []struct{ Name string } `json:"available_commands"`
+				}
+			}
+			request := func(method, url, body string) snapshot {
+				t.Helper()
+				req, err := http.NewRequestWithContext(t.Context(), method, url, strings.NewReader(body))
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Header.Set("Content-Type", "application/json")
+				resp, err := client.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer resp.Body.Close()
+				if resp.StatusCode != http.StatusOK {
+					t.Fatalf("%s returned %d: %s", method, resp.StatusCode, readBody(t, resp))
+				}
+				var result snapshot
+				if err := json.NewDecoder(resp.Body).Decode(&result); err != nil || result.Data.ID == "" {
+					t.Fatalf("invalid session response: %v", err)
+				}
+				return result
+			}
+			url := base + "/hecate/v1/chat/sessions"
+			created := request(http.MethodPost, url, fmt.Sprintf(`{"agent_id":"grok_build","workspace":%q}`, t.TempDir()))
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				got := request(http.MethodGet, url+"/"+created.Data.ID, "")
+				commands := got.Data.Commands
+				if len(commands) == 2 && commands[0].Name == "web" && commands[1].Name == "plan" {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("commands = %+v, want web and plan", commands)
+				}
+				time.Sleep(25 * time.Millisecond)
+			}
+		})
+	}
+}
+
 func TestExternalAgentChatDeleteDeletesNativeACPSessionE2E(t *testing.T) {
 	fakeACP := buildFakeACPAgentTestBinary(t)
 	adapterDir := t.TempDir()

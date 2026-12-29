@@ -302,6 +302,10 @@ type AvailableCommandsUpdate struct {
 	AdapterID string
 	Commands  []agentcontrols.Command
 
+	// ActivityStops is a transient snapshot from the same live peer. The
+	// persistence hook runs under the manager lock and cannot query it again.
+	ActivityStops map[ActivityTarget]string `json:"-"`
+
 	// revision is an internal per-peer ordering fence. ACP command catalogs are
 	// replacement snapshots, so a delayed retained snapshot must never overwrite
 	// a newer notification from the same peer.

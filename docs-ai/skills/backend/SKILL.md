@@ -594,6 +594,12 @@ when the native session is replaced or closed. Do not turn provider skills or
 other non-command metadata into slash commands without a provider-defined,
 side-effect-free invocation contract.
 
+The command update hook runs under the session manager lock so replacement
+and close cannot race a write from the old peer. Use the update's transient
+`ActivityStops` snapshot for live rendering, including an empty snapshot.
+Calling the manager from that hook deadlocks all agent sessions. Never
+persist stop tokens or move the write into an asynchronous callback.
+
 Native-session recovery crosses both layers and must remain fail-closed.
 Provider-specific adapters may classify an exact prompt failure as
 `native_session_missing`, but they must not retry or replace the id. Hecate may
