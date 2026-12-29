@@ -202,7 +202,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   browser authority, storage, screenshots, or External Agent behavior.
 - Use **Teammates** (`/teammates`) for the workspace. Keep the internal
   `chats` key, legacy `/chats` deep links, and Chat session API stable.
-  Leave Conversations the default. Profiles shares the launch picker's
+  Keep one searchable sidebar with Hecate first in the personal directory.
+  The name resumes a scoped thread or opens a choice. The profile button
+  always opens the profile. Reuse the active conversation roster in the
+  composer and sidebar. The explicit new-conversation picker checks again.
+  Keep coding agent history visible. Use the same
   directory and roster logic. Browsing must not start work, change the
   active thread, read transcripts, or eagerly load private lessons.
   Scope the sidebar, composer and workspace defaults to the confirmed
@@ -220,7 +224,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   Match project conversations by starter ID, project and membership
   revision. Invalidate affected recall previews on memory changes without
   clearing unrelated drafts. Keep project membership edits in Projects.
-  From an empty picker or Profiles, use guarded project navigation to
+  From an empty picker, use guarded project navigation to
   open the exact selected roster. Do not select a fallback project, add
   a member automatically or start a personal conversation.
 - Keep **Fresh workspace** the default. Profiles can explicitly link live
@@ -229,7 +233,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   Send only the source and Run IDs in `workspace_from`, never the managed path.
   Confirm origin, Run and workspace on the empty response before activating
   a draft. Do not silently substitute a fresh workspace for a stale selection.
-- Refresh the scoped `teammate_activity` snapshot only while Profiles is
+- Refresh the scoped `teammate_activity` snapshot only while the sidebar is
   visible. Match by ID and membership revision, ignore stale responses,
   and never infer idle from missing or incomplete data. Project goals
   follow their owner, not the thread starter. Show the latest launch's
@@ -237,7 +241,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
 - Hecate is the default assistant outside projects. Keep the reserved
   `personal` ID, session snapshots and existing memory scope. Disambiguate
   same-name directory members. Use the session owner for personal replies
-  and the message recipient for project turns. **Profiles** owns optional
+  and the message recipient for project turns. The profile dialog owns optional
   named launches. **New conversation** and implicit first send use Hecate
   unless the operator has selected a coding agent.
   Keep a fresh phone on setup or the composer, with the sidebar accessible.
@@ -712,7 +716,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   value. A stale approval response should refresh evidence and require review,
   never retry silently. Revoke copy must promise to block future launches, not
   kill an already-running direct ACP process.
-- Keep Conversations, Profiles and the return control on one row on phones.
+- Keep one Teammates heading and return control on phones. Preserve the search on return.
   Show the launch or folder access notice beside the action and use it as
   the action’s accessible description. Keep the last discovered path and
   startup details in a passive disclosure. Leave blockers visible.

@@ -20,9 +20,6 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
     teammates,
     models: MOCK_TOOL_MODELS,
   });
-  await page.route("/hecate/v1/teammates", (route) =>
-    route.fulfill({ json: { object: "teammates", data: teammates } }),
-  );
   await page.addInitScript(() => {
     localStorage.setItem("hecate.chatToolsEnabled", "false");
     localStorage.setItem("hecate.agentWorkspaceMode", "in_place");
@@ -58,7 +55,6 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
   expect(gateway.chatMessagePayloads[0]).not.toHaveProperty("workspace");
   expect(gateway.chatMessagePayloads[0].system_prompt).toBeFalsy();
   await message.fill("Private draft");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Profile for Athena" }).click();
   await page
     .getByRole("dialog", { name: "Profile for Athena" })
@@ -68,7 +64,7 @@ test("start and reopen a teammate conversation without inheriting tools-off or p
   await expect(message).toHaveValue("");
   await expect(answer).toHaveCount(0);
   const personal = page.getByRole("link", { name: /Chat .*, Hecate/ });
-  await personal.click();
+  await page.getByRole("button", { name: "Resume with Hecate" }).click();
   await expect(answer).toBeVisible();
   await expect(message).toHaveValue("Private draft");
   await page.reload();
@@ -98,11 +94,7 @@ test("returning from Projects keeps the Personal draft and its sidebar together"
   await page.route(`/hecate/v1/projects/${project.id}`, (route) =>
     route.fulfill({ json: { object: "project", data: project } }),
   );
-  await page.route("/hecate/v1/teammates", (route) =>
-    route.fulfill({ json: { object: "teammates", data: [] } }),
-  );
   await page.goto("/teammates");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: /^Profile for / }).click();
   const created = page.waitForRequest(
     (req) => req.method() === "POST" && req.url().endsWith("/hecate/v1/chat/sessions"),
@@ -283,9 +275,6 @@ test("inspect private teammate work history without sending a message", async ({
     projects: [],
     teammates: [member],
   });
-  await page.route("/hecate/v1/teammates", (route) =>
-    route.fulfill({ json: { object: "teammates", data: [member] } }),
-  );
   const reads: string[] = [];
   await page.route("**/teammates/tm_history/outcomes?*", (route) => {
     reads.push(new URL(route.request().url()).search);
@@ -335,7 +324,6 @@ test("inspect private teammate work history without sending a message", async ({
     });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Profile for Athena" }).click();
   await page
     .getByRole("dialog", { name: "Profile for Athena" })
@@ -370,9 +358,6 @@ async function openPersonalLessonChat(page: Page, text: string) {
     teammates: [member],
     models: MOCK_TOOL_MODELS,
   });
-  await page.route("/hecate/v1/teammates", (route) =>
-    route.fulfill({ json: { object: "teammates", data: [member] } }),
-  );
   const lesson = {
     id: "l1",
     status: "saved",
@@ -413,7 +398,6 @@ async function openPersonalLessonChat(page: Page, text: string) {
     });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Profile for Athena" }).click();
   await page
     .getByRole("dialog", { name: "Profile for Athena" })
@@ -529,7 +513,6 @@ test("start a personal teammate chat using the reviewed profile and route", asyn
     route.fulfill({ json: { object: "teammates", data: [{ ...member, agent_preset: reviewer }] } }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Profile for Sam" }).click();
   const profile = page.getByRole("dialog", { name: "Profile for Sam" });
   await expect(profile).toContainText("Release review");

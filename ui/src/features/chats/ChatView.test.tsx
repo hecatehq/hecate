@@ -77,7 +77,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
     getProjectRoster: vi.fn(),
     getTeammateMemory: vi.fn(),
     getTeammateOutcomes: vi.fn(),
-    getTeammates: vi.fn(),
+    getTeammates: vi.fn(async () => ({ object: "teammates", data: [] })),
     previewTeammateRecall: vi.fn(),
     uploadChatAttachment: vi.fn(),
     discoverLocalProviders: vi.fn(async () => ({ object: "local_provider_discovery", data: [] })),
@@ -161,7 +161,7 @@ afterEach(() => {
   vi.mocked(getProjectRoster).mockReset();
   vi.mocked(getTeammateMemory).mockReset();
   vi.mocked(getTeammateOutcomes).mockReset();
-  vi.mocked(getTeammates).mockReset();
+  vi.mocked(getTeammates).mockReset().mockResolvedValue({ object: "teammates", data: [] });
   vi.mocked(previewTeammateRecall).mockReset();
   vi.mocked(uploadChatAttachment).mockReset();
   vi.mocked(discoverLocalProviders).mockResolvedValue({
@@ -1074,7 +1074,7 @@ describe("ChatView input", () => {
     );
     render(withRuntimeConsole(<ChatView />, fixture));
     expect(screen.getByRole("link", { name: "Chat Project chat, Samuel" })).toBeVisible();
-    expect(getProjectRoster).not.toHaveBeenCalled();
+    expect(getProjectRoster).toHaveBeenCalledTimes(1);
     const group = within(screen.getByRole("group", { name: "Project teammates" }));
     await userEvent.click(group.getByRole("button", { name: "New project teammate conversation" }));
     expect(await group.findByText("/project/source")).toBeVisible();
@@ -1117,6 +1117,12 @@ describe("ChatView input", () => {
 
   function renderProfileChoice(project: boolean) {
     const { state, initial, next } = projectTeammateFixture();
+    const previous = {
+      object: "teammates",
+      data: [directoryContact(initial), directoryContact(next, "v1")],
+    };
+    // The visible project directory loads before the launch picker.
+    if (project) vi.mocked(getTeammates).mockResolvedValueOnce(previous);
     vi.mocked(getTeammates)
       .mockResolvedValueOnce({
         object: "teammates",
@@ -1166,16 +1172,19 @@ describe("ChatView input", () => {
     });
   });
 
-  it("reviews a named teammate in Profiles before starting a conversation", async () => {
+  it("reviews a named teammate in the sidebar before starting a conversation", async () => {
     const { user, createChatSession, initial } = renderProfileChoice(false);
-    await user.click(screen.getByRole("button", { name: "Profiles" }));
     await user.click(await screen.findByRole("button", { name: "Profile for Avery" }));
-    expect(screen.getByRole("button", { name: "New conversation" })).toBeDisabled();
+    expect(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "New conversation" }),
+    ).toBeDisabled();
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Refresh profiles" }));
     await user.click(await screen.findByRole("button", { name: "Profile for Avery" }));
     expect(await screen.findByText(/Chat profile: Review/)).toHaveTextContent("Read-only");
-    await user.click(screen.getByRole("button", { name: "New conversation" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "New conversation" }),
+    );
     expect(createChatSession).toHaveBeenCalledWith({
       teammateID: initial.id,
       teammatePreset: reviewProfile,
@@ -5107,7 +5116,9 @@ describe("ChatView input", () => {
     const user = userEvent.setup();
     render(withRuntimeConsole(<ChatView onNavigate={onNavigate} />, { state, actions }));
     const guide = within(screen.getByRole("region", { name: "Connection options" }));
-    expect(screen.queryByRole("textbox", { name: "Search conversations" })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: "Search teammates and conversations" }),
+    ).toBeNull();
     expect(screen.getByRole("heading", { name: "Hi, I’m Hecate" })).toBeVisible();
     expect(guide.getByText("Choose what powers Hecate.")).toBeVisible();
     expect(screen.queryByText("Hecate chat")).toBeNull();
@@ -7717,7 +7728,7 @@ describe("ChatView teammates sidebar", () => {
     return date.toISOString();
   }
 
-  it("omits search and the empty history when there are no conversations", () => {
+  it("keeps teammate search available without an empty history after setup", () => {
     const { state, actions } = setup({
       chatTarget: "agent",
       defaultChatToolsEnabled: false,
@@ -7725,7 +7736,9 @@ describe("ChatView teammates sidebar", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     expect(screen.queryByText(/No conversations yet/i)).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Search conversations" })).toBeNull();
+    expect(
+      screen.queryByRole("textbox", { name: "Search teammates and conversations" }),
+    ).toBeVisible();
   });
 
   it("renders one row per chat with title", () => {
@@ -7806,7 +7819,7 @@ describe("ChatView teammates sidebar", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Search conversations"), "anthropic");
+    await user.type(screen.getByLabelText("Search teammates and conversations"), "anthropic");
     expect(screen.getByText("Budget check")).toBeTruthy();
     expect(screen.queryByText("Release notes cleanup")).toBeNull();
   });
@@ -7912,7 +7925,7 @@ describe("ChatView teammates sidebar", () => {
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Search conversations"), "failed");
+    await user.type(screen.getByLabelText("Search teammates and conversations"), "failed");
     expect(screen.getByText("Archived repro")).toBeTruthy();
     expect(screen.queryByText("Codex refactor")).toBeNull();
   });
@@ -9673,12 +9686,18 @@ describe("ChatView external-agent target", () => {
     expect(screen.getByRole("complementary", { name: "Teammates" })).toBeInTheDocument();
     const closeSidebar = screen.getByRole("button", { name: "Close teammates sidebar" });
     expect(closeSidebar).toHaveFocus();
+    const list = document.querySelector(".chat-sidebar .entity-index-list")!;
+    list.scrollTop = 73;
 
     await user.click(closeSidebar);
 
     expect(screen.queryByRole("complementary", { name: "Teammates" })).toBeNull();
     expect(screen.getByRole("button", { name: "Open teammates sidebar" })).toHaveFocus();
     expect(composer).toHaveValue("Keep this phone draft");
+    await user.click(screen.getByRole("button", { name: "Open teammates sidebar" }));
+    await waitFor(() =>
+      expect(document.querySelector(".chat-sidebar .entity-index-list")?.scrollTop).toBe(73),
+    );
   });
 
   it("returns to the chat list from a phone draft while creation is pending", async () => {
@@ -12217,7 +12236,7 @@ describe("ChatView session focus", () => {
       ]),
     });
     const view = render(withRuntimeConsole(<ChatView />, { state, actions }));
-    const searchInput = screen.getByRole("textbox", { name: "Search conversations" });
+    const searchInput = screen.getByRole("textbox", { name: "Search teammates and conversations" });
     searchInput.focus();
 
     view.rerender(
@@ -12247,7 +12266,7 @@ describe("ChatView session focus", () => {
     const user = userEvent.setup();
     const { rerender } = render(withRuntimeConsole(<ChatView />, { state, actions }));
     // Move focus elsewhere to detect the jump.
-    const searchInput = screen.getByRole("textbox", { name: "Search conversations" });
+    const searchInput = screen.getByRole("textbox", { name: "Search teammates and conversations" });
     searchInput.focus();
     expect(document.activeElement).toBe(searchInput);
     // Click the chat row — the only user-driven chat switch.
@@ -12275,7 +12294,7 @@ describe("ChatView session focus", () => {
       activeChatSessionID: "",
     });
     const { rerender } = render(withRuntimeConsole(<ChatView />, { state, actions }));
-    const searchInput = screen.getByRole("textbox", { name: "Search conversations" });
+    const searchInput = screen.getByRole("textbox", { name: "Search teammates and conversations" });
     searchInput.focus();
     const next = { ...state, activeChatSessionID: "s1" };
     rerender(withRuntimeConsole(<ChatView />, { state: next, actions }));
@@ -12321,7 +12340,10 @@ describe("ChatView history pagination", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const user = userEvent.setup();
-    await user.type(screen.getByRole("textbox", { name: "Search conversations" }), "older match");
+    await user.type(
+      screen.getByRole("textbox", { name: "Search teammates and conversations" }),
+      "older match",
+    );
     expect(screen.queryByRole("button", { name: "Search earlier chats" })).toBeNull();
     expect(loadMoreChatSessions).not.toHaveBeenCalled();
   });

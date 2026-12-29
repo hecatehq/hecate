@@ -17,8 +17,7 @@ when you want help with a particular part of a project.
    Files** to find the checklist. In a Git workspace, **Review** shows
    available diffs. Reopen the conversation to continue with the same files.
 
-[Profiles](runtime/chat-sessions.md#teammate-profiles) lets you add another
-teammate. For a shared project, [set up its roster](operator/projects.md#teammates-and-project-rosters)
+Use the [Teammates sidebar](runtime/chat-sessions.md#teammate-profiles) to add another teammate or return to an existing conversation. For a shared project, [set up its roster](operator/projects.md#teammates-and-project-rosters)
 and choose who should receive the next conversation.
 
 ### On a small screen

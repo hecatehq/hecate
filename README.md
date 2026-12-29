@@ -88,8 +88,10 @@ its local runtime.
 
 ### Bring in a teammate
 
-For a specialist you want to use again, open **Profiles** and choose
-**New teammate** under **No project**. For shared work, add teammates to
+The **Teammates** sidebar puts Hecate first under **No project**.
+Choose **New teammate** to add a specialist. Select a name to resume work
+or use **…** beside it to open the profile and start a new conversation.
+For shared work, add teammates to
 a [project roster](docs/operator/projects.md#teammates-and-project-rosters).
 Choose a member when starting a project conversation. You can then
 [delegate a turn](docs/runtime/chat-sessions.md#delegating-a-project-turn),

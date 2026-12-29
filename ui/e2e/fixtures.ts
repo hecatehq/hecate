@@ -713,6 +713,48 @@ export async function mockGatewayAPIs(
     await route.fulfill(ok({ object: "projects", data: projects }));
   });
 
+  // The sidebar reads the visible directory and its activity together.
+  // Never synthesize successful teammate or roster mutations.
+  const teammates = opts.teammates ?? [];
+  const roster = (projectID: string) =>
+    teammates
+      .filter((member) => member.project_id === projectID && member.membership_revision)
+      .map((member) => ({
+        teammate_id: member.id,
+        membership_revision: member.membership_revision,
+        project_id: projectID,
+      }));
+  await page.route("/hecate/v1/teammates", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill(ok({ object: "teammates", data: teammates }))
+      : route.fallback(),
+  );
+  await page.route("/hecate/v1/projects/*/roster", (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const id = new URL(route.request().url()).pathname.split("/")[4];
+    return route.fulfill(ok({ object: "project_roster", data: roster(decodeURIComponent(id)) }));
+  });
+  await page.route("**/hecate/v1/teammate-activity?*", (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const query = new URL(route.request().url()).searchParams;
+    const projectID = query.get("project_id");
+    const members = projectID
+      ? roster(projectID).map(({ teammate_id, membership_revision }) => ({
+          teammate_id,
+          membership_revision,
+        }))
+      : [{ teammate_id: "personal" }, ...teammates.map(({ id }) => ({ teammate_id: id }))];
+    return route.fulfill(
+      ok({
+        object: "teammate_activity",
+        scope: query.get("scope"),
+        project_id: projectID ?? undefined,
+        data: members.map((member) => ({ ...member, status: "idle", goals: [] })),
+        has_more: false,
+      }),
+    );
+  });
+
   await page.route("/hecate/v1/agent-adapters*", (r) =>
     r.fulfill(ok({ object: "agent_adapters", data: MOCK_AGENT_ADAPTERS })),
   );

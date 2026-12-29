@@ -25,9 +25,6 @@ test("compare reviewed lessons without sending a chat or keeping test cases", as
     ],
   });
   const calls: unknown[] = [];
-  await page.route("/hecate/v1/teammates", (route) =>
-    route.fulfill({ json: { object: "teammates", data: [teammate] } }),
-  );
   await page.route("**/teammates/tm_benchmark/outcomes?scope=personal", (route) =>
     route.fulfill({
       json: { object: "teammate_outcomes", data: { ...target, sample_limit: 20, outcomes: [] } },
@@ -71,7 +68,6 @@ test("compare reviewed lessons without sending a chat or keeping test cases", as
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Profile for Athena" }).click();
   await page
     .getByRole("dialog", { name: "Profile for Athena" })

@@ -53,9 +53,9 @@ test("the phone sidebar keeps controls together and shows app details on demand"
   const button = (name: string) => sidebar.getByRole("button", { name, exact: true });
   const close = button("Close teammates sidebar");
   await expect(close).toBeFocused();
-  for (const control of [close, button("Conversations"), button("Profiles")]) {
+  for (const control of [close, button("New teammate"), button("Profile for Hecate")]) {
     const box = await control.boundingBox();
-    expect(box?.y).toBe((await close.boundingBox())?.y);
+    expect(box?.width).toBeGreaterThanOrEqual(44);
     expect(box?.height).toBeGreaterThanOrEqual(44);
   }
   const notice = "May start Codex. No message is sent.";
@@ -72,9 +72,10 @@ test("the phone sidebar keeps controls together and shows app details on demand"
   ).toBe(true);
   await details.press("Space");
   await expect(executable).toBeHidden();
-  await button("Profiles").click();
-  await expect(button("Profiles")).toHaveAttribute("aria-pressed", "true");
-  await button("Conversations").click();
+  await button("Profile for Hecate").click();
+  await expect(page.getByRole("dialog", { name: "Profile for Hecate" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button("Profile for Hecate")).toBeFocused();
   await expect(button("New Codex chat")).toBeVisible();
   expect(launches).toEqual([]);
 });

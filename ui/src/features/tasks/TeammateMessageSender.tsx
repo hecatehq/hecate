@@ -164,7 +164,7 @@ function SendReview({
           <p>Add another teammate to this project to send a message.</p>
         ) : status === "sent" ? (
           <span role="status">
-            Sent to <bdi>{to?.label}</bdi>. Open Teammates → Profiles → Messages to review it. No
+            Sent to <bdi>{to?.label}</bdi>. Open the teammate’s profile → Messages to review it. No
             work started.
           </span>
         ) : status === "failed" ? (

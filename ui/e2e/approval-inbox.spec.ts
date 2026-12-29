@@ -448,7 +448,6 @@ test("forward one report and review it in a different teammate's mailbox after r
   expect(writes).toEqual([]);
   await page.setViewportSize({ width: 1150, height: 800 });
   await page.goto("/teammates");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Profile for Hermes" }).click();
   const profile = page.getByRole("dialog", { name: "Profile for Hermes" });
   await profile.getByRole("button", { name: "Messages", exact: true }).click();

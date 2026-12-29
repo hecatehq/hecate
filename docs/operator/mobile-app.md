@@ -56,7 +56,9 @@ policy keeps local-only operations unavailable.
 ## Starting a conversation
 
 Open **Teammates** and choose what powers Hecate on the connected instance.
-**Back to teammates** opens your conversations and optional **Profiles**.
+**Back to teammates** returns to the list. Tap a name to resume work.
+Use **…** for that teammate’s profile, conversation history and **New
+conversation**. Search finds both teammates and conversations in this scope.
 
 - **Coding agent** uses an app installed on the selected Mac or hosted runtime.
   It uses its own credentials and needs no separate model provider. Review the

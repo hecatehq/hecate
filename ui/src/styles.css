@@ -493,7 +493,7 @@ textarea {
   transform: rotate(180deg);
 }
 .agent-launch-info summary:focus-visible,
-.teammate-sections button:focus-visible {
+.teammate-contact button:focus-visible {
   outline: 2px solid var(--teal);
   outline-offset: -2px;
 }
@@ -507,32 +507,55 @@ textarea {
   color: var(--t1);
 }
 
-.teammate-sections,
+.chat-sidebar-views,
+.teammate-contact,
 .teammate-profile-controls {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 8px 8px;
+  min-width: 0;
 }
-
-.teammate-sections button {
-  flex: 1 0 auto;
-  font: inherit;
-  font-size: 12px;
-  color: var(--t2);
-  background: transparent;
-  min-height: 30px;
-  border: 0;
-  border-radius: 4px;
-  cursor: pointer;
+.teammate-profile-controls {
+  gap: 3px;
+  padding: 6px 8px;
 }
-
-.teammate-sections button[aria-pressed="true"] {
+.teammate-profile-controls .btn {
+  gap: 3px;
+  padding: 0 6px;
+  min-width: 30px;
+  min-height: 32px;
+}
+.teammate-contacts:not(:empty) {
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.teammate-contact {
+  border-radius: var(--radius);
+}
+.teammate-contact .teammate-row {
+  flex: 1;
+  padding: 9px 6px;
+  font-weight: 500;
+  border-radius: var(--radius);
+}
+.teammate-contact small {
+  font-weight: 400;
+}
+.teammate-contact[data-current="true"] {
   background: var(--teal-bg);
+}
+.teammate-contact[data-current="true"] .teammate-row-label > bdi {
   color: var(--teal);
 }
-
-.teammate-sections button:hover:not([aria-pressed="true"]),
+.teammate-more.btn {
+  min-width: 32px;
+  min-height: 32px;
+  justify-content: center;
+  padding: 0;
+}
+.teammate-more svg {
+  stroke-width: 3;
+}
+.teammate-contact:hover,
 .teammate-row:hover:not(:disabled) {
   background: var(--bg3);
   color: var(--t0);
@@ -546,8 +569,7 @@ textarea {
   font-size: 12px;
 }
 
-.teammate-list-note,
-.teammate-add.btn {
+.teammate-list-note {
   margin: 4px 8px 8px;
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -856,32 +878,27 @@ textarea {
   }
 
   .chat-sidebar-views {
-    display: flex;
-    align-items: center;
-    padding: 4px 8px;
-  }
-  .chat-sidebar-views .entity-index-heading {
-    display: none;
-  }
-  .teammate-sections {
-    flex: 1;
-    justify-content: space-between;
-    padding: 0;
-  }
-  .teammate-sections button {
-    flex: none;
+    /* Keep the scroll viewport stable when the return button appears. */
     min-height: 44px;
-    font-size: 14px;
     padding: 0 8px;
   }
-  .teammate-sections button[aria-pressed="true"] {
-    color: var(--t0);
-    background: transparent;
-    font-weight: 600;
-    text-decoration: underline;
-    text-decoration-color: var(--teal);
-    text-underline-offset: 7px;
-    text-decoration-thickness: 2px;
+  .chat-sidebar-views .entity-index-heading {
+    padding: 0 !important;
+  }
+  .teammate-more.btn,
+  .teammate-profile-controls .btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .teammate-profile-controls .input {
+    height: 40px;
+    font-size: 16px;
+  }
+  .teammate-contact .teammate-row {
+    font-size: 14px;
+  }
+  .teammate-contact .teammate-row-label small {
+    font-size: 12px;
   }
   .chat-sidebar .new-conversation-action {
     font-size: 14px;

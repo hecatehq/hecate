@@ -3803,7 +3803,7 @@ ID. The endpoints below use the `/hecate/v1` prefix and the usual
 `{ "object": "...", "data": ... }` response envelope. They are remote-safe
 after trusted runtime identity is established.
 
-The console's [Profiles view](chat-sessions.md#teammate-profiles) combines
+The console's [Teammates sidebar](chat-sessions.md#teammate-profiles) combines
 these resources with existing chat summaries, Work policies and project tasks.
 It does not create another profile store. The browser route `/teammates` is
 distinct from the API collection `/hecate/v1/teammates`; conversation endpoints
@@ -6008,7 +6008,7 @@ include a frozen `teammate` object, e.g. `{"id":"personal","name":"Hecate"}`.
 Omitting `teammate_id` keeps the standard Chat contract for API clients.
 The operator UI displays the built-in assistant as **Hecate**. It requests
 `personal` for new native conversations outside projects unless you choose
-another teammate in **Profiles**. In projects the UI
+another teammate in the sidebar. In projects the UI
 requires a roster selection and membership revision. Both paths check the
 returned teammate and workspace mode before sending the first message.
 
