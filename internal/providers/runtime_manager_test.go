@@ -89,6 +89,35 @@ func TestControlPlaneRuntimeManagerUpsertReloadsRegistryAndEncryptsSecrets(t *te
 	}
 }
 
+func TestControlPlaneRuntimeManager_MetaMuseRequiresExplicitPreset(t *testing.T) {
+	t.Parallel()
+	store := controlplane.NewMemoryStore()
+	cipher, err := secrets.NewAESGCMCipher(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewControlPlaneRuntimeManager(slog.Default(), nil, store, cipher)
+	for _, item := range []controlplane.Provider{
+		{ID: "meta-muse", Name: "Meta Muse", BaseURL: "https://example.test/v1", Enabled: true},
+		{ID: "meta-muse-team", Name: "Meta Muse", PresetID: "meta_muse", Enabled: true},
+	} {
+		got, err := m.Upsert(t.Context(), item, "fixture-key")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.PresetID != item.PresetID {
+			t.Fatalf("preset = %q, want %q", got.PresetID, item.PresetID)
+		}
+		if err := m.Reload(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		p, ok := m.Registry().Get(item.ID)
+		if !ok || p.(*OpenAICompatibleProvider).CapabilityFamily() != item.PresetID {
+			t.Fatalf("incorrect family for %q after reload", item.ID)
+		}
+	}
+}
+
 func TestControlPlaneRuntimeManagerHydratesBuiltInProviderDefaults(t *testing.T) {
 	t.Parallel()
 

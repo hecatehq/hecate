@@ -240,6 +240,23 @@ func TestApplication_StatusBuildsProviderRecordsAndPolicyRules(t *testing.T) {
 	}
 }
 
+func TestApplication_StatusPreservesCustomMetaMuseConnection(t *testing.T) {
+	t.Parallel()
+	store := controlplane.NewMemoryStore()
+	ctx := t.Context()
+	custom := controlplane.Provider{ID: "meta-muse", Name: "Meta Muse", BaseURL: "https://example.test/v1", Enabled: true}
+	if _, err := store.UpsertProvider(ctx, custom, nil); err != nil {
+		t.Fatal(err)
+	}
+	status, err := New(Options{ControlPlane: store}).Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(status.Providers) != 1 || status.Providers[0].PresetID != "" || status.Providers[0].BaseURL != custom.BaseURL {
+		t.Fatalf("custom connection was reclassified: %+v", status.Providers)
+	}
+}
+
 func TestApplication_StatusCanonicalizesPresetProviderRecords(t *testing.T) {
 	t.Parallel()
 

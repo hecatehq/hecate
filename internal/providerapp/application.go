@@ -459,22 +459,15 @@ func buildProviderRecords(cfg config.Config, state controlplane.State) []Provide
 }
 
 func builtInProviderForControlPlaneProvider(provider controlplane.Provider) (config.BuiltInProvider, bool) {
-	for _, candidate := range []string{provider.PresetID, provider.Name, provider.ID} {
-		if preset, ok := config.BuiltInProviderByID(candidate); ok {
-			return preset, true
-		}
-	}
-	return config.BuiltInProvider{}, false
+	return config.ConnectionPreset(provider.PresetID, provider.Name, provider.ID)
 }
 
 func createProviderKind(cmd CreateProviderCommand, id, fallback string) string {
 	if strings.TrimSpace(cmd.Kind) != "" {
 		return normalizeProviderKind(cmd.Kind)
 	}
-	for _, candidate := range []string{cmd.PresetID, id, cmd.Name} {
-		if builtIn, ok := config.BuiltInProviderByID(candidate); ok {
-			return normalizeProviderKind(builtIn.Kind)
-		}
+	if builtIn, ok := config.ConnectionPreset(cmd.PresetID, id, cmd.Name); ok {
+		return normalizeProviderKind(builtIn.Kind)
 	}
 	return normalizeProviderKind(fallback)
 }
@@ -483,10 +476,8 @@ func providerKind(provider controlplane.Provider) string {
 	if strings.TrimSpace(provider.Kind) != "" {
 		return normalizeProviderKind(provider.Kind)
 	}
-	for _, candidate := range []string{provider.PresetID, provider.ID, provider.Name} {
-		if builtIn, ok := config.BuiltInProviderByID(candidate); ok {
-			return normalizeProviderKind(builtIn.Kind)
-		}
+	if builtIn, ok := config.ConnectionPreset(provider.PresetID, provider.ID, provider.Name); ok {
+		return normalizeProviderKind(builtIn.Kind)
 	}
 	return normalizeProviderKind("cloud")
 }

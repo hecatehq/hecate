@@ -263,6 +263,34 @@ test("cloud shortcuts, disclosures and alias search work from the keyboard", asy
   await search.fill("");
 });
 
+test("add Meta Muse from a model family search on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page
+    .getByRole("button", { name: /add provider/i })
+    .first()
+    .click();
+  const picker = dialog(page);
+  await picker.getByRole("button", { name: "Cloud", exact: true }).click();
+  await picker.getByRole("searchbox").fill("Spark");
+  await pickPreset(page, "Meta Muse");
+  await expect(picker.getByLabel("Name", { exact: true })).toHaveValue("Meta Muse");
+  await expect(picker.getByLabel("Endpoint URL")).toHaveCount(0);
+  const key = picker.getByLabel("API Key");
+  await expect(key).toBeFocused();
+  await key.fill("fixture-muse-key");
+  const saved = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/hecate/v1/settings/providers"),
+  );
+  await picker.getByRole("button", { name: "Add provider", exact: true }).click();
+  expect((await saved).postDataJSON()).toMatchObject({
+    preset_id: "meta_muse",
+    protocol: "openai",
+    kind: "cloud",
+    api_key: "fixture-muse-key",
+  });
+  await expect(picker).not.toBeVisible();
+});
+
 test("mobile setup requires Alibaba's own workspace endpoint", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page

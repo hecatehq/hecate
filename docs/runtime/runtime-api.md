@@ -1723,6 +1723,12 @@ operator must supply an endpoint. For `alibaba`, provide the Model Studio
 workspace URL for the key's region; setting a key alone cannot create it.
 Generated env snippets require `PRECONFIGURED=1` under the provider prefix.
 
+Set `preset_id` to `meta_muse` when adding Meta Muse. Matching a custom
+connection by name alone does not opt it in. This cloud preset uses the `openai` protocol at
+`https://api.meta.ai/v1`. Its standard catalog lists discovered Muse Spark,
+Wonder and Ember chat models. It omits models for separate media endpoints.
+See [provider setup](../operator/providers.md#cloud-presets).
+
 Create a connection with `name`, `kind`, `protocol` and, as applicable,
 `preset_id`, `custom_name`, `account_id`, `base_url` and `api_key`. For example:
 

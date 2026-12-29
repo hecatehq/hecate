@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -464,6 +465,14 @@ func (p *OpenAICompatibleProvider) staticCapabilities(source string) Capabilitie
 	}
 }
 
+var metaMuseChatModel = regexp.MustCompile(`^muse-(spark|wonder|ember)-[0-9]+\.[0-9]+$`)
+
+// IsMetaMuseChatModel identifies standard Chat Completions models. Meta's
+// shared catalog also includes media endpoints and other product families.
+func IsMetaMuseChatModel(id string) bool {
+	return metaMuseChatModel.MatchString(id)
+}
+
 func (p *OpenAICompatibleProvider) discoverCapabilities(ctx context.Context) (Capabilities, error) {
 	endpoint := buildModelsURL(p.config.BaseURL, p.config.ModelsPath)
 	if p.isFireworksProvider() {
@@ -500,8 +509,13 @@ func (p *OpenAICompatibleProvider) discoverCapabilities(ctx context.Context) (Ca
 		return Capabilities{}, fmt.Errorf("decode models response: %w", err)
 	}
 
+	// Keep custom endpoints and gateways independent of Meta's model naming.
+	metaCatalog := p.CapabilityFamily() == "meta_muse" && endpoint == config.MetaMuseBaseURL+"/models"
 	models := make([]string, 0, len(payload.Data))
 	for _, item := range payload.Data {
+		if metaCatalog && !IsMetaMuseChatModel(item.ID) {
+			continue
+		}
 		if item.ID != "" && !contains(models, item.ID) {
 			models = append(models, item.ID)
 		}

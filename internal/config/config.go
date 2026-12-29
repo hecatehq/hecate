@@ -1171,7 +1171,8 @@ func providerConfigFromEnv(name string) (OpenAICompatibleProviderConfig, bool) {
 }
 
 func providerDefaults(name string) OpenAICompatibleProviderConfig {
-	if builtIn, ok := BuiltInProviderByID(name); ok {
+	// Do not fold a custom PROVIDER_METAMUSE_* route into META_MUSE.
+	if builtIn, ok := BuiltInProviderByID(name); ok && (builtIn.ID != "meta_muse" || name == builtIn.ID) {
 		return builtIn.RuntimeConfig()
 	}
 	return OpenAICompatibleProviderConfig{
