@@ -55,6 +55,9 @@ func DescribeTurnFailure(adapterName string, err error) (string, agentcontrols.F
 	// the ACP auth response, not just its number or a substring of its data.
 	var rpcErr *acp.RequestError
 	if errors.As(err, &rpcErr) && rpcErr.Code == -32000 {
+		if adapterName == "Mistral Vibe" && (rpcErr.Message == "Sign in to Mistral to continue." || rpcErr.Message == "Missing API key for mistral provider.") {
+			return vibeSignInHint, agentcontrols.FailureAuthRequired
+		}
 		if adapterName == "Gemini CLI" && rpcErr.Message == "Gemini API key is missing or not configured." {
 			return geminiSignInHint, agentcontrols.FailureAuthRequired
 		}

@@ -727,7 +727,7 @@ describe("ExternalAgentConfigControls", () => {
   });
 
   it("keeps ACP model and thinking controls prominent for every external agent", () => {
-    const agentIDs = ["codex", "claude_code", "grok_build", "gemini_cli"];
+    const agentIDs = ["codex", "claude_code", "grok_build", "gemini_cli", "mistral_vibe"];
 
     for (const agentID of agentIDs) {
       const view = render(

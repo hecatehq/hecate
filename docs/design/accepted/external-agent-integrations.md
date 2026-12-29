@@ -9,11 +9,11 @@
 Hecate supervises coding agents in **Teammates**. Each agent runs its own
 tools and uses its own credentials. The model gateway stays separate.
 
-| Concept          | Examples                                               | What Hecate controls                                                            |
-| ---------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| Model provider   | OpenAI, Anthropic, Ollama, LM Studio                   | Request routing, usage reporting, provider health, model choice                 |
-| Agent adapter    | Codex, Claude Code, Grok Build and Gemini CLI over ACP | Process lifecycle, workspace, prompt/session flow, output capture, diff capture |
-| Protocol adapter | ACP, MCP, OpenAI-compatible HTTP, Anthropic Messages   | How another system talks to or from Hecate                                      |
+| Concept          | Examples                                                             | What Hecate controls                                                            |
+| ---------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Model provider   | OpenAI, Anthropic, Ollama, LM Studio                                 | Request routing, usage reporting, provider health, model choice                 |
+| Agent adapter    | Codex, Claude Code, Grok Build, Gemini CLI and Mistral Vibe over ACP | Process lifecycle, workspace, prompt/session flow, output capture, diff capture |
+| Protocol adapter | ACP, MCP, OpenAI-compatible HTTP, Anthropic Messages                 | How another system talks to or from Hecate                                      |
 
 Providers answer LLM calls. Agent adapters drive coding-agent loops.
 
@@ -29,7 +29,7 @@ model providers.
 
 - Add a product and backend seam for **External Agent Turns** inside Chats,
   alongside Hecate-owned direct-model and task-backed Turns.
-- Support Codex, Claude Code, Grok Build and Gemini CLI through ACP.
+- Support Codex, Claude Code, Grok Build, Gemini CLI and Mistral Vibe through ACP.
 - Keep provider/model routing unchanged.
 - Let Hecate supervise External Agent Turn and session lifecycles: start or
   restore sessions, stream/cancel/timeout Turns, and capture process exit status.
@@ -82,7 +82,7 @@ Agent task execution. External adapters are separate agent choices in the same
 picker:
 
 ```text
-Agent: Hecate | Codex | Claude Code | Grok Build | Gemini CLI
+Agent: Hecate | Codex | Claude Code | Grok Build | Gemini CLI | Mistral Vibe
 Workspace: /path/to/repo
 Prompt: message
 ```
@@ -137,7 +137,7 @@ path unless a future adapter explicitly opts in.
 The shipped alpha shape uses one chat-session API:
 `/hecate/v1/chat/sessions/*`. A session is owned by `agent_id`: `hecate` for
 Hecate-owned chat, or an adapter ID such as `codex`, `claude_code`,
-`grok_build` or `gemini_cli`. Messages record the execution mode that produced
+`grok_build`, `gemini_cli` or `mistral_vibe`. Messages record the execution mode that produced
 them. This replaced the earlier model-vs-agent session-type sketch from this
 design record; there is no separate live target selector field.
 
@@ -220,7 +220,7 @@ When an External Agent chat session is created:
 1. Resolve the provider/runtime command. Codex and Claude Code use Go ACP
    adapter libraries compiled into Hecate and resolve `codex` and `claude`.
    Grok Build runs `grok --no-auto-update agent stdio` and Gemini CLI runs
-   `gemini --acp --approval-mode default`.
+   `gemini --acp --approval-mode default`. Mistral Vibe runs `vibe-acp` locally.
 2. Validate and canonicalize the workspace path.
 3. Build a sanitized process environment. Gateway/provider secrets are not
    forwarded by default.
@@ -252,7 +252,7 @@ and keeps the Hecate-side transcript intact.
 Hecate uses ACP as an outbound adapter protocol:
 
 ```text
-Hecate -> ACP -> Codex / Claude Code / Grok Build / Gemini CLI
+Hecate -> ACP -> Codex / Claude Code / Grok Build / Gemini CLI / Mistral Vibe
 ```
 
 The adapter layer lets Hecate talk to ACP-capable external coding agents while

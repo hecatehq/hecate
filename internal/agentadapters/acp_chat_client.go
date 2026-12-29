@@ -190,6 +190,9 @@ func redactACPPromptStageError(redactors []*acpPromptRedactor, err error) error 
 
 func (c *acpChatClient) SessionUpdate(_ context.Context, params acp.SessionNotification) error {
 	turn := c.currentTurn()
+	if c.adapterID == "mistral_vibe" && turn != nil && params.SessionId != turn.nativeSessionID {
+		return nil
+	}
 	redactors := c.promptStageRedactors(turn)
 	typedControlUpdate := params.Update.AvailableCommandsUpdate != nil || params.Update.ConfigOptionUpdate != nil
 	if params.Update.AvailableCommandsUpdate != nil && c.onAvailableCommands != nil {
@@ -220,6 +223,9 @@ func (c *acpChatClient) SessionUpdate(_ context.Context, params acp.SessionNotif
 }
 
 func (c *acpChatClient) RequestPermission(ctx context.Context, params acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+	if c.adapterID == "mistral_vibe" {
+		return c.vibePermission(ctx, params)
+	}
 	return c.requestPermission(ctx, params, false)
 }
 

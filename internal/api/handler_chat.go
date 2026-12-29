@@ -85,12 +85,17 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 		return
 	}
 	agentID := normalizeChatAgentID(req.AgentID)
-	if !h.isValidChatAgentID(agentID) {
-		writeChatAgentIDInvalid(w)
-		return
+	isExternalAgent := agentID != chat.DefaultAgentID
+	var externalAdapter agentadapters.Adapter
+	if isExternalAgent {
+		var ok bool
+		externalAdapter, ok = agentadapters.FindAdapterForRequest(r.Context(), agentID)
+		if !ok {
+			writeChatAgentIDInvalid(w)
+			return
+		}
 	}
 	projectID := strings.TrimSpace(req.ProjectID)
-	isExternalAgent := agentID != chat.DefaultAgentID
 	workspace := strings.TrimSpace(req.Workspace)
 	var workspaceFrom *chatapp.WorkspaceSource
 	if ref := req.WorkspaceFrom; ref != nil {
@@ -202,7 +207,6 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 		RTKEnabled:      req.RTKEnabled,
 		MCPServers:      mcpServers,
 	}
-	var externalAdapter agentadapters.Adapter
 	switch {
 	case agentID == chat.DefaultAgentID:
 		provider := strings.TrimSpace(req.Provider)
@@ -221,18 +225,12 @@ func (h *Handler) HandleCreateChatSession(w http.ResponseWriter, r *http.Request
 		session.Provider = provider
 		session.Model = model
 	default:
-		adapter, ok := agentadapters.BuiltInByID(agentID)
-		if !ok {
-			writeAgentChatAdapterNotFound(w, agentID)
-			return
-		}
 		if h.agentChatRunner == nil {
 			WriteError(w, http.StatusInternalServerError, errCodeGatewayError, "agent chat runner is not configured")
 			return
 		}
-		externalAdapter = adapter
 		if session.Title == "" {
-			session.Title = adapter.Name + " chat"
+			session.Title = externalAdapter.Name + " chat"
 		}
 		session.DriverKind = agentadapters.DriverKindACP
 		session.ConfigOptions = req.ConfigOptions
@@ -338,14 +336,6 @@ func normalizeChatAgentID(agentID string) string {
 		return agentID
 	}
 	return chat.DefaultAgentID
-}
-
-func (h *Handler) isValidChatAgentID(agentID string) bool {
-	if agentID == chat.DefaultAgentID {
-		return true
-	}
-	_, ok := agentadapters.BuiltInByID(agentID)
-	return ok
 }
 
 func (h *Handler) handleAgentChatAvailableCommandsUpdate(update agentadapters.AvailableCommandsUpdate) {
@@ -684,6 +674,10 @@ func (h *Handler) HandleDeleteChatSession(w http.ResponseWriter, r *http.Request
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if isExternalChatSession(session) && agentadapters.RemoteAdapterBlocked(r.Context(), session.AgentID) {
+		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return
 	}
 	stopping, err := h.deleteExistingChatSession(r.Context(), session)
@@ -1359,7 +1353,7 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) handleCreateExternalAgentChatMessage(w http.ResponseWriter, r *http.Request, session chat.Session, req CreateChatMessageRequest, plan chatapp.MessageDispatchPlan, lifecycle agentChatLifecycleSnapshot, requestGuard *chatMessageRequestGuard) {
-	adapter, ok := agentadapters.BuiltInByID(session.AgentID)
+	adapter, ok := agentadapters.FindAdapterForRequest(r.Context(), session.AgentID)
 	if !ok {
 		writeAgentChatAdapterNotFound(w, session.AgentID)
 		return

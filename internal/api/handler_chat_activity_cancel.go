@@ -37,7 +37,7 @@ func (h *Handler) HandleCancelChatActivity(w http.ResponseWriter, r *http.Reques
 		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, "chat session lookup failed")
 		return
 	}
-	if !found {
+	if !found || (isExternalChatSession(session) && agentadapters.RemoteAdapterBlocked(r.Context(), session.AgentID)) {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "chat session not found")
 		return
 	}

@@ -374,6 +374,7 @@ func (s *acpSession) runTurnLocked(ctx context.Context, req RunRequest) (RunResu
 		return RunResult{}, err
 	}
 	turn := newACPTurn(req.MaxOutputBytes, req.OnOutput)
+	turn.nativeSessionID = acp.SessionId(s.nativeID)
 	turn.setActivityCallback(req.OnActivity)
 	turn.setTerminalActivityCallback(req.OnTerminalActivity)
 	turn.setTerminalClosedCallback(req.OnTerminalClosed)
