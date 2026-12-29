@@ -541,6 +541,7 @@ export function TasksView({
         taskListLoaded = true;
         setTaskListLoadError("");
         const listedTasks = res.data ?? [];
+        const report = inbox?.report;
         if (
           report &&
           listedTasks.some(
@@ -797,7 +798,7 @@ export function TasksView({
           selectedTaskID,
           selectedRunID,
           undefined,
-          reportTarget?.report,
+          reportTarget,
         );
         if (selectionIsCurrent() && loadedRunID !== null) {
           setTaskDetailLoadError("");
