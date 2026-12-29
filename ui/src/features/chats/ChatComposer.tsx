@@ -1579,7 +1579,7 @@ export function ChatComposer(props: ChatComposerProps) {
                         aria-label={`Insert ${commandText} command`}
                         aria-selected={selected}
                         onMouseDown={(event) => event.preventDefault()}
-                        onMouseEnter={() => setActiveCommandIndex(index)}
+                        onMouseMove={() => setActiveCommandIndex(index)}
                         onClick={() => selectCommandSuggestion(command)}
                         style={{
                           width: "100%",
@@ -1611,7 +1611,7 @@ export function ChatComposer(props: ChatComposerProps) {
                         </span>
                         <span
                           style={{
-                            color: "var(--t3)",
+                            color: "var(--t1)",
                             fontSize: 12,
                             minWidth: 0,
                             overflow: "hidden",
@@ -1624,9 +1624,9 @@ export function ChatComposer(props: ChatComposerProps) {
                         {command.sourceLabel && (
                           <span
                             style={{
-                              color: "var(--t3)",
+                              color: "var(--t1)",
                               fontFamily: "var(--font-mono)",
-                              fontSize: 10,
+                              fontSize: 11,
                               textTransform: "uppercase",
                               letterSpacing: 0,
                               minWidth: 0,
