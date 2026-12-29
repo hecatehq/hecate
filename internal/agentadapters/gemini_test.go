@@ -111,7 +111,7 @@ func TestGeminiCLI_DesktopDiscoveryAndTrust(t *testing.T) {
 	if version.AgentVersion != "0.74.1" {
 		t.Fatalf("desktop version = %q", version.AgentVersion)
 	}
-	if got := withGeminiNodePath(remoteIdentityContext(), id, path, []string{"PATH=/bin"}); envValue(got, "PATH") != "/bin" {
+	if got := withNPMNodePath(remoteIdentityContext(), id, path, []string{"PATH=/bin"}); envValue(got, "PATH") != "/bin" {
 		t.Fatal("hosted process inherited a personal directory")
 	}
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {

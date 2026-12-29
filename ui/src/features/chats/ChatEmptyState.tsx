@@ -757,6 +757,13 @@ function agentSetupHint(adapter: AgentAdapterRecord): {
   note?: string;
 } {
   switch (adapter.id) {
+    case "deepseek_harness":
+      return {
+        label: adapter.name,
+        action: externalAgentSetupHint(adapter),
+        commands: [],
+        note: externalAgentSignInHint(adapter),
+      };
     case "gemini_cli":
       return {
         label: adapter.name,

@@ -2,6 +2,7 @@ package agentadapters
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -112,6 +113,9 @@ func runACPAuthAction(ctx context.Context, adapterID, operation, workspacePatter
 		return acpAuthActionResult{}, fmt.Errorf("agent adapter %q not found", strings.TrimSpace(adapterID))
 	}
 	res := acpAuthActionResult{Adapter: adapter}
+	if adapter.ID == deepSeekHarnessID {
+		return res, errors.New(deepSeekHarnessSignInHint)
+	}
 
 	path, err := resolveAdapterPeerExecutable(ctx, adapter, nil)
 	if err != nil {

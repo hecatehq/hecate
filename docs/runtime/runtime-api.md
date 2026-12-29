@@ -2025,6 +2025,17 @@ It runs a direct peer. Its credential mode uses `GEMINI_API_KEY` for hosted
 runtimes. Keep `gemini` as the separate gateway provider ID. Neither its
 settings nor a provider health check establish CLI readiness.
 
+The [DeepSeek Harness](external-agents.md#deepseek-harness) adapter uses
+`id="deepseek_harness"`, `kind="acp"`, `command="dsh"` and
+`args=["--profile","acp"]`. Its local ACP profile can read
+`DEEPSEEK_API_KEY` from the runtime. The gateway provider `deepseek`
+is separate. The adapter does not support managed login, logout or ACP
+terminal callbacks. Permission requests are limited to a single operation.
+
+Remote requests omit local-only agents from discovery, conversation history
+and waiting approvals, including on a desktop with personal remote logins
+enabled. Unavailable agent IDs return `404` on direct adapter routes.
+
 The [Grok Build](external-agents.md#grok-build) adapter uses
 `id="grok_build"` and `command="grok"`. Hecate launches the approved
 executable with `args=["--no-auto-update","agent","stdio"]`.
@@ -2389,11 +2400,11 @@ Status codes:
 
 ### `POST /hecate/v1/agent-adapters/{id}/probe`
 
-Runs a disposable ACP session check after the app identity has been approved.
+Runs a temporary ACP check after the app identity has been approved.
 Connections calls it only when the operator chooses **Check** or **Check again**.
-It re-runs discovery for one adapter, starts a direct peer or embedded bridge,
-performs ACP `Initialize`, and creates a temporary session without sending a
-prompt. Provider-specific version or auth-status classification may also
+It re-runs discovery for one adapter, starts a direct peer or embedded bridge
+and performs ACP `Initialize`. Except for DeepSeek Harness, it also creates a
+temporary session. It sends no prompt. Provider-specific version or auth-status classification may also
 execute the discovered app, but an embedded bridge may still defer its
 prompt-serving vendor invocation beyond this check. Hecate revalidates the
 approved identity immediately before each process start. `data.health` is
@@ -2479,13 +2490,17 @@ refresh `data.adapter.supports_authenticate` and
 before diagnostics run. Hecate only marks `supports_authenticate` true for ACP
 auth method `agent-login`, because that is the method the local
 `/authenticate` endpoint invokes. `health.status=ready` means ACP initialization
-and temporary session creation completed; it does not itself promote
+and, except for DeepSeek Harness, temporary session creation completed.
+For Harness, `health.supports_resume_session=true` and
+`health.supports_load_session=false` indicate native resume without replay.
+A successful probe does not itself promote
 `data.adapter.auth_status` to `ok` or prove that a deferred prompt-serving
 vendor process can authenticate and answer a prompt. Any non-`unknown` auth
 classification in `data.adapter` comes from a separate provider-specific
 heuristic or status check, not from the ready health status.
 
-The probe creates and immediately abandons a fresh ACP session, so agents that
+Harness probes stop at `initialize` to avoid writing a durable session log.
+Other probes create and immediately abandon a fresh ACP session, so agents that
 bill on session creation may record one no-op session per call. Agents that bill
 on prompt completion see no prompt from this check.
 
@@ -5448,7 +5463,7 @@ model request.
 For `driver_kind="external_agent"`, starting prepares a supervised External
 Agent chat session without sending the assignment prompt. The resolved Agent
 Preset must name an `external_agent_kind` such as `codex`, `claude_code`,
-`grok_build` or `gemini_cli`. Preset `external_agent_options` may set
+`grok_build`, `gemini_cli` or local `deepseek_harness`. Preset `external_agent_options` may set
 Hecate-owned launch controls for that adapter. Hecate validates the project
 workspace root, creates and prepares the chat session through the External Agent
 supervisor, stores a project assignment context packet on the assignment, and
@@ -5817,7 +5832,7 @@ Each session has a stable `agent_id` that selects its owner.
   RTK command-output compaction with `rtk_enabled=true`; shell and git tool
   calls then launch as `rtk sh -lc <command>` while keeping Hecate approvals,
   policy validation, sandboxing, limits, and timeouts in place.
-- `agent_id="codex"`, `"claude_code"`, `"grok_build"`, `"gemini_cli"` or another
+- `agent_id="codex"`, `"claude_code"`, `"grok_build"`, `"gemini_cli"`, local `"deepseek_harness"` or another
   registered adapter id — the external adapter owns the native session while
   Hecate supervises lifecycle, transcript, diagnostics, and external-agent
   approvals. Turns use `execution_mode="external_agent"`.
@@ -5992,7 +6007,7 @@ Creates a chat session. `agent_id` chooses the session owner:
   (`tools_enabled=true` for tool-backed runs, `tools_enabled=false` for
   direct model chat).
 - Any registered external-agent id, such as `codex`, `claude_code`,
-  `grok_build` or `gemini_cli`, creates a coding agent session and requires
+  `grok_build`, `gemini_cli` or local `deepseek_harness`, creates a coding agent session and requires
   `workspace`.
 
 To start a [personal teammate conversation](chat-sessions.md#personal-teammate-conversations),
@@ -6370,8 +6385,8 @@ vendor prompt is sent during session creation.
 
 External Agent session creation may also include `mcp_servers`, using the same
 stdio/HTTP server shape as task-create `mcp_servers`. Hecate stores the server
-list on the chat session and passes it to the adapter during ACP `session/new`
-or `session/load`; support beyond transport propagation depends on the selected
+list on the chat session and passes it to the adapter during ACP `session/new`,
+`session/load` or `session/resume`. Support beyond transport propagation depends on the selected
 adapter and upstream agent. Hecate-owned chats do not accept session-level
 `mcp_servers`; pass them on `POST /hecate/v1/chat/sessions/{id}/messages` so
 the backing Task segment records the exact server set for that Task Run.
@@ -6566,7 +6581,7 @@ and send newer messages in full.
 
 External Agent sessions may also include `config_options`, a normalized
 projection of ACP session configuration options reported by the agent during
-`session/new`, `session/load`, or `session/set_config_option`, merged with any
+`session/new`, `session/load`, `session/resume` or `session/set_config_option`, merged with any
 Hecate-managed launch controls that affected the agent process. Because
 Hecate starts the ACP session during chat creation, clients can usually show
 session controls before the first prompt. Catalog launch controls can be shown

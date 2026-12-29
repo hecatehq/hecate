@@ -156,7 +156,7 @@ type ServerConfig struct {
 
 	// AgentAdapterApprovalMode controls how Hecate handles ACP
 	// RequestPermission reverse-RPCs from external coding-agent
-	// adapters (Codex, Claude Code, Grok Build, Gemini CLI). One of:
+	// adapters (Codex, Claude Code, Grok Build, Gemini CLI, DeepSeek Harness). One of:
 	//   - "prompt": ask the operator (default; safe).
 	//   - "auto":   auto-approve everything. Danger mode kept for
 	//               batch / CI / smoke. Logged at WARN on startup.

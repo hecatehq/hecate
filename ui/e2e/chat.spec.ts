@@ -4618,6 +4618,7 @@ for (const fixture of [
     name: "Grok Build",
     command: "grok",
   },
+  { id: "deepseek_harness", name: "DeepSeek Harness", command: "dsh" },
   { id: "gemini_cli", name: "Gemini CLI", command: "gemini" },
 ]) {
   test(`failed ${fixture.name} sign-in opens the matching Connections row without launching anything`, async ({

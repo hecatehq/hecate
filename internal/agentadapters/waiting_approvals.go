@@ -1,6 +1,7 @@
 package agentadapters
 
 import (
+	"context"
 	"sort"
 	"time"
 )
@@ -14,7 +15,7 @@ type WaitingApproval struct {
 
 // WaitingApprovals only includes live permission requests. The store also
 // holds automatic decisions and interrupted requests with no waiter.
-func (c *ApprovalCoordinator) WaitingApprovals(limit int) []WaitingApproval {
+func (c *ApprovalCoordinator) WaitingApprovals(ctx context.Context, limit int) []WaitingApproval {
 	if limit <= 0 {
 		return nil
 	}
@@ -22,7 +23,7 @@ func (c *ApprovalCoordinator) WaitingApprovals(limit int) []WaitingApproval {
 	c.mu.Lock()
 	var rows []WaitingApproval
 	for _, w := range c.waiters {
-		if w.waiting.ExpiresAt.After(now) {
+		if w.waiting.ExpiresAt.After(now) && !RemoteAdapterBlocked(ctx, w.waiting.AdapterID) {
 			rows = append(rows, w.waiting)
 		}
 	}

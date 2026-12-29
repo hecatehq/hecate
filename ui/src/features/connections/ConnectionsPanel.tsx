@@ -1260,7 +1260,14 @@ function AdapterStatusRow({
           !showRemoteCredentialSetup &&
           !visibleCheckError && (
             <div style={{ marginTop: 6, color: "var(--t1)", fontSize: 12, lineHeight: 1.4 }}>
-              In Teammates, choose {adapterName} from the new conversation menu and select a folder.
+              {adapter.id === "deepseek_harness" ? (
+                readiness.signInHint
+              ) : (
+                <>
+                  In Teammates, choose {adapterName} from the new conversation menu and select a
+                  folder.
+                </>
+              )}
             </div>
           )}
         <details style={{ marginTop: 6 }}>
@@ -1299,9 +1306,9 @@ function AdapterStatusRow({
             )}
             {showHealthCapabilities && health && (
               <span>
-                load session{" "}
+                {health.supports_resume_session ? "resume session" : "load session"}{" "}
                 <span style={{ color: "var(--t1)" }}>
-                  {health.supports_load_session === true ? "yes" : "no"}
+                  {health.supports_resume_session || health.supports_load_session ? "yes" : "no"}
                 </span>
               </span>
             )}

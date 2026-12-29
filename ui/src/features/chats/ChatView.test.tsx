@@ -536,6 +536,15 @@ describe("ChatView input", () => {
           status: "missing",
           cost_mode: "external",
         },
+        {
+          id: "deepseek_harness",
+          name: "DeepSeek Harness",
+          kind: "acp",
+          command: "dsh",
+          available: false,
+          status: "missing",
+          cost_mode: "external",
+        },
       ],
     });
     render(withRuntimeConsole(<ChatView />, { state, actions }));
@@ -551,6 +560,7 @@ describe("ChatView input", () => {
       "Claude Codesetup",
       "Grok Buildsetup",
       "Gemini CLIsetup",
+      "DeepSeek Harnesssetup",
     ]);
   }, 10_000);
 

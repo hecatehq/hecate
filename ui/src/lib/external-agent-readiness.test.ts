@@ -24,6 +24,44 @@ function adapter(overrides: Partial<AgentAdapterRecord> = {}): AgentAdapterRecor
 }
 
 describe("resolveExternalAgentReadiness", () => {
+  it("keeps Harness separate from the DeepSeek model provider and permits an approved local launch", () => {
+    const harness = adapter({ id: "deepseek_harness", name: "DeepSeek Harness", command: "dsh" });
+    expect(resolveExternalAgentReadiness(harness, null)).toMatchObject({
+      kind: "unverified",
+      launchBlocked: false,
+      loginCommand: "",
+      setupHint: expect.stringContaining("@deepseek-ai/dsh"),
+      signInHint: expect.stringContaining("DEEPSEEK_API_KEY"),
+    });
+    const check = resolveExternalAgentReadiness(harness, {
+      adapter_id: harness.id,
+      status: "ready",
+      stage: "ready",
+      duration_ms: 10,
+      supports_resume_session: true,
+      supports_load_session: false,
+    });
+    expect(check.label).toBe("ACP checked");
+    expect(check.authStatus).not.toBe("ok");
+    expect(check.signInHint).not.toContain("PROVIDER_DEEPSEEK_API_KEY");
+    expect(
+      resolveExternalAgentReadiness(
+        {
+          ...harness,
+          executable_trust: {
+            schema_version: "hecate.external-agent-executable.v1",
+            state: "unapproved",
+          },
+        },
+        null,
+      ),
+    ).toMatchObject({
+      kind: "approval",
+      launchBlocked: true,
+      detail: expect.stringContaining("Other programs"),
+    });
+  });
+
   it("uses the CLI identity and its own sign-in without requiring a probe", () => {
     const gemini = adapter({ id: "gemini_cli", name: "Gemini CLI", command: "gemini" });
     expect(resolveExternalAgentReadiness(gemini, null)).toMatchObject({

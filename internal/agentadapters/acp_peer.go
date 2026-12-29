@@ -71,11 +71,16 @@ func launchACPAdapterPeer(ctx context.Context, adapter Adapter, workspace, resol
 	if adapterUsesEmbeddedServer(adapter) {
 		peer, err = launchEmbeddedACPAdapterPeer(adapter, resolvedPath, processEnv.values, trustManager)
 	} else {
-		env := withGeminiNodePath(ctx, adapter.ID, resolvedPath, processEnv.values)
+		env := withNPMNodePath(ctx, adapter.ID, resolvedPath, processEnv.values)
 		peer, err = launchProcessACPAdapterPeer(runtimeAdapter(adapter), workspace, resolvedPath, env)
 	}
 	if err != nil {
 		return nil, err
+	}
+	if adapter.ID == deepSeekHarnessID {
+		// Harness profiles can load arbitrary plugins. Keep startup output
+		// containing deployment settings outside API responses and logs.
+		peer.DisableAndClearStderr()
 	}
 	peer.cleanup = processEnv.cleanup
 	go func() {

@@ -333,7 +333,10 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 
 ## Coding agents
 
-- Codex, Claude Code, Grok Build and Gemini CLI run as trusted local subprocesses
+- [DeepSeek Harness](../runtime/external-agents.md#deepseek-harness) is local
+  only. Its ACP profile may queue input before reporting a failure. Check
+  for changes before retrying. Closing a worker leaves its native log intact.
+- Coding agents run as trusted local subprocesses
   in the selected workspace. Hecate supervises lifecycle, approvals, timeouts,
   diagnostics, and Git diff capture, but it does not sandbox those agents or
   own their internal runtime loops.

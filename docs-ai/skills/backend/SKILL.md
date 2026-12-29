@@ -475,7 +475,7 @@ Chat sessions separate ownership from turn execution:
 1. `agent_id="hecate"` owns built-in Hecate Chat sessions. Each turn chooses
    `execution_mode="hecate_task"`. `tools_enabled=false` records a plain
    gateway/router call; `tools_enabled=true` records a task-backed tools turn.
-2. `agent_id` values such as `codex`, `claude_code`, `gemini_cli`, or `grok_build` own
+2. `agent_id` values such as `codex`, `claude_code`, `gemini_cli`, `deepseek_harness` or `grok_build` own
    External Agent sessions. Their turns use `execution_mode="external_agent"`
    and point at one supervised adapter session.
 
@@ -484,12 +484,23 @@ permission coordinator. Never reuse `gemini` gateway credentials or treat
 a profile directory, GUI installation or optional probe as launch authority.
 Only forward `GEMINI_API_KEY` as its provider-specific environment variable.
 
+Keep `deepseek_harness` local, even on a personal remote runtime. Gate
+diagnostics, session access and approval decisions on the request context.
+Verify the approved `dsh --profile acp` peer identifies as
+`deepseek-harness-acp` with `session/resume` and `session/close` before
+session creation. Use resume without replay. Probe only through initialize
+to avoid writing a durable session. Forward only `DEEPSEEK_API_KEY` as a
+provider credential. Keep the exact `DSH_PERMISSION_MODE=read-only` override,
+force `DSH_TELEMETRY_DISABLED=1` and filter other `DSH_*` environment settings.
+Bind permission requests to a pending tool in the same
+turn and native session and allow one-operation decisions only. Close a
+failed worker without retry because Harness may already have queued input.
+
 Use `grok` for `grok_build`. Never infer ownership from a generic `agent`
 command. Keep saved sessions, credentials and executable approvals scoped
 to their original adapter. An unavailable adapter cannot authorize a launch
 through another agent. Use `chatapp.IsSessionListed` for conversation
-links and `GetListedSession` for interactive reads. Only the build's catalog
-determines visibility. Keep stored records and approval evidence intact.
+links and `GetListedSession` for interactive reads. The request catalog determines visibility. Keep stored records and approval evidence intact.
 
 For Hecate-owned task turns, the first prompt creates the task; follow-ups
 continue the latest terminal run through the task runtime while the immediately

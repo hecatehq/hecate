@@ -226,7 +226,7 @@ func (h *Handler) projectActivityLinkedChats(ctx context.Context, projectID stri
 
 func (h *Handler) projectLinkedChat(ctx context.Context, projectID, chatID string) (chat.Session, bool) {
 	session, ok, err := h.agentChat.Get(ctx, chatID)
-	if err != nil || !ok || strings.TrimSpace(session.ProjectID) != strings.TrimSpace(projectID) || !chatapp.IsSessionListed(session) {
+	if err != nil || !ok || strings.TrimSpace(session.ProjectID) != strings.TrimSpace(projectID) || !chatapp.IsSessionListed(ctx, session) {
 		return chat.Session{}, false
 	}
 	return session, true
