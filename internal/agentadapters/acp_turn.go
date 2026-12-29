@@ -67,10 +67,11 @@ const toolOutputPreviewTruncatedSuffix = "\n… (tool output truncated)"
 type acpTerminalOutputLookup func(terminalID string) (string, bool)
 
 type acpTurn struct {
-	output         limitedBuffer
-	raw            limitedBuffer
-	usage          Usage
-	agentMessageID string
+	nativeSessionID acp.SessionId
+	output          limitedBuffer
+	raw             limitedBuffer
+	usage           Usage
+	agentMessageID  string
 	// agentThoughtID is the ACP messageId carrying the current
 	// `agent_thought_chunk` block. ACP emits thoughts as a chunk
 	// stream, sharing a messageId across chunks of the same thought

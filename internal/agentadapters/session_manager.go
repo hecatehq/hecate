@@ -303,6 +303,18 @@ func (m *SessionManager) Run(ctx context.Context, req RunRequest) (RunResult, er
 		}
 		result, runErr := session.runTurnLocked(ctx, attemptReq)
 		clearPromptInput(&attemptReq.Prompt)
+		if adapter.ID == deepSeekHarnessID && runErr != nil && result.NativeSessionID != "" {
+			// Harness can return an error after queuing a prompt. Stop the
+			// worker before another turn and never replace/retry the input.
+			closeACPSessionBounded(session)
+			m.mu.Lock()
+			if m.sessions[req.SessionID] == session {
+				delete(m.sessions, req.SessionID)
+			}
+			m.mu.Unlock()
+			session.turnMu.Unlock()
+			return decorateSessionRunResult(result, session, started, resumed, recovery), runErr
+		}
 		if !canReplaceMissingNativeSession(ctx, req, result, runErr) {
 			session.turnMu.Unlock()
 			return decorateSessionRunResult(result, session, started, resumed, recovery), runErr

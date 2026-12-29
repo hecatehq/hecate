@@ -118,6 +118,7 @@ export type AgentAdapterHealthRecord = {
   supports_authenticate?: boolean;
   supports_logout?: boolean;
   supports_load_session?: boolean;
+  supports_resume_session?: boolean;
   auth_methods?: AgentAdapterAuthMethodRecord[];
   duration_ms: number;
 };

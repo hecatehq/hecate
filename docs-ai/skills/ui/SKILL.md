@@ -280,8 +280,10 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   or files. Require confirmation to move a recovered draft to a different
   policy; no other scope field may change. Never apply this selection to
   a named or project teammate.
-  Keep the tools toggle only in existing ordinary chats. For Codex, Claude
-  Code, Grok Build and Gemini CLI, selection stays passive. **Send** during
+  Keep the tools toggle only in existing ordinary chats. Coding agent
+  selection stays passive. For DeepSeek Harness, warn that other programs
+  share the name `dsh`. Keep ACP status separate from model access and
+  direct users to the local profile or `DEEPSEEK_API_KEY`. **Send** during
   setup or the sidebar action (such as **New Claude Code chat**) starts
   a coding agent session.
   Keep adapter, folder and native session diagnostics with that session.

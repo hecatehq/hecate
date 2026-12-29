@@ -44,7 +44,7 @@ export function resolveExternalAgentReadiness(
     };
   }
 
-  // A Connections session check describes the last disposable ACP session; it
+  // A Connections check describes the last ACP handshake. It
   // never authorizes a later process launch. Current passive discovery,
   // operator-approved executable identity, and remote credential posture are
   // the client-side launch gates. The backend rechecks the identity at launch.
@@ -148,7 +148,10 @@ export function resolveExternalAgentReadiness(
       loginCommand,
       setupHint,
       signInHint,
-      detail: "Review and approve the exact app identity in Connections before Hecate runs it.",
+      detail:
+        adapter.id === "deepseek_harness"
+          ? "Check that dsh is the DeepSeek Harness launcher before approving it. Other programs use this name."
+          : "Review and approve the exact app identity in Connections before Hecate runs it.",
       authStatus,
       authError,
       checkedByProbe: false,
@@ -193,7 +196,7 @@ export function resolveExternalAgentReadiness(
     return {
       kind: "ready",
       tone: "green",
-      label: "checked",
+      label: adapter.id === "deepseek_harness" ? "ACP checked" : "checked",
       needsRepair: false,
       launchBlocked,
       loginCommand,
@@ -282,6 +285,8 @@ export function externalAgentLoginCommand(adapterID: string): string {
 
 export function externalAgentSignInHint(adapter: AgentAdapterRecord): string {
   switch (adapter.id) {
+    case "deepseek_harness":
+      return "Configure the Harness ACP profile or set DEEPSEEK_API_KEY for the Hecate runtime. The DeepSeek model connection uses a separate key.";
     case "gemini_cli":
       return "Run gemini in Terminal with an eligible Code Assist account, or set GEMINI_API_KEY for the Hecate runtime. Google Gemini model provider keys stay separate.";
     case "codex":
@@ -296,6 +301,9 @@ export function externalAgentSignInHint(adapter: AgentAdapterRecord): string {
 }
 
 export function externalAgentSetupHint(adapter: AgentAdapterRecord): string {
+  if (adapter.id === "deepseek_harness") {
+    return "Install @deepseek-ai/dsh with a supported Node version. Check that dsh is the DeepSeek Harness launcher before approving it.";
+  }
   if (adapter.id === "gemini_cli") {
     return "Install Gemini CLI with native --acp support. Make gemini and Node available to Hecate. The Gemini desktop app alone does not provide the CLI.";
   }

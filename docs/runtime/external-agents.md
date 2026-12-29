@@ -9,9 +9,10 @@ Choose **Cloud model** or **Local model** during setup, or open
 **Connections → Add provider** later.
 
 From **Teammates → Conversations**, Hecate supervises Codex, Claude Code,
-Grok Build and Gemini CLI through ACP. The built-in Codex and Claude Code
-adapters launch their vendor CLIs as the operator's OS user. Grok Build and
-Gemini CLI expose ACP directly and run as supervised child processes.
+Grok Build, Gemini CLI and DeepSeek Harness through ACP. The built-in
+Codex and Claude Code
+adapters launch their vendor CLIs as the operator's OS user. Grok Build,
+Gemini CLI and DeepSeek Harness expose ACP directly and run as supervised child processes.
 
 Hecate sends prompts over ACP, records transcripts and diagnostics, handles
 approvals and shows Git diffs. The CLI uses its own credentials and account.
@@ -24,8 +25,9 @@ not carry `run_id`. Clients must not reinterpret an older or unrelated
 `run_id` as a Chat Turn identity when `turn_id` is absent.
 
 With `HECATE_BACKEND=sqlite` or `postgres`, Hecate keeps the transcript and the
-agent's native ACP session id. After restart, the next prompt asks the agent to
-`session/load` that native session when supported. Durable or unknown native
+agent's native ACP session id. After restart, Hecate asks the agent to restore
+the session with `session/load` or, for DeepSeek Harness, `session/resume`
+without replaying the transcript. Durable or unknown native
 session scopes fail closed when load fails. An adapter explicitly registered as
 process-scoped may start fresh after restart, but Hecate first persists the
 replacement native id and shows the recovery; it never sends the prompt while
@@ -67,12 +69,13 @@ raw diagnostics when available.
 flowchart LR
     Start["Start ACP session"] --> Stored{"Stored native id?"}
     Stored -->|"no"| Prompt["Prompt ACP session"]
-    Stored -->|"yes"| Load["Attempt session/load"]
+    Stored -->|"yes"| Load["Restore with session/load or session/resume"]
     Load -->|"success"| Prompt
     Load -->|"process-scoped failure"| ProcessFresh["Create fresh ACP session"]
     ProcessFresh --> ProcessPersist["Persist replacement native id"]
     ProcessPersist --> Prompt
     Load -->|"durable or unknown failure"| LoadClosed["Fail closed; keep native id"]
+    Prompt -->|"Harness fails or stops"| Stop["Close the worker without retrying"]
     Prompt --> Missing{"Adapter proves native session missing?"}
     Missing -->|"no"| Result["Return normal result or failure"]
     Missing -->|"yes"| History{"Durable transcript proves no successful agent turn?"}
@@ -253,12 +256,13 @@ non-blocking future work.
 
 ## Supported coding agents
 
-| External agent | How Hecate starts it                   | Local auth mode                                         | Remote-safe auth mode                            |
-| -------------- | -------------------------------------- | ------------------------------------------------------- | ------------------------------------------------ |
-| Codex          | Built-in adapter -> `codex` CLI        | Operator-owned Codex CLI auth visible to the adapter    | `OPENAI_API_KEY` or `CODEX_API_KEY`              |
-| Claude Code    | Built-in adapter -> `claude` CLI       | Operator-owned Claude Code login visible to Claude Code | `ANTHROPIC_API_KEY`                              |
-| Grok Build     | `grok --no-auto-update agent stdio`    | Operator-owned Grok login visible to `grok`             | `XAI_API_KEY` or Hecate's `PROVIDER_XAI_API_KEY` |
-| Gemini CLI     | `gemini --acp --approval-mode default` | Eligible Gemini Code Assist login or `GEMINI_API_KEY`   | `GEMINI_API_KEY`                                 |
+| External agent   | How Hecate starts it                   | Local auth mode                                         | Remote-safe auth mode                            |
+| ---------------- | -------------------------------------- | ------------------------------------------------------- | ------------------------------------------------ |
+| Codex            | Built-in adapter -> `codex` CLI        | Operator-owned Codex CLI auth visible to the adapter    | `OPENAI_API_KEY` or `CODEX_API_KEY`              |
+| Claude Code      | Built-in adapter -> `claude` CLI       | Operator-owned Claude Code login visible to Claude Code | `ANTHROPIC_API_KEY`                              |
+| Grok Build       | `grok --no-auto-update agent stdio`    | Operator-owned Grok login visible to `grok`             | `XAI_API_KEY` or Hecate's `PROVIDER_XAI_API_KEY` |
+| Gemini CLI       | `gemini --acp --approval-mode default` | Eligible Gemini Code Assist login or `GEMINI_API_KEY`   | `GEMINI_API_KEY`                                 |
+| DeepSeek Harness | `dsh --profile acp`                    | Harness ACP profile or `DEEPSEEK_API_KEY`               | Local only                                       |
 
 ### Gemini CLI
 
@@ -285,6 +289,52 @@ model provider do not supply this executable.
 For Personal or project teammates, add a tool-capable model in **Connections**
 instead. A CLI session cannot act as a roster member.
 
+### DeepSeek Harness
+
+1. Install the [official CLI](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.md)
+   on the local runtime host. The tested release is
+   `@deepseek-ai/dsh@0.4.0-rc.1`, which requires Node `^24.22.3 || >=26.13.1`.
+   Make both `dsh` and Node available to Hecate. Hecate does not download the CLI.
+2. Configure the [Harness ACP profile](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/acp/acp/README.md)
+   or set `DEEPSEEK_API_KEY` in the environment that starts Hecate. The
+   DeepSeek model connection and its gateway key are separate. A model
+   request can incur charges on the account used by Harness.
+3. In **Connections → Coding agents**, review the executable before approving
+   it. Other tools also use the name `dsh`. With an npm launcher the
+   fingerprint covers the launcher only. Review Node, installed packages
+   and profile plugins separately.
+4. Choose **DeepSeek Harness** in setup or **Teammates** and pick a trusted
+   folder. **Check** is optional. It verifies the native ACP handshake and
+   resume support without creating a session log. Model access is checked
+   on the first message.
+
+Before sending a message, check which account the runtime user has configured
+under `~/.dsh`. Hecate does not forward a custom `DSH_HOME`. In the
+[shipped profile](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.1/packages/bundle/base/cordis.patch.yml),
+managed credentials take precedence over `DEEPSEEK_API_KEY`, followed by
+the project's `.env` and the Harness home's `.env`.
+
+The default profile allows workspace writes and asks for escalations.
+Set `DSH_PERMISSION_MODE=read-only` before starting Hecate for a stricter
+default on new sessions. Saved sessions can retain their own permission
+preset, and custom profiles can change these defaults. Hecate filters
+other permission environment overrides and sets
+`DSH_TELEMETRY_DISABLED=1` for the supervised process.
+
+Harness runs its own tools on your machine. Hecate shows one-time decisions
+for permission requests that match a live tool call in the same turn and
+session. It does not expose ACP terminal callbacks to Harness. The CLI may
+run other operations under its own profile policy.
+
+Hecate resumes the saved session with the original profile and workspace.
+Closing a conversation leaves Harness-owned logs intact. If a request fails
+or you stop it, Hecate closes that worker without an automatic retry. Check
+the workspace and Harness session before sending the same request again.
+The agent may already have queued or acted on it.
+
+Harness is available on local runtimes only. Remote access stays disabled
+even with personal remote logins enabled.
+
 ### Grok Build
 
 Install the [Grok Build CLI](https://docs.grok.com/build/overview) on the
@@ -301,17 +351,17 @@ review and approve the new executable identity in **Connections**.
 Hecate embeds its owned ACP integrations, not a desktop copy of each provider
 CLI. Bare-binary, source, web, and desktop deployments use the provider CLI
 installed on the runtime host. The published Docker runtime image is the
-exception. It includes selected pinned CLIs. Supply Gemini CLI separately.
+exception. It includes selected pinned CLIs. Supply Gemini CLI and DeepSeek Harness separately.
 
 Catalog discovery first resolves the provider command from the Hecate process's
 `PATH`, then checks a small allowlist of standard installer locations:
 
-| External agent | Additional locations Hecate recognizes                                                                                                                                                       |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Codex          | `CODEX_INSTALL_DIR`, `~/.local/bin`, Homebrew/Linuxbrew, Volta, Unix npm/pnpm, and the Codex/ChatGPT macOS app bundles; on Windows, the native installer directory and standard WinGet links |
-| Claude Code    | `~/.local/bin`, legacy `~/.claude/local`, Homebrew/Linuxbrew, Volta, and Unix npm/pnpm locations; on Windows, the native installer directory and standard WinGet links                       |
-| Grok Build     | `GROK_BIN_DIR`, `$GROK_HOME/bin`, `~/.grok/bin`, `~/.local/bin`, `/usr/local/bin`, and the system or per-user macOS Grok Build app bundle                                                    |
-| Gemini CLI     | `~/.local/bin`, Volta, Unix npm/pnpm, `~/.bun/bin`, Homebrew and Linuxbrew                                                                                                                   |
+| External agent                  | Additional locations Hecate recognizes                                                                                                                                                       |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex                           | `CODEX_INSTALL_DIR`, `~/.local/bin`, Homebrew/Linuxbrew, Volta, Unix npm/pnpm, and the Codex/ChatGPT macOS app bundles; on Windows, the native installer directory and standard WinGet links |
+| Claude Code                     | `~/.local/bin`, legacy `~/.claude/local`, Homebrew/Linuxbrew, Volta, and Unix npm/pnpm locations; on Windows, the native installer directory and standard WinGet links                       |
+| Grok Build                      | `GROK_BIN_DIR`, `$GROK_HOME/bin`, `~/.grok/bin`, `~/.local/bin`, `/usr/local/bin`, and the system or per-user macOS Grok Build app bundle                                                    |
+| Gemini CLI and DeepSeek Harness | `~/.local/bin`, Volta, Unix npm/pnpm, `~/.bun/bin`, Homebrew and Linuxbrew                                                                                                                   |
 
 Package managers and version managers with arbitrary per-version directories
 remain supported when their active command is on `PATH`. Grok Build
@@ -409,17 +459,17 @@ available to that session. An operator-triggered Connections check reports what
 its own disposable session advertised, but it is not launch authority for a
 later chat.
 
-| Capability          | Catalog status                                                       | What Hecate does                                                                                                                                                           |
-| ------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `prompt_session`    | `supported`                                                          | Starts, reuses, and closes ACP sessions; missing-native recovery is one fail-closed, transcript-authorized retry after the replacement id is durable.                      |
-| `structured_stream` | `supported`                                                          | Converts ACP assistant messages, thoughts, tool calls/results, terminal rows, usage, and stop reasons into External Agent activity.                                        |
-| `cancel`            | `supported`                                                          | Sends operator stop/cancel through the ACP session boundary and ignores late stream chunks after cancellation.                                                             |
-| `permissions`       | `supported`                                                          | Turns ACP permission requests into External Agent approvals and durable grants.                                                                                            |
-| `mcp_servers`       | `supported`                                                          | Passes configured stdio/HTTP MCP servers to ACP `session/new` and `session/load`.                                                                                          |
-| `config_options`    | `adapter_dependent`                                                  | Renders and persists agent-owned model, effort, mode, and similar selectors when the adapter reports them.                                                                 |
-| `terminal_rpc`      | `operator_opt_in`                                                    | Enables ACP terminal callbacks only when the operator opts in with `HECATE_AGENT_ADAPTER_TERMINALS=1`; remote runtime also requires `HECATE_REMOTE_ALLOW_ACP_TERMINALS=1`. |
-| `authenticate`      | `supported` for Codex and Claude Code, otherwise `adapter_dependent` | Calls ACP `agent-login` only when the live adapter advertises that method.                                                                                                 |
-| `logout`            | `supported` for Codex and Claude Code, otherwise `adapter_dependent` | Calls ACP `auth.logout` only when the live adapter advertises logout.                                                                                                      |
+| Capability          | Catalog status                                                                                    | What Hecate does                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prompt_session`    | `supported`                                                                                       | Starts, reuses, and closes ACP sessions; missing-native recovery is one fail-closed, transcript-authorized retry after the replacement id is durable.                      |
+| `structured_stream` | `supported`                                                                                       | Converts ACP assistant messages, thoughts, tool calls/results, terminal rows, usage, and stop reasons into External Agent activity.                                        |
+| `cancel`            | `supported`                                                                                       | Sends operator stop/cancel through the ACP session boundary and ignores late stream chunks after cancellation.                                                             |
+| `permissions`       | `supported`                                                                                       | Routes requests to the approval coordinator. Harness accepts only one-time decisions.                                                                                      |
+| `mcp_servers`       | `supported`                                                                                       | Passes configured stdio/HTTP MCP servers on ACP session creation and restore.                                                                                              |
+| `config_options`    | `adapter_dependent`                                                                               | Renders and persists agent-owned model, effort, mode, and similar selectors when the adapter reports them.                                                                 |
+| `terminal_rpc`      | `operator_opt_in` except Harness (`not_supported`)                                                | Enables ACP terminal callbacks only when the operator opts in with `HECATE_AGENT_ADAPTER_TERMINALS=1`; remote runtime also requires `HECATE_REMOTE_ALLOW_ACP_TERMINALS=1`. |
+| `authenticate`      | `supported` for Codex and Claude Code, `not_supported` for Harness, otherwise `adapter_dependent` | Calls ACP `agent-login` only when the live adapter advertises that method.                                                                                                 |
+| `logout`            | `supported` for Codex and Claude Code, `not_supported` for Harness, otherwise `adapter_dependent` | Calls ACP `auth.logout` only when the live adapter advertises logout.                                                                                                      |
 
 Connections renders this matrix as compact chips on each adapter row. If a
 Connections check succeeds, its ACP `Initialize` capabilities override the
@@ -433,7 +483,7 @@ Docker deployments can therefore use External Agents without installing extra
 adapter executables at runtime. Bare binary and desktop deployments use the
 vendor agent CLIs installed on the operator's machine. Local launches resolve
 each provider CLI from the adapter catalog's direct command and allowlisted
-standard locations. For Gemini CLI in a local desktop session, Hecate
+standard locations. For Gemini CLI and DeepSeek Harness in a local desktop session, Hecate
 appends the launcher's directory to the child search path if it contains
 Node. If Node is elsewhere, make it available on the runtime's `PATH`.
 Windows requires a native executable, so an npm `.cmd` shim alone is
@@ -577,8 +627,8 @@ first message can incur charges on the agent’s account.
    and later stderr is discarded before a prompt can carry file data.
 7. If chat creation or the first message fails, or the agent row shows a
    previous check issue, open **Connections**. Review and approve the current
-   executable identity, then use **Check** after fixing setup. A check opens a
-   temporary ACP session and may execute the selected app to
+   executable identity, then use **Check** after fixing setup. A check starts a
+   temporary ACP process and may execute the selected app to
    diagnose sign-in, subscription, version or startup problems. You can
    start a session and send a message without running **Check**. A successful
    check does not establish that the app is safe.
@@ -603,7 +653,7 @@ There are two types of coding agent controls.
   required control must first have a passive schema path so the catalog remains
   useful before a check completes.
 - **ACP session controls** come from the agent during `session/new`,
-  `session/load`, or `session/set_config_option`. Hecate surfaces model,
+  `session/load`, `session/resume` or `session/set_config_option`. Hecate surfaces model,
   reasoning, mode, and similar selectors in the composer after the coding
   agent chat exists. If an agent reports ACP model state from `session/new` or
   `session/load`, Hecate surfaces that state as the model control and applies
@@ -618,8 +668,8 @@ These settings are separate from Hecate provider and model settings.
 
 Coding agent chat sessions can also carry session-level `mcp_servers`
 configuration. Hecate persists the configured stdio/HTTP server list with the
-chat session and passes it to the adapter during ACP `session/new` and
-`session/load`. That is a transport handoff, not Hecate-owned MCP dispatch:
+chat session and passes it to the adapter during ACP `session/new`,
+`session/load` or `session/resume`. That is a transport handoff, not Hecate-owned MCP dispatch:
 the selected coding agent decides whether and how those MCP servers are
 exposed inside its own runtime. Hecate-owned Chat tool turns use per-message
 `mcp_servers` instead, because each tool-backed turn creates or continues an
@@ -663,15 +713,16 @@ chat** re-resolves that executable and prepares the real ACP session. Direct
 peers launch during setup. Embedded bridges may run bounded provider discovery
 during setup without sending a prompt; their prompt-serving vendor invocation
 and prompt-time auth result can remain deferred until the first message. The
-explicit check response adds live ACP capabilities from its disposable
-session and separate auth/version classification when provider-specific checks
+explicit check response adds live ACP capabilities from its temporary
+process and separate auth/version classification when provider-specific checks
 can classify them. A ready ACP check alone does not mean vendor auth
 succeeded. For built-in adapters, that response can report `adapter_version`
 for the compiled Go module and `agent_version` for the underlying vendor CLI.
 Direct ACP CLIs report their
 executable version as the agent version when available.
 
-Manual setup stays in the upstream CLIs:
+To set up DeepSeek Harness, follow its [profile instructions](#deepseek-harness).
+Other agents provide a sign-in command.
 
 | External agent | Sign-in command |
 | -------------- | --------------- |
@@ -689,8 +740,9 @@ browser or login prompt, fix the CLI if needed, then retry the chat.
 
 Connections labels newly discovered eligible apps **Available** without
 executing them, shows their measured identity, and requires explicit approval.
-It does not probe on open. **Check** opens a temporary ACP runtime plus a
-no-prompt session only when the operator asks; provider-specific version or auth
+It does not probe on open. **Check** starts a temporary ACP runtime only on
+request. Harness stops after initialization because even an empty session
+writes a durable log. Other agents open a no-prompt session. Version or auth
 diagnostics may also execute the installed app. **Check again** repeats that
 bounded session check after an operator repairs an install or signs in. The
 same check is available through the API:
@@ -705,7 +757,7 @@ Check results make ACP `Initialize` capabilities authoritative for that row.
 The catalog tells Hecate what the built-in adapter is expected to support; a
 check tells the UI what the disposable inspected session
 advertised (`supports_authenticate`, `supports_logout`,
-`supports_load_session`, and non-secret `auth_methods`). They do not authorize
+`supports_load_session`, optional `supports_resume_session` and non-secret `auth_methods`). They do not authorize
 or block a later chat, whose fresh initialization remains authoritative. Before
 any check completes, Connections may offer **Sign in** or **Sign out**
 from the built-in catalog's expected capabilities. A check with known live
@@ -717,7 +769,7 @@ the managed local `authenticate` action allows a longer native sign-in flow
 because Codex and Claude Code may open a browser or terminal login.
 
 Codex and Claude Code use Go ACP adapter libraries compiled into Hecate and
-backed by the operator's local vendor CLI. Grok Build and Gemini CLI
+backed by the operator's local vendor CLI. Grok Build, Gemini CLI and DeepSeek Harness
 expose ACP directly. Only the selected vendor CLI must be installed in a
 recognized standard location or visible on `PATH`. Hecate does not pin an
 external-agent model by default. When
@@ -740,6 +792,12 @@ the provider-owned command-catalog replacement snapshot. Discovery is
 best-effort and an explicit empty catalog is valid; command-catalog discovery
 inside that explicit prepared session uses Claude Code's safe bare/minimal
 startup boundary, not an unrestricted workspace/plugin inventory.
+
+To check a trusted DeepSeek Harness installation, run
+`HECATE_DEEPSEEK_HARNESS_HANDSHAKE=1 go test -tags real_cli -count=1 -run TestDeepSeekHarnessACPHandshake ./internal/agentadapters`.
+This opt-in test approves the discovered launcher in an in-memory store,
+uses a disposable home without an API key and verifies session creation,
+shutdown and resume across a process restart. It sends no prompt.
 
 To check an installed, trusted Gemini CLI without sending a prompt, run
 `HECATE_GEMINI_ACP_HANDSHAKE=1 go test -tags real_cli -count=1 -run TestGeminiCLIACPHandshake ./internal/agentadapters`.
@@ -782,8 +840,8 @@ Use this order when launching or troubleshooting:
    operator fixes the underlying issue.
 4. **Connections check / explicit retry** — after executable approval, an
    operator can call `POST /hecate/v1/agent-adapters/{id}/probe` with **Check**;
-   **Check again** repeats it. The endpoint starts the adapter and opens a
-   disposable ACP session to refresh version, auth/capability, and
+   **Check again** repeats it. The endpoint starts the adapter and, except for
+   Harness, opens a disposable ACP session to refresh version, auth/capability, and
    launch-control troubleshooting details. It may consume a no-op session and
    is advisory rather than a launch gate. Hecate re-reads passive discovery
    after it completes so repaired installs become selectable without treating
@@ -839,8 +897,9 @@ export XAI_API_KEY=...
 
 In local mode, Hecate passes only the matching credential family to each vendor
 CLI process: Codex receives `CODEX_` / `OPENAI_`, Claude Code receives `CLAUDE_`
-/ `ANTHROPIC_`, Grok Build receives `XAI_` and Gemini CLI receives only
-`GEMINI_API_KEY` for authentication.
+/ `ANTHROPIC_`, Grok Build receives `XAI_`, Gemini CLI receives only
+`GEMINI_API_KEY` and DeepSeek Harness receives only `DEEPSEEK_API_KEY`
+for authentication.
 For Grok Build, an absolute `GROK_HOME` also selects the CLI profile in local
 and opted-in personal local-login mode. Hosted API-key sessions do not inherit it.
 Provider or gateway-scoped secrets are not shared across adapters. In remote

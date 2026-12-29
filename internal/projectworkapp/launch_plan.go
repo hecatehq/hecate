@@ -214,7 +214,7 @@ func (app *Application) ResolveExternalAgentAssignmentLaunchPlan(ctx context.Con
 	if adapterID == "" {
 		return ExternalAgentAssignmentLaunchPlan{}, launchPlanError(LaunchPlanUnprocessable, "external-agent assignment requires an agent preset with external_agent_kind")
 	}
-	adapter, ok := agentadapters.BuiltInByID(adapterID)
+	adapter, ok := agentadapters.FindAdapterForRequest(ctx, adapterID)
 	if !ok {
 		return ExternalAgentAssignmentLaunchPlan{}, launchPlanAdapterNotFound(adapterID)
 	}

@@ -21,10 +21,10 @@ func (h *Handler) HandleListChatApprovals(w http.ResponseWriter, r *http.Request
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "session id is required")
 		return
 	}
-	if _, ok, err := h.agentChat.Get(ctx, sessionID); err != nil {
+	if session, ok, err := h.agentChat.Get(ctx, sessionID); err != nil {
 		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
 		return
-	} else if !ok {
+	} else if !ok || (isExternalChatSession(session) && agentadapters.RemoteAdapterBlocked(ctx, session.AgentID)) {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "agent chat session not found")
 		return
 	}
@@ -235,7 +235,7 @@ func (h *Handler) loadAgentApprovalForSession(ctx context.Context, w http.Respon
 		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, err.Error())
 		return agentadapters.Approval{}, false
 	}
-	if row.SessionID != sessionID {
+	if row.SessionID != sessionID || agentadapters.RemoteAdapterBlocked(ctx, row.AdapterID) {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "approval not found")
 		return agentadapters.Approval{}, false
 	}

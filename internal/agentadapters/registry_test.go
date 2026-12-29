@@ -18,8 +18,14 @@ func TestBuiltInsIncludeInitialExternalAgents(t *testing.T) {
 	t.Parallel()
 
 	items := BuiltIns()
-	if len(items) != 4 {
-		t.Fatalf("built-in adapter count = %d, want 4", len(items))
+	nonLocal := 0
+	for _, item := range items {
+		if !item.LocalOnly {
+			nonLocal++
+		}
+	}
+	if nonLocal != 4 {
+		t.Fatalf("remote-capable adapter count = %d, want 4", nonLocal)
 	}
 
 	found := map[string]Adapter{}
@@ -1485,11 +1491,17 @@ func TestExplicitRemoteClaudeStatusDoesNotRunHostAuthCommand(t *testing.T) {
 			return "", exec.ErrNotFound
 		},
 	)
-	if !ok || !status.Available {
-		t.Fatalf("remote Claude status = %#v, ok %t; want remotely discoverable", status, ok)
-	}
 	if authCommandCalled {
 		t.Fatal("remote status executed the host Claude auth command")
+	}
+	if remoteRuntimeBuild {
+		if !ok || status.Available || status.RemoteCredentialOK || status.RemoteCredentialMode != "" || status.AuthStatus != AuthStatusUnauthenticated {
+			t.Fatalf("hardened remote Claude status = %#v, ok %t; want blocked without a remote credential", status, ok)
+		}
+		return
+	}
+	if !ok || !status.Available {
+		t.Fatalf("remote Claude status = %#v, ok %t; want remotely discoverable", status, ok)
 	}
 	if status.AuthStatus != AuthStatusUnknown {
 		t.Fatalf("remote auth status = %q, want probe-owned unknown", status.AuthStatus)

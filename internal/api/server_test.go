@@ -1165,6 +1165,13 @@ func TestAgentAdaptersReturnsBuiltIns(t *testing.T) {
 	if want := len(agentadapters.BuiltIns()); len(response.Data) != want {
 		t.Fatalf("adapter count = %d, want %d", len(response.Data), want)
 	}
+	if _, available := agentadapters.BuiltInByID("deepseek_harness"); available {
+		harness := findAgentAdapterResponseItem(t, response.Data, "deepseek_harness")
+		if harness.Name != "DeepSeek Harness" || harness.Kind != "acp" || harness.Command != "dsh" || harness.Embedded || harness.CostMode != "external" ||
+			harness.SupportsAuthenticate || harness.SupportsLogout {
+			t.Fatalf("unexpected DeepSeek Harness catalog entry: %+v", harness)
+		}
+	}
 	gemini := findAgentAdapterResponseItem(t, response.Data, "gemini_cli")
 	if gemini.Kind != "acp" || gemini.Command != "gemini" || gemini.Embedded || gemini.CostMode != "external" ||
 		gemini.SupportsAuthenticate || gemini.SupportsLogout {
@@ -1217,7 +1224,11 @@ func TestAgentAdaptersReturnsBuiltIns(t *testing.T) {
 		assertAgentAdapterResponseCapability(t, item, agentadapters.CapabilityPromptSession, agentadapters.CapabilityStatusSupported)
 		assertAgentAdapterResponseCapability(t, item, agentadapters.CapabilityCancel, agentadapters.CapabilityStatusSupported)
 		assertAgentAdapterResponseCapability(t, item, agentadapters.CapabilityPermissions, agentadapters.CapabilityStatusSupported)
-		assertAgentAdapterResponseCapability(t, item, agentadapters.CapabilityTerminalRPC, agentadapters.CapabilityStatusOperatorOptIn)
+		terminal := agentadapters.CapabilityStatusOperatorOptIn
+		if item.ID == "deepseek_harness" {
+			terminal = agentadapters.CapabilityStatusNotSupported
+		}
+		assertAgentAdapterResponseCapability(t, item, agentadapters.CapabilityTerminalRPC, terminal)
 	}
 	if !foundCodex {
 		t.Fatalf("missing codex adapter: %#v", response.Data)
@@ -1260,6 +1271,7 @@ func TestAgentAdaptersListDoesNotRunAdapterDiagnostics(t *testing.T) {
 		"claude",
 		"grok",
 		"gemini",
+		"dsh",
 	} {
 		path := filepath.Join(dir, name)
 		body := "#!/bin/sh\n" +
