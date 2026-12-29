@@ -8,7 +8,7 @@ For Hecate Tasks or other teammates, connect a model with tool support.
 Choose **Cloud model** or **Local model** during setup, or open
 **Connections → Add provider** later.
 
-From **Teammates → Conversations**, Hecate supervises Codex, Claude Code,
+From **Teammates**, Hecate supervises Codex, Claude Code,
 Grok Build, Gemini CLI, DeepSeek Harness and Mistral Vibe through ACP. The built-in
 Codex and Claude Code adapters launch their vendor CLIs as the operator's OS user. Grok Build,
 Gemini CLI, DeepSeek Harness and Mistral Vibe expose ACP directly and run as supervised child processes.
@@ -315,7 +315,7 @@ model provider do not supply this executable.
 2. In **Connections**, review and approve the discovered launcher. For an npm
    script, approval covers the launcher only. It cannot verify Node, imported
    packages or the publisher. **Check** is optional.
-3. In **Teammates → Conversations**, choose **Gemini CLI** and a trusted
+3. In **Teammates**, choose **Gemini CLI** and a trusted
    folder. Gemini owns its model, account and local execution. Hecate uses
    the default approval mode, presents ACP permission requests, and forwards
    Stop. The CLI may still use its own settings, local files and tool policy.
@@ -1012,7 +1012,7 @@ restores the selected agent process when the chat is created, creates the ACP
 session before the first prompt, and reuses it for later prompts in the same
 External Agent chat session. The external agent is fixed for the chat session;
 start a new External Agent chat to choose another agent.
-Rename the visible chat title in **Teammates → Conversations** without changing
+Rename the visible chat title in **Teammates** without changing
 the ACP native session, workspace, or agent selection.
 Unlike an External Agent session, a Hecate-owned conversation can change
 provider or model between segments in one transcript.

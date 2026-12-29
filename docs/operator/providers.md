@@ -21,7 +21,7 @@ Hecate uses a vendor-neutral provider layer at the runtime boundary. It treats O
 
 - **Clients** call Hecate. Codex, Claude Code, OpenAI SDKs, Anthropic SDKs, curl scripts, and internal tools are supported as long as they speak Hecate's OpenAI-compatible or Anthropic-compatible gateway endpoints.
 - **Model providers** serve the models Hecate calls. For Hecate’s built-in assistant or project teammates, add a provider in **Connections** and choose a model with tool support.
-- **[Coding agents](../runtime/external-agents.md#quick-start-from-the-operator-ui)** use their own credentials. You can start one without adding a model provider. In **Connections → Coding agents**, review the executable path and fingerprint before you approve an app. Then choose the agent and a folder in **Teammates → Conversations**.
+- **[Coding agents](../runtime/external-agents.md#quick-start-from-the-operator-ui)** use their own credentials. You can start one without adding a model provider. In **Connections → Coding agents**, review the executable path and fingerprint before you approve an app. Then choose the agent and a folder in **Teammates**.
 
 Hecate discovers installed agents without running them. Once it finds a local
 app, expand **Other supported agents** for installation help with missing
