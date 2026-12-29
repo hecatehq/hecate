@@ -397,6 +397,11 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   revision-bound, complete unstaged tracked snapshot. Untracked deletion,
   staging/unstaging, Gitlink/submodule discard, conflict resolution,
   side-by-side hunks, and artifact history are not part of this surface yet.
+  If the runtime's temporary directory is inside the Git checkout, **Review**
+  and discard are unavailable. This can affect personal workspaces inside a
+  parent checkout. You can still browse **Files**. Set `TMPDIR` (`TMP` or
+  `TEMP` on Windows) to a local folder outside the checkout, restart Hecate
+  and refresh **Review**.
   Stable previews reject hardlinks on Unix and Windows. Linux/macOS review also
   rejects recognized network, FUSE, and unknown descendant mounts beneath the
   selected workspace and canonical Git metadata/object trees; Git object

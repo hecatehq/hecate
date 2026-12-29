@@ -200,7 +200,7 @@ func (h *Handler) currentChatWorkspaceFileDiff(ctx context.Context, w http.Respo
 	} else if errors.Is(err, gitrunner.ErrReviewSnapshotChanged) {
 		err = errChatWorkspaceReviewChanged
 	} else if err != nil {
-		err = fmt.Errorf("%w: %v", errChatWorkspaceReviewCaptureFailed, err)
+		err = fmt.Errorf("%w: %w", errChatWorkspaceReviewCaptureFailed, err)
 	}
 	if err != nil {
 		writeChatWorkspaceReviewCaptureError(w, err)
@@ -479,8 +479,18 @@ func (h *Handler) currentChatWorkspaceDiscardSnapshot(ctx context.Context, w htt
 	return canonicalWorkspace, snapshot, true
 }
 
+func writeChatWorkspaceTempOverlap(w http.ResponseWriter) {
+	const message = "Restart Hecate with a temporary directory outside the Git checkout to review changes safely."
+	WriteErrorDetails(w, http.StatusUnprocessableEntity, errCodeInvalidRequest, message, ErrorDetails{
+		UserMessage:    message,
+		OperatorAction: "Use a local directory outside the checkout for TMPDIR (TMP or TEMP on Windows), restart the runtime, then refresh Review.",
+	})
+}
+
 func writeChatWorkspaceDiscardCaptureError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, gitrunner.ErrPassiveTempOverlap):
+		writeChatWorkspaceTempOverlap(w)
 	case errors.Is(err, gitrunner.ErrDiffSnapshotNotApplicable):
 		writeChatWorkspaceDiffConflict(w)
 	case errors.Is(err, gitrunner.ErrStagedChangesUnsupported):
@@ -560,7 +570,7 @@ func (h *Handler) captureChatWorkspaceDiff(ctx context.Context, session chat.Ses
 			return ChatWorkspaceDiffItem{}, errChatWorkspaceReviewChanged
 		}
 		if err != nil {
-			return ChatWorkspaceDiffItem{}, fmt.Errorf("%w: %v", errChatWorkspaceReviewCaptureFailed, err)
+			return ChatWorkspaceDiffItem{}, fmt.Errorf("%w: %w", errChatWorkspaceReviewCaptureFailed, err)
 		}
 
 		discardSnapshot, discardReason, drifted, discardErr := chatWorkspaceDiscardSnapshot(ctx, runner, canonicalWorkspace, review)
@@ -630,6 +640,8 @@ func setChatWorkspaceReviewSpanAttributes(span interface{ SetAttributes(...attri
 
 func writeChatWorkspaceReviewCaptureError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, gitrunner.ErrPassiveTempOverlap):
+		writeChatWorkspaceTempOverlap(w)
 	case errors.Is(err, errChatWorkspaceInaccessible):
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "chat workspace is not accessible")
 	case errors.Is(err, errChatWorkspaceNotGit):

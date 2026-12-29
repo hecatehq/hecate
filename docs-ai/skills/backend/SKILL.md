@@ -733,6 +733,11 @@ assume-unchanged, skip-worktree, and unmerged paths become typed review issues.
 A staged-only or mixed workspace remains reviewable and must not make GET
 return `422`.
 
+Preserve `gitrunner.ErrPassiveTempOverlap` through error wrapping. Map it to
+a path-free `422 invalid_request` for review, file diffs and initial discard
+validation. Keep the passive metadata directory outside the entire inspected
+Git worktree, including when a workspace is only one of its subdirectories.
+
 Project the API as three fixed layer records with opaque `(layer, path)` entry
 ids, per-layer `complete` / `omitted_count`, top-level `review_complete`,
 bounded `review_issues` / `review_issues_omitted_count`, and an inline preview
