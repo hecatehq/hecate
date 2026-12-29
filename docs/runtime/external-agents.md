@@ -725,6 +725,11 @@ no longer offers any commands. Hecate persists the latest live snapshot as
 or assumes a command exists for every coding agent. A later asynchronous ACP
 update wins over an older session-create, prompt-result, or config-result
 snapshot, so aliases and workspace-provided commands remain provider-defined.
+The list can arrive as you open or resume a conversation, or change while you
+work. Refreshing it keeps the stop controls for active tools, terminals and
+subagents on the message that started them. These controls expire when the
+agent disconnects.
+
 Commands are still submitted as normal `session/prompt` text such as `/web
 agent client protocol`; ACP does not define a separate execute-command RPC. The
 operator UI can surface the advertised list when the composer starts with `/`,

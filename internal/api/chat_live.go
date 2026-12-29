@@ -216,20 +216,20 @@ func (l *agentChatLive) subscribeWithTurnState(sessionID string) (<-chan AgentCh
 // (latest-write-wins) — operators care about current state, not the
 // chronology of every micro-update.
 func (l *agentChatLive) publishSession(session chat.Session) {
-	l.publishSessionWithSettlement(session, "")
+	l.publishSessionSnapshot(session, "", l.snapshot.activityStops(session))
 }
 
 func (l *agentChatLive) publishSettledSession(session chat.Session, messageID string) {
-	l.publishSessionWithSettlement(session, messageID)
+	l.publishSessionSnapshot(session, messageID, l.snapshot.activityStops(session))
 }
 
-func (l *agentChatLive) publishSessionWithSettlement(session chat.Session, settledMessageID string) {
+func (l *agentChatLive) publishSessionSnapshot(session chat.Session, settledMessageID string, stops map[agentadapters.ActivityTarget]string) {
 	session = l.overlayGoal(session)
 	l.publish(session.ID, AgentChatLiveEvent{
 		Type: AgentChatLiveEventSessionUpdate,
 		SessionUpdate: &ChatSessionResponse{
 			Object: "chat_session",
-			Data:   renderChatSession(session, l.snapshot),
+			Data:   renderChatSessionWithStops(session, l.snapshot, stops),
 		},
 		turnSettled:      settledMessageID != "",
 		settledMessageID: settledMessageID,

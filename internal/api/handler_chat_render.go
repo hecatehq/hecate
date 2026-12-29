@@ -78,11 +78,18 @@ func renderChatSessionSummary(session chat.Session) ChatSessionSummaryItem {
 	}
 }
 
-func renderChatSession(session chat.Session, limits agentChatSnapshotConfig) ChatSessionItem {
-	var stops map[agentadapters.ActivityTarget]string
-	if limits.activities != nil && isExternalChatSession(session) {
-		stops = limits.activities.ActivityStops(session.ID)
+func (cfg agentChatSnapshotConfig) activityStops(session chat.Session) map[agentadapters.ActivityTarget]string {
+	if cfg.activities != nil && isExternalChatSession(session) {
+		return cfg.activities.ActivityStops(session.ID)
 	}
+	return nil
+}
+
+func renderChatSession(session chat.Session, limits agentChatSnapshotConfig) ChatSessionItem {
+	return renderChatSessionWithStops(session, limits, limits.activityStops(session))
+}
+
+func renderChatSessionWithStops(session chat.Session, limits agentChatSnapshotConfig, stops map[agentadapters.ActivityTarget]string) ChatSessionItem {
 	messages := make([]ChatMessageItem, 0, len(session.Messages))
 	for _, message := range session.Messages {
 		activities := renderAgentChatActivities(message.Activities)

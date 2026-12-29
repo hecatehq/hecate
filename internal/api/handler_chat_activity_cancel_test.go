@@ -61,6 +61,20 @@ func TestAgentChatScopedCancellationIsLiveAndFenced(t *testing.T) {
 	if raw, _ := json.Marshal(session); strings.Contains(string(raw), "current") {
 		t.Fatal("persisted stop authority")
 	}
+	events, unsubscribe := h.agentChatLive.subscribe("chat")
+	defer unsubscribe()
+	h.handleAgentChatAvailableCommandsUpdate(agentadapters.AvailableCommandsUpdate{
+		SessionID:     "chat",
+		ActivityStops: map[agentadapters.ActivityTarget]string{target: "from-peer"},
+	})
+	select {
+	case event := <-events:
+		if event.SessionUpdate == nil || event.SessionUpdate.Data.Messages[0].Activities[0].CancelToken != "from-peer" {
+			t.Fatal("command update did not use the publishing peer's stop token")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("missing live command update")
+	}
 	send := func(body string, want int) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPost, "/hecate/v1/chat/sessions/chat/activities/cancel", strings.NewReader(body))
