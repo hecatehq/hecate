@@ -13,7 +13,7 @@ In existing non-teammate chats, turning tools off switches the same transcript
 back to direct model chat. Turning tools on again after a direct model segment
 starts a fresh task-backed segment in that transcript. **Tasks** remains canonical
 for approvals, events, artifacts, retry/resume, and patch review. Open
-**Teammates → Conversations** for compact activity, task/trace links and inline
+**Teammates** for compact activity, task/trace links and inline
 approval actions. When the selected provider supports streaming, the agent loop
 streams assistant text into the conversation artifact during the model call so
 the conversation can show the answer before the Task Run reaches a terminal state.

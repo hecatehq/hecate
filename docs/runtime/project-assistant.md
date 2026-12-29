@@ -15,7 +15,7 @@ surface follows the same validation, confirmation, and audit rules.
 
 Project Assistant v0 is a project-level proposal and review surface, not a
 replacement for simple chat. The Projects UI owns a compact composer above the
-workspace tabs; use **Teammates → Conversations** for chat. A future real
+workspace tabs; use **Teammates** for chat. A future real
 assistant may offer a chat-like project surface, but durable changes should
 still land as typed proposals that the operator reviews and applies.
 
@@ -710,7 +710,7 @@ For `external_agent` assignments, "start" means "prepare the linked chat":
 Hecate creates and prepares the External Agent session, stores the assignment
 context packet, and links `execution_ref.chat_session_id`, but it does not
 append a visible chat message or send the first prompt. The operator sends that
-first prompt from **Teammates → Conversations** after reviewing the prepared session.
+first prompt from **Teammates** after reviewing the prepared session.
 
 Project-launched Hecate chat drafts reuse an existing matching 0-message idle
 chat instead of creating another empty chat row. Once the operator sends a
