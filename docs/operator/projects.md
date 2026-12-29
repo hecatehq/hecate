@@ -404,8 +404,15 @@ This discards pending work, not active runs or already delivered excerpts.
 
 Open **Inbox** in the status bar. The button reads **Waiting for you**
 when something needs attention, or **Reports** when only completed work
-is available. Approvals appear first and can only be resolved
-in the original Task or Chat. The **Teammates** section shows:
+is available.
+
+**Approvals** appear first. Choose a request to jump to the exact action
+in its Task or open the coding agent's permission dialog in its conversation.
+Opening or dismissing the review leaves the request pending. Read the
+details before you decide. If the request has already been handled, reopen
+**Inbox** for the current list.
+
+The **Teammates** section shows:
 
 - **Background goals** that need your input or review, paused, failed or
   were interrupted. Open the conversation to inspect the latest report.

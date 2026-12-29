@@ -930,6 +930,10 @@ resolve only through the original Task or Chat after viewing the current decisio
 An unavailable source returns an error, not an empty list. No command, workspace,
 prompt, or permission payload is included.
 
+When opening a request, match its `id` and destination against the current
+owner. For coding agents, recheck this snapshot as well. A stored pending
+permission alone does not establish that the agent is still waiting.
+
 - `GET /hecate/v1/tasks/{id}/approvals`
 - `GET /hecate/v1/tasks/{id}/approvals/{approval_id}`
 - `POST /hecate/v1/tasks/{id}/approvals/{approval_id}/resolve`

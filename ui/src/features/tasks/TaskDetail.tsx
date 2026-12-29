@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { chatNavigationURL, isPlainNavigationClick } from "../../app/navigation";
 import type { ContextPacketRecord } from "../../types/context";
 import type {
@@ -400,11 +400,15 @@ function CostCeilingBanner({
 function TaskApprovalCallout({
   task,
   approvals,
+  focusApprovalID,
+  approvalRef,
   busyAction,
   onResolveApproval,
 }: {
   task: TaskRecord;
   approvals: TaskApprovalRecord[];
+  focusApprovalID?: string;
+  approvalRef: RefObject<HTMLDivElement | null>;
   busyAction: string;
   onResolveApproval: (approval: TaskApprovalRecord, decision: "approve" | "reject") => void;
 }) {
@@ -413,6 +417,8 @@ function TaskApprovalCallout({
       data-testid="task-approval-callout"
       style={{
         flexShrink: 0,
+        maxHeight: "55%",
+        overflowY: "auto",
         borderBottom: "1px solid var(--amber-border)",
         background: "var(--amber-bg)",
         padding: "12px 16px",
@@ -445,9 +451,15 @@ function TaskApprovalCallout({
       {approvals.map((approval) => (
         <div
           key={approval.id}
+          ref={approval.id === focusApprovalID ? approvalRef : undefined}
+          role="group"
+          aria-label={describeApprovalKind(approval.kind)}
+          tabIndex={-1}
+          className="task-approval-request"
           style={{
             display: "flex",
             flexDirection: "column",
+            flexShrink: 0,
             gap: 12,
             alignItems: "stretch",
             border: "1px solid var(--amber-border)",
@@ -570,6 +582,7 @@ function TaskApprovalCallout({
 type Props = {
   task: TaskRecord;
   focusRequestNonce?: number;
+  focusApprovalID?: string;
   run: TaskRunRecord | null;
   runs: TaskRunRecord[];
   selectedRunID: string;
@@ -638,6 +651,7 @@ type Props = {
 export function TaskDetail({
   task,
   focusRequestNonce,
+  focusApprovalID,
   run,
   runs,
   selectedRunID,
@@ -683,6 +697,7 @@ export function TaskDetail({
   const termRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const reportRef = useRef<HTMLHeadingElement>(null);
+  const approvalRef = useRef<HTMLDivElement>(null);
   const stepButtons = useRef(new Map<string, HTMLButtonElement>());
   const [runPickerOpen, setRunPickerOpen] = useState(false);
   const [expandedStepID, setExpandedStepID] = useState<string>("");
@@ -780,12 +795,13 @@ export function TaskDetail({
 
   useEffect(() => {
     if (!focusRequestNonce || focusRequestNonce < 1 || !titleRef.current) return;
-    if (reportRef.current) {
-      reportRef.current.focus({ preventScroll: true });
-      reportRef.current.scrollIntoView?.({ block: "start" });
+    const target = focusApprovalID ? approvalRef.current : reportRef.current;
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: "start" });
     } else titleRef.current.focus({ preventScroll: true });
     onFocusRequestHandled?.(focusRequestNonce);
-  }, [focusRequestNonce, onFocusRequestHandled]);
+  }, [focusRequestNonce, focusApprovalID, onFocusRequestHandled]);
 
   return (
     <EntityDetailPane>
@@ -1154,6 +1170,8 @@ export function TaskDetail({
         <TaskApprovalCallout
           task={task}
           approvals={pendingApprovals}
+          focusApprovalID={focusApprovalID}
+          approvalRef={approvalRef}
           busyAction={busyAction}
           onResolveApproval={onResolveApproval}
         />

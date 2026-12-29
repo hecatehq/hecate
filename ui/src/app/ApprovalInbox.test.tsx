@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { getPendingApprovals, getTeammateInbox } from "../lib/api";
 import { ApprovalInbox } from "./ApprovalInbox";
 import type { PendingApprovalsResponse, TeammateInboxResponse } from "../types/approval-inbox";
+import type { ChatSessionSummaryRecord } from "../types/chat";
 
 vi.mock("../lib/api", () => ({ getPendingApprovals: vi.fn(), getTeammateInbox: vi.fn() }));
 const fetchApprovals = vi.mocked(getPendingApprovals);
@@ -69,11 +70,12 @@ beforeEach(() => {
   fetchApprovals.mockReset().mockResolvedValue(snapshot);
   fetchTeammates.mockReset().mockResolvedValue(teammateInbox);
 });
-function setup() {
+function setup(sessions?: ChatSessionSummaryRecord[]) {
   const user = userEvent.setup();
   const onReview = vi.fn();
   const view = render(
     <ApprovalInbox
+      sessions={sessions}
       disabled={false}
       onReview={onReview}
       agentName={() => "Test agent"}
@@ -92,6 +94,48 @@ it.each(["Task · shell command", "Test agent · file write"])(
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   },
 );
+it("labels only matching owners and never substitutes IDs or workspace details", async () => {
+  const summary = {
+    workspace: "/secret/workspace",
+    message_count: 7,
+    status: "running",
+    project_id: "proj-42",
+  };
+  const { user, onReview } = setup([
+    { ...summary, id: "c1", title: "Wrong attempt", task_id: "task-1", latest_run_id: "old" },
+    {
+      ...summary,
+      id: "c2",
+      title: "Release notes",
+      task_id: "task-1",
+      latest_run_id: "run-4",
+      teammate: { id: "tm", name: "Athena" },
+    },
+    { ...summary, id: "chat-9", agent_id: "agent", title: "Fix build" },
+  ]);
+  await user.click(await screen.findByRole("button", { name: "Waiting for you · 2" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(
+    await dialog.findByRole("button", {
+      name: /Task · shell command.*My project · Release notes/,
+    }),
+  ).toBeVisible();
+  expect(dialog.queryByText(/Athena|Wrong attempt|task-1|chat-9|secret|proj-42/)).toBeNull();
+  await user.click(
+    dialog.getByRole("button", { name: /Test agent · file write.*My project · Fix build/ }),
+  );
+  expect(onReview).toHaveBeenCalledWith(snapshot.data[1]);
+});
+
+it("keeps requests with identical labels distinct without exposing IDs", async () => {
+  const second = { ...snapshot.data[0], id: "another" };
+  fetchApprovals.mockResolvedValue({ ...snapshot, data: [snapshot.data[0], second] });
+  const { user, onReview } = setup();
+  await user.click(await screen.findByRole("button", { name: "Waiting for you · 2" }));
+  await user.click(await screen.findByRole("button", { name: /Review in Tasks · Request 2/ }));
+  expect(onReview).toHaveBeenCalledWith(second);
+});
+
 it("keeps reports below pending work and out of its count", async () => {
   fetchTeammates.mockResolvedValue({ ...withReport, data: [goal] });
   const { user, onReview } = setup();
@@ -240,7 +284,7 @@ it("never waits for unavailable approvals before showing an update", async () =>
   await user.click(await screen.findByRole("button", { name: "Waiting for you · 1" }));
   expect(screen.getByText("Checking for approvals…")).toBeVisible();
   await user.click(
-    await screen.findByRole("button", { name: /^Athena .* My project · Task · Test changes/ }),
+    await screen.findByRole("button", { name: /^Athena .* My project · Test changes/ }),
   );
   expect(onReview).toHaveBeenCalledWith(responsibility);
   unmount();
@@ -268,7 +312,7 @@ it("hides only the current event, preserves keyboard focus and lets the operator
   expect(trigger).toHaveTextContent("Waiting for you · 1");
   expect(onReview).not.toHaveBeenCalled();
   await user.click(
-    screen.getByRole("button", { name: /^Athena · Goal needs input .*Chat · chat/ }),
+    screen.getByRole("button", { name: /^Athena · Goal needs input .*Conversation/ }),
   );
   expect(onReview).toHaveBeenCalledWith(expect.objectContaining({ goal_id: goal.goal_id }));
 });

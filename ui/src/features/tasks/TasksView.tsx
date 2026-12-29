@@ -67,10 +67,13 @@ export type TaskFocusRequest = {
   taskID: string;
   runID?: string;
   nonce: number;
+  approvalID?: string;
   report?: { occurrenceID: string; projectID: string; teammateID: string };
 };
 const missingReport =
   "This teammate report is no longer available. Refresh the inbox to see current work.";
+const missingApproval =
+  "This request is no longer pending or available. Refresh the Inbox to see current requests.";
 
 function isReportRun(
   run: TaskRunRecord,
@@ -269,7 +272,7 @@ export function TasksView({
   const [selectedTaskID, setSelectedTaskID] = useState("");
   const [staleRecallTaskID, setStaleRecallTaskID] = useState("");
   const [taskIndexOpen, setTaskIndexOpen] = useState(true);
-  const [readyReportNonce, setReadyReportNonce] = useState<number>();
+  const [readyInboxNonce, setReadyInboxNonce] = useState<number>();
   const [reportRefresh, setReportRefresh] = useState(0);
   const [runs, setRuns] = useState<TaskRunRecord[]>([]);
   const [selectedRunID, setSelectedRunID] = useState("");
@@ -326,7 +329,7 @@ export function TasksView({
   }, [tasks]);
 
   // Leaving Tasks or addressing a different Task must not let a late
-  // recovery response navigate the operator back into the old view.
+  // recovery or approval response navigate the operator back into the old view.
   useLayoutEffect(() => {
     return () => {
       recoveryGenerationRef.current += 1;
@@ -419,7 +422,7 @@ export function TasksView({
       taskID: string,
       preferredRunID = "",
       generation?: number,
-      report?: TaskFocusRequest["report"],
+      inbox?: TaskFocusRequest,
     ): Promise<string | null> => {
       const loadGeneration = generation ?? ++taskLoadGenerationRef.current;
       if (!taskID) return "";
@@ -429,9 +432,26 @@ export function TasksView({
       ]);
       if (taskLoadGenerationRef.current !== loadGeneration) return null;
       const nextRuns = runsRes.data ?? [];
-      // Unlike an ordinary bookmark, a report must not fall back to another run.
+      // Unlike an ordinary bookmark, an Inbox link must never fall back
+      // to another run or to whichever approval happens to be first.
+      const { report, approvalID } = inbox ?? {};
       if (report && !nextRuns.some((r) => isReportRun(r, taskID, preferredRunID, report)))
         throw new Error(missingReport);
+      if (
+        approvalID &&
+        (!nextRuns.some(
+          (r) =>
+            r.id === preferredRunID && r.task_id === taskID && r.status === "awaiting_approval",
+        ) ||
+          !approvalsRes.data?.some(
+            (row) =>
+              row.id === approvalID &&
+              row.task_id === taskID &&
+              row.run_id === preferredRunID &&
+              row.status === "pending",
+          ))
+      )
+        throw new Error(missingApproval);
       const nextRunID =
         (preferredRunID && nextRuns.some((r) => r.id === preferredRunID) ? preferredRunID : "") ||
         nextRuns[0]?.id ||
@@ -472,7 +492,7 @@ export function TasksView({
       preferredRunID = "",
       projectID: string | null = activeProjectID,
       addressedTask?: TaskRecord,
-      report?: TaskFocusRequest["report"],
+      inbox?: TaskFocusRequest,
     ): Promise<TaskSelection | null> => {
       const loadGeneration = ++taskLoadGenerationRef.current;
       scheduleLoadGenerationRef.current++;
@@ -513,7 +533,7 @@ export function TasksView({
         }
         const scheduleRequest = loadVisibleSchedules(visibleTaskIDs);
         const detailRequest = nextTaskID
-          ? loadTaskDetail(nextTaskID, preferredRunID, loadGeneration, report)
+          ? loadTaskDetail(nextTaskID, preferredRunID, loadGeneration, inbox)
           : Promise.resolve("");
         if (!nextTaskID) {
           setRuns([]);
@@ -523,7 +543,7 @@ export function TasksView({
         const [, detailResult] = await Promise.allSettled([scheduleRequest, detailRequest]);
         if (taskLoadGenerationRef.current !== loadGeneration) return null;
         if (detailResult.status === "rejected") {
-          if (report) throw detailResult.reason;
+          if (inbox) throw detailResult.reason;
           setTaskDetailLoadError(
             detailResult.reason instanceof Error ? detailResult.reason.message : "unknown error",
           );
@@ -535,7 +555,7 @@ export function TasksView({
       } catch (error) {
         if (taskLoadGenerationRef.current !== loadGeneration) return null;
         const message = error instanceof Error ? error.message : "unknown error";
-        if (report) {
+        if (inbox) {
           selectTaskRun("", "");
           setNotice({ tone: "error", message });
         }
@@ -566,6 +586,7 @@ export function TasksView({
     };
   }, [activeProjectID, focusRequest?.taskID, loadTasks, onSelectionChange]);
 
+  const inboxTarget = focusRequest?.report || focusRequest?.approvalID ? focusRequest : undefined;
   useEffect(() => {
     if (!focusRequest?.taskID) return;
     let cancelled = false;
@@ -577,6 +598,8 @@ export function TasksView({
         const addressedTask = (await getTask(focusRequest.taskID)).data;
         if (cancelled) return;
         const { report } = focusRequest;
+        if (focusRequest.approvalID && addressedTask.id !== focusRequest.taskID)
+          throw new Error(missingApproval);
         if (
           report &&
           (addressedTask.id !== focusRequest.taskID ||
@@ -587,7 +610,7 @@ export function TasksView({
         const addressedProjectID = addressedTask.project_id ?? "";
         if (addressedProjectID !== projects.activeProjectID) {
           // A file can be attached while the addressed Task is loading.
-          const reason = report && ownershipBlockReason();
+          const reason = inboxTarget && ownershipBlockReason();
           if (reason) throw new Error(reason);
           await selectProject(addressedProjectID);
         }
@@ -597,32 +620,34 @@ export function TasksView({
           focusRequest.runID,
           addressedProjectID,
           addressedTask,
-          report,
+          inboxTarget,
         );
         if (cancelled || !selection) return;
         if (
           selection.taskID === focusRequest.taskID &&
           selection.runID === (focusRequest.runID ?? "")
         ) {
-          // Reopening the same report from the phone index won't change
+          // Reopening the same request from the phone index won't change
           // selectedTaskID. Show and focus it only after this read succeeds.
-          if (report) {
+          if (inboxTarget) {
             setTaskIndexOpen(false);
-            setReadyReportNonce(focusRequest.nonce);
+            setReadyInboxNonce(focusRequest.nonce);
           }
           return;
         }
         onSelectionChange?.(selection.taskID || null, selection.runID || null, "replace");
       } catch (error) {
         if (cancelled) return;
-        if (focusRequest.report || !(error instanceof ApiError) || error.status !== 404) {
+        if (inboxTarget || !(error instanceof ApiError) || error.status !== 404) {
           selectTaskRun("", "");
           setLoading(false);
           setNotice({
             tone: "error",
             message:
-              focusRequest.report && error instanceof ApiError && error.status === 404
-                ? missingReport
+              inboxTarget && error instanceof ApiError && error.status === 404
+                ? inboxTarget.report
+                  ? missingReport
+                  : missingApproval
                 : error instanceof Error
                   ? error.message
                   : "Failed to load the requested task.",
@@ -639,6 +664,7 @@ export function TasksView({
     };
   }, [
     focusRequest,
+    inboxTarget,
     reportRefresh,
     ownershipBlockReason,
     loadTasks,
@@ -707,9 +733,9 @@ export function TasksView({
   }, [selectedSchedule, selectedTaskID]);
 
   const reportTarget = focusRequest?.report ? focusRequest : undefined;
-  const awaitingReport = reportTarget && reportTarget.nonce !== readyReportNonce;
+  const awaitingInboxTarget = inboxTarget && inboxTarget.nonce !== readyInboxNonce;
   useEffect(() => {
-    if (!selectedTaskID || !selectedRunID || awaitingReport) {
+    if (!selectedTaskID || !selectedRunID || awaitingInboxTarget) {
       setStreamState(selectedRunID ? "closed" : "idle");
       return;
     }
@@ -914,7 +940,7 @@ export function TasksView({
       disposed = true;
       controller.abort();
     };
-  }, [loadTaskDetail, selectedRunID, selectedTaskID, reportTarget, awaitingReport]);
+  }, [loadTaskDetail, selectedRunID, selectedTaskID, reportTarget, awaitingInboxTarget]);
 
   async function handleSelectTask(taskID: string) {
     recoveryGenerationRef.current += 1;
@@ -970,20 +996,31 @@ export function TasksView({
     }
   }
 
+  function trackRunAction() {
+    const generation = ++recoveryGenerationRef.current;
+    return (runID: string) =>
+      generation === recoveryGenerationRef.current &&
+      selectedTaskRunRef.current.taskID === selectedTaskID &&
+      selectedTaskRunRef.current.runID === runID;
+  }
+
   async function handleResolveApproval(
     approval: TaskApprovalRecord,
     decision: "approve" | "reject",
   ) {
     if (!selectedTaskID) return;
+    const stillSelected = trackRunAction();
     setBusyAction(decision);
     try {
       await resolveTaskApproval(selectedTaskID, approval.id, { decision });
+      if (!stillSelected(selectedRunID)) return;
       setNotice({ tone: "success", message: decision === "approve" ? "Approved." : "Denied." });
       await loadTaskDetail(selectedTaskID, approval.run_id);
     } catch (err) {
+      if (!stillSelected(selectedRunID) && !stillSelected(approval.run_id)) return;
       setNotice({ tone: "error", message: err instanceof Error ? err.message : "failed" });
     } finally {
-      setBusyAction("");
+      setBusyAction((current) => (current === decision ? "" : current));
     }
   }
 
@@ -1015,11 +1052,7 @@ export function TasksView({
   async function handleRunRecovery(action: "retry" | "resume") {
     if (!selectedTaskID || !selectedRunID) return;
     const recover = action === "retry" ? retryTaskRun : resumeTaskRun;
-    const generation = ++recoveryGenerationRef.current;
-    const stillSelected = (runID: string) =>
-      generation === recoveryGenerationRef.current &&
-      selectedTaskRunRef.current.taskID === selectedTaskID &&
-      selectedTaskRunRef.current.runID === runID;
+    const stillSelected = trackRunAction();
     setBusyAction(action);
     setNotice(null);
     try {
@@ -1434,7 +1467,7 @@ export function TasksView({
 
   // On a phone the detail pane is hidden when no Task is selected.
   const reportError =
-    !selectedTask && focusRequest?.report && notice?.tone === "error" ? notice.message : undefined;
+    !selectedTask && inboxTarget && notice?.tone === "error" ? notice.message : undefined;
   return (
     <MasterDetailWorkspace
       className={`tasks-workspace tasks-workspace--${taskIndexOpen ? "index" : "detail"}-open`}
@@ -1525,9 +1558,10 @@ export function TasksView({
               (session) => session.id === selectedTask.origin_id && session.teammate,
             )
           }
+          focusApprovalID={inboxTarget?.approvalID}
           focusRequestNonce={
             focusIntent?.taskID === selectedTaskID &&
-            (!focusIntent.report || focusIntent.nonce === readyReportNonce) &&
+            (!inboxTarget || focusIntent.nonce === readyInboxNonce) &&
             (!focusIntent.runID || focusIntent.runID === selectedRunID)
               ? focusIntent.nonce
               : undefined
@@ -1539,7 +1573,7 @@ export function TasksView({
           artifacts={artifacts}
           activity={activity}
           events={runEvents}
-          approvals={approvals}
+          approvals={awaitingInboxTarget ? [] : approvals}
           streamModelCallCosts={streamModelCallCosts}
           streamState={streamState}
           busyAction={busyAction}
@@ -1604,7 +1638,7 @@ export function TasksView({
             setNewTaskOpen(true);
           }}
           onRetry={() => {
-            if (focusRequest?.report) setReportRefresh((n) => n + 1);
+            if (inboxTarget) setReportRefresh((n) => n + 1);
             else void loadTasks("", "", activeProjectID);
           }}
         />

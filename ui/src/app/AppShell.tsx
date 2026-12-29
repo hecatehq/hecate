@@ -115,7 +115,7 @@ export function resolveTaskFocusRequest(
   if (taskNavigation === undefined) return fallback;
   if (!taskNavigation?.taskID) return null;
   if (
-    fallback?.report &&
+    (fallback?.report || fallback?.approvalID) &&
     fallback.taskID === taskNavigation.taskID &&
     fallback.runID === taskNavigation.runID
   )
@@ -531,9 +531,13 @@ function AuthenticatedShell({
     onChatNavigate,
   ]);
 
-  function openTaskFromChat(taskID: string, runID?: string, report?: TaskFocusRequest["report"]) {
+  function openTaskFromChat(
+    taskID: string,
+    runID?: string,
+    target?: Pick<TaskFocusRequest, "report" | "approvalID">,
+  ) {
     invalidateTaskChatNavigation();
-    setTaskFocusRequest({ taskID, runID, nonce: Date.now(), report });
+    setTaskFocusRequest({ taskID, runID, nonce: Date.now(), ...target });
     if (onTaskNavigate) {
       onTaskNavigate({ taskID, runID });
     } else {
@@ -649,10 +653,15 @@ function AuthenticatedShell({
   async function openExistingChat(
     sessionID: string,
     messageID?: string,
-    goal?: ChatFocusRequest["goal"],
+    target?: Pick<ChatFocusRequest, "goal" | "approval">,
   ) {
     const navigationGeneration = ++taskChatNavigationGenerationRef.current;
-    setChatFocusRequest({ chatID: sessionID, messageID: messageID ?? "", goal, nonce: Date.now() });
+    setChatFocusRequest({
+      chatID: sessionID,
+      messageID: messageID ?? "",
+      ...target,
+      nonce: Date.now(),
+    });
     if (onChatNavigate) {
       onChatNavigate({ chatID: sessionID, messageID: messageID || null });
       return;
@@ -672,10 +681,10 @@ function AuthenticatedShell({
   }, []);
 
   const handleTaskFocusRequestHandled = useCallback((nonce: number) => {
-    // Keep the exact report target until navigation changes. Turning this
+    // Keep the exact Inbox target until navigation changes. Turning this
     // into an ordinary bookmark on focus would trigger a second, looser read.
     setTaskFocusRequest((current) =>
-      current?.nonce === nonce && !current.report ? null : current,
+      current?.nonce === nonce && !current.report && !current.approvalID ? null : current,
     );
   }, []);
 
@@ -962,13 +971,15 @@ function AuthenticatedShell({
         )}
         <span className="hecate-statusbar__brand">hecate</span>
         <ApprovalInbox
+          sessions={chat.state.chatSessions}
           reviewTurn={chat.state.activeChatSession?.goal_reviews?.at(-1)?.turn_id}
           disabled={chatWorkspaceDiscardPending}
           projectName={(id) =>
-            projects.state.projects.find((project) => project.id === id)?.name || id
+            projects.state.projects.find((project) => project.id === id)?.name || "Project"
           }
           agentName={(id) =>
-            providersAndModels.state.agentAdapters.find((agent) => agent.id === id)?.name || id
+            providersAndModels.state.agentAdapters.find((agent) => agent.id === id)?.name ||
+            "Coding agent"
           }
           onReview={(entry) => {
             if (entry.source === "responsibility" && entry.status === "completed") {
@@ -980,31 +991,38 @@ function AuthenticatedShell({
                 }
               }
               openTaskFromChat(entry.task_id, entry.run_id, {
-                occurrenceID: entry.occurrence_id,
-                projectID: entry.project_id,
-                teammateID: entry.teammate_id,
+                report: {
+                  occurrenceID: entry.occurrence_id,
+                  projectID: entry.project_id,
+                  teammateID: entry.teammate_id,
+                },
               });
               return;
             }
             if (entry.source === "task" || entry.source === "responsibility") {
-              openTaskFromChat(entry.task_id, entry.run_id);
+              openTaskFromChat(
+                entry.task_id,
+                entry.run_id,
+                entry.source === "task" ? { approvalID: entry.id } : undefined,
+              );
               return;
             }
-            const goal =
-              entry.source === "goal" ? { id: entry.goal_id, turnID: entry.turn_id } : undefined;
+            const target =
+              entry.source === "goal"
+                ? { goal: { id: entry.goal_id, turnID: entry.turn_id } }
+                : { approval: { id: entry.id, adapterID: entry.adapter_id } };
             if (
               activeWorkspace === "chats" &&
               chat.actions.currentActiveChatSessionID() === entry.session_id &&
               chat.state.activeChatSession?.id === entry.session_id &&
               chatNavigation?.chatID === entry.session_id
             ) {
-              if (goal)
-                setChatFocusRequest({
-                  chatID: entry.session_id,
-                  messageID: "",
-                  goal,
-                  nonce: Date.now(),
-                });
+              setChatFocusRequest({
+                chatID: entry.session_id,
+                messageID: chatNavigation.messageID ?? "",
+                ...target,
+                nonce: Date.now(),
+              });
               return;
             }
             if (
@@ -1018,7 +1036,7 @@ function AuthenticatedShell({
               );
               return;
             }
-            void openExistingChat(entry.session_id, undefined, goal);
+            void openExistingChat(entry.session_id, undefined, target);
           }}
         />
         {runtimeVersion && (

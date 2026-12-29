@@ -3,12 +3,15 @@ import { Modal } from "../features/shared/Overlays";
 import { agentApprovalToolKindLabel } from "../lib/agent-approval-labels";
 import { formatAbsoluteTime } from "../lib/format";
 import { formatRelativeTime } from "../lib/runtime-utils";
+import { chatTeammateLabeler } from "../lib/teammate-labels";
 import type { PendingApproval, TeammateInboxItem, TeammateReport } from "../types/approval-inbox";
+import type { ChatSessionSummaryRecord } from "../types/chat";
 import { useApprovalInbox } from "./useApprovalInbox";
 
 type Update = TeammateInboxItem | TeammateReport;
 
 type Props = {
+  sessions?: ChatSessionSummaryRecord[];
   reviewTurn?: string;
   disabled: boolean;
   onReview: (entry: PendingApproval | Update) => void;
@@ -51,7 +54,54 @@ function updateRows(entries: Update[], hidden: Set<string>) {
   return { rows, hiddenCount, visible: rows.length - hiddenCount };
 }
 
-export function ApprovalInbox({ disabled, onReview, agentName, projectName, reviewTurn }: Props) {
+// Labels use only summaries already visible to this operator. Do not fetch
+// transcripts, commands or Task details when opening the Inbox.
+function approvalRows(
+  entries: PendingApproval[],
+  sessions: ChatSessionSummaryRecord[],
+  { projectName, agentName }: Pick<Props, "projectName" | "agentName">,
+) {
+  const label = chatTeammateLabeler(sessions);
+  const rows = entries.map((entry) => {
+    const native = entry.source === "task";
+    const session = sessions.find((row) =>
+      native
+        ? row.task_id === entry.task_id && row.latest_run_id === entry.run_id
+        : row.id === entry.session_id && row.agent_id === entry.adapter_id,
+    );
+    // A project conversation names its starter. A later turn can belong
+    // to another teammate, so it only supplies the conversation context.
+    const owner = native
+      ? session?.teammate && !session.project_id
+        ? label(session.teammate)
+        : "Task"
+      : agentName(entry.adapter_id);
+    const kind =
+      entry.kind === "agent_loop_tool_call" ? "tool call" : agentApprovalToolKindLabel(entry.kind);
+    const context = [session?.project_id && projectName(session.project_id), session?.title?.trim()]
+      .filter(Boolean)
+      .join(" · ");
+    const detail = context || (native ? "Review in Tasks" : "Review in conversation");
+    return { entry, name: `${owner} · ${kind}`, detail };
+  });
+  // Two pending operations can have identical metadata and age. Keep their
+  // display positions distinct while routing exclusively by owner and id.
+  return rows.map(({ entry, name, detail }, index) => {
+    const duplicate = rows.some(
+      (row, i) => i !== index && row.name === name && row.detail === detail,
+    );
+    return { entry, name, detail: duplicate ? `${detail} · Request ${index + 1}` : detail };
+  });
+}
+
+export function ApprovalInbox({
+  disabled,
+  onReview,
+  agentName,
+  projectName,
+  reviewTurn,
+  sessions,
+}: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(() => new Set<string>());
@@ -138,30 +188,21 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName, revi
               <p role="status">No pending approvals.</p>
             ) : (
               <>
-                <p>
-                  Review each request in its Task or Chat.{" "}
-                  {approvals.has_more ? "Showing the oldest 50 requests." : ""}
-                </p>
+                {approvals.has_more && <p>Showing the oldest 50 requests.</p>}
                 <ul className="approval-inbox-list">
-                  {approvals.data.map((entry) => {
-                    const native = entry.source === "task";
-                    const name = native ? "Task" : agentName(entry.adapter_id);
-                    const kind =
-                      entry.kind === "agent_loop_tool_call"
-                        ? "tool call"
-                        : agentApprovalToolKindLabel(entry.kind);
-                    return (
+                  {approvalRows(approvals.data, sessions ?? [], { projectName, agentName }).map(
+                    ({ entry, name, detail }) => (
                       <li key={JSON.stringify([entry.source, entry.id])}>
                         <InboxButton
                           disabled={disabled}
                           onClick={() => review(entry)}
-                          name={`${name} · ${kind}`}
-                          detail={native ? entry.task_id : entry.session_id}
+                          name={name}
+                          detail={detail}
                           time={entry.created_at}
                         />
                       </li>
-                    );
-                  })}
+                    ),
+                  )}
                 </ul>
               </>
             )}
@@ -179,6 +220,7 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName, revi
             ) : (
               <TeammateUpdates
                 title="Teammates"
+                sessions={sessions}
                 {...attention}
                 hasMore={teammates.has_more}
                 onToggle={toggleHidden}
@@ -216,6 +258,7 @@ export function ApprovalInbox({ disabled, onReview, agentName, projectName, revi
 
 function TeammateUpdates({
   title,
+  sessions,
   rows,
   hiddenCount,
   hasMore,
@@ -223,7 +266,7 @@ function TeammateUpdates({
   onReview,
   projectName,
   disabled,
-}: Pick<Props, "onReview" | "projectName" | "disabled"> & {
+}: Pick<Props, "onReview" | "projectName" | "disabled" | "sessions"> & {
   title: "Teammates" | "Reports";
   rows: { entry: Update; key: string; hidden: boolean }[];
   hiddenCount: number;
@@ -269,14 +312,16 @@ function TeammateUpdates({
             if (hidden && !showHidden) return null;
             const name =
               entry.status === "completed"
-                ? `${entry.teammate_name} · ${entry.title || entry.task_id}`
+                ? `${entry.teammate_name} · ${entry.title || "Completed task"}`
                 : `${entry.teammate_name} · ${reasons[entry.status]}`;
             const destination =
               entry.status === "completed"
                 ? `${entry.step_count} step${entry.step_count === 1 ? "" : "s"} · ${entry.artifact_count} artifact${entry.artifact_count === 1 ? "" : "s"}`
                 : entry.source === "goal"
-                  ? `Chat · ${entry.session_id}`
-                  : `Task · ${entry.title || entry.task_id}`;
+                  ? sessions?.find(
+                      (row) => row.id === entry.session_id && row.project_id === entry.project_id,
+                    )?.title || "Conversation"
+                  : entry.title || "Recurring task";
             const detail = `${projectName(entry.project_id)} · ${destination}`;
             const action = hidden ? "Restore" : "Hide for this session";
             return (
