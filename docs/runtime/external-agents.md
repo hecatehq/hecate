@@ -25,19 +25,19 @@ not carry `run_id`. Clients must not reinterpret an older or unrelated
 
 With `HECATE_BACKEND=sqlite` or `postgres`, Hecate keeps the transcript and the
 agent's native ACP session id. After restart, Hecate asks the agent to restore
-the session with `session/load` or, for DeepSeek Harness, `session/resume`
-without replaying the transcript. Durable or unknown native
-session scopes fail closed when load fails. An adapter explicitly registered as
-process-scoped may start fresh after restart, but Hecate first persists the
-replacement native id and shows the recovery; it never sends the prompt while
-durable storage still points at the dead process-local id.
+the session with `session/load` on v1 or `session/resume` on v2 and DeepSeek
+Harness. Hecate does not replay the transcript to the provider. Durable or
+unknown native session scopes fail closed when restoration fails. For a
+process-scoped ID, Hecate persists a replacement and shows the recovery
+before sending the first prompt after restart.
 
 Some command-backed adapters can load a host-known id before the provider has
 actually created the matching native conversation. A supporting adapter reports
-that exact prompt failure as `native_session_missing` without retrying. Hecate
-accepts that discriminator only when the turn also contains the command bridge's
-exact outer start/failed-finish lifecycle and no provider output, inner tool,
-diff, or unknown update. Hecate then derives replacement authority from its
+that exact prompt failure as `native_session_missing` without retrying.
+A v2 idle error follows prompt insertion and never authorizes a resend.
+For v1 recovery, Hecate requires the command bridge's exact outer
+start/failed-finish lifecycle with no provider output, inner tool, diff or
+unknown update. Hecate then derives replacement authority from its
 durable pre-turn transcript through the chat application boundary. HTTP
 handlers do not interpret transcript evidence. Hecate may
 replace the native id only when every earlier assistant turn failed or was
@@ -73,16 +73,17 @@ flowchart LR
     Load -->|"process-scoped failure"| ProcessFresh["Create fresh ACP session"]
     ProcessFresh --> ProcessPersist["Persist replacement native id"]
     ProcessPersist --> Prompt
-    Load -->|"durable or unknown failure"| LoadClosed["Fail closed; keep native id"]
+    Load -->|"durable or unknown failure"| LoadClosed["Keep native ID on load failure"]
     Prompt -->|"Harness fails or stops"| Stop["Close the worker without retrying"]
-    Prompt --> Missing{"Adapter proves native session missing?"}
+    Prompt -->|"v2 idle failure"| NoRetry["Report the failure without resending"]
+    Prompt --> Missing{"V1 adapter proves native session missing?"}
     Missing -->|"no"| Result["Return normal result or failure"]
     Missing -->|"yes"| History{"Durable transcript proves no successful agent turn?"}
     History -->|"no / ambiguous"| Closed["Fail closed; keep native id and history"]
     History -->|"yes"| Fresh["Create replacement ACP session"]
     Fresh --> Persist["Persist replacement native id"]
     Persist --> Retry["Retry prompt once with rebuilt file blocks"]
-    Closed --> Guidance["Show New chat guidance; keep this transcript"]
+    Closed --> Guidance["Show New chat guidance and keep this transcript"]
     Result -->|"Recognized setup failure"| Setup["Offer navigation to Connections"]
 ```
 
@@ -826,10 +827,10 @@ pass one adapter id as its argument). The opt-in smoke uses the installed,
 authenticated vendor CLI, verifies a minimal text turn, then verifies that the
 same prepared native session can read a privately staged text-file input. It may
 consume provider quota. For Claude Code, it also verifies that Hecate receives
-the provider-owned command-catalog replacement snapshot. Discovery is
-best-effort and an explicit empty catalog is valid; command-catalog discovery
-inside that explicit prepared session uses Claude Code's safe bare/minimal
-startup boundary, not an unrestricted workspace/plugin inventory.
+the provider-owned command-catalog replacement snapshot and continues the
+same conversation through a fresh session manager. Discovery is best-effort
+and an explicit empty catalog is valid. Claude Code runs discovery in its
+bare startup mode inside the prepared session.
 
 To check a trusted DeepSeek Harness installation, run
 `HECATE_DEEPSEEK_HARNESS_HANDSHAKE=1 go test -tags real_cli -count=1 -run TestDeepSeekHarnessACPHandshake ./internal/agentadapters`.
@@ -1339,11 +1340,31 @@ adapter exposing a provider-specific diff shape.
 
 ## Experimental ACP v2
 
-Set `HECATE_EXPERIMENTAL_ACP_V2=1` before starting Hecate to use ACP v2 with
-the embedded Codex and Claude Code adapters. V1 remains the default. Third-party
-and process-override adapters continue to use v1. The standalone adapters have
-their own `--experimental-acp-v2` flag. For the editor-facing bridge, see
-[Hecate as an ACP agent](acp.md#experimental-acp-v2).
+Hecate prefers v2 for its embedded Codex and Claude Code adapters. Third-party
+agents and process overrides stay on v1. Choose each embedded protocol in
+the runtime environment before starting Hecate.
+
+| Variable                          | Values             | Default |
+| --------------------------------- | ------------------ | ------- |
+| `HECATE_ACP_CODEX_PROTOCOL`       | `auto`, `v1`, `v2` | `auto`  |
+| `HECATE_ACP_CLAUDE_CODE_PROTOCOL` | `auto`, `v1`, `v2` | `auto`  |
+
+For example, set `HECATE_ACP_CLAUDE_CODE_PROTOCOL=v1` to roll back Claude
+while leaving Codex on automatic selection. Restart Hecate to apply the
+change. An explicit per-adapter value takes precedence over the legacy
+`HECATE_EXPERIMENTAL_ACP_V2` switch (`0` for v1, `1` for v2). Invalid
+settings select v1.
+
+Automatic selection uses v1 for a stdio MCP command without an absolute path.
+It also preserves v1 when restoring a prepared Claude session for which the
+host authorized first-turn recovery. Forcing v2 disables both exceptions.
+Selection happens before connecting. Errors never trigger a protocol switch
+or a v2 prompt retry.
+
+Standalone native adapters negotiate with the client. Pass
+`--experimental-acp-v2=false` to keep v1, or explicitly enable
+`--experimental-acp-v2` for a trusted runtime proxy. For the editor-facing
+bridge, see [Hecate as an ACP agent](acp.md#experimental-acp-v2).
 
 ### Sessions and commands
 
@@ -1368,10 +1389,15 @@ when the adapter advertises the transport. Names must be unique. Resume replaces
 the client-provided set, so omission removes those servers. The provider receives
 MCP credentials, but session listings and history replay exclude them.
 
-Both embedded adapters keep ACP sessions in the adapter process. A live peer
-can list, resume, replay, title, close and delete those sessions. After restart,
-Hecate starts a fresh native session and preserves the operator's chat history.
-Replayed activity has no stop authority until a live peer advertises it.
+A live peer can list, resume, replay, title, close and delete sessions. Replay
+and insertion keys stay in memory. Hecate stores Claude's native UUID and
+authorizes its use in the original workspace on restart, including switches
+between v1 and v2. Claude continues its own conversation with `--resume`.
+Hecate does not write a separate standalone adapter marker. Codex IDs and the
+opaque Claude IDs from the earlier v2 preview were process-scoped. Hecate
+preserves the transcript and saves a fresh ID before prompting after a restart
+with one of those IDs. Replayed activity has no stop authority until a live
+peer advertises it.
 
 ### Activity and approvals
 

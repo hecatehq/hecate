@@ -447,7 +447,8 @@ func TestSessionManagerAdvertisesACPTerminalsOnlyWhenEnabled(t *testing.T) {
 
 func TestSessionManagerRejectsACPTerminalSupportWithoutWorkspaceCoordinator(t *testing.T) {
 	// Client-side command execution belongs to v1 only.
-	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "")
+	clearProtocolSettings(t)
+	t.Setenv("HECATE_ACP_CODEX_PROTOCOL", "v1")
 	manager := NewSessionManager()
 	manager.SetTerminalSupportEnabled(true)
 	t.Cleanup(func() { _ = manager.Shutdown(context.Background()) })
@@ -5529,8 +5530,7 @@ func promptText(blocks []acp.ContentBlock) string {
 }
 
 func TestACPV2DisplayTerminalNeverEnablesCommandExecution(t *testing.T) {
-	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "1")
-	t.Setenv(adapterTestProcessOverridesEnv, "")
+	clearProtocolSettings(t)
 	installFakeEmbeddedProviderCLI(t, "codex", filepath.Join(t.TempDir(), "prompt.txt"), "unused")
 	manager := NewSessionManager()
 	manager.SetTerminalSupportEnabled(true)

@@ -406,8 +406,7 @@ func TestACPV2ScopedBackgroundCancellationAndLateOutput(t *testing.T) {
 }
 
 func TestACPV2EmbeddedAuthUsesBoundProviderAndCoarseStatus(t *testing.T) {
-	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "1")
-	t.Setenv(adapterTestProcessOverridesEnv, "")
+	clearProtocolSettings(t)
 	t.Setenv("HECATE_EMBEDDED_TEST_SECRET", "must-not-leak")
 	for _, provider := range []struct{ id, command string }{{"codex", "codex"}, {"claude_code", "claude"}} {
 		for _, state := range []string{"authenticated", "unauthenticated"} {

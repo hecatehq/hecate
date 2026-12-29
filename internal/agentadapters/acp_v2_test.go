@@ -189,8 +189,7 @@ func TestACPV2ToolClearsReplaceOperatorFields(t *testing.T) {
 }
 
 func TestACPV2EmbeddedAdaptersPreservePrivateInputs(t *testing.T) {
-	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "1")
-	t.Setenv(adapterTestProcessOverridesEnv, "")
+	clearProtocolSettings(t)
 	for _, tt := range []struct{ id, command string }{{"codex", "codex"}, {"claude_code", "claude"}} {
 		t.Run(tt.id, func(t *testing.T) {
 			capture := filepath.Join(t.TempDir(), "prompt.txt")
@@ -397,8 +396,7 @@ func TestACPV2TerminalBytesActivityAndCancellation(t *testing.T) {
 }
 
 func TestACPV2EmbeddedConfigurationAndMCPSetup(t *testing.T) {
-	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "1")
-	t.Setenv(adapterTestProcessOverridesEnv, "")
+	clearProtocolSettings(t)
 	for _, tt := range []struct{ id, command, model string }{{"codex", "codex", "gpt-5"}, {"claude_code", "claude", "sonnet"}} {
 		t.Run(tt.id, func(t *testing.T) {
 			installFakeEmbeddedProviderCLI(t, tt.command, filepath.Join(t.TempDir(), "prompt.txt"), "configured v2 output")

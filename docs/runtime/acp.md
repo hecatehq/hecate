@@ -35,11 +35,12 @@ hecate acp serve
 
 The command uses the following environment variables:
 
-| Variable                     | Default                 | Purpose                                                                                   |
-| ---------------------------- | ----------------------- | ----------------------------------------------------------------------------------------- |
-| `HECATE_BASE_URL`            | `http://127.0.0.1:8765` | URL of the running Hecate runtime. Both versions accept literal loopback IP origins only. |
-| `HECATE_RUNTIME_TOKEN`       | unset                   | Runtime token forwarded as `X-Hecate-Runtime-Token` when the runtime requires it.         |
-| `HECATE_EXPERIMENTAL_ACP_V2` | `0`                     | Set to `1` to allow a v2 client to negotiate v2 over stdio.                               |
+| Variable                     | Default                 | Purpose                                                                                       |
+| ---------------------------- | ----------------------- | --------------------------------------------------------------------------------------------- |
+| `HECATE_BASE_URL`            | `http://127.0.0.1:8765` | URL of the running Hecate runtime. Both versions accept literal loopback IP origins only.     |
+| `HECATE_RUNTIME_TOKEN`       | unset                   | Runtime token forwarded as `X-Hecate-Runtime-Token` when the runtime requires it.             |
+| `HECATE_ACP_SERVE_PROTOCOL`  | `auto`                  | Negotiate v1 or v2. Set `v1` to limit the editor endpoint to v1.                              |
+| `HECATE_EXPERIMENTAL_ACP_V2` | unset                   | Legacy switch when the endpoint setting is unset. `0` selects v1 and `1` enables negotiation. |
 
 For example, use the ACP client's normal `command`, `args`, and `env` fields:
 
@@ -116,10 +117,19 @@ Presets.
 
 ## Experimental ACP v2
 
-Set `HECATE_EXPERIMENTAL_ACP_V2=1` in the editor's environment for
-`hecate acp serve`. The bridge selects the protocol during initialization.
-V1 clients can still connect. A v2 client can use the beta.9 session lifecycle
-over the same local stdio transport.
+The editor chooses the maximum version during initialization. A v1 client
+stays on v1. Clients requesting v2 or higher get the beta.9 session lifecycle
+over the same local stdio transport. Set `HECATE_ACP_SERVE_PROTOCOL=v1` in
+the editor's environment and reconnect to limit the bridge to v1. An explicit
+`auto` or `v2` enables negotiation even if the global switch is off. Invalid
+settings select v1. This setting is independent of the
+[embedded adapters](external-agents.md#experimental-acp-v2).
+
+Linux CI runs the pinned upstream [ACP TCK](https://github.com/agentclientprotocol/acp-tck)
+against the built command and a loopback test runtime. To reproduce it with
+`uvx` installed, run
+`go test -tags e2e,acptck -run '^TestACPServeV2Conformance$' -count=1 -timeout 12m ./e2e`.
+The test uses an isolated home and requires no provider account.
 
 - `session/prompt` acknowledges insertion. Follow `session/update` for the
   user message, assistant output, tool activity and the final idle state.

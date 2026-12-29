@@ -276,8 +276,8 @@ func TestEmbeddedACPExecutableTrustErrorRestoresOnlyOwnedSentinels(t *testing.T)
 
 func TestACPAuthActionsRestoreEmbeddedExecutableTrustErrors(t *testing.T) {
 	// The v1 bridge reports its command error through JSON-RPC error data.
-	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "")
-	t.Setenv(adapterTestProcessOverridesEnv, "")
+	clearProtocolSettings(t)
+	t.Setenv("HECATE_ACP_CODEX_PROTOCOL", "v1")
 	installExecutableTrustCodexFixture(t, "#!/bin/sh\nexit 0\n")
 	manager := NewExecutableTrustManager("runtime-a", NewMemoryExecutableTrustStore())
 	status := manager.InspectAdapter(t.Context(), "codex")
@@ -356,8 +356,7 @@ func (s *denySecondLaunchStore) Get(ctx context.Context, runtimeHostID, adapterI
 }
 
 func TestACPV2AuthLaunchDenial(t *testing.T) {
-	t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "1")
-	t.Setenv(adapterTestProcessOverridesEnv, "")
+	clearProtocolSettings(t)
 	installFakeEmbeddedProviderCLIWithConfig(t, fakeEmbeddedProviderConfig{Command: "codex", AuthStatus: "authenticated"})
 	for _, action := range []string{"login", "logout", "status"} {
 		t.Run(action, func(t *testing.T) {

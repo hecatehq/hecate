@@ -206,6 +206,24 @@ func TestRealACPCLIsSmoke(t *testing.T) {
 			if strings.TrimSpace(fileResult.Output) != testCase.fileToken {
 				t.Fatalf("Run(%s) with file returned unexpected output (%d bytes, stop=%q)", adapterID, len(fileResult.Output), fileResult.StopReason)
 			}
+
+			if adapterID == "claude_code" {
+				// Supply only the persisted binding. The verification word
+				// must come from Claude's own native conversation.
+				if err := manager.Shutdown(t.Context()); err != nil {
+					t.Fatal("could not stop first Claude peer")
+				}
+				manager = NewSessionManager()
+				restored, err := manager.Run(t.Context(), RunRequest{
+					SessionID: sessionID, AdapterID: adapterID, Workspace: workspace,
+					PreviousNativeSessionID: prepared.NativeSessionID,
+					Prompt:                  PromptInput{Text: "Repeat your immediately preceding answer exactly. Do not inspect files or use tools."},
+					Timeout:                 3 * time.Minute, MaxOutputBytes: 64 * 1024,
+				})
+				if err != nil || !restored.SessionResumed || restored.NativeSessionID != prepared.NativeSessionID || strings.TrimSpace(restored.Output) != testCase.fileToken {
+					t.Fatal("Claude conversation did not survive a fresh session manager")
+				}
+			}
 		})
 	}
 }

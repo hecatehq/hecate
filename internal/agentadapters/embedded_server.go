@@ -306,17 +306,17 @@ func (r providerProcessRunner) bindStartCommand(spec adapterprocess.StartSpec) a
 	return spec
 }
 
-func newEmbeddedACPServer(adapter Adapter, runner providerProcessRunner, v2Enabled bool) (embeddedACPServer, error) {
+func newEmbeddedACPServer(adapter Adapter, runner providerProcessRunner, workspace string, opts peerOptions) (embeddedACPServer, error) {
 	version := embeddedAdapterVersion(adapter.ID)
 	switch adapter.ID {
 	case "codex":
-		if v2Enabled {
+		if opts.v2 {
 			return codexadapter.NewProtocolServerWithRunner(version, runner), nil
 		}
 		return codexadapter.NewServerWithRunner(version, runner), nil
 	case "claude_code":
-		if v2Enabled {
-			return claudecodeadapter.NewProtocolServerWithRunner(version, runner), nil
+		if opts.v2 {
+			return claudecodeadapter.NewProtocolServerWithHostSession(version, runner, opts.resumeID, workspace), nil
 		}
 		return claudecodeadapter.NewServerWithRunner(version, runner), nil
 	default:

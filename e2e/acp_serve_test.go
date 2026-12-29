@@ -59,7 +59,7 @@ func TestACPServeV2E2E(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "acp", "serve")
 	cmd.Dir = cwd
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + cwd, "HECATE_EXPERIMENTAL_ACP_V2=1", "HECATE_BASE_URL=" + server.URL, "HECATE_RUNTIME_TOKEN=" + token}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + cwd, "HECATE_BASE_URL=" + server.URL, "HECATE_RUNTIME_TOKEN=" + token}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	input, err := cmd.StdinPipe()
@@ -160,5 +160,51 @@ func TestACPServeV2E2E(t *testing.T) {
 	send(4, "session/delete", map[string]string{"sessionId": id})
 	if next().ID != 4 {
 		t.Fatal("missing delete acknowledgement")
+	}
+}
+
+func TestACPServeProtocolSelection(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/hecate/v1/providers/status" {
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(404)
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"auto_route_ready":true}]}`)
+	}))
+	defer server.Close()
+	bin, err := filepath.Abs(hecateBinary(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name          string
+		env           []string
+		request, want int
+	}{
+		{"v1 client", nil, 1, 1},
+		{"v2 client", nil, 2, 2},
+		{"future client", nil, 3, 2},
+		{"v1 override", []string{"HECATE_ACP_SERVE_PROTOCOL=v1"}, 2, 1},
+		{"legacy override", []string{"HECATE_EXPERIMENTAL_ACP_V2=0"}, 2, 1},
+		{"per-endpoint precedence", []string{"HECATE_EXPERIMENTAL_ACP_V2=0", "HECATE_ACP_SERVE_PROTOCOL=auto"}, 2, 2},
+		{"invalid override", []string{"HECATE_ACP_SERVE_PROTOCOL=unknown"}, 2, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, bin, "acp", "serve")
+			cmd.Dir = t.TempDir()
+			cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + cmd.Dir, "HECATE_BASE_URL=" + server.URL}, tt.env...)
+			cmd.Stdin = strings.NewReader(fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":%d,"info":{"name":"editor","version":"1"}}}`+"\n", tt.request))
+			raw, err := cmd.Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var response struct{ Result struct{ ProtocolVersion int } }
+			if err := json.Unmarshal(raw, &response); err != nil || response.Result.ProtocolVersion != tt.want {
+				t.Fatalf("want v%d, got %s (%v)", tt.want, raw, err)
+			}
+		})
 	}
 }
