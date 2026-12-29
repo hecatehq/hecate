@@ -5318,10 +5318,12 @@ func (a *fakeACPAgent) waitForTerminalOutput(ctx context.Context, sessionID acp.
 }
 
 func fakeVibePermission(id acp.SessionId) (acp.SessionNotification, acp.RequestPermissionRequest) {
-	return acp.SessionNotification{SessionId: id, Update: acp.SessionUpdate{ToolCall: &acp.SessionUpdateToolCall{
+	tool := &acp.SessionUpdateToolCall{
 		SessionUpdate: "tool_call", ToolCallId: "tool-1", Title: "Write README.md", Kind: acp.ToolKindEdit, Status: acp.ToolCallStatusPending,
 		RawInput: testACPJSON(map[string]any{"path": "README.md"}),
-	}}}, acp.RequestPermissionRequest{
+	}
+	notification := acp.SessionNotification{SessionId: id, Update: acp.SessionUpdate{ToolCall: tool}}
+	request := acp.RequestPermissionRequest{
 		SessionId: id, ToolCall: acp.ToolCallUpdate{ToolCallId: "tool-1"},
 		Options: []acp.PermissionOption{
 			{OptionId: "allow_always_permanent", Kind: acp.PermissionOptionKindAllowAlways, Name: "Always"},
@@ -5329,6 +5331,7 @@ func fakeVibePermission(id acp.SessionId) (acp.SessionNotification, acp.RequestP
 			{OptionId: "reject_once", Kind: acp.PermissionOptionKindRejectOnce, Name: "Deny"},
 		},
 	}
+	return notification, request
 }
 
 func fakeACPRequestPermission() acp.RequestPermissionRequest {
