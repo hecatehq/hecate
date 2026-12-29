@@ -1855,6 +1855,7 @@ func TestAgentChatPassesPersistedNativeSessionForResume(t *testing.T) {
 		output:          "first answer",
 		nativeSessionID: "native_persisted_1",
 		sessionStarted:  true,
+		agentInfo:       &agentcontrols.ImplementationInfo{ProtocolVersion: 2},
 	}
 	firstHandler := newTestAPIHandlerWithSettings(logger, []providers.Provider{&fakeProvider{}}, config.Config{}, nil)
 	firstHandler.SetAgentChatStore(store)
@@ -1868,6 +1869,7 @@ func TestAgentChatPassesPersistedNativeSessionForResume(t *testing.T) {
 		nativeSessionID: "native_persisted_1",
 		sessionStarted:  true,
 		sessionResumed:  true,
+		omitAgentInfo:   true,
 	}
 	secondHandler := newTestAPIHandlerWithSettings(logger, []providers.Provider{&fakeProvider{}}, config.Config{}, nil)
 	secondHandler.SetAgentChatStore(store)
@@ -1877,7 +1879,16 @@ func TestAgentChatPassesPersistedNativeSessionForResume(t *testing.T) {
 	if secondRunner.seenPreviousID != "native_persisted_1" {
 		t.Fatalf("previous native session id = %q, want native_persisted_1", secondRunner.seenPreviousID)
 	}
+	if len(updated.Data.Messages) != 4 {
+		t.Fatalf("messages after resume = %d, want four", len(updated.Data.Messages))
+	}
+	if info := updated.Data.Messages[1].AgentInfo; info == nil || info.ProtocolVersion != 2 {
+		t.Fatalf("first reply lost its negotiated protocol: %+v", info)
+	}
 	assistant := updated.Data.Messages[len(updated.Data.Messages)-1]
+	if updated.Data.AgentInfo != nil || assistant.AgentInfo != nil {
+		t.Fatalf("resumed without metadata, got session=%+v reply=%+v", updated.Data.AgentInfo, assistant.AgentInfo)
+	}
 	if !agentChatActivitiesContain(assistant.Activities, "resumed") {
 		t.Fatalf("resumed activity missing: %#v", assistant.Activities)
 	}
@@ -4631,6 +4642,7 @@ type fakeAgentChatRunner struct {
 	sessionResumed           bool
 	sessionRecovery          string
 	agentInfo                *agentcontrols.ImplementationInfo
+	omitAgentInfo            bool
 	stopReason               string
 	seenPreviousID           string
 	usage                    agentadapters.Usage
@@ -4782,6 +4794,9 @@ func (r *fakeAgentChatRunner) result(req agentadapters.RunRequest, output string
 }
 
 func (r *fakeAgentChatRunner) agentInfoResult() *agentcontrols.ImplementationInfo {
+	if r.omitAgentInfo {
+		return nil
+	}
 	if r.agentInfo != nil {
 		out := *r.agentInfo
 		return &out

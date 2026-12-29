@@ -1237,8 +1237,8 @@ func runStoreAgentInfoRoundTrip(t *testing.T, store Store) {
 			break
 		}
 	}
-	if appended.AgentInfo == nil || appended.AgentInfo.Name != "codex-acp-adapter" || appended.AgentInfo.ProtocolVersion != 2 {
-		t.Fatalf("hydrated message agent info = %#v, want session metadata", appended.AgentInfo)
+	if appended.AgentInfo == nil || appended.AgentInfo.Name != "codex-acp-adapter" || appended.AgentInfo.ProtocolVersion != 0 {
+		t.Fatalf("hydrated message agent info = %#v, want implementation only", appended.AgentInfo)
 	}
 
 	if _, err := store.UpdateMessage(ctx, "chat_agent_info", "msg_agent_info", func(message *Message) {
@@ -1274,6 +1274,25 @@ func runStoreAgentInfoRoundTrip(t *testing.T, store Store) {
 	}
 	if info := last.Messages[0].AgentInfo; info == nil || info.ProtocolVersion != 1 || info.Name != "" {
 		t.Fatalf("protocol-only message agent info = %+v", info)
+	}
+
+	// A later handshake must not give an old reply a protocol on reload.
+	if _, err := store.UpdateMessage(ctx, created.ID, appended.ID, func(message *Message) {
+		message.AgentInfo = nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpdateSession(ctx, created.ID, func(session *Session) {
+		session.AgentInfo = &agentcontrols.ImplementationInfo{ProtocolVersion: 2}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, ok, err := store.Get(ctx, created.ID)
+	if err != nil || !ok || len(reloaded.Messages) != 1 {
+		t.Fatalf("Get after reconnect: ok=%v err=%v", ok, err)
+	}
+	if info := reloaded.Messages[0].AgentInfo; info != nil {
+		t.Fatalf("old message inherited handshake metadata: %+v", info)
 	}
 }
 

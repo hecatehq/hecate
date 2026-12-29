@@ -1775,7 +1775,9 @@ func (h *Handler) handleCreateExternalAgentChatMessage(w http.ResponseWriter, r 
 		}
 		return
 	}
-	if result.DriverKind != "" || result.NativeSessionID != "" || result.AgentInfo != nil || result.ConfigOptions != nil || result.AvailableCommandsKnown {
+	// A new peer replaces the previous handshake even if it reported no metadata.
+	replaceAgentInfo := result.AgentInfo != nil || result.SessionStarted || result.SessionResumed
+	if result.DriverKind != "" || result.NativeSessionID != "" || replaceAgentInfo || result.ConfigOptions != nil || result.AvailableCommandsKnown {
 		updated, err = settlementTurn.updateSession(terminalCtx, func(item *chat.Session) {
 			if result.DriverKind != "" {
 				item.DriverKind = result.DriverKind
@@ -1783,7 +1785,7 @@ func (h *Handler) handleCreateExternalAgentChatMessage(w http.ResponseWriter, r 
 			if result.NativeSessionID != "" {
 				item.NativeSessionID = result.NativeSessionID
 			}
-			if result.AgentInfo != nil {
+			if replaceAgentInfo {
 				item.AgentInfo = result.AgentInfo
 			}
 			if result.ConfigOptions != nil {
