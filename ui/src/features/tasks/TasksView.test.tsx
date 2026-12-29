@@ -17,6 +17,7 @@ import {
   getTaskScheduleOccurrences,
   getTaskSchedules,
   getTasks,
+  resolveTaskApproval,
   resumeTaskRun,
   retryTaskRun,
   startTask,
@@ -54,6 +55,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
     getAgentPresets: vi.fn(async () => ({ object: "agent_presets", data: [] })),
     createTask: vi.fn(),
     deleteTask: vi.fn(),
+    resolveTaskApproval: vi.fn(),
     resumeTaskRun: vi.fn(),
     retryTaskRun: vi.fn(),
     startTask: vi.fn(),
@@ -112,6 +114,7 @@ afterEach(() => {
   vi.mocked(getTaskRuns).mockReset();
   vi.mocked(getTaskRuns).mockResolvedValue({ object: "list", data: [] });
   vi.mocked(getTaskApprovals).mockReset();
+  vi.mocked(resolveTaskApproval).mockReset();
   vi.mocked(getTaskApprovals).mockResolvedValue({ object: "list", data: [] });
   vi.mocked(getTaskRunSteps).mockReset();
   vi.mocked(getTaskRunSteps).mockResolvedValue({ object: "list", data: [] });
@@ -1798,6 +1801,132 @@ describe("TasksView selected task", () => {
     expect(selectProject).not.toHaveBeenCalled();
     expect(getTaskRuns).not.toHaveBeenCalled();
   });
+
+  it.each(["success", "failure"])(
+    "keeps a late decision %s off a newer Inbox target",
+    async (result) => {
+      const first = { ...task, status: "awaiting_approval" };
+      const next = { ...first, id: "task_2", latest_run_id: "run_2", title: "Next task" };
+      const decision = deferred<void>();
+      const addressed = deferred<Awaited<ReturnType<typeof getTask>>>();
+      vi.mocked(resolveTaskApproval).mockReturnValue(decision.promise);
+      vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [first, next] });
+      vi.mocked(getTask)
+        .mockResolvedValueOnce({ object: "task", data: first })
+        .mockReturnValue(addressed.promise);
+      vi.mocked(getTaskRuns).mockImplementation(async (taskID) => ({
+        object: "list",
+        data: [
+          {
+            ...run,
+            task_id: taskID,
+            id: taskID === first.id ? run.id : "run_2",
+            status: first.status,
+          },
+        ],
+      }));
+      vi.mocked(getTaskApprovals).mockImplementation(async (taskID) => ({
+        object: "list",
+        data: [
+          {
+            task_id: taskID,
+            id: "approval_" + taskID,
+            run_id: taskID === first.id ? run.id : "run_2",
+            kind: "shell_command",
+            status: "pending",
+            reason: "Review " + taskID,
+          },
+        ],
+      }));
+      vi.mocked(streamTaskRun).mockReturnValue(deferred<void>().promise);
+      const runtime = {
+        state: createRuntimeConsoleFixture({ session: localSession }),
+        actions: createRuntimeConsoleActions(),
+      };
+      function viewFor(owner: TaskRecord, nonce: number) {
+        const request = {
+          taskID: owner.id,
+          runID: owner.latest_run_id,
+          nonce,
+          approvalID: "approval_" + owner.id,
+        };
+        return withRuntimeConsole(
+          <TasksView focusRequest={request} focusIntent={request} />,
+          runtime,
+        );
+      }
+      const view = render(viewFor(first, 1));
+      fireEvent.click(await screen.findByRole("button", { name: /Approve and resume/ }));
+      expect(resolveTaskApproval).toHaveBeenCalledExactlyOnceWith(
+        first.id,
+        "approval_" + first.id,
+        { decision: "approve" },
+      );
+      view.rerender(viewFor(next, 2));
+      expect(getTask).toHaveBeenLastCalledWith(next.id);
+      await act(async () => {
+        if (result === "success") decision.resolve();
+        else decision.reject(new Error("failure from first"));
+      });
+      expect(getTaskRuns).toHaveBeenCalledExactlyOnceWith(first.id);
+      expect(screen.queryByText(/failure from first|Approved\./)).toBeNull();
+      await act(async () => addressed.resolve({ object: "task", data: next }));
+      expect(await screen.findByText("Review task_2")).toBeVisible();
+      expect(screen.getByRole("group", { name: "Shell execution" })).toHaveFocus();
+    },
+  );
+
+  it.each(["resolved", "wrong task", "wrong run", "missing run", "finished run", "missing task"])(
+    "never substitutes another approval for an Inbox target (%s)",
+    async (stale) => {
+      if (stale === "missing task") vi.mocked(getTask).mockRejectedValue(new ApiError("gone", 404));
+      const pending = {
+        id: "requested",
+        kind: "file_write",
+        task_id: task.id,
+        run_id: run.id,
+        status: "pending",
+      };
+      vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [task] });
+      vi.mocked(getTaskRuns).mockResolvedValue({
+        object: "list",
+        data: [
+          {
+            ...run,
+            id: stale === "missing run" ? "another" : run.id,
+            status: stale === "finished run" ? "completed" : "awaiting_approval",
+          },
+        ],
+      });
+      vi.mocked(getTaskApprovals).mockResolvedValue({
+        object: "list",
+        data: [
+          { ...pending, id: "different" },
+          {
+            ...pending,
+            task_id: stale === "wrong task" ? "another" : task.id,
+            run_id: stale === "wrong run" ? "another" : run.id,
+            status: stale === "resolved" ? "approved" : "pending",
+          },
+        ],
+      });
+      const onSelectionChange = vi.fn();
+      const state = createRuntimeConsoleFixture({ session: localSession });
+      render(
+        withRuntimeConsole(
+          <TasksView
+            focusRequest={{ taskID: task.id, runID: run.id, nonce: 12, approvalID: pending.id }}
+            onSelectionChange={onSelectionChange}
+          />,
+          { state, actions: createRuntimeConsoleActions() },
+        ),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(/no longer pending/);
+      expect(onSelectionChange).not.toHaveBeenCalled();
+      expect(getTaskRunSteps).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: /Approve and resume/ })).toBeNull();
+    },
+  );
 
   it("replaces a stale routed Run with the Task's latest available Run", async () => {
     vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [task] });

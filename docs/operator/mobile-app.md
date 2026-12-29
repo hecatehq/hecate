@@ -36,6 +36,11 @@ for conversations, **Projects** for shared work and **Tasks** for runs.
 stays at the top for approvals. Wider browser windows show the full navigation
 on the left. **Instances** belongs to the mobile app only.
 
+Tap a request in **Inbox** to review it. Hecate closes any covering task
+list or conversation panel and shows the requested action. Closing the
+coding agent's dialog leaves the decision for later. **Cancel approval**
+ends the request.
+
 In **Tasks**, open **All tasks** next to **New task** to filter the list.
 **Needs attention** shows failed tasks and pending approvals. **Scheduled**
 includes paused schedules. **Conversations** shows tasks started from

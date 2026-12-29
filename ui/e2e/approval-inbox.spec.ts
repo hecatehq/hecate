@@ -71,7 +71,7 @@ async function setupGoal(page: Page, review = false) {
   const trigger = page.getByRole("button", { name: "Waiting for you · 1" });
   const dialog = page.getByRole("dialog", { name: "Inbox" });
   const openGoal = dialog.getByRole("button", {
-    name: /^Athena · Goal (needs input|ready for review) · E2E workspace · Chat/,
+    name: /^Athena · Goal (needs input|ready for review) · E2E workspace · Agent work/,
   });
   const summary = page.locator("summary").filter({ hasText: "Goal · @Athena" });
   return {
@@ -227,7 +227,7 @@ for (const run of [false, true]) {
     await dialog.getByRole("button", { name: /Show hidden/ }).click();
     await dialog
       .getByRole("button", {
-        name: /^Athena · Responsibility .*project-unknown · Task · Check builds/,
+        name: /^Athena · Responsibility .*Project · Check builds/,
       })
       .click();
     await expect(page).toHaveURL(run ? /task=scheduled&run=r1/ : /task=scheduled$/);
@@ -602,7 +602,15 @@ test("rejoining the project does not authorize a follow-up to an old report", as
   expect(gateway.chatMessagePayloads).toHaveLength(0);
 });
 
-test("review a native decision from the global inbox", async ({ page }) => {
+test("the phone inbox focuses the exact pending task request even from the task index", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/approvals"))
+      writes.push(request.url());
+  });
   const task = {
     id: "task-a",
     title: "Compile changes",
@@ -626,6 +634,8 @@ test("review a native decision from the global inbox", async ({ page }) => {
     created_at: new Date().toISOString(),
     reason: "Confirm the build",
   };
+  const other = { ...approval, id: "another", reason: "Check dependencies" };
+  let pending = [other, approval];
   await page.route(/\/hecate\/v1\/task(s|-schedules)\b/, (route) => {
     const path = new URL(route.request().url()).pathname;
     const data = path.endsWith("/tasks")
@@ -635,7 +645,7 @@ test("review a native decision from the global inbox", async ({ page }) => {
         : path.endsWith("/runs")
           ? [run]
           : path.endsWith("/approvals")
-            ? [approval]
+            ? pending
             : [];
     return route.fulfill({ json: { object: "list", data } });
   });
@@ -652,12 +662,32 @@ test("review a native decision from the global inbox", async ({ page }) => {
   await page.getByRole("button", { name: "Waiting for you · 1" }).click();
   await page.getByRole("button", { name: /Task · shell command/i }).click();
   await expect(page).toHaveURL(/task=task-a&run=run-b/);
-  await expect(page.getByRole("button", { name: /Approve and resume/ })).toBeVisible();
+  const target = page
+    .getByRole("group", { name: "Shell execution" })
+    .filter({ hasText: approval.reason });
+  await expect(target).toBeFocused();
+  await expect(target.getByRole("button", { name: /Approve and resume/ })).toBeVisible();
+  await page.getByRole("button", { name: "Back to tasks" }).click();
+  await page.getByRole("button", { name: "Waiting for you · 1" }).click();
+  await page.getByRole("button", { name: /Task · shell command/i }).click();
+  await expect(target).toBeFocused();
+  pending = [other];
+  await page.getByRole("button", { name: "Waiting for you · 1" }).click();
+  await page.getByRole("button", { name: /Task · shell command/i }).click();
+  await expect(page.getByText(/no longer pending/)).toBeVisible();
+  await expect(page.getByText(other.reason)).toHaveCount(0);
+  expect(writes).toEqual([]);
 });
 
-test("reviewing an external permission opens its Chat and preserves the active session on repeat", async ({
+test("reviewing an external permission on a phone opens its exact dialog even from the sidebar", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/approvals"))
+      writes.push(request.url());
+  });
   const session = {
     id: "session-1",
     title: "Agent work",
@@ -670,7 +700,20 @@ test("reviewing an external permission opens its Chat and preserves the active s
     session_id: session.id,
     adapter_id: session.agent_id,
     created_at: new Date().toISOString(),
+    tool_kind: "file_write",
+    tool_name: "Write release notes",
+    status: "pending",
+    acp_options: [{ option_id: "allow_once", kind: "allow_once", name: "Allow once" }],
+    scope_choices: ["once"],
+    expires_at: new Date(Date.now() + 300000).toISOString(),
   };
+  const others = ["first", "second"].map((id) => ({
+    ...permission,
+    id,
+    tool_name: "Other request",
+  }));
+  const pending = [...others, permission];
+  let live = true;
   await page.route("/hecate/v1/chat/sessions", (route) =>
     route.fulfill({ json: { object: "chat_sessions", data: [session] } }),
   );
@@ -681,35 +724,63 @@ test("reviewing an external permission opens its Chat and preserves the active s
     route.fulfill({
       json: {
         object: "list",
-        data: [
-          {
-            ...permission,
-            tool_kind: "fs",
-            tool_name: "write_file",
-            status: "pending",
-            expires_at: new Date(Date.now() + 300000).toISOString(),
-          },
-        ],
+        data: pending,
       },
     }),
+  );
+  await page.route("/hecate/v1/chat/sessions/session-1/approvals/permission", (route) =>
+    route.fulfill({ json: { object: "chat_approval", data: permission } }),
   );
   await page.route("/hecate/v1/approvals/pending", (route) =>
     route.fulfill({
       json: {
         object: "pending_approvals",
-        data: [{ ...permission, source: "external_agent", kind: "fs" }],
+        data: live
+          ? [
+              {
+                id: permission.id,
+                adapter_id: permission.adapter_id,
+                session_id: permission.session_id,
+                created_at: permission.created_at,
+                source: "external_agent",
+                kind: permission.tool_kind,
+              },
+            ]
+          : [],
         has_more: false,
       },
     }),
   );
   await page.goto("/tasks");
-  for (let i = 0; i < 2; i++) {
+  const modal = page.getByRole("dialog", { name: "Agent approval" });
+  async function review(expire = false) {
     await page.getByRole("button", { name: "Waiting for you · 1" }).click();
+    await expect(
+      page.getByRole("dialog").getByRole("button", { name: /file write.*Agent work/ }),
+    ).toBeVisible();
+    if (expire) live = false;
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: /session-1/ })
+      .getByRole("button", { name: /file write.*Agent work/ })
       .click();
-    await expect(page).toHaveURL(/teammates\?chat=session-1/);
-    await expect(page.getByTestId("agent-approval-banner-review")).toBeVisible();
   }
+  for (const panel of [null, "Open teammates sidebar", "Chat settings"]) {
+    if (panel) await page.getByRole("button", { name: panel }).click();
+    await review();
+    await expect(page).toHaveURL(/teammates\?chat=session-1/);
+    await expect(modal.getByText(/Write release notes/)).toBeVisible();
+    await expect(modal.getByText(/Other request/)).toHaveCount(0);
+    await expect(modal).not.toContainText(/ACP|allow_once|claude_code/i);
+    if (!panel) await page.keyboard.press("Escape");
+    else if (panel === "Chat settings")
+      await page.locator(".dialog-backdrop").click({ position: { x: 4, y: 4 } });
+    else await modal.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(modal).toHaveCount(0);
+    await expect(page.getByTestId("agent-approval-banner-review").first()).toBeVisible();
+  }
+  // The session store can still contain a pending record with no live waiter.
+  await review(true);
+  await expect(page.getByText(/no longer pending/)).toBeVisible();
+  await expect(modal).toHaveCount(0);
+  expect(writes).toEqual([]);
 });

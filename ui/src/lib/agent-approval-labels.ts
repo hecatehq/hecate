@@ -51,7 +51,7 @@ export function agentApprovalScopeDescription(scope: string, toolKind?: string):
   const requestKind = agentApprovalToolKindLabel(toolKind);
   switch (scope) {
     case "once":
-      return "Only this pending request will use the selected ACP option.";
+      return "Only this pending request will use your choice.";
     case "session":
       return `Matching ${requestKind} requests in this coding agent chat session can reuse this decision.`;
     case "workspace_tool":

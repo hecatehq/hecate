@@ -793,6 +793,10 @@ textarea {
   min-height: 44px;
 }
 
+.task-approval-request:focus {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+}
 .task-list-actions {
   display: flex;
   flex-wrap: wrap;

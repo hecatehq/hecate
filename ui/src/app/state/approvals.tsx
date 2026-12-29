@@ -63,7 +63,11 @@ export type ApprovalsActions = {
   upsertPending: (event: PendingAgentApproval) => void;
   removePending: (sessionID: string, approvalID: string) => void;
   invalidatePendingForSession: (sessionID: string) => void;
-  refetchPending: (sessionID: string, isCurrent?: () => boolean) => Promise<void>;
+  refetchPending: (
+    sessionID: string,
+    isCurrent?: () => boolean,
+    onSnapshot?: (rows: PendingAgentApproval[]) => void,
+  ) => Promise<void>;
   // Request API — return Results so callers can wire notice/UI
   // feedback without the slice importing them.
   getApproval: (sessionID: string, approvalID: string) => Promise<GetApprovalResult>;
@@ -205,7 +209,11 @@ export function ApprovalsProvider({
   );
 
   const refetchPending = useCallback(
-    async (sessionID: string, isCurrent: () => boolean = () => true) => {
+    async (
+      sessionID: string,
+      isCurrent: () => boolean = () => true,
+      onSnapshot?: (rows: PendingAgentApproval[]) => void,
+    ) => {
       if (!sessionID || !isCurrent()) return;
       const startedAtVersion = versionBySessionID.current.get(sessionID) ?? 0;
       try {
@@ -218,8 +226,11 @@ export function ApprovalsProvider({
           // the session lifecycle.
           return;
         }
-        const rows = (result.data ?? []).map(approvalRecordToPending);
+        const rows = (result.data ?? [])
+          .filter((row) => row.session_id === sessionID && row.status === "pending")
+          .map(approvalRecordToPending);
         dispatch({ type: "pending/setForSession", sessionID, rows });
+        onSnapshot?.(rows);
       } catch {
         // Banner is best-effort; failure here just means the
         // operator doesn't see the catch-up state until the next

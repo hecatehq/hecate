@@ -24,6 +24,7 @@ import {
   draftChatProjectAssistant,
   getChatSession,
   getDictationOptions,
+  getPendingApprovals,
   getProjectRoster,
   getTaskRunArtifact,
   getTeammateMemory,
@@ -74,6 +75,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
     createChatMessage: vi.fn(),
     streamChatSession: vi.fn(async () => undefined),
     getChatSession: vi.fn(),
+    getPendingApprovals: vi.fn(),
     getProjectRoster: vi.fn(),
     getTeammateMemory: vi.fn(),
     getTeammateOutcomes: vi.fn(),
@@ -12449,6 +12451,72 @@ describe("ChatView agent approvals", () => {
     await user.click(reviews[0]!);
     // The modal mounts and asks for the full row.
     expect(getChatApproval).toHaveBeenCalledWith(sessionID, "ap-1");
+  });
+
+  it("keeps a later banner choice when a slow Inbox lookup returns", async () => {
+    let finish!: (value: Awaited<ReturnType<typeof getPendingApprovals>>) => void;
+    vi.mocked(getPendingApprovals).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = {
+      session_id: "agent-chat",
+      adapter_id: "claude_code",
+      tool_kind: "file_write",
+      created_at: "2026-04-21T10:00:00Z",
+      expires_at: "2026-04-21T10:05:00Z",
+    };
+    const getChatApproval = vi.fn(async (_sessionID: string, id: string) => ({
+      ...pending,
+      id,
+      tool_name: id,
+      status: "pending",
+      acp_options: [],
+    }));
+    const { state, actions } = setup(
+      {
+        chatTarget: "external_agent",
+        agentAdapterID: pending.adapter_id,
+        activeChatSessionID: pending.session_id,
+        pendingApprovalsBySessionID: new Map([
+          [
+            pending.session_id,
+            ["earlier", "later"].map((approval_id) => ({ ...pending, approval_id })),
+          ],
+        ]),
+      },
+      { getChatApproval },
+    );
+    const request = {
+      chatID: pending.session_id,
+      messageID: "",
+      nonce: 23,
+      approval: { id: "earlier", adapterID: pending.adapter_id },
+    };
+    const handled = vi.fn();
+    render(
+      withRuntimeConsole(<ChatView focusRequest={request} onFocusRequestHandled={handled} />, {
+        state,
+        actions,
+      }),
+    );
+    const [signal] = vi.mocked(getPendingApprovals).mock.calls.at(-1)!;
+    expect(signal.aborted).toBe(false);
+    fireEvent.click(screen.getAllByTestId("agent-approval-banner-review")[1]!);
+    expect(await within(screen.getByRole("dialog")).findByText(/later/)).toBeVisible();
+    expect(handled).toHaveBeenCalledExactlyOnceWith(request.nonce);
+    expect(signal.aborted).toBe(true);
+    await act(async () =>
+      finish({
+        object: "pending_approvals",
+        has_more: false,
+        data: [{ ...pending, id: "earlier", kind: pending.tool_kind, source: "external_agent" }],
+      }),
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent(/later/);
+    expect(getChatApproval).toHaveBeenCalledExactlyOnceWith(pending.session_id, "later");
   });
 
   it("keeps an external approval modal bound to its originating chat", async () => {
