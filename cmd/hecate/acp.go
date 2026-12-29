@@ -24,7 +24,7 @@ import (
 //   - HECATE_BASE_URL       — local Hecate runtime URL
 //     (default: http://127.0.0.1:8765)
 //   - HECATE_RUNTIME_TOKEN  — optional native runtime API token
-//   - HECATE_ACP_SERVE_PROTOCOL — auto (negotiate v1 or v2) or v1
+//   - HECATE_ACP_SERVE_PROTOCOL — auto or v2 to negotiate, v1 to limit to v1
 //   - HECATE_EXPERIMENTAL_ACP_V2 — legacy switch when the above is unset
 //
 // The ACP bridge accepts only literal loopback base URLs. Editor workspaces
