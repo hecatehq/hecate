@@ -154,6 +154,12 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   provider, and require a model for the resulting provider. Explain that
   standalone Tasks freeze the policy at creation and do
   not activate Project memory, context sources, preset-named skills, or Cairnline state.
+- Personal **New teammate** drafts start with the job. Show the exact
+  configured cloud or local provider, a tool-capable model and access before
+  saving. Keep the chosen pair stable if the catalog changes. Use one
+  `POST /teammates` with `job`, freeze the draft on uncertain delivery and
+  retry with the same request ID. Keep saved profiles, directory-only creation
+  and edits separate. A description never becomes model instructions.
 - Explicit workspace skill selection uses `WorkspaceSkillPicker` for standard
   native agent-loop Tasks. Existing non-teammate sessions can show frozen
   metadata. Keep skill selection out of teammate creation. Inspection

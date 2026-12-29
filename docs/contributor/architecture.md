@@ -187,6 +187,9 @@ flowchart LR
     App -->|personal| Builtin["Built-in Hecate"]
     App -->|named ID| Directory["projectruntime directory"]
     Directory -->|optional preset ID| Policy["Chat Work policy"]
+    Operator -->|new instructions and model| Job["projectapp · atomic create"]
+    Job -->|identity and retry receipt| Directory
+    Job -->|read-only review preset| Policy
     Policy -->|verify revision| App
     App -->|freeze contact and optional policy| Session["chat.Session"]
     Session -->|tools required| Task["Chat-origin Task"]

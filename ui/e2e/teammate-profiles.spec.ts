@@ -216,6 +216,7 @@ test("refresh the directory instead of duplicating a teammate after an uncertain
   await search.fill("Athena");
   await page.getByRole("button", { name: "New teammate", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New teammate" });
+  await dialog.getByRole("button", { name: /Use a saved profile/ }).click();
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Hermes");
   const save = dialog.getByRole("button", { name: "Create teammate" });
   await save.click();

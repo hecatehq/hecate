@@ -153,6 +153,7 @@ import type {
   TeammateMemoryResponse,
   TeammateOutcomeTarget,
   TeammateOutcomesResponse,
+  CreateTeammatePayload,
   TeammatePayload,
   TeammateRecallResponse,
   TeammateResponse,
@@ -924,7 +925,7 @@ export function confirmTeammateMemory(
   });
 }
 
-export function createTeammate(payload: TeammatePayload): Promise<TeammateResponse> {
+export function createTeammate(payload: CreateTeammatePayload): Promise<TeammateResponse> {
   return fetchJSON(`${HECATE_API}/teammates`, { method: "POST", body: payload });
 }
 

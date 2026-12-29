@@ -65,6 +65,25 @@ Expand work history or private memory to review experience in the selected
 scope. Saving a lesson doesn't send a message or approve its use in a turn.
 Review recall separately in the composer.
 
+### Create a teammate from instructions
+
+1. Under **No project**, choose **New teammate**. Describe the job, for
+   example “Compare release notes with merged changes and flag omissions.”
+2. Give the teammate a name and check the connection and model. If none
+   appears, add a cloud or local model that supports tools in **Connections**.
+   A coding agent can power Hecate directly. Named teammates use native models.
+3. Choose **Create teammate**. Saving starts no work. If the response is
+   lost, **Retry save** checks the same request without creating duplicates.
+
+Hecate saves the instructions and model defaults in a new read-only Work
+policy. Tool calls need approval. Browser access and tool network access
+are off. Open **Settings → Work policies** to change instructions later.
+Start a new personal conversation to use the changes.
+
+To reuse an existing policy or just save a name and description, choose
+**Use a saved profile or set up later**. The description helps you find
+the teammate. Only policy instructions guide the model.
+
 ### Reuse files in a new conversation
 
 To pick up yesterday's draft without carrying over the discussion:

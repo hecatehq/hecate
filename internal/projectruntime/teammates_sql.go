@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hecatehq/hecate/internal/agentprofiles"
 	"github.com/hecatehq/hecate/internal/storage"
 )
 
@@ -33,6 +34,14 @@ CREATE TABLE IF NOT EXISTS %s (
 		if _, err := s.client.DB().ExecContext(ctx, "ALTER TABLE "+s.teammatesTable+" ADD COLUMN agent_preset_id TEXT NOT NULL DEFAULT ''"); err != nil {
 			return err
 		}
+	}
+	// Receipts deliberately outlive their teammate and carry no instruction text.
+	if _, err := s.client.DB().ExecContext(ctx, `CREATE TABLE IF NOT EXISTS `+s.jobReceiptsTable+` (
+		request_id TEXT PRIMARY KEY NOT NULL,
+		teammate_id TEXT NOT NULL,
+		digest TEXT NOT NULL
+	)`); err != nil {
+		return err
 	}
 	// The FK arbitrates concurrent directory deletion and roster additions.
 	// Project and role IDs instead refer to the separate Cairnline authority.
@@ -158,7 +167,13 @@ func (s *SQLiteStore) CreateTeammate(ctx context.Context, t Teammate) (Teammate,
 	if err != nil {
 		return Teammate{}, err
 	}
-	row := s.client.DB().QueryRowContext(ctx, `INSERT INTO `+s.teammatesTable+` (`+teammateColumns+`)
+	return s.insertTeammate(ctx, s.client.DB(), t)
+}
+
+func (s *SQLiteStore) insertTeammate(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, t Teammate) (Teammate, error) {
+	row := db.QueryRowContext(ctx, `INSERT INTO `+s.teammatesTable+` (`+teammateColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING `+teammateColumns,
 		t.ID, t.Name, t.Description, t.AgentPresetID, storage.TimestampValue(s.client, t.CreatedAt), storage.TimestampValue(s.client, t.UpdatedAt))
 	stored, err := scanTeammate(row)
@@ -166,6 +181,45 @@ func (s *SQLiteStore) CreateTeammate(ctx context.Context, t Teammate) (Teammate,
 		return Teammate{}, ErrInvalid
 	}
 	return stored, err
+}
+
+func (s *SQLiteStore) CreateTeammateWithPolicy(ctx context.Context, t Teammate, key string, policy agentprofiles.Profile, policies agentprofiles.Store) (Teammate, error) {
+	profiles, ok := policies.(*agentprofiles.SQLiteStore)
+	t, err := normalizeTeammate(t)
+	if err != nil || !ok || key == "" || t.AgentPresetID != policy.ID {
+		return Teammate{}, ErrInvalid
+	}
+	tx, err := s.client.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return Teammate{}, err
+	}
+	defer tx.Rollback()
+	digest := teammateJobDigest(t, policy)
+	res, err := tx.ExecContext(ctx, `INSERT INTO `+s.jobReceiptsTable+` (request_id, teammate_id, digest)
+		VALUES (?, ?, ?) ON CONFLICT(request_id) DO NOTHING`, key, t.ID, digest)
+	if err != nil {
+		return Teammate{}, err
+	}
+	inserted, err := res.RowsAffected()
+	if err != nil {
+		return Teammate{}, err
+	}
+	if inserted == 0 {
+		stored, err := scanTeammate(tx.QueryRowContext(ctx, "SELECT "+teammateColumns+" FROM "+s.teammatesTable+
+			" WHERE id = (SELECT teammate_id FROM "+s.jobReceiptsTable+" WHERE request_id = ? AND digest = ?)", key, digest))
+		if errors.Is(err, sql.ErrNoRows) {
+			return Teammate{}, ErrTeammateJobChanged
+		}
+		return stored, err
+	}
+	stored, err := s.insertTeammate(ctx, tx, t)
+	if err != nil {
+		return Teammate{}, err
+	}
+	if err := profiles.InsertNew(ctx, s.client, tx, policy); err != nil {
+		return Teammate{}, err
+	}
+	return stored, tx.Commit()
 }
 
 func (s *SQLiteStore) UpdateTeammate(ctx context.Context, t Teammate) (Teammate, error) {

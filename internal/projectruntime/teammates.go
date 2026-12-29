@@ -4,18 +4,23 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/hecatehq/hecate/internal/agentprofiles"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
 var (
-	ErrTeammateInUse = errors.New("teammate belongs to a project roster")
-	ErrRosterChanged = errors.New("project roster membership changed")
+	ErrTeammateJobChanged = errors.New("teammate or work policy changed after creation")
+	ErrTeammateInUse      = errors.New("teammate belongs to a project roster")
+	ErrRosterChanged      = errors.New("project roster membership changed")
 )
 
 // Teammates are runtime-local identities. Membership references a portable
@@ -69,6 +74,8 @@ type TeammateStore interface {
 	GetTeammate(ctx context.Context, id string) (Teammate, bool, error)
 	ListTeammates(ctx context.Context) ([]Teammate, error)
 	CreateTeammate(ctx context.Context, teammate Teammate) (Teammate, error)
+	// A repeated key returns the original live identity without replacing either record.
+	CreateTeammateWithPolicy(ctx context.Context, teammate Teammate, key string, policy agentprofiles.Profile, policies agentprofiles.Store) (Teammate, error)
 	// Directory edits preserve the current binding even if the caller has a stale copy.
 	UpdateTeammate(ctx context.Context, teammate Teammate) (Teammate, error)
 	// UpdateTeammateWithPreset also replaces the binding; an empty ID clears it.
@@ -191,6 +198,47 @@ func (s *MemoryStore) CreateTeammate(_ context.Context, t Teammate) (Teammate, e
 	if _, ok := s.teammates[t.ID]; ok {
 		return Teammate{}, ErrInvalid
 	}
+	s.teammates[t.ID] = t
+	return t, nil
+}
+
+// Retain the original request fingerprint even after deletion. A delayed
+// retry must neither recreate the teammate nor duplicate its Work policy.
+type teammateJobReceipt struct {
+	teammateID string
+	digest     string
+}
+
+func teammateJobDigest(t Teammate, policy agentprofiles.Profile) string {
+	body, _ := json.Marshal([]string{t.Name, t.Description, policy.Instructions, policy.ProviderHint, policy.ModelHint})
+	return fmt.Sprintf("%x", sha256.Sum256(body))
+}
+
+func (s *MemoryStore) CreateTeammateWithPolicy(_ context.Context, t Teammate, key string, policy agentprofiles.Profile, policies agentprofiles.Store) (Teammate, error) {
+	profiles, ok := policies.(*agentprofiles.MemoryStore)
+	t, err := normalizeTeammate(t)
+	if err != nil || !ok || key == "" || t.AgentPresetID != policy.ID {
+		return Teammate{}, ErrInvalid
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	digest := teammateJobDigest(t, policy)
+	if receipt, ok := s.jobReceipts[key]; ok {
+		existing, live := s.teammates[receipt.teammateID]
+		if !live || digest != receipt.digest {
+			return Teammate{}, ErrTeammateJobChanged
+		}
+		return existing, nil
+	}
+	if _, ok := s.teammates[t.ID]; ok {
+		return Teammate{}, ErrInvalid
+	}
+	// The directory lock prevents observation of a partial binding. All
+	// fallible work must finish before the policy becomes visible.
+	if err := profiles.InsertNew(policy); err != nil {
+		return Teammate{}, err
+	}
+	s.jobReceipts[key] = teammateJobReceipt{teammateID: t.ID, digest: digest}
 	s.teammates[t.ID] = t
 	return t, nil
 }

@@ -200,6 +200,11 @@ own text. Route recovery by typed failure evidence.
   the cleanup helper back to HTTP or claim success from partial fencing. A
   future quiescer must close admission, drain and generation-fence delayed
   writers, run cleanup, advance its epoch, and reopen.
+- **Create a teammate with instructions atomically.** `projectapp.TeammateJob`
+  builds a restricted native Chat policy. Persist it alongside the directory
+  entry and a private receipt that survives deletion. Preserve existing
+  policies and recheck the effective execution revision on replay. A save
+  never calls a provider, starts a conversation or changes a project roster.
 - **Resolve standalone Work policies in `taskapp`.** An explicit
   `agent_preset_id` is valid only for a standard native `agent_loop` with a
   `hecate_task` / `any` preset. Resolve and freeze it during Task creation:
