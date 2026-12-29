@@ -4840,16 +4840,9 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
   }
 
   async function getChatWorkspaceDiff(sessionID: string): Promise<ChatWorkspaceDiffRecord | null> {
-    try {
-      const payload = await getChatWorkspaceDiffRequest(sessionID);
-      return payload.data;
-    } catch (error) {
-      params.setNoticeMessage(
-        "error",
-        error instanceof Error ? error.message : "Failed to load current workspace diff.",
-      );
-      return null;
-    }
+    // Review owns read failures so a stale request cannot notify a different workspace.
+    const payload = await getChatWorkspaceDiffRequest(sessionID);
+    return payload.data;
   }
 
   async function getChatWorkspaceFiles(

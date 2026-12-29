@@ -398,7 +398,9 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   staging/unstaging, Gitlink/submodule discard, conflict resolution,
   side-by-side hunks, and artifact history are not part of this surface yet.
   **Review** needs a Git checkout and Git available to Hecate. For a plain
-  folder, use **Files** to browse the workspace.
+  folder, use **Files** to browse the workspace. Recovery instructions stay
+  in **Review** when you switch to **Files** and back. After fixing the
+  problem, select **Refresh** in **Review** to check again.
   If the runtime's temporary directory is inside the Git checkout, **Review**
   and discard are unavailable. This can affect personal workspaces inside a
   parent checkout. You can still browse **Files**. Set `TMPDIR` (`TMP` or
