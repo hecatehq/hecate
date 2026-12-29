@@ -423,8 +423,8 @@ Any new runtime package, `ENV` var, volume, or default needs to land in both
 files; otherwise local dev and the published image diverge silently.
 
 Both Dockerfiles pin the Codex, Claude Code and Grok Build CLI packages.
-When updating a CLI, change the package version in both files. Gemini CLI
-requires a separate installation on the runtime host.
+When updating a CLI, change the package version in both files. Gemini CLI and Mistral Vibe
+require separate installations on the runtime host.
 
 For published images, pin by tag in deployment examples and release notes.
 Avoid recommending `latest` for anything beyond quick experiments.

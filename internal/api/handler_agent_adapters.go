@@ -31,7 +31,7 @@ func (h *Handler) HandleAgentAdapterProbe(w http.ResponseWriter, r *http.Request
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "adapter id is required")
 		return
 	}
-	if _, ok := agentadapters.FindAdapter(id); !ok {
+	if _, ok := agentadapters.FindAdapterForRequest(r.Context(), id); !ok {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "adapter not found")
 		return
 	}
@@ -67,7 +67,7 @@ func (h *Handler) HandleAgentAdapterLogout(w http.ResponseWriter, r *http.Reques
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "adapter id is required")
 		return
 	}
-	adapter, ok := agentadapters.FindAdapter(id)
+	adapter, ok := agentadapters.FindAdapterForRequest(r.Context(), id)
 	if !ok {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "adapter not found")
 		return
@@ -99,7 +99,7 @@ func (h *Handler) HandleAgentAdapterAuthenticate(w http.ResponseWriter, r *http.
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "adapter id is required")
 		return
 	}
-	adapter, ok := agentadapters.FindAdapter(id)
+	adapter, ok := agentadapters.FindAdapterForRequest(r.Context(), id)
 	if !ok {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "adapter not found")
 		return
@@ -216,7 +216,7 @@ func (h *Handler) HandleApproveAgentAdapterExecutable(w http.ResponseWriter, r *
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "adapter id is required")
 		return
 	}
-	if _, ok := agentadapters.FindAdapter(id); !ok {
+	if _, ok := agentadapters.FindAdapterForRequest(r.Context(), id); !ok {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "adapter not found")
 		return
 	}
@@ -263,7 +263,7 @@ func (h *Handler) HandleRevokeAgentAdapterExecutable(w http.ResponseWriter, r *h
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "adapter id is required")
 		return
 	}
-	if _, ok := agentadapters.FindAdapter(id); !ok {
+	if _, ok := agentadapters.FindAdapterForRequest(r.Context(), id); !ok {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "adapter not found")
 		return
 	}

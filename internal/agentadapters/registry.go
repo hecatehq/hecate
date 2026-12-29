@@ -95,8 +95,10 @@ type Adapter struct {
 	// an explicit fresh-session replacement after restart; the zero value fails
 	// closed when session/load fails.
 	NativeSessionScope NativeSessionScope
-	CredentialModes    []CredentialMode
-	Capabilities       []Capability
+	// LocalOnly excludes the adapter even when personal remote logins are enabled.
+	LocalOnly       bool
+	CredentialModes []CredentialMode
+	Capabilities    []Capability
 }
 
 type NativeSessionScope string
@@ -620,6 +622,7 @@ func BuiltIns() []Adapter {
 				},
 			},
 		},
+		mistralVibeAdapter(),
 	})
 }
 
@@ -688,6 +691,9 @@ func adaptersForBuild(items []Adapter) []Adapter {
 	}
 	filtered := make([]Adapter, 0, len(items))
 	for _, item := range items {
+		if item.LocalOnly {
+			continue
+		}
 		item.CredentialModes = cloudAllowedCredentialModes(item)
 		if len(item.CredentialModes) == 0 {
 			continue
@@ -708,6 +714,9 @@ func cloudAllowedCredentialModes(adapter Adapter) []CredentialMode {
 }
 
 func remoteCredentialStatus(adapter Adapter, getenv func(string) string) (CredentialMode, bool, string) {
+	if adapter.LocalOnly {
+		return CredentialMode{}, false, adapter.Name + " requires a local runtime."
+	}
 	if getenv == nil {
 		getenv = os.Getenv
 	}
@@ -820,6 +829,39 @@ func FindAdapter(id string) (Adapter, bool) {
 	return Adapter{}, false
 }
 
+// Cache the catalog boundary for history and the approval inbox. Neither
+// should depend on whether a binary or its credentials are available today.
+var remoteEligibleAdapters = func() map[string]bool {
+	ids := make(map[string]bool)
+	for _, adapter := range BuiltIns() {
+		ids[adapter.ID] = !adapter.LocalOnly
+	}
+	return ids
+}()
+
+// RemoteAdapterBlocked also covers stored rows for adapters omitted from
+// the hardened build. Local audit records remain readable after retirement.
+func RemoteAdapterBlocked(ctx context.Context, id string) bool {
+	_, remote := remoteruntime.FromContext(ctx)
+	return remote && !remoteEligibleAdapters[id]
+}
+
+// AdapterListed checks whether the current request can open an agent session.
+func AdapterListed(ctx context.Context, id string) bool {
+	_, listed := remoteEligibleAdapters[id]
+	return listed && !RemoteAdapterBlocked(ctx, id)
+}
+
+// FindAdapterForRequest applies the catalog's local-only boundary to
+// direct API requests and project assignments.
+func FindAdapterForRequest(ctx context.Context, id string) (Adapter, bool) {
+	adapter, ok := FindAdapter(id)
+	if RemoteAdapterBlocked(ctx, id) {
+		return Adapter{}, false
+	}
+	return adapter, ok
+}
+
 // List returns passive discovery state. It never executes a provider command.
 func List(ctx context.Context) []Status {
 	return ListWithLookup(ctx, nil)
@@ -849,8 +891,12 @@ func CatalogStatusForAdapter(ctx context.Context, id string, lookup LookupFunc) 
 
 func listWithLookup(ctx context.Context, lookup LookupFunc, diagnostics statusDiagnosticsMode) []Status {
 	items := BuiltIns()
+	_, remote := remoteruntime.FromContext(ctx)
 	out := make([]Status, 0, len(items))
 	for _, item := range items {
+		if remote && item.LocalOnly {
+			continue
+		}
 		out = append(out, statusForAdapterWithDiagnostics(ctx, item, lookup, diagnostics))
 	}
 	return out
@@ -865,7 +911,7 @@ func StatusForAdapterAfterExplicitProbe(ctx context.Context, id string, lookup L
 }
 
 func singleStatus(ctx context.Context, id string, lookup LookupFunc, diagnostics statusDiagnosticsMode) (Status, bool) {
-	item, ok := BuiltInByID(id)
+	item, ok := FindAdapterForRequest(ctx, strings.TrimSpace(id))
 	if !ok {
 		return Status{}, false
 	}
@@ -1660,6 +1706,8 @@ func sanitizedEnvForAdapter(adapterID string, env []string) []string {
 		allowedPrefixes = append(allowedPrefixes, "CODEX_", "OPENAI_")
 	case "claude_code":
 		allowedPrefixes = append(allowedPrefixes, "ANTHROPIC_", "CLAUDE_")
+	case "mistral_vibe":
+		allowedPrefixes = append(allowedPrefixes, "MISTRAL_API_KEY=")
 	case "gemini_cli":
 		// The gateway's provider keys, Google application credentials and
 		// arbitrary CLI configuration overrides stay outside the child.
@@ -1688,6 +1736,9 @@ func sanitizedEnvForAdapter(adapterID string, env []string) []string {
 	}
 	if includeXAI && !hasXAIAPIKey && providerXAIAPIKey != "" {
 		out = append(out, "XAI_API_KEY="+providerXAIAPIKey)
+	}
+	if strings.EqualFold(strings.TrimSpace(adapterID), "mistral_vibe") {
+		return withVibePolicy(env, out)
 	}
 	return withGrokProfile(adapterID, env, out)
 }

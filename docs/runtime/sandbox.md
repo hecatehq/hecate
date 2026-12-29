@@ -85,7 +85,7 @@ only workspace abstraction.
   sandbox command executor because it accepts a shell-shaped Git
   subcommand string.
 
-Codex, Claude Code, Grok Build and Gemini CLI may run their own file,
+Codex, Claude Code, Grok Build, Gemini CLI and Mistral Vibe may run their own file,
 shell, and Git operations inside the selected workspace. Hecate applies
 WorkspaceFS / ProcessRunner / GitRunner to Hecate-mediated calls and ACP
 callbacks, not to arbitrary internal behavior of a trusted external

@@ -267,7 +267,7 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   policy; no other scope field may change. Never apply this selection to
   a named or project teammate.
   Keep the tools toggle only in existing ordinary chats. For Codex, Claude
-  Code, Grok Build and Gemini CLI, selection stays passive. **Send** during
+  Code, Grok Build, Gemini CLI and Mistral Vibe, selection stays passive. **Send** during
   setup or the sidebar action (such as **New Claude Code chat**) starts
   a coding agent session.
   Keep adapter, folder and native session diagnostics with that session.

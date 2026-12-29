@@ -1165,6 +1165,13 @@ func TestAgentAdaptersReturnsBuiltIns(t *testing.T) {
 	if want := len(agentadapters.BuiltIns()); len(response.Data) != want {
 		t.Fatalf("adapter count = %d, want %d", len(response.Data), want)
 	}
+	if _, available := agentadapters.BuiltInByID("mistral_vibe"); available {
+		vibe := findAgentAdapterResponseItem(t, response.Data, "mistral_vibe")
+		if vibe.Name != "Mistral Vibe" || vibe.Kind != "acp" || vibe.Command != "vibe-acp" || vibe.Embedded || vibe.CostMode != "external" ||
+			vibe.SupportsAuthenticate || vibe.SupportsLogout {
+			t.Fatalf("unexpected Mistral Vibe catalog entry: %+v", vibe)
+		}
+	}
 	gemini := findAgentAdapterResponseItem(t, response.Data, "gemini_cli")
 	if gemini.Kind != "acp" || gemini.Command != "gemini" || gemini.Embedded || gemini.CostMode != "external" ||
 		gemini.SupportsAuthenticate || gemini.SupportsLogout {
@@ -1260,6 +1267,7 @@ func TestAgentAdaptersListDoesNotRunAdapterDiagnostics(t *testing.T) {
 		"claude",
 		"grok",
 		"gemini",
+		"vibe-acp",
 	} {
 		path := filepath.Join(dir, name)
 		body := "#!/bin/sh\n" +

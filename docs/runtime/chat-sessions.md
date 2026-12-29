@@ -8,7 +8,7 @@ conversation, [choose a roster member](#project-teammate-conversations).
 All chat persistence in Hecate today goes through chat sessions under
 `/hecate/v1/chat/sessions`. The same store backs two session-owner categories
 in the Teammates workspace: Hecate-owned chats and supervised coding agent
-sessions (Codex, Claude Code, Grok Build or Gemini CLI).
+sessions (Codex, Claude Code, Grok Build, Gemini CLI or Mistral Vibe).
 Hecate-owned chats can contain
 direct-model turns and task-backed tools-on turns with a backing `agent_loop` task — see
 [agent-runtime.md](agent-runtime.md) for the runtime.
@@ -574,7 +574,7 @@ Queued messages cannot opt into a task's private selection.
 The Teammates workspace has one shell and an agent picker. **Hecate** starts
 teammate conversations. Existing ordinary sessions and those created by API
 clients without a teammate keep the tools toggle and direct-model behavior.
-Choose Codex, Claude Code, Grok Build or Gemini CLI from the same picker
+Choose Codex, Claude Code, Grok Build, Gemini CLI or Mistral Vibe from the same picker
 to start a **Coding agent** session.
 
 For Hecate, the operator may choose a tools-enabled Agent Preset

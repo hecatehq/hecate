@@ -757,6 +757,7 @@ function agentSetupHint(adapter: AgentAdapterRecord): {
   note?: string;
 } {
   switch (adapter.id) {
+    case "mistral_vibe":
     case "gemini_cli":
       return {
         label: adapter.name,

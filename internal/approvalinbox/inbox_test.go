@@ -22,7 +22,7 @@ func (s taskSource) ListWaitingApprovals(_ context.Context, n int) ([]taskstate.
 
 type agentSource []agentadapters.WaitingApproval
 
-func (s agentSource) WaitingApprovals(n int) []agentadapters.WaitingApproval {
+func (s agentSource) WaitingApprovals(_ context.Context, n int) []agentadapters.WaitingApproval {
 	return s[:min(n, len(s))]
 }
 

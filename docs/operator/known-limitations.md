@@ -333,7 +333,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 
 ## Coding agents
 
-- Codex, Claude Code, Grok Build and Gemini CLI run as trusted local subprocesses
+- Codex, Claude Code, Grok Build, Gemini CLI and Mistral Vibe run as trusted local subprocesses
   in the selected workspace. Hecate supervises lifecycle, approvals, timeouts,
   diagnostics, and Git diff capture, but it does not sandbox those agents or
   own their internal runtime loops.

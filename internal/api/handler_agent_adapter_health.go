@@ -68,7 +68,7 @@ func (h *Handler) HandleAgentAdapterHealth(w http.ResponseWriter, r *http.Reques
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "adapter id is required")
 		return
 	}
-	if _, ok := agentadapters.FindAdapter(id); !ok {
+	if _, ok := agentadapters.FindAdapterForRequest(r.Context(), id); !ok {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "adapter not found")
 		return
 	}

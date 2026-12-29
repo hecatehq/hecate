@@ -4619,6 +4619,7 @@ for (const fixture of [
     command: "grok",
   },
   { id: "gemini_cli", name: "Gemini CLI", command: "gemini" },
+  { id: "mistral_vibe", name: "Mistral Vibe", command: "vibe-acp" },
 ]) {
   test(`failed ${fixture.name} sign-in opens the matching Connections row without launching anything`, async ({
     page,
