@@ -1107,8 +1107,8 @@ flowchart LR
 ## Storage tiers
 
 Three tiers — `memory`, `sqlite`, and `postgres` — selected globally with
-`HECATE_BACKEND`. The bare binary defaults to `memory`; the docker image
-defaults to `sqlite` so the container survives restarts. `HECATE_SQLITE_PATH`
+`HECATE_BACKEND`. The bare binary, desktop app and Docker image default
+to `sqlite`. Choose `memory` for disposable state. `HECATE_SQLITE_PATH`
 configures the shared SQLite client for local durable state, while
 `HECATE_POSTGRES_URL` / `DATABASE_URL` configures the shared Postgres client for
 hosted/cloud-runtime durable state.

@@ -234,6 +234,18 @@ func TestPrintStartupBanner(t *testing.T) {
 	}
 }
 
+func TestPrintStartupBannerWarnsAboutVolatileStorage(t *testing.T) {
+	for _, backend := range []string{"memory", "sqlite", "postgres"} {
+		t.Setenv("HECATE_BACKEND", backend)
+		out := captureStderr(t, func() {
+			printStartupBanner(config.LoadFromEnv(), "127.0.0.1:8765")
+		})
+		if strings.Contains(out, "reset on restart") != (backend == "memory") {
+			t.Fatalf("incorrect persistence warning for %s:\n%s", backend, out)
+		}
+	}
+}
+
 func TestPrintStartupBannerShowsOptionalRows(t *testing.T) {
 	// Cannot t.Parallel() — we swap os.Stderr.
 	out := captureStderr(t, func() {

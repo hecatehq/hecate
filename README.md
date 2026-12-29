@@ -207,15 +207,16 @@ For a fresh checkout, build the embedded UI and run with local persistence.
 ```bash
 just ui-install
 just build
-HECATE_BACKEND=sqlite ./hecate serve
+./hecate serve
 ```
 
-Open [the console](http://127.0.0.1:8765). SQLite keeps conversations and
-connections across restarts. The source runtime defaults to memory if you
-omit `HECATE_BACKEND`. See [Development](docs/contributor/development.md)
-for prerequisites and live UI iteration. To use [optional overrides](.env.example),
-export them before starting the binary or use `just serve` to load a local
-`.env` file. Set `HECATE_BACKEND=sqlite` there to keep local history.
+Open [the console](http://127.0.0.1:8765). SQLite keeps teammates, conversations
+and connections across restarts by default. If you copied an older `.env`,
+check for `HECATE_BACKEND=memory` before starting. That setting discards
+Hecate state on restart. See [storage options](docs/operator/deployment.md#storage-backend)
+and [development prerequisites](docs/contributor/development.md).
+Export [optional overrides](.env.example) before starting the binary or use
+`just serve` to load a local `.env` file.
 
 <a id="architecture-and-docs"></a>
 

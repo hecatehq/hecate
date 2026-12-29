@@ -1174,7 +1174,8 @@ sequenceDiagram
 
 - `HECATE_BACKEND=memory|sqlite|postgres` controls Hecate-owned durable state
   such as tasks, task schedules and their occurrence ledger, the task queue,
-  chats, runtime overlays, usage events, and settings.
+  chats, runtime overlays, usage events, and settings. The default is
+  `sqlite`. Explicit `memory` resets these records when the process exits.
 - Portable Projects coordination always uses Hecate's embedded Cairnline SQLite store at `{HECATE_DATA_DIR}/cairnline/embedded/projects.db`. There is no Projects backend selector, migration switch, or standalone connector configuration in the current runtime.
 - `HECATE_POSTGRES_URL=postgres://...` or `DATABASE_URL=postgres://...` is
   required when `HECATE_BACKEND=postgres`. Optional Postgres knobs:

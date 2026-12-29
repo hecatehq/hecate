@@ -444,9 +444,21 @@ new runtime ID requires those identities to be reviewed and approved again.
 
 Hecate keeps one process-wide backend selector for Hecate-owned state.
 
-| Env var          | `memory`                         | `sqlite`                                         | `postgres`                                               |
-| ---------------- | -------------------------------- | ------------------------------------------------ | -------------------------------------------------------- |
-| `HECATE_BACKEND` | local default; resets on restart | Docker default; persists to `HECATE_SQLITE_PATH` | Remote runtime option; persists to `HECATE_POSTGRES_URL` |
+| Env var          | `memory`                      | `sqlite`                                                   | `postgres`                                               |
+| ---------------- | ----------------------------- | ---------------------------------------------------------- | -------------------------------------------------------- |
+| `HECATE_BACKEND` | Disposable, resets on restart | Local and Docker default, persists to `HECATE_SQLITE_PATH` | Remote runtime option, persists to `HECATE_POSTGRES_URL` |
+
+With no backend configured, `hecate serve` stores its SQLite database at
+`<HECATE_DATA_DIR>/hecate.db` (normally `.data/hecate.db`). Keep the data
+directory private and start from the same directory when using relative paths.
+An explicit `HECATE_SQLITE_PATH` always wins.
+
+**Upgrading from an older example** — check your environment for
+`HECATE_BACKEND=memory`. Remove that line for persistence on future runs.
+Save any work you need before stopping the old process. In-memory records
+cannot be recovered after exit. Existing explicit `HECATE_BACKEND=sqlite`
+installations without a path keep using `.data/hecate.db` even with a custom
+data directory. Pin the current database path before changing either setting.
 
 This backend covers settings, encrypted provider credentials, audit and usage
 history, Work policies (stored/API field: `agent_preset`), chat sessions,
