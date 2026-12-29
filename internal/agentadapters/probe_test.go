@@ -138,7 +138,9 @@ func TestApplyInitializeCapabilities(t *testing.T) {
 	description := "Run native login"
 	title := "Codex ACP Adapter"
 	res := ProbeResult{AdapterID: "codex"}
-	applyInitializeCapabilities(&res, acp.InitializeResponse{
+	peer := &acpPeer{}
+	peer.applyInitializeCapabilities(&res, acp.InitializeResponse{
+		ProtocolVersion: 1,
 		AgentInfo: &acp.Implementation{
 			Name:    "codex-acp-adapter",
 			Title:   &title,
@@ -178,7 +180,7 @@ func TestApplyInitializeCapabilities(t *testing.T) {
 	if res.AgentInfo == nil ||
 		res.AgentInfo.Name != "codex-acp-adapter" ||
 		res.AgentInfo.Title != title ||
-		res.AgentInfo.Version != "0.1.0-alpha.28" {
+		res.AgentInfo.Version != "0.1.0-alpha.28" || res.AgentInfo.ProtocolVersion != 1 {
 		t.Fatalf("AgentInfo = %#v, want initialize agent metadata", res.AgentInfo)
 	}
 	if !res.SupportsAuthenticate {
@@ -208,7 +210,8 @@ func TestApplyInitializeCapabilitiesRequiresAgentLoginForAuthenticate(t *testing
 	t.Parallel()
 
 	res := ProbeResult{AdapterID: "codex"}
-	applyInitializeCapabilities(&res, acp.InitializeResponse{
+	peer := &acpPeer{}
+	peer.applyInitializeCapabilities(&res, acp.InitializeResponse{
 		AuthMethods: []acp.AuthMethod{
 			{Agent: &acp.AuthMethodAgent{Id: "browser-login", Name: "Browser login"}},
 			{

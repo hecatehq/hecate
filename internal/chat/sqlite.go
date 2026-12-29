@@ -1994,7 +1994,7 @@ func unmarshalCommands(raw string) []agentcontrols.Command {
 }
 
 func marshalImplementationInfo(info *agentcontrols.ImplementationInfo) string {
-	if info == nil || (info.Name == "" && info.Title == "" && info.Version == "") {
+	if info == nil {
 		return "{}"
 	}
 	data, err := json.Marshal(info)

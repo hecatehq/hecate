@@ -237,7 +237,7 @@ func Probe(ctx context.Context, adapterID string) (res ProbeResult) {
 		} else {
 			// Hecate does not expose profile-specific auth flows.
 			res.CapabilitiesKnown = true
-			res.AgentInfo = agentcontrols.FromACPImplementation(initResp.AgentInfo)
+			res.AgentInfo = peer.negotiatedAgentInfo(initResp)
 			res.SupportsResumeSession = true
 			res.Status, res.Stage = ProbeStatusReady, ProbeStageReady
 			res.Hint = "DeepSeek Harness initialized. The first message checks the model credential."
@@ -245,7 +245,7 @@ func Probe(ctx context.Context, adapterID string) (res ProbeResult) {
 		res.DurationMS = elapsedMS(start)
 		return res
 	}
-	applyInitializeCapabilities(&res, initResp)
+	peer.applyInitializeCapabilities(&res, initResp)
 
 	// Explicit local checks may ask the trusted, bound provider for coarse
 	// authentication evidence. Remote credentials have their own authority.
@@ -300,12 +300,12 @@ func Probe(ctx context.Context, adapterID string) (res ProbeResult) {
 	return res
 }
 
-func applyInitializeCapabilities(res *ProbeResult, initResp acp.InitializeResponse) {
+func (p *acpPeer) applyInitializeCapabilities(res *ProbeResult, initResp acp.InitializeResponse) {
 	if res == nil {
 		return
 	}
 	res.CapabilitiesKnown = true
-	res.AgentInfo = agentcontrols.FromACPImplementation(initResp.AgentInfo)
+	res.AgentInfo = p.negotiatedAgentInfo(initResp)
 	res.SupportsLoadSession = initResp.AgentCapabilities.LoadSession
 	res.SupportsLogout = initResp.AgentCapabilities.Auth.Logout != nil
 	res.AuthMethods = probeAuthMethods(initResp.AuthMethods)

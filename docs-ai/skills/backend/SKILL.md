@@ -565,9 +565,10 @@ creation, never runtime permission or a reason to add parallel Project storage.
 External Agent has two live/persistence layers:
 
 1. `internal/chat` stores the Hecate transcript and native ACP session id
-   in memory, SQLite, or Postgres. It also stores the adapter-reported
-   ACP `initialize.agentInfo` projection as `agent_info`; do not invent a
-   parallel implementation-metadata shape.
+   in memory, SQLite, or Postgres. Its `agent_info` snapshot combines trimmed
+   ACP implementation metadata with the optional `protocol_version` confirmed
+   by that peer's initialize response. Preserve protocol-only snapshots and
+   keep disposable probe results separate from session and turn metadata.
 2. `internal/agentadapters` owns the live ACP/process session manager.
 
 Keep the embedded client and editor-facing `hecate acp serve` negotiation

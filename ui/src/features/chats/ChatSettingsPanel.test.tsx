@@ -38,7 +38,7 @@ const baseProps = {
 };
 
 describe("ChatSettingsPanel external-agent MCP servers", () => {
-  it("renders adapter-reported implementation metadata", () => {
+  it("distinguishes the negotiated session protocol from the adapter version", () => {
     render(
       <ChatSettingsPanel
         {...baseProps}
@@ -52,6 +52,7 @@ describe("ChatSettingsPanel external-agent MCP servers", () => {
             name: "codex-acp-adapter",
             title: "Codex ACP Adapter",
             version: "0.1.0-alpha.28",
+            protocol_version: 2,
           },
         }}
       />,
@@ -59,6 +60,44 @@ describe("ChatSettingsPanel external-agent MCP servers", () => {
 
     expect(screen.getByText("Implementation")).toBeTruthy();
     expect(screen.getByText("Codex ACP Adapter 0.1.0-alpha.28")).toBeTruthy();
+    expect(screen.getByText("Protocol")).toBeTruthy();
+    expect(screen.getByText("ACP v2")).toBeTruthy();
+  });
+
+  it("updates the protocol independently of agent identity and hides it when unknown", () => {
+    const session = {
+      id: "chat_1",
+      title: "Codex chat",
+      agent_id: "codex",
+      status: "idle",
+      workspace: "/tmp/hecate",
+    };
+    const { rerender } = render(
+      <ChatSettingsPanel
+        {...baseProps}
+        externalSession={{ ...session, agent_info: { protocol_version: 1 } }}
+      />,
+    );
+    expect(screen.getByText("ACP v1")).toBeTruthy();
+    expect(screen.queryByText("Implementation")).toBeNull();
+
+    rerender(
+      <ChatSettingsPanel
+        {...baseProps}
+        externalSession={{ ...session, agent_info: { name: "codex", version: "2.0" } }}
+      />,
+    );
+    expect(screen.getByText("codex 2.0")).toBeTruthy();
+    expect(screen.queryByText("Protocol")).toBeNull();
+    expect(screen.queryByText(/^ACP v/)).toBeNull();
+
+    rerender(
+      <ChatSettingsPanel
+        {...baseProps}
+        externalSession={{ ...session, agent_info: { protocol_version: 99 } }}
+      />,
+    );
+    expect(screen.queryByText("Protocol")).toBeNull();
   });
 
   it("renders configured stdio and HTTP MCP servers", () => {

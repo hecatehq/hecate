@@ -275,6 +275,7 @@ export type ChatAgentInfoRecord = {
   name?: string;
   title?: string;
   version?: string;
+  protocol_version?: number;
 };
 
 export type ChatConfigSelectOptionRecord = {

@@ -208,6 +208,25 @@ func TestEmbeddedClaudeMissingHistory(t *testing.T) {
 	}
 }
 
+func TestNegotiatedAgentInfo(t *testing.T) {
+	peer := &acpPeer{}
+	if got := peer.negotiatedAgentInfo(acp.InitializeResponse{}); got != nil {
+		t.Fatalf("empty handshake = %+v, want no metadata", got)
+	}
+	if got := peer.negotiatedAgentInfo(acp.InitializeResponse{ProtocolVersion: 1}); got == nil || got.ProtocolVersion != 1 {
+		t.Fatalf("protocol without implementation = %+v, want v1", got)
+	}
+	for _, version := range []acp.ProtocolVersion{0, 2, 99} {
+		got := peer.negotiatedAgentInfo(acp.InitializeResponse{
+			ProtocolVersion: version,
+			AgentInfo:       &acp.Implementation{Name: "agent", Version: "2.0"},
+		})
+		if got == nil || got.ProtocolVersion != 0 || got.Version != "2.0" {
+			t.Fatalf("v1 peer reporting %d = %+v, want implementation only", version, got)
+		}
+	}
+}
+
 func TestEmbeddedProtocolPerPeer(t *testing.T) {
 	clearProtocolSettings(t)
 	t.Setenv("HECATE_ACP_CLAUDE_CODE_PROTOCOL", "v1")
@@ -222,13 +241,13 @@ func TestEmbeddedProtocolPerPeer(t *testing.T) {
 	for _, tc := range []struct {
 		adapter, key string
 		mcp          []types.MCPServerConfig
-		v2           bool
+		version      int
 	}{
-		{"codex", "auto", nil, true},
-		{"claude_code", "override", nil, false},
-		{"codex", "path", []types.MCPServerConfig{{Name: "fixture", Command: "relative-mcp"}}, false},
+		{"codex", "auto", nil, 2},
+		{"claude_code", "override", nil, 1},
+		{"codex", "path", []types.MCPServerConfig{{Name: "fixture", Command: "relative-mcp"}}, 1},
 	} {
-		_, err := manager.PrepareSession(t.Context(), PrepareSessionRequest{
+		prepared, err := manager.PrepareSession(t.Context(), PrepareSessionRequest{
 			SessionID: tc.key, AdapterID: tc.adapter, Workspace: cwd, MCPServers: tc.mcp,
 		})
 		if err != nil {
@@ -236,14 +255,23 @@ func TestEmbeddedProtocolPerPeer(t *testing.T) {
 		}
 		session := manager.sessions[tc.key]
 		_, v2 := session.conn.(*acpV2Connection)
-		if v2 != tc.v2 || session.peer.v2 != tc.v2 {
-			t.Fatalf("%s client v2=%v server v2=%v, want %v", tc.key, v2, session.peer.v2, tc.v2)
+		if v2 != (tc.version == 2) || session.peer.v2 != v2 {
+			t.Fatalf("%s client v2=%v server v2=%v, want v%d", tc.key, v2, session.peer.v2, tc.version)
+		}
+		if info := prepared.AgentInfo; info == nil || info.ProtocolVersion != tc.version {
+			t.Fatalf("%s agent info = %+v, want v%d", tc.key, info, tc.version)
 		}
 	}
-	for id, want := range map[string]string{"codex": "authenticated", "claude_code": ""} {
-		probe := Probe(t.Context(), id)
-		if probe.Status != ProbeStatusReady || probe.verifiedAuthState != want {
-			t.Fatalf("probe %s status=%q state=%q", id, probe.Status, probe.verifiedAuthState)
+	for _, tc := range []struct {
+		id, auth string
+		version  int
+	}{{"codex", "authenticated", 2}, {"claude_code", "", 1}} {
+		probe := Probe(t.Context(), tc.id)
+		if probe.Status != ProbeStatusReady || probe.verifiedAuthState != tc.auth {
+			t.Fatalf("probe %s status=%q state=%q", tc.id, probe.Status, probe.verifiedAuthState)
+		}
+		if probe.AgentInfo == nil || probe.AgentInfo.ProtocolVersion != tc.version {
+			t.Fatalf("probe %s agent info = %+v, want v%d", tc.id, probe.AgentInfo, tc.version)
 		}
 	}
 }

@@ -1396,6 +1396,7 @@ describe("ProvidersView table renders", () => {
               name: "codex-acp-adapter",
               title: "Codex ACP Adapter",
               version: "0.1.0-alpha.28",
+              protocol_version: 2,
             },
             duration_ms: 42,
           },
@@ -1426,6 +1427,7 @@ describe("ProvidersView table renders", () => {
     );
     expect(screen.getByText("file write")).toBeTruthy();
     expect(screen.getByText("Codex ACP Adapter 0.1.0-alpha.28")).toBeTruthy();
+    expect(within(adapterRow).getByText("last check")).toHaveTextContent("last check ACP v2");
     expect(listChatGrants).toHaveBeenCalled();
   });
 

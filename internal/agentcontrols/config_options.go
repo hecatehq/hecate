@@ -50,13 +50,13 @@ type Command struct {
 	InputHint   string `json:"input_hint,omitempty"`
 }
 
-// ImplementationInfo is Hecate's stable projection of ACP implementation
-// metadata. ACP owns the raw initialize shape; Hecate persists this trimmed
-// subset so operators can see which agent implementation handled a session.
+// ImplementationInfo records the ACP handshake. Version identifies the
+// implementation, while ProtocolVersion identifies the negotiated wire protocol.
 type ImplementationInfo struct {
-	Name    string `json:"name,omitempty"`
-	Title   string `json:"title,omitempty"`
-	Version string `json:"version,omitempty"`
+	Name            string `json:"name,omitempty"`
+	Title           string `json:"title,omitempty"`
+	Version         string `json:"version,omitempty"`
+	ProtocolVersion int    `json:"protocol_version,omitempty"`
 }
 
 type SetConfigOptionRequest struct {

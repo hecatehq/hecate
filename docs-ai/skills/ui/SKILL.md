@@ -631,7 +631,9 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   runtime response may contain raw bounded untracked text.
 - External Agent sessions store their workspace and native ACP session id. New
   UI affordances should preserve that continuity instead of treating every
-  prompt as a one-off subprocess.
+  prompt as a one-off subprocess. In Chat details, show the session's
+  `agent_info.protocol_version`. In Connections, show the last check's value.
+  Omit unknown protocols and never infer them from an adapter version or default.
 - New native conversations require a tool-capable model. Never downgrade a
   teammate message to plain chat. Existing ordinary Chat remains available when a model is
   routable; task-backed tools-on turns require `tool_calling="basic"` or

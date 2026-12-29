@@ -1201,9 +1201,10 @@ func runStoreAgentInfoRoundTrip(t *testing.T, store Store) {
 		NativeSessionID: "native_agent_info",
 		Workspace:       "/tmp/hecate",
 		AgentInfo: &agentcontrols.ImplementationInfo{
-			Name:    "codex-acp-adapter",
-			Title:   "Codex ACP Adapter",
-			Version: "0.1.0-alpha.28",
+			Name:            "codex-acp-adapter",
+			Title:           "Codex ACP Adapter",
+			Version:         "0.1.0-alpha.28",
+			ProtocolVersion: 2,
 		},
 	})
 	if err != nil {
@@ -1215,7 +1216,7 @@ func runStoreAgentInfoRoundTrip(t *testing.T, store Store) {
 	if err != nil || !ok {
 		t.Fatalf("Get: ok=%v err=%v", ok, err)
 	}
-	if got.AgentInfo == nil || got.AgentInfo.Title != "Codex ACP Adapter" || got.AgentInfo.Version != "0.1.0-alpha.28" {
+	if got.AgentInfo == nil || got.AgentInfo.Title != "Codex ACP Adapter" || got.AgentInfo.Version != "0.1.0-alpha.28" || got.AgentInfo.ProtocolVersion != 2 {
 		t.Fatalf("session agent info = %#v, want stored adapter metadata", got.AgentInfo)
 	}
 	got.AgentInfo.Version = "mutated"
@@ -1236,7 +1237,7 @@ func runStoreAgentInfoRoundTrip(t *testing.T, store Store) {
 			break
 		}
 	}
-	if appended.AgentInfo == nil || appended.AgentInfo.Name != "codex-acp-adapter" {
+	if appended.AgentInfo == nil || appended.AgentInfo.Name != "codex-acp-adapter" || appended.AgentInfo.ProtocolVersion != 2 {
 		t.Fatalf("hydrated message agent info = %#v, want session metadata", appended.AgentInfo)
 	}
 
@@ -1258,6 +1259,21 @@ func runStoreAgentInfoRoundTrip(t *testing.T, store Store) {
 	}
 	if len(again.Messages) != 1 || again.Messages[0].AgentInfo == nil || again.Messages[0].AgentInfo.Name != "claude-code-acp-adapter" {
 		t.Fatalf("message agent info after update = %#v, want updated message metadata", again.Messages)
+	}
+	if again.Messages[0].AgentInfo.ProtocolVersion != 0 {
+		t.Fatal("legacy metadata inherited a protocol from a different handshake")
+	}
+	if _, err := store.UpdateMessage(ctx, "chat_agent_info", "msg_agent_info", func(message *Message) {
+		message.AgentInfo = &agentcontrols.ImplementationInfo{ProtocolVersion: 1}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	last, ok, err := store.Get(ctx, "chat_agent_info")
+	if err != nil || !ok || len(last.Messages) != 1 {
+		t.Fatalf("Get protocol-only message: ok=%v err=%v", ok, err)
+	}
+	if info := last.Messages[0].AgentInfo; info == nil || info.ProtocolVersion != 1 || info.Name != "" {
+		t.Fatalf("protocol-only message agent info = %+v", info)
 	}
 }
 

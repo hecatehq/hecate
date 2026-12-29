@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
+import { formatACPProtocol, formatAgentInfoLabel } from "../../lib/agent-info";
 import { formatInteger } from "../../lib/format";
 import type {
-  ChatAgentInfoRecord,
   ChatAgentPresetSnapshotRecord,
   ChatContextSummaryRecord,
   ChatMCPServerRecord,
@@ -109,9 +109,8 @@ export function ChatSettingsPanel({
   const externalRTK = !showHecateControls
     ? externalAgentRTKInfo(externalAgentID || "", rtkAvailable, rtkPath)
     : null;
-  const externalAgentInfoLabel = !showHecateControls
-    ? formatAgentInfoLabel(externalSession?.agent_info)
-    : "";
+  const externalAgentInfoLabel = formatAgentInfoLabel(externalSession?.agent_info);
+  const protocol = formatACPProtocol(externalSession?.agent_info);
   return (
     <div
       style={{
@@ -300,6 +299,7 @@ export function ChatSettingsPanel({
                 {externalAgentInfoLabel && (
                   <ChatSettingsField label="Implementation" value={externalAgentInfoLabel} mono />
                 )}
+                {protocol && <ChatSettingsField label="Protocol" value={protocol} mono />}
               </>
             )}
             <ChatSettingsField
@@ -785,13 +785,6 @@ function externalAgentRTKInfo(
     default:
       return null;
   }
-}
-
-function formatAgentInfoLabel(info: ChatAgentInfoRecord | undefined): string {
-  const name = info?.title?.trim() || info?.name?.trim() || "";
-  const version = info?.version?.trim() || "";
-  if (!name) return version;
-  return version ? `${name} ${version}` : name;
 }
 
 function ChatSettingsExternalRTKRow({
