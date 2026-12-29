@@ -2517,6 +2517,10 @@ availability, status, error, path, and remote-credential fields from the passive
 response. Operators can also trigger that passive refresh without starting an
 agent.
 
+After initialization, `data.health.agent_info.protocol_version` reports the
+numeric ACP version confirmed by this check. It can differ from a chat's
+version. The optional `agent_info.version` is the implementation version.
+
 This endpoint is not required before use and its cached result is never launch
 authority. Starting an External Agent chat independently resolves the current
 executable, performs a fresh `Initialize`, and creates the real session. Direct
@@ -2550,6 +2554,7 @@ POST /hecate/v1/agent-adapters/codex/probe
       "adapter_id": "codex",
       "status": "ready",
       "stage": "ready",
+      "agent_info": { "name": "codex-acp-adapter", "version": "0.4.0", "protocol_version": 2 },
       "capabilities_known": true,
       "supports_authenticate": true,
       "supports_logout": true,
@@ -6527,10 +6532,10 @@ so a check never becomes prerequisite.
 Hecate validates that any required Hecate-managed launch selection is present,
 then uses matching launch-option values when starting the agent process. After
 the ACP session exists, agent-owned `config_options` are returned
-with the session so clients can render them before the first prompt. If the agent
-reports ACP `initialize.agentInfo`, Hecate returns the trimmed implementation
-metadata as `agent_info` on the chat session and on assistant messages produced
-by that session. If the selected command is missing, a required launch option is
+with the session so clients can render them before the first prompt. Hecate
+returns the session's ACP handshake metadata as `agent_info` on the chat
+session and on assistant messages produced by that session.
+If the selected command is missing, a required launch option is
 absent, or the ACP session handshake fails, session creation fails and Hecate
 removes the empty chat record. For an embedded bridge, prompt-serving vendor
 process or auth failure can instead surface on the first message because no
@@ -6750,8 +6755,13 @@ chosen command as normal prompt text. Clients must not treat the field as a
 Hecate-maintained catalog: provider updates may replace it with aliases,
 workspace-provided commands, or an explicit empty list.
 
-External Agent sessions and assistant messages may include `agent_info`, the
-adapter-reported ACP implementation metadata from `initialize.agentInfo`.
+External Agent sessions and assistant messages may include `agent_info`.
+Its optional `name`, `title` and `version` identify the implementation.
+`protocol_version` is the numeric ACP version (`1` or `2`) confirmed by
+the initialization response, even if the agent omitted its name. An absent
+field means unknown, including for chats saved before protocol recording.
+Use the message snapshot for a past turn since a later connection may use a
+different version.
 
 Hecate-owned sessions may include `context_summary` when older direct-model
 chat transcript turns have been compacted. The original messages remain in the
@@ -7488,7 +7498,8 @@ POST /hecate/v1/chat/sessions/chat_.../messages
         "agent_info": {
           "name": "codex-acp-adapter",
           "title": "Codex ACP Adapter",
-          "version": "0.1.0-alpha.28"
+          "version": "0.4.0",
+          "protocol_version": 2
         },
         "status": "completed",
         "cost_mode": "external",

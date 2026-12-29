@@ -5,12 +5,33 @@ import (
 	"regexp"
 	"strings"
 
+	acp "github.com/coder/acp-go-sdk"
 	"github.com/hecatehq/hecate/internal/acpprotocol"
+	"github.com/hecatehq/hecate/internal/agentcontrols"
 )
 
 type peerOptions struct {
 	v2       bool
 	resumeID string
+}
+
+// Only report a protocol when the response confirms the connection's version.
+// A peer may omit agentInfo, and a process speaking v1 might send an invalid
+// version. Neither case should cause us to invent handshake metadata.
+func (p *acpPeer) negotiatedAgentInfo(init acp.InitializeResponse) *agentcontrols.ImplementationInfo {
+	info := agentcontrols.FromACPImplementation(init.AgentInfo)
+	expected := acp.ProtocolVersion(acp.ProtocolVersionNumber)
+	if p.v2 {
+		expected = 2
+	}
+	if init.ProtocolVersion != expected {
+		return info
+	}
+	if info == nil {
+		info = &agentcontrols.ImplementationInfo{}
+	}
+	info.ProtocolVersion = int(init.ProtocolVersion)
+	return info
 }
 
 // Select once before launching either end. Never downgrade in response to a

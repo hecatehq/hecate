@@ -203,7 +203,7 @@ func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace 
 			slog.Bool("load_session_supported", initResp.AgentCapabilities.LoadSession),
 		)
 	}
-	session.agentInfo = agentcontrols.FromACPImplementation(initResp.AgentInfo)
+	session.agentInfo = peer.negotiatedAgentInfo(initResp)
 	// Prompt blocks are admitted against this live Initialize response at the
 	// final dispatch boundary. Probe data and persisted session metadata are not
 	// authoritative for content disclosure.

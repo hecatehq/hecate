@@ -1226,14 +1226,16 @@ for display and audit. That means a broad `mcp` grant applies to MCP tool
 requests from that adapter within the chosen session/workspace/adapter scope,
 not only to one vendor-specific `server/tool` label.
 
-Explicit adapter probes also preserve ACP `initialize.agentInfo` in the
-`POST /hecate/v1/agent-adapters/{id}/probe` health payload as `agent_info`. Connections renders
-that live self-reported agent name/version alongside the static binary version
-checks so operators can confirm which ACP implementation answered the handshake.
-When a chat session is prepared or a turn runs, Hecate stores the same
-`agent_info` snapshot on the External Agent chat session and assistant message.
-This keeps transcript/project views explainable after restart even if no recent
-check result is available.
+Open **Chat settings → Chat details** in a coding agent conversation to see
+the **Protocol** used by its last recorded handshake, such as **ACP v2**.
+**Implementation** identifies the adapter and its software version. Hecate
+saves the handshake on the session and assistant messages. Older records
+without a confirmed protocol omit the row.
+
+After you choose **Check** in **Connections**, expand **Technical details**
+to see which protocol the last check used. The check starts a separate
+connection. For example, a Codex check can use v2 while a chat with a
+relative stdio MCP command uses v1.
 
 ![Teammates workspace with a coding agent file write awaiting review](../screenshots/chat-agent-approval.png)
 

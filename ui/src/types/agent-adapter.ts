@@ -1,4 +1,4 @@
-import type { ChatConfigOptionRecord } from "./chat";
+import type { ChatAgentInfoRecord, ChatConfigOptionRecord } from "./chat";
 
 export type AgentAdapterRecord = {
   id: string;
@@ -123,11 +123,7 @@ export type AgentAdapterHealthRecord = {
   duration_ms: number;
 };
 
-export type AgentAdapterAgentInfoRecord = {
-  name?: string;
-  title?: string;
-  version?: string;
-};
+export type AgentAdapterAgentInfoRecord = ChatAgentInfoRecord;
 
 export type AgentAdapterAuthMethodRecord = {
   id: string;

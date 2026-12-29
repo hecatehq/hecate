@@ -205,6 +205,9 @@ func TestExternalAgentChatTurnSurvivesDisconnectAndKeyedReplayE2E(t *testing.T) 
 		"workspace": %q,
 		"title": "external disconnect e2e"
 	}`, t.TempDir()))
+	if created.Data.AgentInfo.ProtocolVersion != 1 {
+		t.Fatalf("process override negotiated version = %d, want 1", created.Data.AgentInfo.ProtocolVersion)
+	}
 
 	messageURL := baseURL + "/hecate/v1/chat/sessions/" + created.Data.ID + "/messages"
 	messageBody := `{
@@ -261,6 +264,9 @@ func TestExternalAgentChatTurnSurvivesDisconnectAndKeyedReplayE2E(t *testing.T) 
 		t.Fatalf("settled session turns=%d messages=%+v, want one completed turn", settled.Data.TurnsUsed, settled.Data.Messages)
 	}
 	assistant := settled.Data.Messages[1]
+	if settled.Data.AgentInfo.ProtocolVersion != 1 || assistant.AgentInfo.ProtocolVersion != 1 {
+		t.Fatalf("stored protocol versions: session=%d assistant=%d, want 1", settled.Data.AgentInfo.ProtocolVersion, assistant.AgentInfo.ProtocolVersion)
+	}
 	if assistant.Role != "assistant" || assistant.Status != "completed" || assistant.Content != "turn 1: survive disconnect" || assistant.CompletedAt == "" {
 		t.Fatalf("settled assistant = %+v, want completed fake ACP response", assistant)
 	}
@@ -409,21 +415,27 @@ type e2eChatSessionResponse struct {
 	MessageRequest *e2eChatMessageRequestResponse `json:"message_request,omitempty"`
 }
 
+type e2eChatAgentInfo struct {
+	ProtocolVersion int `json:"protocol_version"`
+}
+
 type e2eChatSessionItem struct {
 	ID              string               `json:"id"`
 	Title           string               `json:"title"`
 	AgentID         string               `json:"agent_id"`
 	Status          string               `json:"status"`
 	NativeSessionID string               `json:"native_session_id"`
+	AgentInfo       e2eChatAgentInfo     `json:"agent_info"`
 	TurnsUsed       int                  `json:"turns_used"`
 	Messages        []e2eChatMessageItem `json:"messages"`
 }
 
 type e2eChatMessageItem struct {
-	Role        string `json:"role"`
-	Content     string `json:"content"`
-	Status      string `json:"status"`
-	CompletedAt string `json:"completed_at"`
+	AgentInfo   e2eChatAgentInfo `json:"agent_info"`
+	Role        string           `json:"role"`
+	Content     string           `json:"content"`
+	Status      string           `json:"status"`
+	CompletedAt string           `json:"completed_at"`
 }
 
 type e2eChatMessageRequestResponse struct {
