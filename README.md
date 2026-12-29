@@ -18,7 +18,7 @@ checklist. Use an installed coding agent, a cloud model or a local model.
 You can review requests for approval, inspect file changes and pick up the
 same conversation tomorrow.
 
-![Hecate explaining an API guide edit beside the Git diff](docs/screenshots/chat-workspace-diff.png)
+![Hecate, Athena and Hermes in the sidebar, with Hecate’s release checklist and the Git diff for RELEASE.md](docs/screenshots/chat-workspace-diff.png)
 
 <a id="what-hecate-is"></a>
 
@@ -38,13 +38,13 @@ under **No project**. You can start on your own and add teammates later.
 
 ![The welcome screen offers Coding agent, Cloud model and Local model](docs/screenshots/chat-empty.png)
 
-- **Coding agent** uses an app you already have, such as Claude Code,
-  Grok Build, Gemini CLI, DeepSeek Harness, Mistral Vibe or Codex. Choose **Review**, verify the app in
-  **Connections** and approve it if you trust it. Return to **Teammates**,
-  choose **Select** and pick a folder the agent can read and edit. The agent
-  uses its own sign-in and billing. You don't need a separate model provider.
-- **Cloud model** lets you choose a provider such as OpenRouter or
-  Fireworks AI. Enter your API key and select a model that supports tools.
+- **Coding agent** uses an installed app’s own sign-in and billing. Hecate
+  supports Claude Code, Codex, Grok Build, Gemini CLI, DeepSeek Harness
+  and Mistral Vibe. If you see **Review**, verify the app in **Connections**
+  and approve it if you trust it. Back in **Teammates**, choose **Select**
+  and pick a folder the agent can read and edit. No separate model is needed.
+- **Cloud model** lets you choose a provider such as OpenRouter, Fireworks AI
+  or Meta Muse. Enter your API key and select a model that supports tools.
   The provider receives the content you send.
 - **Local model** shows detected servers such as Ollama and LM Studio.
   Pick one or choose **Browse local providers**. If the server has no models,
@@ -63,24 +63,28 @@ automatically appear inside a container or on a remote server.
 
 1. **Check the workspace.** For a coding agent, use a folder you trust it
    to edit. For a model, review **Work policy** before starting.
-2. **Review requests.** Open a pending action in the conversation or
-   **Inbox**. Check the command or file path before allowing it. Native
-   tasks follow Hecate's policy. Coding agents run outside Hecate's task
-   sandbox and can act without sending an approval request.
+2. **Review requests.** When **Inbox** says **Waiting for you**, select
+   a request to open the exact task action or coding agent permission.
+   Check the command or file path before allowing it. Native tasks follow
+   Hecate’s policy. Coding agents run outside Hecate’s task sandbox and can
+   act without sending an approval request.
 3. **Inspect the result.** Open **Workspace changes → Files** to find
    `RELEASE.md`. In a Git workspace, **Review** shows available previews
    and diffs. Ask Hecate to show you the checklist or revise a step.
-4. **Resume.** Reopen the conversation to continue with its files and
-   history. **New conversation** starts a separate thread.
+4. **Resume.** Reopen a coding agent conversation from history. If you
+   chose a cloud or local model, select **Hecate** in the sidebar.
+   Use **…** beside a name for earlier conversations or to start a new one.
+   Search finds both teammates and conversations.
 
 <details>
 <summary>See an approval request</summary>
 
-![A coding agent asking to write a file](docs/screenshots/chat-agent-approval.png)
+![A coding agent asking to edit RELEASE.md](docs/screenshots/chat-agent-approval.png)
 
 ![Allow or deny the requested edit and review its scope](docs/screenshots/chat-agent-approval-modal.png)
 
-If you close the browser while a coding agent is working, it keeps running
+Close the permission dialog to decide later. **Cancel approval** ends the
+request. If you close the browser while a coding agent is working, it keeps running
 on the host. Use **Stop** to interrupt it. Quitting the desktop app shuts down
 its local runtime.
 
@@ -88,9 +92,22 @@ its local runtime.
 
 ### Bring in a teammate
 
-The **Teammates** sidebar puts Hecate first under **No project**.
-Choose **New teammate** to add a specialist. Select a name to resume work
-or use **…** beside it to open the profile and start a new conversation.
+You can keep working with Hecate alone. To add a specialist, open
+**Teammates → No project** and choose **New teammate** beside search.
+Describe the job, give your teammate a name and confirm the model.
+
+> Compare release notes with merged changes and flag anything missing.
+
+[Named teammates](docs/runtime/chat-sessions.md#create-a-teammate-from-instructions)
+use a cloud or local model with tool support. Creating one from instructions
+saves a read-only work policy that requires approval for tool calls.
+You can also use a saved profile or set one up later.
+
+<p>
+  <img src="docs/screenshots/teammate-list.png" width="245" alt="Hecate and two teammates above recent conversations on a phone">
+  <img src="docs/screenshots/teammate-create.png" width="245" alt="Creating a release reviewer with instructions, a local model and read-only permissions">
+</p>
+
 For shared work, add teammates to
 a [project roster](docs/operator/projects.md#teammates-and-project-rosters).
 Choose a member when starting a project conversation. You can then

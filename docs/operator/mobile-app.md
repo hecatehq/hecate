@@ -36,10 +36,15 @@ for conversations, **Projects** for shared work and **Tasks** for runs.
 stays at the top for approvals. Wider browser windows show the full navigation
 on the left. **Instances** belongs to the mobile app only.
 
-Tap a request in **Inbox** to review it. Hecate closes any covering task
-list or conversation panel and shows the requested action. Closing the
-coding agent's dialog leaves the decision for later. **Cancel approval**
+When **Inbox** says **Waiting for you**, tap it and select a request.
+Hecate brings the matching task action or coding agent permission into
+view. Close the permission dialog to decide later. **Cancel approval**
 ends the request.
+
+<p>
+  <img src="../screenshots/teammate-inbox.png" width="260" alt="Inbox showing a coding agent’s file write request in the Release notes conversation">
+  <img src="../screenshots/teammate-approval.png" width="260" alt="The matching request to edit RELEASE.md with Allow once selected">
+</p>
 
 In **Tasks**, open **All tasks** next to **New task** to filter the list.
 **Needs attention** shows failed tasks and pending approvals. **Scheduled**
