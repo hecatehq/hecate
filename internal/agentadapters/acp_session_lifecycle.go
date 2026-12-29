@@ -77,14 +77,10 @@ type acpSession struct {
 	verifyPromptStage  func(*acpPromptStage) error
 }
 
-func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace, previousNativeSessionID string, selectedOptions []agentcontrols.ConfigOption, mcpServers []types.MCPServerConfig, logger *slog.Logger, coordinator *ApprovalCoordinator, metrics *telemetry.AgentAdapterMetrics, workspaceCoordinator *workspacecoord.Registry, terminalSupport bool) (*acpSession, bool, string, error) {
-	v2Enabled := useACPV2(adapter)
-	if adapter.ID == deepSeekHarnessID {
+func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace string, opts peerOptions, selectedOptions []agentcontrols.ConfigOption, mcpServers []types.MCPServerConfig, logger *slog.Logger, coordinator *ApprovalCoordinator, metrics *telemetry.AgentAdapterMetrics, workspaceCoordinator *workspacecoord.Registry, terminalSupport bool) (*acpSession, bool, string, error) {
+	previousNativeSessionID := opts.resumeID
+	if adapter.ID == deepSeekHarnessID || opts.v2 {
 		terminalSupport = false
-	}
-	if v2Enabled {
-		terminalSupport = false
-		adapter.NativeSessionScope = NativeSessionScopeProcess
 	}
 	if terminalSupport && workspaceCoordinator == nil {
 		return nil, false, "", fmt.Errorf("workspace coordination is required when ACP terminal support is enabled")
@@ -107,10 +103,11 @@ func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace,
 			slog.String("command", command),
 			slog.Any("args", args),
 			slog.Bool("embedded", adapterUsesEmbeddedServer(adapter)),
-			slog.Bool("resume_requested", strings.TrimSpace(previousNativeSessionID) != ""),
+			slog.Bool("resume_requested", previousNativeSessionID != ""),
+			slog.Bool("acp_v2", opts.v2),
 		)
 	}
-	peer, err := launchACPAdapterPeer(ctx, adapter, workspace, command)
+	peer, err := launchACPAdapterPeerWithOptions(ctx, adapter, workspace, command, opts)
 	if err != nil {
 		return nil, false, "", err
 	}
@@ -161,7 +158,7 @@ func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace,
 		)
 	}
 	var conn acpSessionConnection
-	if v2Enabled {
+	if opts.v2 {
 		conn = newACPV2Connection(client, peer.stdin, peer.stdout, protocolLogger, func() {
 			closeCtx, cancel := context.WithTimeout(context.Background(), acpShutdownCloseTimeout)
 			defer cancel()
@@ -217,11 +214,11 @@ func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace,
 	recovery := ""
 	var configOptions []agentcontrols.ConfigOption
 	var managedConfig map[string]struct{}
-	previousNativeSessionID = strings.TrimSpace(previousNativeSessionID)
 	if previousNativeSessionID != "" {
-		canRestore := initResp.AgentCapabilities.LoadSession || adapter.ID == deepSeekHarnessID
+		legacy := legacyClaudeSession(adapter, previousNativeSessionID)
+		canRestore := !legacy && (initResp.AgentCapabilities.LoadSession || adapter.ID == deepSeekHarnessID)
 		if !canRestore {
-			if adapter.NativeSessionScope != NativeSessionScopeProcess {
+			if !legacy && adapter.NativeSessionScope != NativeSessionScopeProcess {
 				return nil, false, "", fmt.Errorf("restore ACP session %s: adapter %q does not support session/load", previousNativeSessionID, adapter.ID)
 			}
 			recovery = processScopedSessionRecoveryReason(previousNativeSessionID)

@@ -16,7 +16,7 @@ import (
 
 func testV2Agent(t *testing.T, rt Runtime) *Agent {
 	t.Helper()
-	agent, err := NewAgent(rt, Config{ExperimentalV2: true, Version: "test", PollInterval: time.Millisecond, RequestTimeout: time.Second, CancelTimeout: time.Second})
+	agent, err := NewAgent(rt, Config{Version: "test", PollInterval: time.Millisecond, RequestTimeout: time.Second, CancelTimeout: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -406,6 +406,17 @@ jobs:
         env:
           E2E_HECATE_BIN: /tmp/hecate
 
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.14.0"
+          enable-cache: false
+
+      - name: Run upstream ACP v2 compatibility tests
+        timeout-minutes: 14
+        run: go test -v -tags e2e,acptck -run '^TestACPServeV2Conformance$' -count=1 -timeout 12m ./e2e
+        env:
+          E2E_HECATE_BIN: /tmp/hecate
+
   e2e-ollama:
     name: E2E tests (Ollama)
     needs: [changes, build-hecate]

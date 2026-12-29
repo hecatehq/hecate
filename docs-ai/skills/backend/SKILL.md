@@ -555,8 +555,11 @@ External Agent has two live/persistence layers:
    parallel implementation-metadata shape.
 2. `internal/agentadapters` owns the live ACP/process session manager.
 
-With `HECATE_EXPERIMENTAL_ACP_V2=1`, keep the embedded client and the
-editor-facing `hecate acp serve` negotiation paths independent. A v2 prompt
+Keep the embedded client and editor-facing `hecate acp serve` negotiation
+paths independent. Read per-endpoint settings through `internal/acpprotocol`.
+Select the embedded protocol before launching a peer and keep third-party
+agents on v1. Restore only the host-authorized Claude UUID and workspace.
+Codex and legacy v2 Claude IDs have process scope. A v2 prompt
 acknowledges insertion. Match it to its message and live state before settling.
 Do not resubmit on an ambiguous disconnect. Replay must finish before live
 activity receives cancellation authority. Route background updates by the

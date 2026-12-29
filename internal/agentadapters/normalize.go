@@ -48,7 +48,7 @@ func DescribeTurnFailure(adapterName string, err error) (string, agentcontrols.F
 		return "Hecate couldn't find " + adapterName + " on this runtime. Check its installation in Connections.", agentcontrols.FailureAppUnavailable
 	case errors.Is(err, ErrRemoteCredentialRequired):
 		return adapterName + " needs credentials on the remote runtime. Review the supported sign-in methods in Connections.", agentcontrols.FailureRemoteCredentialRequired
-	case isNativeSessionMissingError(err):
+	case isNativeSessionMissingError(err), matchesMissingSession(err, -32603, "Prompt command failed"):
 		return adapterName + " couldn't restore its conversation. Your Hecate transcript is still here. Start a new conversation with the coding agent.", agentcontrols.FailureNativeSessionMissing
 	}
 	// Command bridges also use -32000 for generic prompt failures. Require

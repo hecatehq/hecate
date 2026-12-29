@@ -72,8 +72,8 @@ func (c *acpV2Connection) Initialize(ctx context.Context, p acp.InitializeReques
 	}
 	caps.McpCapabilities.Http = feature.http
 	caps.PromptCapabilities = acp.PromptCapabilities{Audio: isV2SupportMarker(prompt["audio"]), Image: isV2SupportMarker(prompt["image"]), EmbeddedContext: isV2SupportMarker(prompt["embeddedContext"])}
-	// This projects the v2 baseline for existing Hecate controls. The peer
-	// still owns session IDs only within the lifetime of its server process.
+	// Project v2 resume support for existing controls. The adapter's
+	// NativeSessionScope determines whether an ID survives a restart.
 	caps.LoadSession = true
 	s := &caps.SessionCapabilities
 	s.List = &acp.SessionListCapabilities{}

@@ -18,9 +18,11 @@ import (
 const fakeEmbeddedProviderConfigSuffix = ".hecate-provider.json"
 
 type fakeEmbeddedProviderConfig struct {
+	MissingSessionID  string                          `json:"missingSessionId,omitempty"`
 	AuthStatus        string                          `json:"authStatus,omitempty"`
 	Command           string                          `json:"command"`
 	Capture           string                          `json:"capture"`
+	ArgsCapture       string                          `json:"argsCapture,omitempty"`
 	Output            string                          `json:"output"`
 	ExpectedFiles     map[string]string               `json:"expectedFiles"`
 	DiscoveryCatalogs [][]fakeEmbeddedProviderCommand `json:"discoveryCatalogs,omitempty"`
@@ -208,9 +210,9 @@ func TestEmbeddedAdaptersRunProviderCLIsWithPrivateFileLinks(t *testing.T) {
 
 func testEmbeddedProtocols(t *testing.T, run func(*testing.T)) {
 	t.Helper()
-	t.Setenv(adapterTestProcessOverridesEnv, "")
+	clearProtocolSettings(t)
 	t.Run("v1", func(t *testing.T) {
-		t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "")
+		t.Setenv("HECATE_EXPERIMENTAL_ACP_V2", "0")
 		run(t)
 	})
 	t.Run("v2", func(t *testing.T) {
@@ -355,7 +357,7 @@ func testEmbeddedClaudeCommandDiscovery(t *testing.T) {
 	first := waitForEmbeddedProviderCommandCatalog(t, updates)
 	// V2 setup replaces the catalog even if asynchronous discovery has
 	// not finished. The first provider update must then populate it.
-	if os.Getenv("HECATE_EXPERIMENTAL_ACP_V2") == "1" && len(first.Commands) == 0 {
+	if manager.sessions[sessionID].peer.v2 && len(first.Commands) == 0 {
 		first = waitForEmbeddedProviderCommandCatalog(t, updates)
 	}
 	if got := first.Commands; len(got) != 3 ||
@@ -525,6 +527,19 @@ func runFakeEmbeddedProviderCLI(configPath string, args []string) int {
 	}
 	if config.Command == "claude" && containsFakeEmbeddedProviderString(args, "--bare") {
 		return runFakeClaudeCommandDiscovery(config, args)
+	}
+	if config.ArgsCapture != "" {
+		f, err := os.OpenFile(config.ArgsCapture, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+		if err != nil {
+			return 1
+		}
+		if err := errors.Join(json.NewEncoder(f).Encode(args), f.Close()); err != nil {
+			return 1
+		}
+	}
+	if config.MissingSessionID != "" && containsFakeEmbeddedProviderString(args, "--resume") && containsFakeEmbeddedProviderString(args, config.MissingSessionID) {
+		fmt.Fprintln(os.Stderr, "No conversation found with session ID: "+config.MissingSessionID)
+		return 1
 	}
 	prompt := ""
 	if len(args) > 0 {

@@ -403,9 +403,14 @@ func canReplaceMissingNativeSession(ctx context.Context, req RunRequest, result 
 		isNativeSessionMissingError(runErr)
 }
 
+// Only this v1 error can participate in the guarded prompt retry.
 func isNativeSessionMissingError(err error) bool {
+	return matchesMissingSession(err, -32000, "prompt command failed")
+}
+
+func matchesMissingSession(err error, code int, message string) bool {
 	var rpcErr *acp.RequestError
-	if !errors.As(err, &rpcErr) || err != rpcErr || rpcErr.Code != -32000 || rpcErr.Message != "prompt command failed" {
+	if !errors.As(err, &rpcErr) || err != rpcErr || rpcErr.Code != code || rpcErr.Message != message {
 		return false
 	}
 	var data map[string]any
@@ -469,7 +474,8 @@ func (m *SessionManager) completeNativeSessionReplacement(adapter Adapter, req R
 	terminalSupport := m.terminalSupport
 	m.mu.Unlock()
 	startCtx := WithExecutableTrust(start.ctx, executableTrust, adapter.ID)
-	fresh, _, _, err := startACPSession(startCtx, adapter, req.SessionID, req.Workspace, "", req.ConfigOptions, req.MCPServers, logger, coordinator, metrics, workspaceCoordinator, terminalSupport)
+	// Only the v1 bridge can authorize a replacement. Stay on that protocol.
+	fresh, _, _, err := startACPSession(startCtx, adapter, req.SessionID, req.Workspace, peerOptions{}, req.ConfigOptions, req.MCPServers, logger, coordinator, metrics, workspaceCoordinator, terminalSupport)
 	if err != nil {
 		start.cancel()
 		m.abortNativeSessionReplacement(req.SessionID, start, stale)
@@ -591,7 +597,7 @@ func (m *SessionManager) session(ctx context.Context, adapter Adapter, req RunRe
 		m.mu.Unlock()
 
 		startCtx = WithExecutableTrust(startCtx, executableTrust, adapter.ID)
-		started, resumed, recovery, err := startACPSession(startCtx, adapter, req.SessionID, req.Workspace, req.PreviousNativeSessionID, req.ConfigOptions, req.MCPServers, logger, coordinator, metrics, workspaceCoordinator, terminalSupport)
+		started, resumed, recovery, err := startACPSession(startCtx, adapter, req.SessionID, req.Workspace, optionsForSession(adapter, req), req.ConfigOptions, req.MCPServers, logger, coordinator, metrics, workspaceCoordinator, terminalSupport)
 		committedReplacement := false
 		if err == nil && recovery != "" {
 			replacement := NativeSessionReplacement{

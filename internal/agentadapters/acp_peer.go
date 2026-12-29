@@ -25,6 +25,7 @@ type acpPeer struct {
 	kind     string
 	cmd      *exec.Cmd
 	stderr   *limitedBuffer
+	v2       bool
 	v2Launch *v2LaunchObserver
 
 	closeOnce   sync.Once
@@ -44,7 +45,12 @@ func resolveAdapterPeerExecutable(ctx context.Context, adapter Adapter, lookup L
 	return resolveExecutable(runtime, lookup)
 }
 
+// Probes and authentication create no durable session.
 func launchACPAdapterPeer(ctx context.Context, adapter Adapter, workspace, resolvedPath string) (*acpPeer, error) {
+	return launchACPAdapterPeerWithOptions(ctx, adapter, workspace, resolvedPath, optionsForSession(adapter, RunRequest{}))
+}
+
+func launchACPAdapterPeerWithOptions(ctx context.Context, adapter Adapter, workspace, resolvedPath string, opts peerOptions) (*acpPeer, error) {
 	trustManager, trustAdapterID := executableTrustFromContext(ctx)
 	if trustManager != nil {
 		if trustAdapterID == "" {
@@ -69,7 +75,7 @@ func launchACPAdapterPeer(ctx context.Context, adapter Adapter, workspace, resol
 
 	var peer *acpPeer
 	if adapterUsesEmbeddedServer(adapter) {
-		peer, err = launchEmbeddedACPAdapterPeer(adapter, resolvedPath, processEnv.values, trustManager)
+		peer, err = launchEmbeddedACPAdapterPeer(adapter, workspace, resolvedPath, processEnv.values, trustManager, opts)
 	} else {
 		env := withNPMNodePath(ctx, adapter.ID, resolvedPath, processEnv.values)
 		peer, err = launchProcessACPAdapterPeer(runtimeAdapter(adapter), workspace, resolvedPath, env)
@@ -95,13 +101,12 @@ func launchACPAdapterPeer(ctx context.Context, adapter Adapter, workspace, resol
 	return peer, nil
 }
 
-func launchEmbeddedACPAdapterPeer(adapter Adapter, resolvedPath string, baseEnv []string, trustManager *ExecutableTrustManager) (*acpPeer, error) {
+func launchEmbeddedACPAdapterPeer(adapter Adapter, workspace, resolvedPath string, baseEnv []string, trustManager *ExecutableTrustManager, opts peerOptions) (*acpPeer, error) {
 	runner := newProviderProcessRunnerWithTrust(adapter.ID, adapter.Command, resolvedPath, baseEnv, trustManager)
-	v2Enabled := useACPV2(adapter)
-	if v2Enabled {
+	if opts.v2 {
 		runner.v2Launch = &v2LaunchObserver{}
 	}
-	server, err := newEmbeddedACPServer(adapter, runner, v2Enabled)
+	server, err := newEmbeddedACPServer(adapter, runner, workspace, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +118,7 @@ func launchEmbeddedACPAdapterPeer(adapter Adapter, resolvedPath string, baseEnv 
 		stdout:   clientOutput,
 		path:     resolvedPath,
 		kind:     acpPeerKindEmbedded,
+		v2:       opts.v2,
 		v2Launch: runner.v2Launch,
 		done:     done,
 	}

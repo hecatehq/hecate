@@ -9,19 +9,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"strings"
 	"sync"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 )
-
-// Experimental protocol selection is restricted to owned embedded adapters.
-// Third-party agents continue to use their stable SDK contract.
-func useACPV2(adapter Adapter) bool {
-	return os.Getenv("HECATE_EXPERIMENTAL_ACP_V2") == "1" && adapterUsesEmbeddedServer(adapter) && (adapter.ID == "codex" || adapter.ID == "claude_code")
-}
 
 type v2PromptWait struct {
 	done                       chan struct{}

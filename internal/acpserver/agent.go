@@ -56,7 +56,7 @@ var (
 // the ACP client's session/new request respectively.
 type Config struct {
 	Version        string
-	ExperimentalV2 bool
+	V1Only         bool
 	PollInterval   time.Duration
 	RequestTimeout time.Duration
 	CancelTimeout  time.Duration
@@ -142,7 +142,7 @@ func NewAgent(runtime Runtime, config Config) (*Agent, error) {
 		config:   config,
 		sessions: make(map[string]*session),
 	}
-	if config.ExperimentalV2 {
+	if !config.V1Only {
 		manager, err := agent.newV2Manager()
 		if err != nil {
 			return nil, err
@@ -156,12 +156,11 @@ func NewAgent(runtime Runtime, config Config) (*Agent, error) {
 // handlers. The kit owns JSON-RPC framing, ordered request dispatch,
 // concurrent cancellation, request IDs, errors, and the inbound 1 MiB cap.
 func (a *Agent) Server() *kitacp.Server {
-	if a.v2Manager == nil {
-		return a.v1Server()
+	versions := map[uint16]kitacp.ProtocolFactory{1: a.v1Server}
+	if a.v2Manager != nil {
+		versions[2] = a.v2Server
 	}
-	return kitacp.NewProtocolRouter(map[uint16]kitacp.ProtocolFactory{
-		1: a.v1Server, 2: a.v2Server,
-	})
+	return kitacp.NewProtocolRouter(versions)
 }
 
 func (a *Agent) v1Server() *kitacp.Server {
@@ -185,24 +184,8 @@ func (a *Agent) v1Server() *kitacp.Server {
 	)
 }
 
-func (a *Agent) initialize(raw json.RawMessage) (any, *kitacp.RPCError) {
-	var request struct {
-		ProtocolVersion int `json:"protocolVersion"`
-	}
-	if err := json.Unmarshal(raw, &request); err != nil {
-		return nil, invalidParams(err)
-	}
-	if request.ProtocolVersion != runtimeacp.ProtocolVersion {
-		return nil, &kitacp.RPCError{
-			Code:    -32602,
-			Message: "unsupported ACP protocol version",
-			Data: map[string]any{
-				"requested": request.ProtocolVersion,
-				"supported": runtimeacp.ProtocolVersion,
-			},
-		}
-	}
-
+// The kit validates the requested maximum and selects v1 before calling us.
+func (a *Agent) initialize(_ json.RawMessage) (any, *kitacp.RPCError) {
 	if err := a.checkReady(); err != nil {
 		return nil, err
 	}

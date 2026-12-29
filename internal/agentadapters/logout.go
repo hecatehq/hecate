@@ -54,7 +54,7 @@ type acpProbeConnection interface {
 }
 
 func newAdapterProbeConnection(adapter Adapter, workspace string, peer *acpPeer) acpProbeConnection {
-	if useACPV2(adapter) {
+	if peer.v2 {
 		return newACPV2Connection(&acpChatClient{adapterID: adapter.ID, workspace: workspace}, peer.stdin, peer.stdout, nil, nil)
 	}
 	return newGuardedACPProbeConnection(workspace, peer.stdin, peer.stdout)
