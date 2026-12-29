@@ -2,7 +2,7 @@
 
 Open **Teammates** to [start with Hecate](#personal-teammate-conversations).
 You can ask your first question without creating a teammate or project.
-Use **Profiles** when you want another teammate. For a shared project
+Choose a name in the sidebar for another teammate. For a shared project
 conversation, [choose a roster member](#project-teammate-conversations).
 
 All chat persistence in Hecate today goes through chat sessions under
@@ -35,9 +35,19 @@ conversation to work with another agent.
 ## Teammate profiles
 
 Open **Teammates** at `/teammates`. Existing links such as
-`/chats?chat=…&message=…` still work for listed conversations. **Conversations** opens by default
-and includes existing Hecate and coding agent sessions. Switch to
-**Profiles** to find someone without leaving your current conversation.
+`/chats?chat=…&message=…` still work for listed conversations. The sidebar puts teammates above history.
+Search covers names, profiles and conversations in the selected scope.
+Coding agent conversations stay in history with their original app.
+
+Select a name to resume a conversation. A single thread waiting for you
+takes priority, followed by work in progress, then the active or last
+visited conversation and finally the latest one. When several threads
+need the same attention, or there is no thread to resume, the profile
+opens so you can choose. Selecting a name never creates work.
+
+Use **…** beside a name for the profile, earlier conversations and
+**New conversation**. Use **All teammates** to expand a long directory.
+Opening or searching the list does not send messages or read private lessons.
 
 When you return to an open conversation, the sidebar shows its project
 or **No project**. You can keep a different project selected in **Projects**.
@@ -51,7 +61,7 @@ project. Reopen the original conversation to continue an unsent text draft.
   not just to one project. They don't rewrite existing conversation snapshots.
   If a save can't be confirmed, close the form and check the refreshed list
   before trying again.
-- **Inside a project**, Profiles shows the current roster. Manage membership
+- **Inside a project**, the sidebar shows the current roster. Manage membership
   and responsibilities in [Projects](../operator/projects.md#teammates-and-project-rosters).
   Expand **Current work** to check recurring responsibilities and active
   assignments among the latest 30 project tasks. Open a task for its full details.
@@ -69,7 +79,7 @@ Review recall separately in the composer.
 
 To pick up yesterday's draft without carrying over the discussion:
 
-1. In **Teammates → Profiles**, open the same teammate in the same project
+1. In **Teammates**, open the same teammate in the same project
    (or **No project**).
 2. Under **Workspace**, select **Reuse files from…** and check the title and
    time. The picker offers completed conversations started with that teammate
@@ -123,7 +133,7 @@ Reopen a conversation to continue with the same files. On a phone,
 use **Back to teammates** during setup or **Open teammates sidebar**
 in a conversation. Use the sidebar menu to choose Hecate or a coding
 agent for a new conversation. For another
-teammate, open **Profiles**, choose a [teammate](../operator/projects.md#teammates-and-project-rosters),
+teammate, open a [profile](../operator/projects.md#teammates-and-project-rosters) with **…**,
 review their permissions and select **New conversation**. Named teammates
 use their own policies.
 
@@ -295,14 +305,14 @@ gets a short excerpt to verify and uses the third Task to report back.
 Review all three Tasks in the conversation. Select helpers again if you want
 them available when continuing or requesting changes.
 
-To find a goal while it's running, open **Teammates → Profiles** in the
-project and choose its owner. For example, if Hermes started the thread but
+To find a goal while it's running, open **Teammates** in the
+project and open the owner’s profile. For example, if Hermes started the thread but
 Athena owns the goal, look under Athena's **Background goals**. Each entry
 shows the status and number of Tasks in the latest launch, not the lifetime
 total. Select it to open the original conversation without continuing work
 or granting approval.
 
-Profiles checks up to 200 active runs in the selected scope and the 200
+The sidebar checks up to 200 active runs in the selected scope and the 200
 most recently active open goals in a project. Cancelled and accepted goals aren't listed.
 If the snapshot is incomplete, check the original conversation or Task.
 

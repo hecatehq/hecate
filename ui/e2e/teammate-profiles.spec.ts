@@ -23,6 +23,7 @@ test("profile memory changes preserve other notebooks and retire the affected co
   const hermes = { id: "tm_b", name: "Hermes" };
   const gateway = await mockGatewayAPIs(page, {
     ...settings,
+    teammates: [athena, hermes],
     projects: [],
     existingChat: legacyChat({
       id: "work",
@@ -32,9 +33,6 @@ test("profile memory changes preserve other notebooks and retire the affected co
       workspace_mode: "persistent",
     }),
   });
-  await page.route("/hecate/v1/teammates", (route) =>
-    route.fulfill({ json: { object: "teammates", data: [athena, hermes] } }),
-  );
   const lesson = "Check prior decisions";
   const change = "Use documented conventions";
   const saved = new Set<string>();
@@ -106,7 +104,6 @@ test("profile memory changes preserve other notebooks and retire the affected co
   await page.getByRole("button", { name: "Add lesson" }).click();
   const draft = page.getByRole("textbox", { name: "Lesson text" });
   await draft.fill("Unsaved lesson");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   async function add(name: string) {
     await page.getByRole("button", { name: "Profile for " + name }).click();
     const profile = page.getByRole("dialog", { name: "Profile for " + name });
@@ -149,9 +146,6 @@ test("start a separate conversation with the same managed files without sending 
     teammate: { ...athena, workspace_origin_id: "work", workspace_source_run_id: "run" },
     workspace_mode: "persistent",
   });
-  await page.route("/hecate/v1/teammates", (route) =>
-    route.fulfill({ json: { object: "teammates", data: [athena] } }),
-  );
   await page.route("/hecate/v1/chat/sessions", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON();
@@ -166,7 +160,6 @@ test("start a separate conversation with the same managed files without sending 
     route.fulfill({ json: { object: "chat_session", data: linked } }),
   );
   await page.goto("/teammates");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Profile for Athena" }).click();
   const profile = page.getByRole("dialog", { name: "Profile for Athena" });
   const picker = profile.getByRole("combobox", { name: "Workspace" });
@@ -181,7 +174,6 @@ test("start a separate conversation with the same managed files without sending 
   await expect(page.getByText(/Previous messages aren’t copied/)).toBeVisible();
   await page.getByRole("button", { name: "Chat settings" }).click();
   await expect(page.getByText(/File edits are visible/)).toBeVisible();
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Profile for Athena" }).click();
   await expect(
     profile.getByRole("button", { name: /Release checklist.*Shared files/ }),
@@ -211,15 +203,14 @@ test("refresh the directory instead of duplicating a teammate after an uncertain
     });
   });
   await page.goto("/teammates");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
-  const search = page.getByRole("textbox", { name: "Search profiles" });
+  const search = page.getByRole("textbox", { name: "Search teammates and conversations" });
   await search.fill("Athena");
   await page.getByRole("button", { name: "New teammate", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New teammate" });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Hermes");
   const save = dialog.getByRole("button", { name: "Create teammate" });
   await save.click();
-  await expect(dialog.getByText(/Check Profiles/)).toBeVisible();
+  await expect(dialog.getByText(/Check Teammates/)).toBeVisible();
   await expect(save).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(search).toHaveValue("");
@@ -256,16 +247,17 @@ test("browse profiles without creating work or disturbing a draft, then reopen t
     return route.fulfill({ json: { object: "teammates", data: [athena] } });
   });
   await page.goto("/chats");
-  const profiles = page.getByRole("button", { name: "Profiles", exact: true });
-  await expect(profiles).toBeVisible();
+  const person = page.getByRole("button", { name: "Profile for Athena" });
+  await expect(person).toBeVisible();
+  // StrictMode can cancel a mount request before it reaches the mock.
+  const initialReads = reads;
+  expect(initialReads).toBeGreaterThan(0);
   await expect(page).toHaveURL(/\/teammates$/);
   await page.getByRole("button", { name: /Model picker:/ }).click();
   await page.getByRole("option", { name: /claude-sonnet-4-6/ }).click();
   const composer = page.getByRole("textbox", { name: "Message", exact: true });
   await composer.fill("Do not send");
-  expect(reads).toBe(0);
-  await profiles.click();
-  const person = page.getByRole("button", { name: "Profile for Athena" });
+  expect(reads).toBe(initialReads);
   await person.press("Enter");
   const profile = page.getByRole("dialog", { name: "Profile for Athena" });
   await expect(profile.getByText("Review the build")).toBeVisible();
@@ -287,6 +279,133 @@ test("browse profiles without creating work or disturbing a draft, then reopen t
   expect(gateway.chatMessagePayloads).toHaveLength(0);
 });
 
+test("phone teammate rows resume the right conversation without starting work", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const conversation = legacyChat({
+    id: "personal-review",
+    title: "Release checklist",
+    teammate: athena,
+    workspace_mode: "persistent",
+    updated_at: "2026-07-14T08:30:00Z",
+  });
+  await mockGatewayAPIs(page, { ...settings, existingChat: conversation });
+  const projectID = MOCK_PROJECTS[0].id;
+  const { messages, ...fields } = conversation;
+  const summary = { ...fields, message_count: messages.length };
+  // The same person also has newer work inside a project.
+  await page.route("/hecate/v1/chat/sessions", (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({
+      json: {
+        object: "chat_sessions",
+        data: [
+          {
+            ...summary,
+            id: "project-review",
+            title: "Project release",
+            project_id: projectID,
+            teammate: { ...athena, project_id: projectID, membership_revision: "member" },
+            updated_at: "2026-07-15T08:30:00Z",
+          },
+          summary,
+        ],
+      },
+    });
+  });
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/hecate/v1/"))
+      writes.push(request.url());
+  });
+
+  await page.goto("/teammates");
+  const sidebar = page.getByRole("complementary", { name: "Teammates" });
+  const resume = sidebar.getByRole("button", { name: "Resume with Athena" });
+  await expect(resume).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: /^Profile for / }).first()).toHaveAccessibleName(
+    "Profile for Hecate",
+  );
+  await expect(sidebar.getByRole("button", { name: /^(Conversations|Profiles)$/ })).toHaveCount(0);
+  await expect(sidebar.getByText("Project release")).toHaveCount(0);
+  expect(await sidebar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  for (const control of [resume, sidebar.getByRole("button", { name: "Profile for Athena" })]) {
+    const rect = await control.boundingBox();
+    expect(rect?.height).toBeGreaterThanOrEqual(44);
+    expect(rect?.width).toBeGreaterThanOrEqual(44);
+  }
+  const search = sidebar.getByRole("textbox", { name: "Search teammates and conversations" });
+  await search.fill("Athena");
+  await expect(sidebar.getByRole("button", { name: "Profile for Hecate" })).toHaveCount(0);
+  await resume.click();
+  await expect(page).toHaveURL(/\/teammates\?chat=personal-review$/);
+  await expect(page.getByRole("heading", { name: "Release checklist", exact: true })).toBeVisible();
+  await expect(sidebar).toBeHidden();
+  await page.getByRole("button", { name: "Open teammates sidebar" }).click();
+  await expect(search).toHaveValue("Athena");
+  await expect(resume).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test("phone restores the expanded directory and history position after a slow reload", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const teammates = Array.from({ length: 20 }, (_, i) => ({
+    id: "tm_" + i,
+    name: "Reviewer " + i,
+  }));
+  await mockGatewayAPIs(page, {
+    ...settings,
+    teammates: [athena, ...teammates],
+    projects: [],
+    existingChat: legacyChat({
+      id: "review",
+      title: "Release checklist",
+      teammate: athena,
+      workspace_mode: "persistent",
+    }),
+  });
+  await page.goto("/teammates");
+  const sidebar = page.getByRole("complementary", { name: "Teammates" });
+  const history = sidebar.getByRole("link", { name: /Chat Release checklist/ });
+  await sidebar.getByRole("button", { name: /All teammates/ }).click();
+  await expect(history).not.toBeInViewport();
+  await history.scrollIntoViewIfNeeded();
+  const linkTop = () => history.evaluate((el) => el.getBoundingClientRect().top);
+  const position = await linkTop();
+  await history.click();
+  await expect(page).toHaveURL(/\/teammates\?chat=review$/);
+  await expect(sidebar).toBeHidden();
+
+  // The history link renders before the roster above it has loaded.
+  let release!: () => void;
+  const directory = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("/hecate/v1/teammates", async (route) => {
+    if (route.request().method() === "GET") await directory;
+    await route.fallback();
+  });
+  try {
+    const requested = page.waitForRequest("/hecate/v1/teammates");
+    await page.getByRole("button", { name: "Open teammates sidebar" }).click();
+    await requested;
+    await expect(history).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(sidebar.getByRole("button", { name: "Show fewer" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(history).toBeInViewport({ ratio: 1 });
+  await expect.poll(async () => Math.abs((await linkTop()) - position)).toBeLessThanOrEqual(1);
+});
+
 test("phone profiles open the selected empty roster without starting work", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 });
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -294,9 +413,6 @@ test("phone profiles open the selected empty roster without starting work", asyn
   await mockGatewayAPIs(page, { ...settings, projects: [MOCK_PROJECTS[0], project] });
   await page.route("/hecate/v1/projects/other", (route) =>
     route.fulfill({ json: { object: "project", data: project } }),
-  );
-  await page.route("/hecate/v1/teammates", (route) =>
-    route.fulfill({ json: { object: "teammates", data: [athena] } }),
   );
   await page.route("/hecate/v1/projects/other/roster", (route) =>
     route.fulfill({ json: { object: "project_roster", data: [] } }),
@@ -312,9 +428,9 @@ test("phone profiles open the selected empty roster without starting work", asyn
   });
   await page.goto("/teammates");
   await page.getByRole("button", { name: "Back to teammates" }).click();
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Expand projects" }).click();
   await page.getByRole("button", { name: "Project Other project", exact: true }).click();
+  await page.getByRole("button", { name: "New project teammate conversation" }).click();
   await page.getByRole("button", { name: "Open project roster" }).click();
   await expect(page).toHaveURL(/\/projects\?project=other&roster=1$/);
   const roster = page.getByRole("dialog", { name: "Project roster" });
@@ -356,7 +472,6 @@ test("phone profiles stay on the selected roster without opening a thread", asyn
     }),
   );
   await page.goto("/teammates");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Expand projects" }).click();
   await page.getByRole("button", { name: "Project " + project.name, exact: true }).click();
   await expect(page.getByRole("button", { name: "New teammate", exact: true })).toHaveCount(0);
@@ -394,6 +509,7 @@ test("a teammate can own a live goal in someone else's conversation", async ({ p
     existingChat: legacyChat({
       id: "review",
       title: "Release checks",
+      status: "running",
       project_id: project.id,
       teammate: hermes,
       workspace_mode: "persistent",
@@ -461,14 +577,13 @@ test("a teammate can own a live goal in someone else's conversation", async ({ p
     });
   });
   await page.goto("/teammates");
-  await page.getByRole("button", { name: "Profiles", exact: true }).click();
   await page.getByRole("button", { name: "Expand projects" }).click();
   await page.getByRole("button", { name: "Project " + project.name, exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Profile for Hermes" }),
-  ).toHaveAccessibleDescription(/Idle/);
-  const person = page.getByRole("button", { name: "Profile for Athena" });
+  const person = page.getByRole("button", { name: "View Athena" });
   await expect(person).toHaveAccessibleDescription(/Working/);
+  await expect(
+    page.getByRole("button", { name: "Resume with Hermes" }),
+  ).toHaveAccessibleDescription("Release checks");
   await person.click();
   const profile = page.getByRole("dialog", { name: "Profile for Athena" });
   const goal = profile

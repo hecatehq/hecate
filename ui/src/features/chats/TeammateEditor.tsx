@@ -94,7 +94,7 @@ function EditorForm({ teammate, onClose, onSaved }: Props) {
       setError(
         rejected
           ? "Check the name, description and selected work policy before saving."
-          : "Could not confirm the save. Check Profiles before trying again.",
+          : "Could not confirm the save. Check Teammates before trying again.",
       );
       setPending(false);
       saving.current = false;

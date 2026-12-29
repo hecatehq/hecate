@@ -1,4 +1,4 @@
-import { forwardRef, useState, type CSSProperties, type ReactNode } from "react";
+import { forwardRef, useState, type CSSProperties, type Ref, type ReactNode } from "react";
 
 import { isPlainNavigationClick } from "../../app/navigation";
 
@@ -95,9 +95,15 @@ export const EntityIndexHeading = forwardRef<
   );
 });
 
-export function EntityIndexList({ children, className, style }: StyledChildrenProps) {
+export function EntityIndexList({
+  children,
+  className,
+  style,
+  ref,
+}: StyledChildrenProps & { ref?: Ref<HTMLDivElement> }) {
   return (
     <div
+      ref={ref}
       className={classNames("entity-index-list", className)}
       style={{ flex: 1, minHeight: 0, overflowY: "auto", ...style }}
     >

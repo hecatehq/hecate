@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { getTeammates } from "../../lib/api";
 import { personalTeammateLabel, teammateLabels } from "../../lib/teammate-labels";
 import { teammatePermissions, teammateProfile } from "../../lib/teammate-profile";
@@ -34,7 +34,19 @@ export function useChatTeammates(projectID?: string) {
     record: directory.get(teammate_id)!,
     ...teammateProfile(directory.get(teammate_id)!),
   }));
-  return { choices, loading, failed, refresh: reload };
+  return { projectID, choices, loading, failed, refresh: reload };
+}
+
+// The composer and sidebar must agree on the active conversation's roster.
+// Keep a single scope-bound snapshot, including refresh and failure states.
+// The explicit new-conversation picker still checks the roster on open.
+export const ConversationRoster = createContext<ReturnType<typeof useChatTeammates> | null>(null);
+
+export function useConversationRoster(projectID?: string) {
+  const active = useContext(ConversationRoster);
+  const shared = projectID && active?.projectID === projectID ? active : null;
+  const local = useChatTeammates(shared ? undefined : projectID);
+  return shared ?? local;
 }
 
 export type TeammateChoice = ReturnType<typeof teammateProfile> & {
@@ -45,7 +57,7 @@ export type TeammateChoice = ReturnType<typeof teammateProfile> & {
   record?: TeammateRecord;
 };
 
-// Both the conversation picker and Profiles authorize new work by ID and
+// Both the conversation picker and directory authorize new work by ID and
 // revision. Never send directory descriptions or use a label as an address.
 export function newTeammateChat(choice: TeammateChoice): NewTeammateChat {
   return {
@@ -60,9 +72,9 @@ export function newTeammateChat(choice: TeammateChoice): NewTeammateChat {
   };
 }
 
-// Mount only when the operator opens Profiles or a teammate picker.
+// The directory is scoped to the visible sidebar or picker.
 export function useTeammateDirectory(projectID: string, personalPolicy?: AgentPresetRecord) {
-  const project = useChatTeammates(projectID);
+  const project = useConversationRoster(projectID);
   const [directory, setDirectory] = useState<TeammateRecord[] | null>(null);
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);

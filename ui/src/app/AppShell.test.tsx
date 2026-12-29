@@ -2125,7 +2125,7 @@ describe("ConsoleShell navigation", () => {
     ).toBeVisible();
   });
 
-  it("moves the active chat when selecting a different project", async () => {
+  it("switches the directory scope without automatically opening a project transcript", async () => {
     const selectProject = vi.fn(async () => undefined);
     const selectChatSession = vi.fn(async () => true);
     const state = createRuntimeConsoleFixture({
@@ -2170,7 +2170,7 @@ describe("ConsoleShell navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: /Expand projects/i }));
     fireEvent.click(screen.getByRole("button", { name: /Project Hecate/i }));
 
-    await waitFor(() => expect(selectChatSession).toHaveBeenCalledWith("chat_project"));
+    await waitFor(() => expect(selectChatSession).toHaveBeenCalledWith(""));
     expect(selectProject).toHaveBeenCalledWith("proj_1");
   });
 
@@ -2236,7 +2236,7 @@ describe("ConsoleShell navigation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Expand projects/i }));
     fireEvent.click(screen.getByRole("button", { name: /Project Hecate/i }));
-    await waitFor(() => expect(selectChatSession).toHaveBeenCalledWith("chat_project"));
+    await waitFor(() => expect(selectChatSession).toHaveBeenCalledWith(""));
     expect(selectProject).not.toHaveBeenCalled();
     expect(setAgentWorkspace).not.toHaveBeenCalled();
 
@@ -2530,7 +2530,9 @@ describe("ConsoleShell navigation", () => {
 
     await waitFor(() => expect(deleteChatSession).toHaveBeenCalledWith("chat_1"));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete chat" })).toBeNull());
-    expect(screen.getByRole("textbox", { name: "Search conversations" })).toHaveFocus();
+    expect(
+      screen.getByRole("textbox", { name: "Search teammates and conversations" }),
+    ).toHaveFocus();
   });
 
   it("keeps a failed chat deletion open and allows a successful retry", async () => {
@@ -2575,7 +2577,9 @@ describe("ConsoleShell navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Delete chat$/i }));
     await waitFor(() => expect(deleteChatSession).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete chat" })).toBeNull());
-    expect(screen.getByRole("textbox", { name: "Search conversations" })).toHaveFocus();
+    expect(
+      screen.getByRole("textbox", { name: "Search teammates and conversations" }),
+    ).toHaveFocus();
   });
 
   it("keeps a pending chat deletion modal non-dismissible and prevents repeat confirmation", async () => {
@@ -2636,7 +2640,9 @@ describe("ConsoleShell navigation", () => {
       finishDelete?.(true);
     });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete chat" })).toBeNull());
-    expect(screen.getByRole("button", { name: "Conversations" })).toHaveFocus();
+    expect(
+      screen.getByRole("textbox", { name: "Search teammates and conversations" }),
+    ).toHaveFocus();
   });
 });
 

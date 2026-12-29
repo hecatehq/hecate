@@ -230,7 +230,7 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
   choose **Cloud model** or **Local model** and select a model with tool support.
 - New native conversations in **Teammates** run as Tasks in a managed
   workspace. Outside projects, Hecate is the default assistant and
-  **Profiles** offers other teammates. Inside a project, choose a roster
+  the sidebar lists optional teammates. Inside a project, choose a roster
   member. Existing non-teammate Hecate sessions
   can mix direct model turns and task-backed turns. Message-level runtime snapshots are
   persisted so old turns keep their original provider/model/task context even

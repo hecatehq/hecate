@@ -2,7 +2,7 @@
 
 Hecate is an open-source AI assistant and the runtime that supervises its
 work. In **Teammates → No project**, Hecate is the default assistant.
-**Profiles** lets people start with another teammate. Inside a project,
+The sidebar lists optional teammates and their conversations. Inside a project,
 new native conversations require a choice from the current roster.
 
 On a fresh local install, **Cloud model** and **Local model** connect

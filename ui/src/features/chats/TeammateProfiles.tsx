@@ -1,14 +1,12 @@
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { getProjectWorkRoles } from "../../lib/api";
 import { formatAbsoluteTime } from "../../lib/format";
 import { matchesWorkspaceSource, teammateWorkspaceSource } from "../../lib/teammate-conversation";
 import type { AgentPresetRecord } from "../../types/agent-preset";
 import type { ChatSessionSummaryRecord, NewTeammateChat } from "../../types/chat";
 import type { TeammateOutcomeTarget } from "../../types/teammate";
-import { EntityIndexList, EntityIndexState } from "../shared/EntityWorkspace";
 import { TeammateExperience } from "../shared/TeammateWorkHistory";
 import { BrandAvatar, Icon, Icons, Modal } from "../shared/ui";
-import { EmptyProjectRoster } from "./ChatTeammatePicker";
 import { TeammateCurrentWork } from "./TeammateCurrentWork";
 import { TeammateMailbox } from "./TeammateMailbox";
 import { TeammateEditor } from "./TeammateEditor";
@@ -29,7 +27,13 @@ type Props = {
   onCreate: (selection: ProfileConversation) => void;
   onOpenSession: (id: string) => Promise<void>;
   onOpenTask?: (id: string, runID?: string) => void;
-  onOpenProjectRoster?: (projectID: string) => void;
+  query: string;
+  onQueryChange: (value: string) => void;
+  searchRef?: (input: HTMLInputElement | null) => void;
+  recentSessionIDs?: string[];
+  onReady?: () => void;
+  expanded?: boolean;
+  onExpand?: (expanded: boolean) => void;
   onMemoryChange?: (target: TeammateOutcomeTarget) => void;
 };
 
@@ -111,13 +115,72 @@ function ProfileMark({ choice, size }: { choice: TeammateChoice; size: number })
   );
 }
 
+function latest(session?: ChatSessionSummaryRecord) {
+  return Date.parse(session?.updated_at || session?.created_at || "") || 0;
+}
+
+// An activity goal can belong to a different participant in a shared thread.
+// Only project sessions already matched to this starter are resume targets.
+// With several equally urgent choices the profile lets the operator choose.
+function resumeTarget(
+  threads: ChatSessionSummaryRecord[],
+  activity: ReturnType<typeof activityFor>,
+  active: string,
+  recent: string[] = [],
+) {
+  if (activity.stale || !threads.length) return undefined;
+  // A project summary describes the shared thread, not the current
+  // recipient. Only ownership from the activity endpoint is authoritative.
+  const states = new Map(threads.filter((t) => !t.project_id).map((t) => [t.id, t.status]));
+  for (const goal of activity.member?.goals ?? []) states.set(goal.session_id, goal.status);
+  for (const priority of [
+    ["awaiting_approval", "blocked", "review"],
+    ["running", "queued"],
+  ]) {
+    const matches = Array.from(states).filter(([, status]) => priority.includes(status));
+    if (matches.length) {
+      // A shared or unloaded goal can be reached from the profile. Never
+      // substitute another conversation just because the starter matches.
+      return matches.length === 1 ? threads.find((t) => t.id === matches[0][0]) : undefined;
+    }
+    if (activity.member && priority.includes(activity.member.status)) return undefined;
+  }
+  const byID = new Map(threads.map((thread) => [thread.id, thread]));
+  const last = recent.find((id) => byID.has(id));
+  return byID.get(active) ?? (last ? byID.get(last) : undefined) ?? threads[0];
+}
+
+export function TeammateSearch({
+  query,
+  onQueryChange,
+  searchRef,
+}: Pick<Props, "query" | "onQueryChange" | "searchRef">) {
+  return (
+    <input
+      ref={searchRef}
+      className="input"
+      aria-label="Search teammates and conversations"
+      placeholder="Search"
+      value={query}
+      onChange={(event) => onQueryChange(event.target.value)}
+    />
+  );
+}
+
 export function TeammateProfiles(props: Props) {
   const { projectID, personalPolicy, sessions, disabled } = props;
   const live = useTeammateActivity(projectID);
   const { frame, refresh: refreshActivity } = live;
   const descriptionID = useId();
   const { choices, loading, failed, refresh } = useTeammateDirectory(projectID, personalPolicy);
-  const [query, setQuery] = useState("");
+  const { query, onQueryChange: setQuery } = props;
+  const { onReady } = props;
+  useLayoutEffect(() => {
+    if (!loading) onReady?.();
+  }, [loading, onReady]);
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const expanded = props.expanded ?? localExpanded;
+  const setExpanded = props.onExpand ?? setLocalExpanded;
   const [selectedID, setSelectedID] = useState("");
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState("");
@@ -125,9 +188,26 @@ export function TeammateProfiles(props: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const selected = choices.find((choice) => choice.value === selectedID);
   const needle = query.trim().toLowerCase();
-  const visible = choices.filter(({ label, record, preset }) =>
-    [label, record?.description, preset?.name].some((text) => text?.toLowerCase().includes(needle)),
-  );
+  const rows = choices
+    .filter(({ label, record, preset }) =>
+      [label, record?.description, preset?.name].some((text) =>
+        text?.toLowerCase().includes(needle),
+      ),
+    )
+    .map((choice) => {
+      const activity = activityFor(live, choice);
+      const threads = conversationsFor(sessions, projectID, choice).sort(
+        (a, b) => latest(b) - latest(a),
+      );
+      const target = resumeTarget(threads, activity, props.activeSessionID, props.recentSessionIDs);
+      return { choice, activity, threads, target };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.choice.value === "personal") - Number(a.choice.value === "personal") ||
+        latest(b.threads[0]) - latest(a.threads[0]),
+    );
+  const visible = expanded || needle ? rows : rows.slice(0, 5);
   const close = () => setSelectedID("");
   function reload() {
     setSaved("");
@@ -137,13 +217,13 @@ export function TeammateProfiles(props: Props) {
   return (
     <>
       <div className="teammate-profile-controls">
-        <input
-          ref={search}
-          className="input"
-          aria-label="Search profiles"
-          placeholder="Search profiles"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
+        <TeammateSearch
+          query={query}
+          onQueryChange={setQuery}
+          searchRef={(node) => {
+            search.current = node;
+            props.searchRef?.(node);
+          }}
         />
         <button
           type="button"
@@ -153,84 +233,125 @@ export function TeammateProfiles(props: Props) {
           disabled={loading}
           onClick={reload}
         >
-          <Icon d={Icons.refresh} size={13} />
+          <Icon d={Icons.refresh} size={14} />
         </button>
-      </div>
-      <EntityIndexList>
         {!projectID && (
           <button
             type="button"
-            className="btn btn-ghost btn-sm teammate-add"
+            className="btn btn-ghost btn-sm"
+            aria-label="New teammate"
+            title="New teammate"
             disabled={disabled || loading || failed}
             onClick={() => setEditing(true)}
           >
-            <Icon d={Icons.plus} size={13} /> New teammate
+            <Icon d={Icons.userPlus} size={17} />
           </button>
         )}
-        {saved && (
-          <div role="status" className="teammate-list-note">
-            Saved <bdi>{saved}</bdi>.
-          </div>
-        )}
-        {typeof frame !== "string" && frame.partial && (
-          <div className="teammate-list-note">Showing recent activity only.</div>
-        )}
-        {visible.map((choice, index) => {
-          const activity = activityFor(live, choice);
-          const count = conversationsFor(sessions, projectID, choice).length;
+      </div>
+      {saved && (
+        <div role="status" className="teammate-list-note">
+          Saved <bdi>{saved}</bdi>.
+        </div>
+      )}
+      {typeof frame !== "string" && frame.partial && (
+        <div className="teammate-list-note">Showing recent activity only.</div>
+      )}
+      <div className="teammate-contacts">
+        {visible.map(({ choice, activity, threads, target }, index) => {
+          function openProfile(button: HTMLButtonElement) {
+            trigger.current = button;
+            setSelectedID(choice.value);
+          }
+          const goal = activity.member?.goals.find((g) => g.session_id === target?.id);
+          const status = goal?.status ?? activity.member?.status;
+          const pending =
+            !projectID &&
+            !activity.member &&
+            (target?.status === "awaiting_approval" || target?.status === "running")
+              ? activityLabels[target.status]
+              : undefined;
+          const showActivity =
+            activity.stale || (status && status !== "idle" && status !== "unknown");
+          const detail = choice.disabled
+            ? "Profile unavailable"
+            : target
+              ? target.title || "Untitled"
+              : threads.length
+                ? threads.length + (threads.length === 1 ? " conversation" : " conversations")
+                : choice.record?.description ||
+                  choice.preset?.name ||
+                  (choice.value === "personal" ? "Personal assistant" : "View profile");
           return (
-            <button
+            <div
+              className="teammate-contact"
               key={choice.value}
-              type="button"
-              className="teammate-row"
-              aria-label={`Profile for ${choice.label}`}
-              aria-describedby={descriptionID + index}
-              onClick={(event) => {
-                trigger.current = event.currentTarget;
-                setSelectedID(choice.value);
-              }}
+              data-current={threads.some((t) => t.id === props.activeSessionID)}
             >
-              <ProfileMark choice={choice} size={28} />
-              <span className="teammate-row-label">
-                <bdi>{choice.label}</bdi>
-                <small id={descriptionID + index}>
-                  <ActivityLabel activity={activity} /> ·{" "}
-                  {choice.disabled
-                    ? "Profile unavailable"
-                    : choice.preset?.name ||
-                      choice.record?.description ||
-                      (count
-                        ? count + " conversation" + (count === 1 ? "" : "s")
-                        : "No conversations")}
-                </small>
-              </span>
-              <Icon d={Icons.chevR} size={12} />
-            </button>
+              <button
+                type="button"
+                className="teammate-row"
+                aria-label={target ? "Resume with " + choice.label : "View " + choice.label}
+                aria-describedby={descriptionID + index}
+                disabled={Boolean(target) && disabled}
+                onClick={(event) =>
+                  target ? void props.onOpenSession(target.id) : openProfile(event.currentTarget)
+                }
+              >
+                <ProfileMark choice={choice} size={28} />
+                <span className="teammate-row-label">
+                  <bdi>{choice.label}</bdi>
+                  <small id={descriptionID + index}>
+                    {showActivity && (
+                      <>
+                        {goal ? (
+                          <span className="teammate-activity" data-status={goal.status}>
+                            {activityLabels[goal.status]}
+                          </span>
+                        ) : (
+                          <ActivityLabel activity={activity} />
+                        )}{" "}
+                        ·{" "}
+                      </>
+                    )}
+                    {!showActivity && pending && <>{pending} · </>}
+                    <bdi>{detail}</bdi>
+                  </small>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost teammate-more"
+                aria-label={"Profile for " + choice.label}
+                title="Profile and conversations"
+                aria-describedby={descriptionID + index}
+                aria-haspopup="dialog"
+                onClick={(event) => openProfile(event.currentTarget)}
+              >
+                <Icon d="M5 12h.01M12 12h.01M19 12h.01" size={18} />
+              </button>
+            </div>
           );
         })}
-        {loading ? (
-          <EntityIndexState>Loading profiles…</EntityIndexState>
-        ) : failed ? (
-          <div role="alert" className="teammate-list-note">
-            Could not load {projectID ? "the roster" : "the directory"}. Refresh profiles to try
-            again.
-          </div>
-        ) : (
-          !visible.length && (
-            <EntityIndexState>
-              {projectID && !choices.length ? (
-                <EmptyProjectRoster
-                  projectID={projectID}
-                  disabled={disabled}
-                  onOpenProjectRoster={props.onOpenProjectRoster}
-                />
-              ) : (
-                "No matching profiles"
-              )}
-            </EntityIndexState>
-          )
+        {!needle && rows.length > 5 && (
+          <button
+            className="btn btn-ghost btn-sm"
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Show fewer" : "All teammates (" + rows.length + ")"}
+          </button>
         )}
-      </EntityIndexList>
+      </div>
+      {failed && (
+        <div role="alert" className="teammate-list-note">
+          Could not load {projectID ? "the roster" : "the directory"}. Refresh profiles to try
+          again.
+        </div>
+      )}
+      {!loading && !failed && needle && !visible.length && !sessions.length && (
+        <div className="teammate-list-note">No matching teammates or conversations</div>
+      )}
       {editing && !projectID ? (
         <TeammateEditor
           teammate={selected?.record}
@@ -309,7 +430,9 @@ function Profile({
         membership_revision: choice.revision!,
       }
     : { scope: "personal", teammate_id: choice.value };
-  const conversations = conversationsFor(sessions, projectID, choice);
+  const conversations = conversationsFor(sessions, projectID, choice).sort(
+    (a, b) => latest(b) - latest(a),
+  );
   const sources = conversations.flatMap((session) => {
     const source = teammateWorkspaceSource(session);
     return source
@@ -426,6 +549,54 @@ function Profile({
           </section>
         )}
         <section>
+          <h4>
+            {projectID ? "Project conversations started with this teammate" : "Conversations"}
+          </h4>
+          {!conversations.length && <p>No conversations in this list yet.</p>}
+          {conversations.map((session) => (
+            <div key={session.id} className="teammate-thread">
+              <button
+                type="button"
+                className="teammate-row"
+                disabled={blocked}
+                onClick={() => {
+                  onClose();
+                  void onOpenSession(session.id);
+                }}
+              >
+                <Icon d={Icons.chat} size={14} />
+                <span className="teammate-row-label">
+                  <bdi>{session.title || "Untitled"}</bdi>
+                  <small>
+                    {[
+                      session.id === activeSessionID ? "Current" : null,
+                      session.teammate?.workspace_origin_id ? "Shared files" : null,
+                      Object.hasOwn(activityLabels, session.status)
+                        ? activityLabels[session.status as keyof typeof activityLabels]
+                        : session.status.replaceAll("_", " "),
+                      session.updated_at && formatAbsoluteTime(session.updated_at),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                </span>
+                <Icon d={Icons.chevR} size={12} />
+              </button>
+              {!projectID && openTask && session.task_id && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={blocked}
+                  aria-label={`Open task for ${session.title || "Untitled"}`}
+                  onClick={() => openTask(session.task_id!, session.latest_run_id)}
+                >
+                  Task
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+        <section>
           <h4>New conversation</h4>
           {(sources.length > 0 || workspaceFrom) && (
             <label style={{ display: "grid", gap: 4, minWidth: 0 }}>
@@ -530,52 +701,6 @@ function Profile({
               }}
             />
           )}
-        </section>
-        <section>
-          <h4>
-            {projectID ? "Project conversations started with this teammate" : "Conversations"}
-          </h4>
-          {!conversations.length && <p>No conversations in this list yet.</p>}
-          {conversations.map((session) => (
-            <div key={session.id} className="teammate-thread">
-              <button
-                type="button"
-                className="teammate-row"
-                disabled={blocked}
-                onClick={() => {
-                  onClose();
-                  void onOpenSession(session.id);
-                }}
-              >
-                <Icon d={Icons.chat} size={14} />
-                <span className="teammate-row-label">
-                  <bdi>{session.title || "Untitled"}</bdi>
-                  <small>
-                    {[
-                      session.id === activeSessionID ? "Current" : null,
-                      session.teammate?.workspace_origin_id ? "Shared files" : null,
-                      session.status,
-                      session.updated_at && formatAbsoluteTime(session.updated_at),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </small>
-                </span>
-                <Icon d={Icons.chevR} size={12} />
-              </button>
-              {!projectID && openTask && session.task_id && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={blocked}
-                  aria-label={`Open task for ${session.title || "Untitled"}`}
-                  onClick={() => openTask(session.task_id!, session.latest_run_id)}
-                >
-                  Task
-                </button>
-              )}
-            </div>
-          ))}
         </section>
       </div>
     </Modal>
