@@ -58,6 +58,10 @@ Under **Settings → Appearance**, choose **System**, **Light** or **Dark**.
 System follows your device as it changes. The app or browser remembers
 your choice locally for this Hecate address.
 
+In a conversation with a workspace, tap **Workspace changes** to browse
+files and review changes. The mobile app and phone layout in a browser
+hide shortcuts that open desktop editors, terminals or file managers.
+
 The iOS and Android shells never bundle or start the Go sidecar. Desktop-only
 plugins, menus, updater behavior, workspace launchers, and process controls are
 compiled out of mobile builds. Once connected, Hecate's existing remote route

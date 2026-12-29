@@ -1,5 +1,5 @@
 import { openWorkspaceTargetViaAPI } from "./api";
-import { isTauriRuntime } from "./tauri";
+import { isMobileTauriRuntime, isTauriRuntime } from "./tauri";
 
 export type WorkspaceOpenTargetID =
   | "vscode"
@@ -45,7 +45,7 @@ const OTHER_DESKTOP_TARGETS: WorkspaceOpenTarget[] = [
 ];
 
 export function canOpenWorkspaceFromUI(): boolean {
-  return true;
+  return !isMobileTauriRuntime();
 }
 
 export function workspaceOpenTargets(): WorkspaceOpenTarget[] {

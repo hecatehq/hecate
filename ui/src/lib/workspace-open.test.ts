@@ -92,16 +92,18 @@ describe("workspace open targets", () => {
     expect(invokeMock).not.toHaveBeenCalled();
   });
 
-  it("keeps gateway workspace behavior when the mobile Tauri bridge is injected", async () => {
+  it("blocks native and gateway launchers in the mobile companion", async () => {
     Reflect.set(window, "__TAURI_INTERNALS__", {});
     Object.defineProperty(navigator, "userAgent", {
       configurable: true,
       value: "HecateMobile",
     });
 
-    await openWorkspaceTarget("/Users/alice/dev/hecate", "vscode");
-
-    expect(openWorkspaceTargetViaAPI).toHaveBeenCalledWith("/Users/alice/dev/hecate", "vscode");
+    expect(canOpenWorkspaceFromUI()).toBe(false);
+    await expect(openWorkspaceTarget("/Users/alice/dev/hecate", "vscode")).rejects.toThrow(
+      "Workspace launch actions are unavailable.",
+    );
+    expect(openWorkspaceTargetViaAPI).not.toHaveBeenCalled();
     expect(invokeMock).not.toHaveBeenCalled();
   });
 

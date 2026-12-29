@@ -1804,6 +1804,7 @@ function ChatWorkspace({
             isAgentChat={isAgentChat}
             isExternalAgentChat={isExternalAgentChat}
             isRemoteRuntime={isRemoteRuntime}
+            compactLayout={phoneMasterDetailLayout}
             linkedProjectName={linkedProjectName}
             onOpenProject={
               activeSessionProjectID && onNavigate ? () => openLinkedProject() : undefined

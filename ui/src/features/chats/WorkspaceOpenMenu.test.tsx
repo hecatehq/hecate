@@ -15,11 +15,13 @@ vi.mock("../../lib/workspace-open", async (importOriginal) => {
 });
 
 const originalPlatform = navigator.platform;
+const originalUserAgent = navigator.userAgent;
 
 afterEach(() => {
   Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
   Reflect.deleteProperty(window, "__TAURI__");
   Object.defineProperty(navigator, "platform", { configurable: true, value: originalPlatform });
+  Object.defineProperty(navigator, "userAgent", { configurable: true, value: originalUserAgent });
   localStorage.removeItem("hecate.workspaceOpen.defaultTarget");
   vi.mocked(openWorkspaceTarget).mockReset();
   vi.mocked(openWorkspaceTarget).mockResolvedValue(undefined);
@@ -31,6 +33,15 @@ describe("WorkspaceOpenMenu", () => {
 
     expect(screen.getByRole("button", { name: "Open workspace in VS Code" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Choose workspace opener" })).toBeTruthy();
+  });
+
+  it("hides desktop launchers in the mobile companion even at desktop widths", () => {
+    Reflect.set(window, "__TAURI_INTERNALS__", {});
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: "HecateMobile" });
+
+    render(<WorkspaceOpenMenu workspacePath="/Users/alice/dev/hecate" />);
+
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("opens the first target by default", async () => {
