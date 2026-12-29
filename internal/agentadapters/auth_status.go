@@ -47,7 +47,7 @@ func detectAuthStatus(ctx context.Context, adapter Adapter) (string, string) {
 			return AuthStatusUnknown, "Claude Code config is present on disk. After approving the app, use Check in Connections; Hecate also verifies CLI auth when Claude Code handles the first message."
 		}
 		return AuthStatusUnknown, "Approve the app and use Check in Connections to verify it. If it reports a sign-in error, run `claude /login` in Terminal or set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN for the adapter environment."
-	case deepSeekHarnessID:
+	case deepSeekHarnessID, "mistral_vibe":
 		// A working ACP connection does not verify the selected model credential.
 		return AuthStatusUnknown, ""
 	case "gemini_cli":
@@ -70,6 +70,8 @@ func detectAuthStatus(ctx context.Context, adapter Adapter) (string, string) {
 
 func adapterSignInHint(adapter Adapter) string {
 	switch adapter.ID {
+	case "mistral_vibe":
+		return vibeSignInHint
 	case "gemini_cli":
 		return geminiSignInHint
 	case deepSeekHarnessID:
@@ -89,6 +91,8 @@ func adapterAppMissingHint(adapter Adapter) string {
 	switch adapter.ID {
 	case deepSeekHarnessID:
 		return deepSeekHarnessSetupHint
+	case "mistral_vibe":
+		return "Install Mistral Vibe and make vibe-acp available to the Hecate runtime."
 	case "gemini_cli":
 		return "Install Gemini CLI with native --acp support and make gemini and Node available to Hecate."
 	case "codex":

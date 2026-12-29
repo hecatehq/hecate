@@ -62,6 +62,25 @@ describe("resolveExternalAgentReadiness", () => {
     });
   });
 
+  it("keeps Mistral Vibe available without probing and offers its own sign-in", () => {
+    const vibe = adapter({ id: "mistral_vibe", name: "Mistral Vibe", command: "vibe-acp" });
+    expect(resolveExternalAgentReadiness(vibe, null)).toMatchObject({
+      kind: "unverified",
+      launchBlocked: false,
+      loginCommand: "vibe --setup",
+      setupHint: expect.stringContaining("vibe-acp"),
+    });
+    const repair = resolveExternalAgentReadiness(vibe, {
+      adapter_id: vibe.id,
+      status: "auth_required",
+      stage: "new_session",
+      duration_ms: 100,
+    });
+    expect(repair.kind).toBe("sign_in");
+    expect(repair.signInHint).toContain("MISTRAL_API_KEY");
+    expect(repair.signInHint).not.toContain("PROVIDER_MISTRAL_API_KEY");
+  });
+
   it("uses the CLI identity and its own sign-in without requiring a probe", () => {
     const gemini = adapter({ id: "gemini_cli", name: "Gemini CLI", command: "gemini" });
     expect(resolveExternalAgentReadiness(gemini, null)).toMatchObject({

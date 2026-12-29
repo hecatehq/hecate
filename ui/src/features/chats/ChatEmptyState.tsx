@@ -764,6 +764,7 @@ function agentSetupHint(adapter: AgentAdapterRecord): {
         commands: [],
         note: externalAgentSignInHint(adapter),
       };
+    case "mistral_vibe":
     case "gemini_cli":
       return {
         label: adapter.name,

@@ -62,6 +62,7 @@ const BRAND_ICONS: Record<string, BrandIconSpec> = {
   llamacpp: { component: MetaIcon, monochrome: true },
   meta_muse: { component: MetaIcon, monochrome: true },
   mistral: { component: MistralAiIcon },
+  mistral_vibe: { component: MistralAiIcon },
   nvidia: { component: Nvidia },
   ollama: { component: OllamaIcon, monochrome: true },
   openai: { component: OpenaiIcon, monochrome: true },

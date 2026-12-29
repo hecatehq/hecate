@@ -484,6 +484,16 @@ Chat sessions separate ownership from turn execution:
    External Agent sessions. Their turns use `execution_mode="external_agent"`
    and point at one supervised adapter session.
 
+Keep `mistral_vibe` local only. Use `vibe-acp` without launch flags and
+allow only `MISTRAL_API_KEY` for authentication. Keep the explicit policy
+allowlist in `withVibePolicy` and request ask mode with auto-approval and
+external monitoring disabled. The in-process ACP host needs separate
+telemetry, tracing and experiment settings. Vibe enforces its active policy.
+Vibe’s `allow_once_outside_workspace` uses the ordinary `allow_once` kind.
+Match exact option IDs and allow only a single operation. Resolve sparse
+tool references within the active turn and native session before applying
+private-input redaction. Never infer sign-in from a successful Initialize.
+
 Keep `gemini_cli` on native ACP with the normal executable permit and
 permission coordinator. Never reuse `gemini` gateway credentials or treat
 a profile directory, GUI installation or optional probe as launch authority.

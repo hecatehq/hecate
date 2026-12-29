@@ -83,10 +83,11 @@ func TestRealACPCLIsSmoke(t *testing.T) {
 		token     string
 		fileToken string
 	}{
-		"codex":       {token: "HECATE_CODEX_EMBEDDED_OK", fileToken: "HECATE_CODEX_FILE_OK"},
-		"claude_code": {token: "HECATE_CLAUDE_EMBEDDED_OK", fileToken: "HECATE_CLAUDE_FILE_OK"},
-		"grok_build":  {token: "HECATE_GROK_ACP_OK", fileToken: "HECATE_GROK_FILE_OK"},
-		"gemini_cli":  {token: "HECATE_GEMINI_ACP_OK", fileToken: "HECATE_GEMINI_FILE_OK"},
+		"codex":        {token: "HECATE_CODEX_EMBEDDED_OK", fileToken: "HECATE_CODEX_FILE_OK"},
+		"claude_code":  {token: "HECATE_CLAUDE_EMBEDDED_OK", fileToken: "HECATE_CLAUDE_FILE_OK"},
+		"grok_build":   {token: "HECATE_GROK_ACP_OK", fileToken: "HECATE_GROK_FILE_OK"},
+		"mistral_vibe": {token: "HECATE_VIBE_ACP_OK", fileToken: "HECATE_VIBE_FILE_OK"},
+		"gemini_cli":   {token: "HECATE_GEMINI_ACP_OK", fileToken: "HECATE_GEMINI_FILE_OK"},
 	}
 	requested := strings.TrimSpace(os.Getenv("HECATE_ACP_REAL_ADAPTERS"))
 	if requested == "" {

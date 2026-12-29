@@ -270,6 +270,8 @@ export function externalAgentExecutableTrustApproved(
 
 export function externalAgentLoginCommand(adapterID: string): string {
   switch (adapterID) {
+    case "mistral_vibe":
+      return "vibe --setup";
     case "gemini_cli":
       return "gemini";
     case "codex":
@@ -287,6 +289,8 @@ export function externalAgentSignInHint(adapter: AgentAdapterRecord): string {
   switch (adapter.id) {
     case "deepseek_harness":
       return "Configure the Harness ACP profile or set DEEPSEEK_API_KEY for the Hecate runtime. The DeepSeek model connection uses a separate key.";
+    case "mistral_vibe":
+      return "Run vibe --setup in Terminal to sign in or configure MISTRAL_API_KEY for Vibe. The Mistral model connection stays separate.";
     case "gemini_cli":
       return "Run gemini in Terminal with an eligible Code Assist account, or set GEMINI_API_KEY for the Hecate runtime. Google Gemini model provider keys stay separate.";
     case "codex":
@@ -303,6 +307,9 @@ export function externalAgentSignInHint(adapter: AgentAdapterRecord): string {
 export function externalAgentSetupHint(adapter: AgentAdapterRecord): string {
   if (adapter.id === "deepseek_harness") {
     return "Install @deepseek-ai/dsh with a supported Node version. Check that dsh is the DeepSeek Harness launcher before approving it.";
+  }
+  if (adapter.id === "mistral_vibe") {
+    return "Install Mistral Vibe and make vibe-acp available to the local Hecate runtime.";
   }
   if (adapter.id === "gemini_cli") {
     return "Install Gemini CLI with native --acp support. Make gemini and Node available to Hecate. The Gemini desktop app alone does not provide the CLI.";

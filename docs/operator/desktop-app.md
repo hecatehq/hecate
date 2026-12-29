@@ -172,7 +172,7 @@ What works:
 - The desktop companion is a single-user personal runtime: authenticated
   remote sessions may launch External Agents with the Codex, Claude Code,
   Grok Build or Gemini CLI login already configured for this operating
-  system account. Credentials and login files stay on the computer and are
+  system account. Mistral Vibe remains local only. Credentials and login files stay on the computer and are
   never copied to the phone, but remotely supervised work can use the associated
   account or subscription. Local-only agents such as DeepSeek Harness stay
   unavailable over remote access. Turn Remote access off when you do not want

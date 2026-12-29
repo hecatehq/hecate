@@ -365,10 +365,11 @@ environment.
 | `HECATE_CHAT_IDLE_TIMEOUT`          | `0s`    | Background idle auto-close sweeper                   |
 
 Codex and Claude Code use Hecate's built-in Go ACP adapter libraries, which
-launch their vendor CLIs as supervised child processes. Grok Build, Gemini CLI
-and DeepSeek Harness expose ACP directly. Install Gemini CLI or DeepSeek
-Harness separately on the runtime host. Harness requires local mode. A Google Gemini model connection does not install or sign
-in the agent. See [Coding agents](../runtime/external-agents.md) for setup
+launch their vendor CLIs as supervised child processes. Grok Build, Gemini CLI,
+DeepSeek Harness and Mistral Vibe expose ACP directly. Install Gemini CLI,
+Harness and Vibe separately on the runtime host. Their model connections
+cannot sign in these agents. Harness and Vibe require local mode.
+See [Coding agents](../runtime/external-agents.md) for setup
 and upgrade guidance.
 
 Opening **Connections** discovers paths and measures executable identities

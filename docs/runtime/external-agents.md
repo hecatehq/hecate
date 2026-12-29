@@ -9,10 +9,9 @@ Choose **Cloud model** or **Local model** during setup, or open
 **Connections → Add provider** later.
 
 From **Teammates → Conversations**, Hecate supervises Codex, Claude Code,
-Grok Build, Gemini CLI and DeepSeek Harness through ACP. The built-in
-Codex and Claude Code
-adapters launch their vendor CLIs as the operator's OS user. Grok Build,
-Gemini CLI and DeepSeek Harness expose ACP directly and run as supervised child processes.
+Grok Build, Gemini CLI, DeepSeek Harness and Mistral Vibe through ACP. The built-in
+Codex and Claude Code adapters launch their vendor CLIs as the operator's OS user. Grok Build,
+Gemini CLI, DeepSeek Harness and Mistral Vibe expose ACP directly and run as supervised child processes.
 
 Hecate sends prompts over ACP, records transcripts and diagnostics, handles
 approvals and shows Git diffs. The CLI uses its own credentials and account.
@@ -263,6 +262,43 @@ non-blocking future work.
 | Grok Build       | `grok --no-auto-update agent stdio`    | Operator-owned Grok login visible to `grok`             | `XAI_API_KEY` or Hecate's `PROVIDER_XAI_API_KEY` |
 | Gemini CLI       | `gemini --acp --approval-mode default` | Eligible Gemini Code Assist login or `GEMINI_API_KEY`   | `GEMINI_API_KEY`                                 |
 | DeepSeek Harness | `dsh --profile acp`                    | Harness ACP profile or `DEEPSEEK_API_KEY`               | Local only                                       |
+| Mistral Vibe     | `vibe-acp`                             | Vibe sign-in or `MISTRAL_API_KEY`                       | Local only                                       |
+
+### Mistral Vibe
+
+1. Install the [Vibe CLI](https://docs.mistral.ai/vibe/code/use-vibe-in-other-ides)
+   on the computer running Hecate. It provides `vibe-acp`. The tested version
+   is 3.2.9. Run `vibe --setup` in Terminal to choose an account or API key.
+   See [Vibe authentication](https://docs.mistral.ai/vibe/code/cli/api-keys-profiles)
+   for account and key precedence. The Mistral cloud model connection and
+   `PROVIDER_MISTRAL_API_KEY` are separate.
+2. In **Teammates → Coding agent**, choose **Review** for **Mistral Vibe**.
+   Check the executable and approve it if you trust the installation. For a
+   script, approval covers the launcher only. It cannot verify Python or the
+   installed packages. **Check** is optional.
+3. Choose Vibe and a trusted folder, then send a message. **Stop** requests
+   cancellation. When reopening a saved conversation, Hecate asks Vibe to
+   load its native session. If that fails, the Hecate transcript remains.
+
+Hecate requests `ask` as Vibe’s default policy and asks Vibe to disable
+auto-approve mode, telemetry, tracing and experiments. It passes through the
+host’s tool, agent and skill filters, disabled plugins, strict config and
+client hook opt-out flags, and `VIBE_OUTSIDE_WORKDIR=deny`. Managed Vibe
+settings can take precedence. Verify the active mode and tool settings, especially
+when resuming a session or using a custom Vibe agent.
+
+Hecate limits Vibe permission requests to a single operation. For a request
+that gives only a tool ID, Hecate matches it to the active turn. Subagent
+requests carry their own tool details. Hecate declines unmatched references
+and requests to extend access outside the workspace. Vibe
+can also run its own tools under its own settings. Review those settings
+and the project’s configuration before using Vibe. Hecate does not sandbox
+Vibe or intercept every action.
+
+Vibe is local only. Remote requests cannot start it, even with an API key
+or personal remote logins enabled. On a desktop that accepts remote
+connections, Vibe conversations and approvals stay local. Hecate does not
+bundle Vibe.
 
 ### Gemini CLI
 
@@ -351,7 +387,7 @@ review and approve the new executable identity in **Connections**.
 Hecate embeds its owned ACP integrations, not a desktop copy of each provider
 CLI. Bare-binary, source, web, and desktop deployments use the provider CLI
 installed on the runtime host. The published Docker runtime image is the
-exception. It includes selected pinned CLIs. Supply Gemini CLI and DeepSeek Harness separately.
+exception. It includes selected pinned CLIs. Supply Gemini CLI, DeepSeek Harness and Mistral Vibe separately.
 
 Catalog discovery first resolves the provider command from the Hecate process's
 `PATH`, then checks a small allowlist of standard installer locations:
@@ -362,6 +398,7 @@ Catalog discovery first resolves the provider command from the Hecate process's
 | Claude Code                     | `~/.local/bin`, legacy `~/.claude/local`, Homebrew/Linuxbrew, Volta, and Unix npm/pnpm locations; on Windows, the native installer directory and standard WinGet links                       |
 | Grok Build                      | `GROK_BIN_DIR`, `$GROK_HOME/bin`, `~/.grok/bin`, `~/.local/bin`, `/usr/local/bin`, and the system or per-user macOS Grok Build app bundle                                                    |
 | Gemini CLI and DeepSeek Harness | `~/.local/bin`, Volta, Unix npm/pnpm, `~/.bun/bin`, Homebrew and Linuxbrew                                                                                                                   |
+| Mistral Vibe                    | `~/.local/bin`, Homebrew, Linuxbrew and `/usr/local/bin`. On Windows, `%USERPROFILE%/.local/bin/vibe-acp.exe`.                                                                               |
 
 Package managers and version managers with arbitrary per-version directories
 remain supported when their active command is on `PATH`. Grok Build
@@ -730,6 +767,7 @@ Other agents provide a sign-in command.
 | Claude Code    | `claude /login` |
 | Grok Build     | `grok login`    |
 | Gemini CLI     | `gemini`        |
+| Mistral Vibe   | `vibe --setup`  |
 
 If chat creation, the first message, or an explicit Connections check reports
 an auth failure, run the matching command in Terminal, then use **Check again**
@@ -769,7 +807,7 @@ the managed local `authenticate` action allows a longer native sign-in flow
 because Codex and Claude Code may open a browser or terminal login.
 
 Codex and Claude Code use Go ACP adapter libraries compiled into Hecate and
-backed by the operator's local vendor CLI. Grok Build, Gemini CLI and DeepSeek Harness
+backed by the operator's local vendor CLI. Grok Build, Gemini CLI, DeepSeek Harness and Mistral Vibe
 expose ACP directly. Only the selected vendor CLI must be installed in a
 recognized standard location or visible on `PATH`. Hecate does not pin an
 external-agent model by default. When
@@ -798,6 +836,13 @@ To check a trusted DeepSeek Harness installation, run
 This opt-in test approves the discovered launcher in an in-memory store,
 uses a disposable home without an API key and verifies session creation,
 shutdown and resume across a process restart. It sends no prompt.
+
+To check a trusted Vibe installation without sending a prompt, use
+`HECATE_VIBE_ACP_HANDSHAKE=1 go test -tags real_cli -count=1 -run TestMistralVibeACPHandshake ./internal/agentadapters`.
+Use an isolated account without saved credentials. The test approves the
+discovered launcher for its own process, supplies a temporary home and
+expects the sign-in challenge. The authenticated test
+`just test-acp-real-direct mistral_vibe` may consume quota.
 
 To check an installed, trusted Gemini CLI without sending a prompt, run
 `HECATE_GEMINI_ACP_HANDSHAKE=1 go test -tags real_cli -count=1 -run TestGeminiCLIACPHandshake ./internal/agentadapters`.
@@ -898,8 +943,9 @@ export XAI_API_KEY=...
 In local mode, Hecate passes only the matching credential family to each vendor
 CLI process: Codex receives `CODEX_` / `OPENAI_`, Claude Code receives `CLAUDE_`
 / `ANTHROPIC_`, Grok Build receives `XAI_`, Gemini CLI receives only
-`GEMINI_API_KEY` and DeepSeek Harness receives only `DEEPSEEK_API_KEY`
-for authentication.
+`GEMINI_API_KEY`, DeepSeek Harness receives only `DEEPSEEK_API_KEY` and
+Vibe receives only `MISTRAL_API_KEY` for authentication. Hecate also
+passes the [Vibe policy settings](#mistral-vibe).
 For Grok Build, an absolute `GROK_HOME` also selects the CLI profile in local
 and opted-in personal local-login mode. Hosted API-key sessions do not inherit it.
 Provider or gateway-scoped secrets are not shared across adapters. In remote

@@ -364,7 +364,7 @@ pkg/types/              # public types shared with external Go code
 Internal packages (each `internal/<name>/` is a single Go package):
 
 ```
-agentadapters           # external coding-agent adapter framework (Codex, Claude Code, Grok Build, Gemini CLI, DeepSeek Harness)
+agentadapters           # external coding-agent adapter framework (embedded adapters and direct ACP peers)
 api                     # HTTP handlers — chat, messages, tasks, settings, telemetry
 bootstrap               # first-run secret-key generation and persistence
 catalog                 # provider/model discovery and registration
