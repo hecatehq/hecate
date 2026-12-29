@@ -112,7 +112,7 @@ func TestCoordinatorCoalescesProviderCalls(t *testing.T) {
 	store := NewMemoryStore()
 	coordinator := NewCoordinator(store)
 	coordinator.now = func() time.Time { return time.Date(2026, 7, 21, 10, 0, 0, 0, time.UTC) }
-	started := make(chan struct{})
+	started := make(chan struct{}, 1)
 	release := make(chan struct{})
 	results := make(chan Record, 2)
 	errs := make(chan error, 2)
