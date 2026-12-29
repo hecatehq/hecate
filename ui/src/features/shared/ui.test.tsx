@@ -168,6 +168,12 @@ describe("BrandAvatar", () => {
     });
   });
 
+  it.each(["meta_muse", "muse-spark-1.3"])("recognizes %s as Meta Muse", (brand) => {
+    const { container } = render(<BrandAvatar brand={brand} title="Meta Muse" />);
+    expect(container.querySelector("svg")).toBeTruthy();
+    expect(screen.getByLabelText("Meta Muse")).toBeTruthy();
+  });
+
   it("uses the Meta icon for llama.cpp providers", () => {
     const { container } = render(<BrandAvatar brand="llamacpp" title="llama.cpp" />);
     expect(screen.getByLabelText("llama.cpp")).toBeTruthy();

@@ -52,6 +52,9 @@ func TestResolveCatalogDefaults(t *testing.T) {
 	}{
 		{name: "openai gpt", provider: "openai", kind: "cloud", model: "gpt-5.4-mini", wantTools: ToolCallingParallel, wantImages: ImageInputSupported, wantSource: SourceCatalog},
 		{name: "anthropic claude", provider: "anthropic", kind: "cloud", model: "claude-sonnet-4-6", wantTools: ToolCallingBasic, wantImages: ImageInputSupported, wantSource: SourceCatalog},
+		{name: "Meta Muse", provider: "meta_muse", kind: "cloud", model: "muse-spark-1.3", wantTools: ToolCallingBasic, wantImages: ImageInputSupported, wantSource: SourceCatalog},
+		{name: "Meta media", provider: "meta_muse", kind: "cloud", model: "muse-image-2.0", wantTools: ToolCallingUnknown, wantImages: ImageInputUnknown, wantSource: SourceCatalog},
+		{name: "other provider's Muse", provider: "custom", kind: "cloud", model: "muse-spark-1.3", wantTools: ToolCallingUnknown, wantImages: ImageInputUnknown, wantSource: SourceCatalog},
 		{name: "local unknown", provider: "ollama", kind: "local", model: "llama3.1", wantTools: ToolCallingUnknown, wantImages: ImageInputUnknown, wantSource: SourceCatalog},
 		{name: "embedding rejects images", provider: "openai", kind: "cloud", model: "text-embedding-3-small", wantTools: ToolCallingNone, wantImages: ImageInputNone, wantSource: SourceCatalog},
 	}

@@ -21,6 +21,7 @@ const aliases: Record<string, string[]> = {
   anthropic: ["Claude"],
   gemini: ["Google AI Studio"],
   huggingface: ["HF"],
+  meta_muse: ["Meta Model API", "Muse Spark", "Muse Wonder", "Muse Ember"],
   moonshot: ["Kimi"],
   openai: ["GPT", "ChatGPT"],
   perplexity: ["Sonar"],

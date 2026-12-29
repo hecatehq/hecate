@@ -26,6 +26,7 @@ type BuiltInProvider struct {
 }
 
 const FireworksDefaultAccountID = "fireworks"
+const MetaMuseBaseURL = "https://api.meta.ai/v1"
 
 func FireworksModelsPath(accountID string) string {
 	accountID = strings.TrimSpace(accountID)
@@ -175,6 +176,16 @@ var builtInProviders = []BuiltInProvider{
 		Description:               "Local LocalAI server. Self-hosted OpenAI drop-in with backends for GGUF, MLX, Transformers, Whisper, and image generation.",
 	},
 	{
+		ID:          "meta_muse",
+		Name:        "Meta Muse",
+		Kind:        "cloud",
+		Protocol:    "openai",
+		BaseURL:     MetaMuseBaseURL,
+		APIKeyEnv:   "PROVIDER_META_MUSE_API_KEY",
+		DocsURL:     "https://dev.meta.ai/docs/quickstart",
+		Description: "Connect Muse Spark, Wonder and Ember with a Meta Model API key.",
+	},
+	{
 		ID:          "moonshot",
 		Name:        "Moonshot AI",
 		Kind:        "cloud",
@@ -316,6 +327,21 @@ func BuiltInProviderByID(name string) (BuiltInProvider, bool) {
 	for _, item := range builtInProviders {
 		if item.ID == name || strings.ToLower(item.Name) == name || builtInProviderLookupKey(item.ID) == normalized || builtInProviderLookupKey(item.Name) == normalized {
 			return item, true
+		}
+	}
+	return BuiltInProvider{}, false
+}
+
+// ConnectionPreset preserves the original name-based fallback for old
+// connections. Meta Muse has always required an explicit preset. A matching
+// name or route alone may belong to a pre-existing custom connection.
+func ConnectionPreset(presetID string, legacyNames ...string) (BuiltInProvider, bool) {
+	if preset, ok := BuiltInProviderByID(presetID); ok {
+		return preset, true
+	}
+	for _, name := range legacyNames {
+		if preset, ok := BuiltInProviderByID(name); ok && preset.ID != "meta_muse" {
+			return preset, true
 		}
 	}
 	return BuiltInProvider{}, false

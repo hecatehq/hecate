@@ -64,7 +64,7 @@ func AutoImportEnvProviders(ctx context.Context, logger *slog.Logger, store Stor
 			DefaultModel: c.DefaultModel,
 			Enabled:      true,
 		}
-		if preset, ok := config.BuiltInProviderByID(id); ok {
+		if preset, ok := config.ConnectionPreset(c.ProviderFamily, id); ok {
 			provider.PresetID = preset.ID
 		}
 		if _, err := store.UpsertProvider(importCtx, provider, nil); err != nil {

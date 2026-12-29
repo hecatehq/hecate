@@ -59,6 +59,7 @@ const BRAND_ICONS: Record<string, BrandIconSpec> = {
   lmstudio: { component: LmStudioIcon, monochrome: true },
   llama_cpp: { component: MetaIcon, monochrome: true },
   llamacpp: { component: MetaIcon, monochrome: true },
+  meta_muse: { component: MetaIcon, monochrome: true },
   mistral: { component: MistralAiIcon },
   nvidia: { component: Nvidia },
   ollama: { component: OllamaIcon, monochrome: true },
@@ -198,6 +199,7 @@ function baseModelBrand(normalized: string): BrandIconSpec | null {
   if (normalized.startsWith("ministral") || normalized.startsWith("mistral_"))
     return BRAND_ICONS.mistral;
   if (normalized.startsWith("gemini_")) return BRAND_ICONS.gemini;
+  if (normalized.startsWith("muse_")) return BRAND_ICONS.meta_muse;
   return null;
 }
 
