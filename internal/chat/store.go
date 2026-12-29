@@ -1226,8 +1226,10 @@ func hydrateMessageRuntimeFromSession(message *Message, session Session) {
 	if message.Capabilities.ToolCalling == "" && message.Capabilities.ImageInput == "" && !message.Capabilities.Streaming && message.Capabilities.MaxContextTokens == 0 && message.Capabilities.Source == "" {
 		message.Capabilities = session.Capabilities
 	}
-	if message.AgentInfo == nil {
-		message.AgentInfo = cloneImplementationInfo(session.AgentInfo)
+	// Keep the legacy implementation fallback for display. Only the result of
+	// this turn can confirm its protocol, since a reconnect may change it.
+	if info := session.AgentInfo; message.AgentInfo == nil && info != nil && (info.Name != "" || info.Title != "" || info.Version != "") {
+		message.AgentInfo = &agentcontrols.ImplementationInfo{Name: info.Name, Title: info.Title, Version: info.Version}
 	}
 	if message.SegmentID == "" {
 		switch {
