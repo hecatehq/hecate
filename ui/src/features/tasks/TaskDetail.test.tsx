@@ -1846,6 +1846,28 @@ describe("TaskDetail runtime debugging", () => {
     expect(screen.getByText("ls -la")).toBeTruthy();
   });
 
+  it.each([
+    ["completed", "task-1", "run-2"],
+    ["completed", "task-1", "run-1"],
+    ["awaiting_approval", "task-1", "run-2"],
+    ["awaiting_approval", "task-2", "run-1"],
+  ])("hides unrelated or stale approvals on a %s run (%s, %s)", (status, taskID, runID) => {
+    const { render } = setup({
+      run: makeRun({ status }),
+      approvals: [
+        {
+          id: "approval-2",
+          task_id: taskID,
+          run_id: runID,
+          kind: "shell_command",
+          status: "pending",
+        },
+      ],
+    });
+    render();
+    expect(screen.queryByTestId("task-approval-callout")).toBeNull();
+  });
+
   it("renders multiple pending approvals as one visible approval queue", () => {
     const { render } = setup({
       approvals: [

@@ -366,7 +366,7 @@ function TeammateUpdates({
       {!rows.length && !hasMore && <p role="status">No teammate requests.</p>}
       {rows.length > 0 && (
         <ul className="approval-inbox-list">
-          {rows.map(({ entry, key, hidden }) => {
+          {rows.map(({ entry, key, hidden }, index) => {
             if (hidden && !showHidden) return null;
             const name =
               entry.source === "teammate_review"
@@ -376,7 +376,9 @@ function TeammateUpdates({
                   : `${entry.teammate_name} · ${reasons[entry.status]}`;
             const destination =
               entry.source === "teammate_review"
-                ? "One-time review"
+                ? rows.length === 1
+                  ? "One-time review"
+                  : `One-time review ${index + 1}`
                 : entry.status === "completed"
                   ? `${entry.step_count} step${entry.step_count === 1 ? "" : "s"} · ${entry.artifact_count} artifact${entry.artifact_count === 1 ? "" : "s"}`
                   : entry.source === "goal"
