@@ -1353,7 +1353,8 @@ For example, set `HECATE_ACP_CLAUDE_CODE_PROTOCOL=v1` to roll back Claude
 while leaving Codex on automatic selection. Restart Hecate to apply the
 change. An explicit per-adapter value takes precedence over the legacy
 `HECATE_EXPERIMENTAL_ACP_V2` switch (`0` for v1, `1` for v2). Invalid
-settings select v1.
+settings select v1. If your `.env` came from an older example, remove
+`HECATE_EXPERIMENTAL_ACP_V2=0` to enable automatic selection by default.
 
 Automatic selection uses v1 for a stdio MCP command without an absolute path.
 It also preserves v1 when restoring a prepared Claude session for which the
