@@ -144,6 +144,9 @@ func mergeTrustedTerminalRunMetadata(winner types.TaskRun, supplemental *Termina
 // and cleanup paths must never erase it while settling the winning status.
 func mergeStoredDispatchMetadata(candidate, stored types.TaskRun) types.TaskRun {
 	candidate.TeammateDelivery = stored.TeammateDelivery
+	candidate.ModelCallInFlight = stored.ModelCallInFlight
+	candidate.ModelCallCount = max(candidate.ModelCallCount, stored.ModelCallCount)
+	candidate.TotalCostMicrosUSD = max(candidate.TotalCostMicrosUSD, stored.TotalCostMicrosUSD)
 	if strings.TrimSpace(stored.InputRef) == "" {
 		return candidate
 	}

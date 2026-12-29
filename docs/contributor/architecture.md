@@ -793,7 +793,10 @@ flowchart TD
     WorkerA -->|"heartbeat / extend_lease"| Queue
     WorkerA -->|"ack on success / nack on retryable"| Queue
 
-    WorkerA --> PreApproval{"Pre-execution approval?<br/>(shell_exec, git_exec, file_write,<br/>network_egress, all_tools policies)"}
+    WorkerA --> Recovery{"Unconfirmed model call<br/>from a previous claim?"}
+    Recovery -->|"yes"| Interrupted["Fail Run and advise checking usage"]
+    Interrupted --> State
+    Recovery -->|"no"| PreApproval{"Pre-execution approval?<br/>(shell_exec, git_exec, file_write,<br/>network_egress, all_tools policies)"}
     PreApproval -->|"yes — block"| Pending["awaiting_approval"]
     PreApproval -->|"no / approved"| Executor
 
@@ -973,9 +976,11 @@ sequenceDiagram
         Note over Agent,MCP: skip MCP startup and send no tool catalog
     end
     loop model-call cycle
+        Agent->>Store: reserve Run-local call index for this worker trace
         Agent->>LLM: Chat with messages, tools, and ProviderHint
         LLM-->>Agent: assistant message
         Agent->>Store: record thinking step, route metadata, and conversation snapshot
+        Agent->>Store: confirm usage and clear this claim's reservation
         Note over Agent,Store: runner later emits model.call.completed from the model-call cost record
         alt assistant emitted tool_calls
             alt Agent Preset tools explicitly disabled

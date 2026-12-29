@@ -12,6 +12,9 @@ import (
 )
 
 func validateRunStartTransition(tr RunStartTransition) error {
+	if tr.Run.ModelCallInFlight != (types.ModelDispatchFence{}) {
+		return fmt.Errorf("a new run cannot inherit a model dispatch")
+	}
 	if tr.Run.TeammateDelivery != (types.TeammateDelivery{}) {
 		return fmt.Errorf("a new run cannot inherit delivery receipts")
 	}

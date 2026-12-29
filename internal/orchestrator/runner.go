@@ -1576,6 +1576,10 @@ func (r *Runner) executeRun(ctx context.Context, trace *profiler.Trace, task typ
 		RecordProviderAttempt: func(route types.RouteDecision) error {
 			return r.recordAgentInputProviderAttempt(ctx, task, run, route)
 		},
+		recordModelCallDispatch: func(update taskstate.ModelCallDispatch) error {
+			update.TaskID, update.RunID, update.TraceID = task.ID, run.ID, trace.TraceID
+			return r.store.RecordModelCallDispatch(ctx, update)
+		},
 		teammateRecall: func(ctx context.Context) (string, error) {
 			return r.checkTeammateRecall(ctx, task)
 		},

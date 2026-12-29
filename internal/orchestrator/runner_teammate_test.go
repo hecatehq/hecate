@@ -131,6 +131,21 @@ func TestRunner_TeammateUsageRequiresUniqueCompleteCalls(t *testing.T) {
 	}
 }
 
+// Exercise the real queued-to-running transition. Approval resolution requeues
+// the same Run, but each dispatch belongs to its newly claimed execution.
+func executeTeammateClaim(t *testing.T, runner *Runner, task types.Task, run types.TaskRun, checkpoint *ResumeCheckpoint) (*StartTaskResult, error) {
+	t.Helper()
+	trace := runner.tracer.Start(run.RequestID)
+	defer trace.Finalize()
+	claim, err := persistClaimedRunStartTransition(t.Context(), runner.store, prepareClaimedRunStartTransition(claimedRunStartTransitionInput{
+		Task: task, Run: run, RequestID: run.RequestID, TraceID: trace.TraceID, RootSpanID: trace.RootSpanID(), Now: time.Now(),
+	}))
+	if err != nil || !claim.Applied {
+		t.Fatalf("claim: applied=%t, err=%v", claim.Applied, err)
+	}
+	return runner.executeRun(t.Context(), trace, claim.Task, claim.Run, run.RequestID, checkpoint)
+}
+
 func TestRunner_TeammateUsageAtApprovalPause(t *testing.T) {
 	for _, decision := range []string{"reject", "cancel", "approve"} {
 		for _, tc := range approvalLifecycleStores(t) {
@@ -157,9 +172,7 @@ func TestRunner_TeammateUsageAtApprovalPause(t *testing.T) {
 				resp.Usage.TotalTokens = 37
 				llm := &scriptedLLM{responses: []*types.ChatResponse{resp, makeChatResp(makeAssistantMsg("done"))}}
 				runner.agent = NewAgentLoopExecutor(llm, &stubExecutor{}, &stubExecutor{}, &stubExecutor{}, 4, []string{"shell_exec"}, HTTPRequestPolicy{})
-				trace := runner.tracer.Start(started.Run.RequestID)
-				defer trace.Finalize()
-				paused, err := runner.executeRun(ctx, trace, started.Task, started.Run, started.Run.RequestID, nil)
+				paused, err := executeTeammateClaim(t, runner, started.Task, started.Run, nil)
 				if err != nil || paused.Run.Status != "awaiting_approval" {
 					t.Fatalf("expected approval pause: %+v, err=%v", paused, err)
 				}
@@ -187,7 +200,7 @@ func TestRunner_TeammateUsageAtApprovalPause(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
-						if _, err := runner.executeRun(ctx, trace, resolved.Task, resolved.Run, resolved.Run.RequestID, checkpoint); err != nil {
+						if _, err := executeTeammateClaim(t, runner, resolved.Task, resolved.Run, checkpoint); err != nil {
 							t.Fatal(err)
 						}
 						wantStatus, wantTokens = "completed", 0
@@ -236,9 +249,7 @@ func TestRunner_GoalApprovalPreservesRequestedModelAndRoutedAccounting(t *testin
 			}}
 			shell := &stubExecutor{}
 			runner.agent = NewAgentLoopExecutor(llm, shell, nil, nil, 3, []string{"shell_exec", AgentToolReportGoalProgress}, HTTPRequestPolicy{})
-			trace := runner.tracer.Start(current.Run.RequestID)
-			defer trace.Finalize()
-			current, err = runner.executeRun(ctx, trace, current.Task, current.Run, current.Run.RequestID, nil)
+			current, err = executeTeammateClaim(t, runner, current.Task, current.Run, nil)
 			for i := 1; i <= 2; i++ {
 				if err != nil || current.Run.Status != "awaiting_approval" || current.Run.Model != "fast-v2" ||
 					current.Run.TotalCostMicrosUSD != int64(i)*13 {
@@ -264,7 +275,7 @@ func TestRunner_GoalApprovalPreservesRequestedModelAndRoutedAccounting(t *testin
 				if err != nil || checkpoint == nil || !checkpoint.PendingToolCallsApproved {
 					t.Fatalf("approval checkpoint %d unavailable: %v", i, err)
 				}
-				current, err = runner.executeRun(ctx, trace, resolved.Task, resolved.Run, resolved.Run.RequestID, checkpoint)
+				current, err = executeTeammateClaim(t, runner, resolved.Task, resolved.Run, checkpoint)
 				if err != nil {
 					t.Fatalf("resume %d: %v", i, err)
 				}
@@ -301,6 +312,10 @@ func TestRunner_TeammateUsageSettlement(t *testing.T) {
 			ctx := t.Context()
 			runner, store, trace, task, run := newExecutionResultPersisterFixture(t, ctx, "usage")
 			defer trace.Finalize()
+			task.LatestRunID = run.ID
+			if _, err := store.UpdateTask(ctx, task); err != nil {
+				t.Fatal(err)
+			}
 			run.TeammateAttempt = tc.attempt
 			run.ModelCallCount = 1
 			if _, err := store.UpdateRun(ctx, run); err != nil {

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -140,6 +141,89 @@ func TestTeammateResponsibilitySQLiteRestart(t *testing.T) {
 		inbox := getJSON[struct{ Reports []struct{ ID string } }](t, api+"/teammate-inbox")
 		if inbox.Reports == nil || len(inbox.Reports) != 0 {
 			t.Fatalf("manual run must not appear as scheduled work: %+v", inbox)
+		}
+	})
+}
+
+func TestTeammateResponsibilityInterruptedModelCall(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	pause := make(chan struct{})
+	release := make(chan struct{})
+	upstream, _ := scriptedTaskUpstream(t, func(int) e2eBrowserCall {
+		if calls.Add(1) == 1 {
+			close(pause)
+			select {
+			case <-release:
+			case <-time.After(30 * time.Second):
+			}
+		}
+		return e2eBrowserCall{}
+	})
+	dir := t.TempDir()
+	start := func(t *testing.T) string {
+		return gatewayServer(t, "HECATE_BACKEND=sqlite", "HECATE_DATA_DIR="+dir, "HECATE_SQLITE_PATH="+filepath.Join(dir, "work.db"),
+			"HECATE_TASK_QUEUE_LEASE_SECONDS=1", "PROVIDER_FAKE_API_KEY=dummy", "PROVIDER_FAKE_BASE_URL="+upstream,
+			"PROVIDER_FAKE_KIND=local", "PROVIDER_FAKE_MODELS="+agentLoopE2EModel)
+	}
+	var taskID, originalRun string
+	type occurrences struct {
+		Data []struct {
+			Status string
+			RunID  string `json:"run_id"`
+		}
+	}
+	if !t.Run("kill_during_generation", func(t *testing.T) {
+		host := start(t)
+		api := host + "/hecate/v1"
+		project := postJSONDecodeStatus[e2eProjectResponse](t, api+"/projects", `{"name":"Reports"}`, http.StatusCreated).Data.ID
+		member, revision := addProjectRosterMember(t, api, project, "Athena")
+		payload := fmt.Sprintf(`{"title":"Once","prompt":"Report risks","agent_preset_id":"review_qa","expected_membership_revision":%q,"requested_provider":"fake","requested_model":%q}`, revision, agentLoopE2EModel)
+		taskID = postJSONDecodeStatus[e2eTaskResponse](t, api+"/projects/"+project+"/roster/"+member+"/responsibilities", payload, http.StatusCreated).Data.ID
+		at := time.Now().UTC().Add(3 * time.Second)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, api+"/tasks/"+taskID+"/schedule", strings.NewReader(fmt.Sprintf(`{"kind":"once","timezone":"UTC","run_at":%q,"enabled":true}`, at.Format(time.RFC3339Nano))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("save timer %v %s", resp.Status, readBody(t, resp))
+		}
+		select {
+		case <-pause:
+		case <-time.After(30 * time.Second):
+			t.Fatal("timed out waiting for the scheduled model request")
+		}
+		rows := getJSON[occurrences](t, api+"/tasks/"+taskID+"/schedule/occurrences").Data
+		if len(rows) != 1 || rows[0].Status != "started" || rows[0].RunID == "" {
+			t.Fatalf("expected one started occurrence, got %+v", rows)
+		}
+		originalRun = rows[0].RunID
+		// gatewayServer kills the child here, before the provider returns.
+	}) {
+		close(release)
+		return
+	}
+	close(release)
+	t.Run("startup_recovery", func(t *testing.T) {
+		host := start(t)
+		api := host + "/hecate/v1"
+		run := waitForE2ETaskRunTerminal(t, host, taskID, originalRun, 15*time.Second)
+		rows := getJSON[occurrences](t, api+"/tasks/"+taskID+"/schedule/occurrences").Data
+		if len(rows) != 1 || rows[0].RunID != originalRun || run.Status != "failed" ||
+			!strings.Contains(run.LastError, "provider usage") || run.ModelCallCount != 0 || calls.Load() != 1 {
+			t.Fatalf("interrupted run = %+v, occurrences = %+v, provider requests = %d", run, rows, calls.Load())
+		}
+		retry := postJSONDecode[e2eTaskRunResponse](t, api+"/tasks/"+taskID+"/runs/"+originalRun+"/retry", "{}").Data
+		done := waitForE2ETaskRunTerminal(t, host, taskID, retry.ID, 15*time.Second)
+		if retry.ID == originalRun || done.Status != "completed" || calls.Load() != 2 {
+			t.Fatalf("explicit retry = %+v, provider requests = %d", done, calls.Load())
 		}
 	})
 }

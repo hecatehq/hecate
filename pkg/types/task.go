@@ -386,6 +386,13 @@ const (
 	GoalRoleHelper GoalRole = "helper"
 )
 
+// ModelDispatchFence belongs to a single worker claim. A replacement must
+// never clear a request whose outcome it cannot confirm.
+type ModelDispatchFence struct {
+	Index   int
+	TraceID string
+}
+
 type TaskRun struct {
 	ID     string
 	TaskID string
@@ -414,6 +421,9 @@ type TaskRun struct {
 	ApprovalCount      int
 	ArtifactCount      int
 	TotalCostMicrosUSD int64
+	// Private Run-local dispatch fence. An interrupted outbound request may
+	// have incurred usage even without a checkpointed assistant response.
+	ModelCallInFlight ModelDispatchFence `json:",omitzero"`
 	// Private outcome metadata. Zero tokens means complete usage was not
 	// available for the first attempt, not that it was free.
 	TeammateAttempt  string           `json:",omitempty"`

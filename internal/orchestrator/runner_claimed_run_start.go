@@ -62,14 +62,10 @@ func prepareClaimedRunStartTransition(input claimedRunStartTransitionInput) clai
 	}
 }
 
-func persistClaimedRunStartTransition(ctx context.Context, store taskstate.Store, transition claimedRunStartTransition) (bool, error) {
-	result, err := store.ApplyRunStateTransition(ctx, taskstate.RunStateTransition{
+func persistClaimedRunStartTransition(ctx context.Context, store taskstate.Store, transition claimedRunStartTransition) (taskstate.RunStateTransitionResult, error) {
+	return store.ApplyRunStateTransition(ctx, taskstate.RunStateTransition{
 		Task:                transition.Task,
 		Run:                 transition.Run,
 		ExpectedRunStatuses: []string{"queued"},
 	})
-	if err != nil {
-		return false, err
-	}
-	return result.Applied, nil
 }

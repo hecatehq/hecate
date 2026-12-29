@@ -159,7 +159,7 @@ flowchart LR
 
 A run with `execution_kind=agent_loop` walks model calls:
 
-1. The runtime calls the LLM with the running conversation, available tool schemas, and the operator-composed system prompt. If the gateway route supports streaming, assistant text deltas are captured and persisted as a partial conversation snapshot while the model call is still running.
+1. Hecate reserves the next model call on the Run before sending the conversation, available tool schemas and operator-composed system prompt. Streaming routes can also save partial assistant text.
 2. The model responds with either tool calls or a final answer.
 3. If tool calls: each call receives a durable running dispatch intent before
    the tool can produce side effects. The runtime finalizes that same Step,
@@ -180,7 +180,15 @@ instead of turning a saved empty assistant response into a successful Run.
 
 The conversation is persisted as an artifact (`agent_conversation`, JSON-encoded `[]Message`) after every model call and after every individual tool result. During a streaming model call, Hecate also refreshes that artifact with the partial assistant answer at a throttled cadence; after the provider finishes, the usual full snapshot replaces it. A crash mid-loop, an approval pause, or a deliberate retry-from-model-call therefore all start from a known state. One assistant response may contain at most 16 tool calls, and their IDs must be non-empty, unique, and at most 256 bytes; an invalid bundle fails before approval or dispatch because it cannot be recovered safely by identity or bounded operator review.
 
-Same-run crash recovery compares each unresolved call with its durable dispatch
+After a crash, an outstanding reservation stops automatic recovery of that
+Run. Check provider usage and the Task history before retrying. The provider
+may already have processed the request. This also covers a crash before
+network I/O or just after storing the answer, because Hecate only clears
+the reservation after it saves the completed model Step and conversation.
+A partial stream cannot confirm success. Gateway retries and failover within
+a live request continue to follow the configured routing policy.
+
+Same-run crash recovery compares each unresolved tool call with its durable dispatch
 Step. A call whose intent is still running, or whose terminal Step exists but
 whose exact result missed the conversation checkpoint, is never replayed
 automatically: Hecate settles an ambiguous running intent as failed and inserts
@@ -216,9 +224,11 @@ sequenceDiagram
     Agent->>Store: load saved conversation if resume
     Note over Agent,Tools: Work-policy-backed native Tasks reuse frozen posture and tools-off snapshots send an empty catalog and skip MCP startup
     loop model-call cycle
+        Agent->>Store: reserve call for current Run and worker
         Agent->>LLM: Chat with messages and tool schemas
         LLM-->>Agent: assistant message
-        Agent->>Store: persist conversation snapshot
+        Agent->>Store: save completed model Step and conversation
+        Agent->>Store: confirm checkpoint and clear reservation
         alt assistant emitted tool_calls
             opt any tool gated by runtime, frozen preset, browser, or per-server MCP policy
                 Agent->>Store: persist approval as pending

@@ -470,6 +470,7 @@ type Store interface {
 	ApplyRunStateTransition(ctx context.Context, transition RunStateTransition) (RunStateTransitionResult, error)
 	RecordRichInputProviderAttempt(ctx context.Context, attempt RichInputProviderAttempt) (RichInputProviderAttemptResult, error)
 	RecordTeammateDelivery(ctx context.Context, update TeammateDeliveryUpdate) error
+	RecordModelCallDispatch(ctx context.Context, update ModelCallDispatch) error
 
 	AppendStep(ctx context.Context, step types.TaskStep) (types.TaskStep, error)
 	GetStep(ctx context.Context, runID, stepID string) (types.TaskStep, bool, error)

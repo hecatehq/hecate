@@ -1139,6 +1139,12 @@ Before workers start on gateway boot, Hecate scans every durable `queued` or
 500-row page size bounds each read; it is not a recovery cap. A page failure is
 retried, and per-run failures remain in the targeted reconciliation set.
 
+An `agent_loop` Run with an unconfirmed model dispatch fails on reclaim.
+Its `last_error` advises checking provider usage before a manual retry.
+`model_call_count` and cost include confirmed work only. An interrupted
+request may still incur a charge. This applies to both manual and scheduled
+Runs. The original schedule occurrence keeps its Run ID.
+
 Cancellation first commits the `cancelled` terminal winner so operators see it
 without waiting for a slow executor, then cancels and drains every process-local
 executor registered for that run. After drain, Hecate reapplies step, streaming
@@ -1160,6 +1166,10 @@ sequenceDiagram
     Worker->>Queue: claim(worker_id, lease)
     Queue-->>Worker: claim_id, run_id
     Worker->>Store: set run status=running
+    break previous claim left an unconfirmed model request
+      Worker->>Store: fail Run and advise reviewing provider usage
+      Worker->>Queue: ack(claim_id)
+    end
     loop while running
       Worker->>Queue: extend_lease(claim_id)
     end
