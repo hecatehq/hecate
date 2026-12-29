@@ -15,6 +15,7 @@ function renderChatHeader(overrides: Partial<Parameters<typeof ChatHeader>[0]> =
     isAgentChat: true,
     isExternalAgentChat: false,
     isRemoteRuntime: false,
+    compactLayout: false,
     showWorkspaceButton: true,
     workspacePath: "/Users/alice/dev/hecate",
     workspaceDialogOpen: false,
@@ -55,10 +56,16 @@ describe("ChatHeader", () => {
     expect(screen.queryByRole("button", { name: "Workspace changes" })).toBeNull();
   });
 
-  it("hides local workspace opener controls in remote runtime", () => {
-    renderChatHeader({ isRemoteRuntime: true });
+  it.each([
+    ["remote runtimes", { isRemoteRuntime: true }],
+    ["phone layouts", { compactLayout: true }],
+  ] as const)("hides only the desktop workspace launcher on %s", (_, overrides) => {
+    renderChatHeader({ ...overrides, linkedProjectName: "Example", onOpenProject: vi.fn() });
 
+    expect(screen.getByRole("button", { name: "Open project: Example" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Workspace: / })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Workspace changes" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Chat settings" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Open workspace in/i })).toBeNull();
     expect(screen.queryByRole("button", { name: "Choose workspace opener" })).toBeNull();
   });

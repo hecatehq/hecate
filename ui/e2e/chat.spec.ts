@@ -1358,6 +1358,36 @@ test("does not steal focus after leaving pending phone draft navigation", async 
   await expect(page.getByRole("button", { name: "Open teammates sidebar" })).not.toBeFocused();
 });
 
+test("removes desktop workspace launchers on phones and restores the preferred app", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "hecate.workspaceOpen.defaultTarget",
+      JSON.stringify({ v: 1, target: "zed" }),
+    );
+  });
+  await openExistingChat(page);
+
+  const launcher = page.getByRole("button", { name: /^Open workspace in / });
+  const chooser = page.getByRole("button", { name: "Choose workspace opener" });
+  const terminal = page.getByRole("menuitem", { name: "Terminal" });
+  await expect(launcher).toHaveAccessibleName("Open workspace in Zed");
+  await chooser.click();
+  await expect(terminal).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Workspace changes" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chat settings" })).toBeVisible();
+  await expect(launcher).toHaveCount(0);
+  await expect(chooser).toHaveCount(0);
+  await expect(terminal).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(launcher).toHaveAccessibleName("Open workspace in Zed");
+  await expect(chooser).toHaveAttribute("aria-expanded", "false");
+});
+
 test("uses a full-width replacement panel and phone-sized chat controls", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openExistingChat(page);

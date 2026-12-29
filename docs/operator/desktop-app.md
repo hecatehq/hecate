@@ -114,10 +114,11 @@ What works:
   startup, gateway sidecar spawn/readiness/shutdown, update-check dispatch,
   badge failures, and fallback sidecar termination. Use `gateway.log` for the
   gateway process stderr and `app.log` for the desktop wrapper lifecycle.
-- Conversations with a workspace show an **Open workspace** menu in the header. In the
-  desktop app it launches common local editors, Terminal/iTerm2, or
-  Finder/folder via Tauri commands; in the browser UI the local gateway handles
-  the same action for loopback clients.
+- On a local desktop, use **Choose workspace opener** in a conversation with
+  a workspace to open the folder in an editor, terminal or file manager.
+  Hecate remembers the last app that opened successfully. The desktop app
+  uses Tauri and the browser uses the local gateway over loopback. The
+  launcher stays hidden in the phone layout and on remote runtimes.
 - Settings has a desktop-only **Hecate Cloud** section. Account sign-in opens
   Hecate Cloud in the system browser for one-tap explicit approval; there is no
   code to copy back into the app. Signing in alone does not register or expose

@@ -849,6 +849,11 @@ the menu closes or a resize restores the full rail. Theme lives under
 Settings → Appearance. Preserve the local `hecate.theme` values and clear
 the key for System so the pre-paint script and live settings stay in sync.
 
+Keep workspace launchers out of the conversation header on remote runtimes,
+in the phone master-detail layout and in the mobile companion at any width.
+Use the existing phone query in `ChatView`. Keep file review, project links,
+folder selection and settings available.
+
 Cards only when the card itself is the interaction boundary:
 
 - A selectable provider target.

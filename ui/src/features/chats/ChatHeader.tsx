@@ -23,6 +23,7 @@ type Props = {
   isAgentChat: boolean;
   isExternalAgentChat: boolean;
   isRemoteRuntime: boolean;
+  compactLayout: boolean;
   linkedProjectName?: string;
   onOpenProject?: () => void;
   showWorkspaceButton: boolean;
@@ -54,6 +55,7 @@ export function ChatHeader(props: Props) {
     isAgentChat,
     isExternalAgentChat,
     isRemoteRuntime,
+    compactLayout,
     linkedProjectName,
     onOpenProject,
     showWorkspaceButton,
@@ -223,7 +225,7 @@ export function ChatHeader(props: Props) {
               <Icon d={Icons.folder} size={13} />
             </button>
           )}
-          {!isRemoteRuntime && (
+          {!isRemoteRuntime && !compactLayout && (
             <WorkspaceOpenMenu disabled={navigationDisabled} workspacePath={workspacePath} />
           )}
           {workspacePath.trim() && (
