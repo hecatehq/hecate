@@ -488,15 +488,17 @@ requests. Use sample paths, never real operator profiles. Two examples differ
 from the full capture script:
 
 - For the workspace diff, use Hecate (`personal`) with a persistent
-  workspace and one tools-on turn. Keep the mixed direct and task-backed
+  Git workspace and one tools-on turn editing `RELEASE.md`. Show the
+  saved conversation and two named teammates in the sidebar.
+  Keep the mixed direct and task-backed
   example for existing sessions in `chat.png`. Capture that example at
   1280 × 880 so both replies and their details controls fit.
 - Use the same `mockExecutableTrust` fixtures on Teammates and Connections.
   Include approved agents and an unapproved Gemini CLI with launcher-only
   coverage. Capture the greeting with **Coding agent**, **Cloud model** and
-  **Local model** visible. Open **Coding agent** and verify that **Select**
-  and **Review** match the app identities. Save the expanded list as
-  `choose-coding-agent.png`.
+  **Local model** visible. At 1280 × 1000, open **Coding agent** and
+  verify that **Select** and **Review** match the app identities.
+  Save all six entries as `choose-coding-agent.png`.
   Leave approval pending and keep the warning and **Approve app** visible
   in the Connections screenshot.
 
@@ -504,6 +506,14 @@ For the narrow browser examples, set a 390 × 844 viewport on the local
 welcome screen. Capture `teammates-mobile.png`, then open **More** for
 `more-mobile.png`. Use a local fixture because remote sessions have
 different model discovery options.
+
+With the checklist conversation open, return to the sidebar for
+`teammate-list.png`. Open **New teammate**, describe the release
+review and select a local model for `teammate-create.png`. Close
+without saving. In a separate coding agent conversation, use a pending
+request to edit `RELEASE.md`. Capture **Waiting for you** and its
+matching permission dialog as `teammate-inbox.png` and
+`teammate-approval.png`. Confirm that closing the dialog sends no decision.
 
 Use the task and run URL for `tasks.png`. Verify that the Git error, model
 call count and run timeline are visible. Capture `projects.png` on Overview

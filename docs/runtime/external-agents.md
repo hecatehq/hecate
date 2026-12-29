@@ -595,7 +595,7 @@ Choose **Select** for an available app. **Review** opens its setup in
 Connections if it needs attention. Neither action sends a prompt. Your
 first message can incur charges on the agent’s account.
 
-![Coding agent setup with two approved apps and Gemini CLI awaiting review](../screenshots/choose-coding-agent.png)
+![Six installed coding agents, with Select for approved apps and Review for the others](../screenshots/choose-coding-agent.png)
 
 1. On a fresh install, open **Teammates → Coding agent**. Choose **Review**
    beside the app to open **Connections → Coding agents**. Check the app’s
@@ -785,7 +785,7 @@ diagnostics may also execute the installed app. **Check again** repeats that
 bounded session check after an operator repairs an install or signs in. The
 same check is available through the API:
 
-![Connections showing approved agents and a Gemini CLI launcher awaiting approval](../screenshots/connections-external-agents.png)
+![Connections showing an approved Mistral Vibe app and identity warnings for Gemini CLI and DeepSeek Harness](../screenshots/connections-external-agents.png)
 
 ```sh
 curl -X POST http://127.0.0.1:8765/hecate/v1/agent-adapters/codex/probe | jq
