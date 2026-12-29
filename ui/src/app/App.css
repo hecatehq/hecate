@@ -256,6 +256,9 @@ html[data-tauri-os="macos"] .hecate-shell {
   padding: 0;
   list-style: none;
 }
+.approval-inbox-section {
+  font: 13px/1.45 var(--font-sans);
+}
 .approval-inbox-section + .approval-inbox-section {
   margin-top: 20px;
 }
@@ -302,7 +305,12 @@ html[data-tauri-os="macos"] .hecate-shell {
 .approval-inbox-open:focus-visible {
   background: var(--teal-bg);
 }
-.approval-inbox-list small,
+.approval-inbox-list small {
+  display: block;
+  color: var(--t1);
+  font-size: 13px;
+  margin-top: 2px;
+}
 .approval-inbox-list time {
   display: block;
   color: var(--t1);

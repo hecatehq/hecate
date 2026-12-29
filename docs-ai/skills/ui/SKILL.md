@@ -96,10 +96,14 @@ unless there is an explicit product reason and a documented follow-up.
 
 ## Information architecture
 
-The status-bar approval inbox is a read-only navigation aid. Keep native
-Chat approvals on their Task/Run owner; route External Agent requests to the
-owning Chat. Do not fetch transcripts for the count, duplicate permissions,
-or resolve from stale inbox state. Preserve draft and discard navigation guards.
+The approval inbox is a read-only navigation aid. Use existing session
+summaries for labels. Do not fetch transcripts or commands for the list.
+Keep approval IDs in transient focus requests. Match the exact pending
+approval and awaiting Task run, or verify the coding agent's live inbox
+entry, session and full pending permission before offering a decision.
+Close covering phone panels even on the current route. Preserve draft,
+discard and cancellation guards. Never substitute another request or
+send a decision on navigation or dismissal.
 Keep approvals first, independent of the teammate inbox request and errors.
 Hiding applies only to the exact teammate event in the current tab. Navigate
 to the original Chat or Task; never start work from a notification.

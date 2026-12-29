@@ -37,6 +37,21 @@ function setup(
 }
 
 describe("AgentApprovalModal", () => {
+  it.each([
+    { status: "resolved" },
+    { id: "other" },
+    { session_id: "other" },
+    { adapter_id: "other" },
+  ])("keeps changed or mismatched approval %j inert", async (overrides) => {
+    const props = setup(approvalRecord(overrides));
+    render(<AgentApprovalModal sessionID="s" approvalID="ap-1" adapterID="codex" {...props} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no longer pending/);
+    expect(screen.getByTestId("agent-approval-modal-submit")).toBeDisabled();
+    expect(screen.getByTestId("agent-approval-modal-cancel")).toBeDisabled();
+    expect(screen.queryByText(/write_file/)).toBeNull();
+    expect(props.onResolve).not.toHaveBeenCalled();
+    expect(props.onCancel).not.toHaveBeenCalled();
+  });
   it("shows a loading state until the full row resolves, then renders adapter / tool identity", async () => {
     let resolveFetch!: (row: ChatApprovalRecord | null) => void;
     const fetchApproval = vi.fn(
@@ -136,7 +151,7 @@ describe("AgentApprovalModal", () => {
     );
     await waitFor(() => expect(fetchApproval).toHaveBeenCalled());
 
-    expect(await screen.findByText(/Deny sends the selected reject option/)).toBeTruthy();
+    expect(await screen.findByText(/Deny rejects the action/)).toBeTruthy();
     expect(screen.getByText("allow always")).toBeTruthy();
     expect(screen.getByTestId("agent-approval-modal-scope-description").textContent).toContain(
       "Only this pending request",
@@ -239,7 +254,7 @@ describe("AgentApprovalModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("renders an error and offers Cancel approval when the row fetch returns null", async () => {
+  it("renders an error without approval actions when the row fetch returns null", async () => {
     const { fetchApproval, onResolve, onCancel, onClose } = setup(null);
     render(
       <AgentApprovalModal
@@ -319,6 +334,29 @@ describe("AgentApprovalModal", () => {
         scope: "once",
       }),
     );
+  });
+
+  it("keeps the submitted choice fixed until the response arrives", async () => {
+    const props = setup();
+    let finish!: (ok: boolean) => void;
+    props.onResolve.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<AgentApprovalModal sessionID="s" approvalID="ap-1" {...props} />);
+    const user = userEvent.setup();
+    await screen.findByTestId("agent-approval-modal-decision-deny");
+    await user.click(screen.getByTestId("agent-approval-modal-submit"));
+    await user.keyboard("{Escape}");
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("agent-approval-modal-decision-deny")).toBeDisabled();
+    expect(screen.getByTestId("agent-approval-modal-scope-once")).toBeDisabled();
+    expect(screen.getByTestId("agent-approval-modal-note")).toBeDisabled();
+    expect(screen.getByTestId("agent-approval-modal-cancel")).toBeDisabled();
+    finish(true);
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
   });
 
   it("disables every decision mutation while the session is stopping", async () => {

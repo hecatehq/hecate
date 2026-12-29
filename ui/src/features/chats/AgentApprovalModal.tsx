@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { ResolveChatApprovalPayload } from "../../lib/api";
 import {
   agentApprovalScopeDescription,
@@ -29,6 +29,8 @@ import { Icon, Icons, Modal } from "../shared/ui";
 type Props = {
   sessionID: string;
   approvalID: string;
+  adapterID?: string;
+  agentName?: string;
   onClose: () => void;
   fetchApproval: (sessionID: string, approvalID: string) => Promise<ChatApprovalRecord | null>;
   onResolve: (
@@ -43,6 +45,8 @@ type Props = {
 export function AgentApprovalModal({
   sessionID,
   approvalID,
+  adapterID,
+  agentName,
   onClose,
   fetchApproval,
   onResolve,
@@ -57,14 +61,27 @@ export function AgentApprovalModal({
   const [note, setNote] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [confirmingBroadScope, setConfirmingBroadScope] = useState(false);
+  const loadApproval = useEffectEvent(fetchApproval);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const result = await fetchApproval(sessionID, approvalID);
+      const result = await loadApproval(sessionID, approvalID);
       if (cancelled) return;
       if (!result) {
         setError("Could not load this approval. It may have been resolved already.");
+        return;
+      }
+      if (
+        result.session_id !== sessionID ||
+        result.id !== approvalID ||
+        result.status !== "pending" ||
+        (adapterID && result.adapter_id !== adapterID)
+      ) {
+        setRow(null);
+        setError(
+          "This request is no longer pending or available. Refresh the Inbox to see current requests.",
+        );
         return;
       }
       setRow(result);
@@ -79,7 +96,7 @@ export function AgentApprovalModal({
     return () => {
       cancelled = true;
     };
-  }, [sessionID, approvalID, fetchApproval]);
+  }, [sessionID, approvalID, adapterID]);
 
   const isBroadScope = scope === "adapter_tool";
   const buttonLabel = decision === "allow" ? "Allow" : "Deny";
@@ -128,13 +145,14 @@ export function AgentApprovalModal({
   return (
     <Modal
       title="Agent approval"
+      dismissible={!busy}
       onClose={onClose}
       footer={
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            disabled={busy || disabled}
+            disabled={busy || disabled || !row}
             onClick={() => void handleCancelApproval()}
             data-testid="agent-approval-modal-cancel"
           >
@@ -161,6 +179,7 @@ export function AgentApprovalModal({
     >
       {error && (
         <div
+          role="alert"
           style={{
             padding: "10px 12px",
             border: "1px solid var(--red-border)",
@@ -189,14 +208,13 @@ export function AgentApprovalModal({
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <span
               style={{
-                fontFamily: "var(--font-mono)",
-                fontSize: 11,
-                color: "var(--t3)",
-                textTransform: "uppercase",
-                letterSpacing: "0.04em",
+                fontSize: 13,
+                fontWeight: 600,
+                color: "var(--t1)",
+                overflowWrap: "anywhere",
               }}
             >
-              {row.adapter_id}
+              {agentName || row.adapter_id}
               {row.workspace ? ` · ${row.workspace}` : ""}
             </span>
             <span style={{ fontSize: 13, color: "var(--t0)", fontWeight: 500 }}>
@@ -223,13 +241,12 @@ export function AgentApprovalModal({
             <p
               style={{
                 margin: "0 0 6px",
-                color: "var(--t3)",
-                fontSize: 11,
+                color: "var(--t1)",
+                fontSize: 12,
                 lineHeight: 1.4,
               }}
             >
-              Deny sends the selected reject option to the agent. Cancel returns ACP Cancelled
-              without selecting an agent option.
+              Deny rejects the action. Cancel approval ends the request without choosing an option.
             </p>
             <div
               style={{
@@ -243,7 +260,7 @@ export function AgentApprovalModal({
                 <button
                   key={kind}
                   type="button"
-                  disabled={disabled}
+                  disabled={disabled || busy}
                   onClick={() => {
                     setDecision(kind);
                     setSelectedOption(defaultOptionForDecision(row.acp_options, kind));
@@ -299,6 +316,7 @@ export function AgentApprovalModal({
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {row.acp_options.map((opt) => {
                   const matchesDecision = optionMatchesDecision(opt, decision);
+                  const kind = approvalOptionKindLabel(opt.kind);
                   return (
                     <label
                       key={opt.option_id}
@@ -321,17 +339,24 @@ export function AgentApprovalModal({
                         name="acp-option"
                         value={opt.option_id}
                         checked={selectedOption === opt.option_id}
-                        disabled={disabled || !matchesDecision}
+                        disabled={disabled || busy || !matchesDecision}
                         onChange={() => {
                           if (matchesDecision) setSelectedOption(opt.option_id);
                         }}
                       />
-                      <span style={{ fontSize: 12, color: "var(--t0)", flex: 1 }}>{opt.name}</span>
                       <span
-                        style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--t3)" }}
+                        style={{
+                          fontSize: 13,
+                          color: "var(--t0)",
+                          flex: 1,
+                          overflowWrap: "anywhere",
+                        }}
                       >
-                        {approvalOptionKindLabel(opt.kind)}
+                        {opt.name}
                       </span>
+                      {kind !== opt.name.trim().toLowerCase() && (
+                        <span style={{ fontSize: 12, color: "var(--t2)" }}>{kind}</span>
+                      )}
                     </label>
                   );
                 })}
@@ -361,7 +386,7 @@ export function AgentApprovalModal({
                   <button
                     key={s}
                     type="button"
-                    disabled={disabled}
+                    disabled={disabled || busy}
                     onClick={() => setScope(s)}
                     title={agentApprovalScopeDescription(s, row.tool_kind)}
                     data-testid={`agent-approval-modal-scope-${s}`}
@@ -430,7 +455,7 @@ export function AgentApprovalModal({
             </label>
             <textarea
               value={note}
-              disabled={disabled}
+              disabled={disabled || busy}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Why this decision? Saved on the approval record."
               data-testid="agent-approval-modal-note"

@@ -19,7 +19,11 @@ import {
   useWiredProviderActions,
   useWiredSettingsActions,
 } from "../../app/state/coordinators/wired";
-import { discoverLocalProviders, draftChatProjectAssistant } from "../../lib/api";
+import {
+  discoverLocalProviders,
+  draftChatProjectAssistant,
+  getPendingApprovals,
+} from "../../lib/api";
 import { writeProjectAssistantChatHandoff } from "../../lib/project-assistant-chat-handoff";
 import { withConfiguredDefaultModels } from "../../app/runtimeConsoleChatHelpers";
 import {
@@ -96,6 +100,7 @@ export type ChatFocusRequest = {
   messageID: string;
   nonce: number;
   goal?: { id: string; turnID: string };
+  approval?: { id: string; adapterID: string };
 };
 
 type Props = {
@@ -335,7 +340,9 @@ function ChatWorkspace({
   const [approvalModal, setApprovalModal] = useState<{
     sessionID: string;
     approvalID: string;
+    adapterID?: string;
   } | null>(null);
+  const inboxReview = useRef<AbortController | null>(null);
   const [workspaceEntryOpen, setWorkspaceEntryOpen] = useState(false);
   const [workspaceDialogOpen, setWorkspaceDialogOpen] = useState(false);
   const workspaceDialogOpenRef = useRef(false);
@@ -1249,6 +1256,108 @@ function ChatWorkspace({
     if (textareaRef.current?.isConnected) textareaRef.current.focus();
   }, [phoneMasterDetailLayout, rightPanelOpen, sidebarOpen]);
 
+  const {
+    currentChatCancellationEpoch,
+    chatCancellationOwnsSession,
+    chatStopFenceProtectsSession,
+  } = chat.actions;
+  const { refetchPending } = approvals.actions;
+  const { setNotice } = settings.actions;
+  useEffect(() => {
+    const request = focusRequest?.approval;
+    if (
+      !request ||
+      focusRequest.chatID !== activeSessionID ||
+      !selectedChatReady ||
+      workspaceDiscardPending
+    )
+      return;
+    focusComposerAfterNewChatRef.current = false;
+    if (phoneMasterDetailLayout && (sidebarOpen || rightPanelOpen)) {
+      setSidebarOpen(false);
+      setChatSettingsOpen(false);
+      setWorkspaceChangesOpen(false);
+      return;
+    }
+
+    // The global Inbox is only a pointer. Check this conversation’s current
+    // permissions, including requests outside the first two banner rows.
+    const controller = new AbortController();
+    inboxReview.current = controller;
+    const epoch = currentChatCancellationEpoch(activeSessionID);
+    const isCurrent = () =>
+      !controller.signal.aborted &&
+      currentChatCancellationEpoch(activeSessionID) === epoch &&
+      !chatCancellationOwnsSession(activeSessionID) &&
+      !chatStopFenceProtectsSession(activeSessionID);
+    const review = async () => {
+      let found = false;
+      if (
+        activeSessionIsExternal &&
+        request.adapterID === state.activeChatSession?.agent_id &&
+        !selectedChatCancelling
+      ) {
+        // The per-session store can retain a pending row after its live
+        // permission waiter disappears. The global projection excludes those.
+        const inbox = await getPendingApprovals(controller.signal).catch(() => null);
+        const live =
+          inbox?.object === "pending_approvals" &&
+          Array.isArray(inbox.data) &&
+          inbox.data.some(
+            (row) =>
+              row?.source === "external_agent" &&
+              row.id === request.id &&
+              row.session_id === activeSessionID &&
+              row.adapter_id === request.adapterID,
+          );
+        if (live) {
+          await refetchPending(activeSessionID, isCurrent, (rows) => {
+            found = rows.some(
+              (row) => row.approval_id === request.id && row.adapter_id === request.adapterID,
+            );
+          });
+        }
+      }
+      if (controller.signal.aborted) return;
+      if (found && isCurrent()) {
+        setApprovalModal({
+          sessionID: activeSessionID,
+          approvalID: request.id,
+          adapterID: request.adapterID,
+        });
+      } else {
+        setNotice({
+          kind: "error",
+          message:
+            "This request is no longer pending or available. Refresh the Inbox to see current requests.",
+        });
+      }
+      onFocusRequestHandled?.(focusRequest.nonce);
+    };
+    void review();
+    return () => {
+      controller.abort();
+      inboxReview.current = null;
+    };
+  }, [
+    activeSessionID,
+    activeSessionIsExternal,
+    chatCancellationOwnsSession,
+    chatStopFenceProtectsSession,
+    currentChatCancellationEpoch,
+    focusRequest,
+    onFocusRequestHandled,
+    phoneMasterDetailLayout,
+    refetchPending,
+    rightPanelOpen,
+    selectedChatCancelling,
+    selectedChatReady,
+    setNotice,
+    sidebarOpen,
+    state.activeChatSession?.agent_id,
+    workspaceDiscardPending,
+  ]);
+
   useEffect(() => {
     if (
       workspaceDiscardPending ||
@@ -1730,12 +1839,16 @@ function ChatWorkspace({
                   <AgentApprovalsBanner
                     pending={state.pendingApprovalsBySessionID.get(state.activeChatSessionID) ?? []}
                     disabled={selectedChatCancelling}
-                    onSelect={(approvalID) =>
+                    onSelect={(approvalID) => {
+                      // A manual selection wins even if the earlier Inbox
+                      // lookup completes before React cleans up its effect.
+                      inboxReview.current?.abort();
+                      if (focusRequest?.approval) onFocusRequestHandled?.(focusRequest.nonce);
                       setApprovalModal({
                         sessionID: state.activeChatSessionID,
                         approvalID,
-                      })
-                    }
+                      });
+                    }}
                   />
                 )}
               </>
@@ -1788,7 +1901,7 @@ function ChatWorkspace({
                 isHecateAgentChat={isHecateAgentChat}
                 activeSessionID={activeSessionID}
                 focusMessageID={focusMessageID}
-                focusRequest={focusRequest?.goal ? null : focusRequest}
+                focusRequest={focusRequest?.goal || focusRequest?.approval ? null : focusRequest}
                 transcriptItems={transcriptItems}
                 visibleMessageCount={visibleMessages.length}
                 streaming={streaming}
@@ -2224,13 +2337,18 @@ function ChatWorkspace({
         isExternalAgentChat &&
         state.activeChatSessionID === approvalModal.sessionID && (
           <AgentApprovalModal
+            key={JSON.stringify([approvalModal.sessionID, approvalModal.approvalID])}
+            agentName={selectedAgent?.name}
+            adapterID={approvalModal.adapterID}
             sessionID={approvalModal.sessionID}
             approvalID={approvalModal.approvalID}
             disabled={
               chat.state.chatCancelling &&
               chat.state.chatCancellingSessionID === approvalModal.sessionID
             }
-            onClose={() => setApprovalModal(null)}
+            onClose={() =>
+              setApprovalModal((current) => (current === approvalModal ? null : current))
+            }
             fetchApproval={actions.getChatApproval}
             onResolve={actions.resolveChatApproval}
             onCancel={actions.cancelChatApproval}
