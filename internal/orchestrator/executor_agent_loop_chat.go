@@ -43,7 +43,7 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	// dispatch. A partial response, error, or failed write cannot release it.
 	if spec.recordModelCallDispatch != nil {
 		if err := spec.recordModelCallDispatch(taskstate.ModelCallDispatch{Index: modelCall}); err != nil {
-			return agentLoopModelCall{}, nil, errors.New("could not reserve model call before dispatch. No new request was sent. Check provider usage before retrying")
+			return modelDispatchFailure(runState, err, "could not reserve model call before dispatch. No new request was sent. Check provider usage before retrying")
 		}
 	}
 	resp, err := e.dispatchModelCall(ctx, spec, conversation.ArtifactID(), messages, modelCall, req)
@@ -133,7 +133,7 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 		if err := spec.recordModelCallDispatch(taskstate.ModelCallDispatch{
 			Index: modelCall, Checkpointed: true, TotalCostMicrosUSD: runState.CostSpent(),
 		}); err != nil {
-			return agentLoopModelCall{}, nil, errors.New("could not confirm the model response checkpoint. Check provider usage before retrying")
+			return modelDispatchFailure(runState, err, "could not confirm the model response checkpoint. Check provider usage before retrying")
 		}
 	}
 	if toolCallValidationErr != nil {
@@ -152,6 +152,18 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 		Assistant:    assistantMsg,
 		ThinkingStep: thinkingStep,
 	}, nil, nil
+}
+
+func modelDispatchFailure(state *agentLoopRunState, cause error, message string) (agentLoopModelCall, *ExecutionResult, error) {
+	if errors.Is(cause, taskstate.ErrRunClaimLost) {
+		return agentLoopModelCall{}, nil, cause
+	}
+	// A raw executor error would discard completed calls when cancellation
+	// wins just before a receipt write. Settle through the trusted result path.
+	failed := state.Result("failed")
+	failed.LastError, failed.OtelStatusCode, failed.OtelStatusMessage = message, "error", "model_dispatch_unconfirmed"
+	failed.modelDispatchFailed = true
+	return agentLoopModelCall{}, failed, nil
 }
 
 func agentLoopChatRequest(spec ExecutionSpec, messages []types.Message, tools []types.Tool) types.ChatRequest {

@@ -54,6 +54,7 @@ func cancelRunTerminalTransition(task types.Task, run types.TaskRun, message, re
 
 func failedRunTerminalTransition(task types.Task, run types.TaskRun, requestID, status, message string, trace *profiler.Trace, now time.Time) terminalRunTransition {
 	return terminalRunTransition{
+		ExpectedClaimTraceID:       trace.TraceID,
 		Task:                       task,
 		Run:                        run,
 		Status:                     status,

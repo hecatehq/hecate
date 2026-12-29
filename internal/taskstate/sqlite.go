@@ -715,6 +715,9 @@ func (s *SQLiteStore) ApplyRunTerminalTransition(ctx context.Context, tr Termina
 	if err != nil {
 		return TerminalRunTransitionResult{}, err
 	}
+	if !tr.ownsClaim(storedRun) {
+		return TerminalRunTransitionResult{}, ErrRunClaimLost
+	}
 	if tr.ExpectedRunStatus != "" && storedRun.Status != tr.ExpectedRunStatus {
 		return TerminalRunTransitionResult{Task: storedTask, Run: storedRun}, nil
 	}

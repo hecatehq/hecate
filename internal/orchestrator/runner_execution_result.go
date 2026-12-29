@@ -32,6 +32,15 @@ func newExecutionResultPersister(runner *Runner, trace *profiler.Trace, task typ
 }
 
 func (p executionResultPersister) persist(ctx context.Context, execution *ExecutionResult) (*StartTaskResult, error) {
+	if execution.modelDispatchFailed {
+		// Do not replay child writes or publish usage before the store has
+		// checked ownership under the terminal transition lock.
+		result, err := p.applyFinalResult(ctx, execution, execution.Steps, execution.Artifacts)
+		if err == nil {
+			p.emitModelCallCostEvents(ctx, execution.ModelCallCosts)
+		}
+		return result, err
+	}
 	persistedSteps, err := p.persistSteps(ctx, execution.Steps)
 	if err != nil {
 		return nil, err
@@ -212,6 +221,9 @@ func (p executionResultPersister) applyFinalResult(ctx context.Context, executio
 		FinishedAt:         finishedAt,
 	}
 	terminalTransition := executionResultTerminalTransition(transitionInput)
+	if execution.modelDispatchFailed {
+		terminalTransition.ExpectedClaimTraceID = p.trace.TraceID
+	}
 	transition, err := p.runner.applyTerminalRunTransition(ctx, terminalTransition)
 	if err != nil {
 		return nil, err

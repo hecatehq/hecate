@@ -22,6 +22,7 @@ type terminalRunTransition struct {
 	Trace             *profiler.Trace
 	Now               time.Time
 
+	ExpectedClaimTraceID           string
 	CancelActiveSteps              bool
 	CancelStreamingArtifacts       bool
 	CancelPendingApprovals         bool
@@ -145,6 +146,7 @@ func (r *Runner) commitTerminalRunTransition(ctx context.Context, tr terminalRun
 		}
 	}
 	result, err := r.store.ApplyRunTerminalTransition(ctx, taskstate.TerminalRunTransition{
+		ExpectedClaimTraceID:           tr.ExpectedClaimTraceID,
 		ExpectedRunStatus:              tr.ExpectedRunStatus,
 		Task:                           task,
 		Run:                            run,

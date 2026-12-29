@@ -2,8 +2,10 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 
 	"github.com/hecatehq/hecate/internal/profiler"
+	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
@@ -29,11 +31,15 @@ func newClaimedRunExecution(p *claimedRunProcessor, jobCtx context.Context, resu
 	}
 }
 
-func (e claimedRunExecution) execute(ctx context.Context) {
+func (e claimedRunExecution) execute(ctx context.Context) bool {
 	if _, err := e.runner.executeRun(ctx, e.trace, e.task, e.run, e.requestID, e.resumeCheckpoint); err != nil {
+		if errors.Is(err, taskstate.ErrRunClaimLost) {
+			return false
+		}
 		status, lastError := e.failureTerminalState(err)
-		_ = e.runner.finalizeFailedRun(ctx, e.trace, e.task, e.run, e.requestID, status, lastError)
+		return e.runner.finalizeFailedRun(ctx, e.trace, e.task, e.run, e.requestID, status, lastError) == nil
 	}
+	return true
 }
 
 func (e claimedRunExecution) failureTerminalState(err error) (status string, lastError string) {

@@ -56,12 +56,13 @@ func (p *claimedRunProcessor) process() {
 	}
 	resumeCheckpoint, checkpointErr := p.emitRunStarted(ctx)
 	if checkpointErr != nil {
-		_ = p.runner.finalizeFailedRun(ctx, p.trace, p.task, p.run, p.requestID, "failed", "resume checkpoint unavailable: "+checkpointErr.Error())
-		p.recordQueueAcked()
-		p.ackClaim()
+		if err := p.runner.finalizeFailedRun(ctx, p.trace, p.task, p.run, p.requestID, "failed", "resume checkpoint unavailable: "+checkpointErr.Error()); err != nil {
+			return
+		}
+	} else if !newClaimedRunExecution(p, jobCtx, resumeCheckpoint).execute(ctx) {
+		// Persistent queues may reuse the same claim ID after lease expiry.
 		return
 	}
-	newClaimedRunExecution(p, jobCtx, resumeCheckpoint).execute(ctx)
 	p.recordQueueAcked()
 	p.ackClaim()
 }

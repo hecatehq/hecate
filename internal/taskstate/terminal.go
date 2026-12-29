@@ -9,6 +9,16 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
+func (tr TerminalRunTransition) ownsClaim(run types.TaskRun) bool {
+	if tr.ExpectedClaimTraceID == "" {
+		return true
+	}
+	if run.Status == "cancelled" && tr.TrustedSupplementalRunMetadata != nil {
+		return run.ModelCallInFlight.TraceID == "" || run.ModelCallInFlight.TraceID == tr.ExpectedClaimTraceID
+	}
+	return run.Status == "running" && run.TraceID == tr.ExpectedClaimTraceID
+}
+
 func validateTerminalTransition(tr TerminalRunTransition) error {
 	if tr.Task.ID == "" {
 		return fmt.Errorf("task id is required")
