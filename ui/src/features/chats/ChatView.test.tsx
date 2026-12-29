@@ -7151,6 +7151,22 @@ describe("ChatView input", () => {
     },
   );
 
+  it("keeps the keyboard choice when the picker appears under a stationary mouse", async () => {
+    const { state } = projectTeammateFixture();
+    render(
+      withRuntimeConsole(
+        <ChatView onNavigate={vi.fn()} />,
+        setup({ ...state, message: "/", providerFilter: "openai" }),
+      ),
+    );
+    const goal = await screen.findByRole("option", { name: "Insert /goal command" });
+    const remember = screen.getByRole("option", { name: "Insert /remember command" });
+    fireEvent.mouseEnter(remember);
+    expect(goal).toHaveAttribute("aria-selected", "true");
+    fireEvent.mouseMove(remember);
+    expect(remember).toHaveAttribute("aria-selected", "true");
+  });
+
   it("offers only /plan in a short project conversation without a teammate", async () => {
     const setMessage = vi.fn();
     const fixture = setup(
