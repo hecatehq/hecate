@@ -727,7 +727,7 @@ export function ChatSidebar({
               </>
             ) : (
               <TeammateProfiles
-                key={projects.activeProjectID}
+                key={`directory:${projects.activeProjectID}`}
                 projectID={projects.activeProjectID}
                 projectName={activeProject?.name}
                 workspace={selectedProjectWorkspace}

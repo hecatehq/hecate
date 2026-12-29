@@ -351,6 +351,7 @@ describe("ChatSidebar new-chat creation", () => {
   it.each(["hecate", "grok_build"])(
     "keeps a single project roster action with %s selected",
     async (newChatAgentID) => {
+      const errors = vi.spyOn(console, "error");
       const project = { id: "p", name: "Project", roots: [], created_at: "", updated_at: "" };
       const onCreateChat = vi.fn();
       const onSelectSession = vi.fn();
@@ -393,6 +394,9 @@ describe("ChatSidebar new-chat creation", () => {
       );
       expect(screen.queryByRole("button", { name: "New conversation" })).toBeNull();
       expect(screen.queryByRole("combobox", { name: "Hecate · Work policy" })).toBeNull();
+      expect(errors.mock.calls.some(([message]) => String(message).includes("same key"))).toBe(
+        false,
+      );
       const trigger = screen.getByRole("button", { name: "New project teammate conversation" });
       expect(getProjectRoster).toHaveBeenCalledTimes(1);
       fireEvent.click(trigger);
