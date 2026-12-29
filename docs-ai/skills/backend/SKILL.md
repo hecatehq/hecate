@@ -95,7 +95,9 @@ own text. Route recovery by typed failure evidence.
   state transitions on all storage tiers. Clear it only after saving the
   completed Step and conversation. Reclaim with an outstanding marker must
   fail before executor startup. Never infer dispatch safety from prunable
-  run events, partial streams or an absent conversation.
+  run events, partial streams or an absent conversation. A displaced worker
+  must leave settlement and queue acknowledgement to its replacement.
+  An operator cancellation can still receive trusted completed usage.
 - **Events are appended, not mutated.** Every state transition writes a `run_event` with a monotonic sequence. The SSE stream replays from `after_sequence`. New event types must follow the event-protocol v1 taxonomy (`run.*`, `model.call.*`, `assistant.*`, `tool.*`, `policy.*`, `gap.*`, `error.*`) and be documented in `docs/runtime/events.md`.
 - **Chat message idempotency is a storage commit boundary.** The optional
   `client_request_id` on Hecate-native chat message creation is scoped to one

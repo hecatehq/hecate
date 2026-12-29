@@ -224,6 +224,9 @@ type ExecutionResult struct {
 	// A failed dispatch has no completed model step. Do not report the
 	// preceding calls' usage as a complete total for that Run.
 	modelUsageIncomplete bool
+	// A dispatch write failed. The completed children are already durable
+	// and only claim-checked settlement may add their accounting.
+	modelDispatchFailed bool
 }
 
 // ModelCallCostRecord captures a single agent_loop model call's LLM-cost

@@ -7,6 +7,10 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
+// ErrRunClaimLost tells the displaced worker to leave settlement and the
+// queue entry to the current owner.
+var ErrRunClaimLost = errors.New("run claim is no longer active")
+
 // ModelCallDispatch covers one logical model call, including any routing
 // attempts. Keep it on the Run: event history can be pruned or appended by
 // clients and cannot grant authority to repeat a potentially billed request.
@@ -20,10 +24,15 @@ type ModelCallDispatch struct {
 func (u ModelCallDispatch) apply(task types.Task, run *types.TaskRun) error {
 	// Every successful queue claim assigns a fresh trace. An old worker may
 	// neither begin a call after takeover nor release another claim's fence.
+	if run.Status == "cancelled" {
+		// The cancellation request can have its own trace. The executor
+		// still owes the winner any usage it has already observed.
+		return context.Canceled
+	}
 	if u.TaskID == "" || u.RunID == "" || u.TraceID == "" || task.ID != u.TaskID ||
 		run.ID != u.RunID || run.TaskID != task.ID || task.LatestRunID != run.ID ||
 		run.Status != "running" || u.TraceID != run.TraceID {
-		return errors.New("model call no longer belongs to the active run claim")
+		return ErrRunClaimLost
 	}
 	if u.Index <= run.ModelCallCount || u.Index <= 0 {
 		return errors.New("model call already checkpointed or invalid")

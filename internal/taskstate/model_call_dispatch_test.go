@@ -1,6 +1,7 @@
 package taskstate
 
 import (
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -63,6 +64,14 @@ func runStoreModelCallDispatch(t *testing.T, store Store) {
 		}
 		if write("owner", 2, true) == nil || write("replacement", 2, false) == nil || write("replacement", 2, true) == nil {
 			t.Fatal("old owner released a fence or replacement repeated a request")
+		}
+		stale := state.Run
+		stale.Status = "failed"
+		_, err = store.ApplyRunTerminalTransition(ctx, TerminalRunTransition{
+			Task: state.Task, Run: stale, ExpectedClaimTraceID: "owner",
+		})
+		if !errors.Is(err, ErrRunClaimLost) {
+			t.Fatalf("displaced worker could fail a %s Run: %v", status, err)
 		}
 	}
 	run.Status, task.Status = "failed", "failed"

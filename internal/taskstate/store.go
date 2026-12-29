@@ -404,6 +404,9 @@ type TerminalRunTransition struct {
 	// ExpectedRunStatus, when non-empty, gates even same-status cleanup
 	// replays so a stale queue claim cannot settle another worker's run.
 	ExpectedRunStatus string
+	// ExpectedClaimTraceID fences a failed worker against requeue and
+	// replacement. Trusted usage may still supplement operator cancellation.
+	ExpectedClaimTraceID string
 	// ApprovalResolution atomically rejects the target approval, cancels the
 	// run/task and active children, cancels other pending approvals, and derives
 	// run.cancelled, task.updated, and approval.resolved events. Immutable

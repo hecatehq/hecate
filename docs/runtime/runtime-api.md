@@ -1144,6 +1144,10 @@ Its `last_error` advises checking provider usage before a manual retry.
 `model_call_count` and cost include confirmed work only. An interrupted
 request may still incur a charge. This applies to both manual and scheduled
 Runs. The original schedule occurrence keeps its Run ID.
+After a worker loses the claim, it cannot fail or acknowledge the new
+worker's job on a rejected model dispatch. If cancellation wins after a
+completed response, the Run keeps the cancellation decision and can still
+receive the completed call's route and usage.
 
 Cancellation first commits the `cancelled` terminal winner so operators see it
 without waiting for a slow executor, then cancels and drains every process-local
