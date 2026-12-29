@@ -7850,10 +7850,11 @@ visible layers; staged state closes discard instead of making GET fail. A
 session without a workspace returns a clean three-layer review with no
 top-level revision. A clean Git workspace may retain the exact empty-patch
 compatibility revision, but `discard.available=false` because there are no
-working-tree changes. Non-Git workspaces return `400 invalid_request`. An
-inventory too large to enumerate safely or an unsafe path representation
-returns `422 invalid_request`; a workspace that keeps changing during both
-capture attempts returns `409 conflict`.
+working-tree changes. Non-Git workspaces return `400 invalid_request`
+with guidance to use **Files** instead. An inventory too large to enumerate
+safely or an unsafe path representation returns `422 invalid_request`. A
+workspace that keeps changing during both capture attempts returns
+`409 conflict`.
 
 The runtime needs a temporary directory outside the Git checkout to prepare
 its read-only Git metadata. If the directories overlap, review, single-file

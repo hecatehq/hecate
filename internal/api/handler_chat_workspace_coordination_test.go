@@ -555,6 +555,39 @@ func TestRevertChatWorkspaceFilesRejectsStagingAfterFinalSnapshot(t *testing.T) 
 	}
 }
 
+type unavailableWorktreeRunner struct{ chatWorkspaceGitRunner }
+
+func (unavailableWorktreeRunner) IsWorkTree(context.Context, string) bool { return false }
+
+func TestChatWorkspaceDiff_NoGitWorktree(t *testing.T) {
+	fixture := newChatWorkspaceRevertFixture(t)
+	fixture.handler.chatWorkspaceGit = unavailableWorktreeRunner{}
+	path := "/hecate/v1/chat/sessions/" + fixture.sessionID + "/workspace-diff"
+	for _, req := range []struct{ method, route, body string }{
+		{http.MethodGet, path, ""},
+		{http.MethodGet, path + "/files/notes.md", ""},
+		{http.MethodPost, fixture.revertPath(), fixture.revertBody()},
+	} {
+		rec := fixture.client.mustRequestStatus(http.StatusBadRequest, req.method, req.route, req.body)
+		var payload struct {
+			Error struct {
+				UserMessage    string `json:"user_message"`
+				OperatorAction string `json:"operator_action"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if decodeErrorType(t, rec.Body.Bytes()) != errCodeInvalidRequest ||
+			decodeErrorMessage(t, rec.Body.Bytes()) != "chat workspace is not a git worktree" ||
+			!strings.Contains(payload.Error.UserMessage, "Git checkout") ||
+			!strings.Contains(payload.Error.UserMessage, "Files") ||
+			!strings.Contains(payload.Error.OperatorAction, "Git checkout") {
+			t.Fatalf("unexpected workspace guidance for %s: %s", req.route, rec.Body)
+		}
+	}
+}
+
 func TestChatWorkspaceDiff_TemporaryDirectoryInsideCheckout(t *testing.T) {
 	fixture := newChatWorkspaceRevertFixture(t)
 	const sessionID = "nested_personal"
