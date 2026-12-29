@@ -31,6 +31,16 @@ export type TeammatePayload = {
   agent_preset_id?: string;
 };
 
+export type TeammateJob = {
+  request_id: string;
+  instructions: string;
+  provider: string;
+  model: string;
+};
+
+export type CreateTeammatePayload = TeammatePayload &
+  ({ job?: never } | { job: TeammateJob; agent_preset_id?: never });
+
 export type TeammateRecord = TeammatePayload & {
   id: string;
   execution_revision?: string;

@@ -70,6 +70,7 @@ type MemoryStore struct {
 	projectDefaults map[string]ProjectDefaults
 	roleDefaults    map[string]RoleDefaults
 	teammates       map[string]Teammate
+	jobReceipts     map[string]teammateJobReceipt
 	roster          map[rosterKey]RosterMember
 	notebooks       map[rosterKey]TeammateMemory
 	shares          map[string]LessonShare
@@ -83,6 +84,7 @@ func NewMemoryStore() *MemoryStore {
 		projectDefaults: make(map[string]ProjectDefaults),
 		roleDefaults:    make(map[string]RoleDefaults),
 		teammates:       make(map[string]Teammate),
+		jobReceipts:     make(map[string]teammateJobReceipt),
 		roster:          make(map[rosterKey]RosterMember),
 		notebooks:       make(map[rosterKey]TeammateMemory),
 		shares:          make(map[string]LessonShare),
@@ -242,6 +244,7 @@ func (s *MemoryStore) Clear(context.Context) (int, error) {
 	s.roleDefaults = make(map[string]RoleDefaults)
 	clear(s.roster)
 	clear(s.teammates)
+	clear(s.jobReceipts)
 	clear(s.notebooks)
 	clear(s.shares)
 	clear(s.shareIDs)

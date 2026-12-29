@@ -21,9 +21,10 @@ import (
 )
 
 type teammateRequest struct {
-	AgentPresetID *string `json:"agent_preset_id"`
-	Name          string  `json:"name"`
-	Description   string  `json:"description"`
+	Job           json.RawMessage `json:"job"`
+	AgentPresetID *string         `json:"agent_preset_id"`
+	Name          string          `json:"name"`
+	Description   string          `json:"description"`
 }
 
 type teammateResponse struct {
@@ -104,6 +105,8 @@ func writeTeammateError(w http.ResponseWriter, err error) {
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "project not found")
 	case errors.Is(err, projectruntime.ErrNotFound):
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "teammate or membership not found")
+	case errors.Is(err, projectruntime.ErrTeammateJobChanged):
+		WriteError(w, http.StatusConflict, errCodeConflict, err.Error())
 	case errors.Is(err, projectruntime.ErrTeammateInUse):
 		WriteError(w, http.StatusConflict, errCodeConflict, "Remove this teammate from every project before deleting them.")
 	case errors.Is(err, projectruntime.ErrRosterChanged):
@@ -188,6 +191,30 @@ func (h *Handler) saveTeammate(w http.ResponseWriter, r *http.Request, id string
 	}
 	var execution chatapp.TeammateExecution
 	item, err := projectapp.NormalizeTeammate(id, req.Name, req.Description)
+	if err == nil && req.Job != nil {
+		fields := selectionFields(req.Job, "request_id", "instructions", "provider", "model")
+		if status != http.StatusCreated || req.AgentPresetID != nil || len(fields) != 4 {
+			writeTeammateError(w, projectruntime.ErrInvalid)
+			return
+		}
+		job := projectapp.TeammateJob{RequestID: fields["request_id"], Instructions: fields["instructions"], Provider: fields["provider"], Model: fields["model"]}
+		saved, policy, err := job.Create(ctx, h.projectRuntime, h.agentProfiles, item)
+		if err != nil {
+			writeTeammateError(w, err)
+			return
+		}
+		execution = chatapp.TeammateProfile(policy)
+		if saved.ID != item.ID {
+			status = http.StatusOK
+			current, err := h.chatApplication().TeammateExecution(ctx, saved.AgentPresetID)
+			if err != nil || current.Revision != execution.Revision {
+				writeTeammateError(w, projectruntime.ErrTeammateJobChanged)
+				return
+			}
+		}
+		writeTeammateResponse(w, status, "teammate", renderTeammate(saved, execution))
+		return
+	}
 	if err == nil && req.AgentPresetID != nil {
 		item.AgentPresetID = *req.AgentPresetID
 		if item.AgentPresetID != strings.TrimSpace(item.AgentPresetID) {

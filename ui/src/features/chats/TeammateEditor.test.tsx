@@ -13,6 +13,44 @@ vi.mock("../../lib/api", async (importOriginal) => ({
   updateTeammate: vi.fn(),
 }));
 
+const routes = vi.hoisted(() => ({
+  models: [
+    { id: "writer", metadata: { provider: "other", capabilities: { tool_calling: "parallel" } } },
+    { id: "writer", metadata: { provider: "local", capabilities: { tool_calling: "basic" } } },
+    { id: "text", metadata: { provider: "local", capabilities: { tool_calling: "none" } } },
+    {
+      id: "down",
+      metadata: {
+        provider: "local",
+        readiness: { ready: false },
+        capabilities: { tool_calling: "basic" },
+      },
+    },
+    { id: "missing", metadata: { provider: "noKey", capabilities: { tool_calling: "basic" } } },
+  ],
+  providers: ["other", "local", "noKey"].map((name) => ({ name })),
+  providerPresets: [],
+}));
+vi.mock("../../app/state/chat", () => ({
+  useChat: () => ({ state: { providerFilter: "local", model: "writer" } }),
+}));
+vi.mock("../../app/state/providersAndModels", () => ({
+  useProvidersAndModels: () => ({ state: routes }),
+}));
+vi.mock("../../app/state/settings", () => ({
+  useSettings: () => ({
+    state: {
+      config: {
+        providers: [
+          { id: "local", name: "LocalAI", kind: "local" },
+          { id: "other", name: "Cloud", kind: "cloud", credential_configured: true },
+          { id: "noKey", name: "No key", kind: "cloud", credential_configured: false },
+        ],
+      },
+    },
+  }),
+}));
+
 const member = { id: "tm_1", name: "Sam", created_at: "", updated_at: "" };
 const policy = {
   id: "review",
@@ -45,10 +83,91 @@ describe("TeammateEditor", () => {
     });
   });
 
+  it("starts from a job, keeps provider instances distinct and retries only the same draft", async () => {
+    const saved = {
+      ...member,
+      agent_preset_id: policy.id,
+      execution_revision: "rev",
+      agent_preset: { ...policy, provider_hint: "local", model_hint: "writer" },
+    };
+    vi.mocked(createTeammate)
+      .mockRejectedValueOnce(new Error("lost"))
+      .mockResolvedValueOnce({ object: "teammate", data: saved });
+    const { user, onSaved } = setup();
+    const job = screen.getByRole("textbox", { name: /What should/ });
+    expect(job).toHaveFocus();
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    const model = screen.getByRole("combobox", { name: "Default model" });
+    expect(model).toHaveDisplayValue("writer");
+    expect(model).toHaveAccessibleDescription(/Local · LocalAI/);
+    const save = screen.getByRole("button", { name: "Create teammate" });
+    await user.type(job, "  Review changes ");
+    expect(save).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Sam");
+    expect(getAgentPresets).not.toHaveBeenCalled();
+    await user.click(save);
+    expect(job).toBeDisabled();
+    expect(createTeammate).toHaveBeenCalledWith({
+      name: "Sam",
+      job: {
+        request_id: expect.stringMatching(/^[a-f0-9]{32}$/),
+        instructions: "Review changes",
+        provider: "local",
+        model: "writer",
+      },
+    });
+    expect(onSaved).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Retry save" }));
+    expect(vi.mocked(createTeammate).mock.calls[1]).toEqual(
+      vi.mocked(createTeammate).mock.calls[0],
+    );
+    expect(onSaved).toHaveBeenCalledWith(saved);
+  });
+
+  it("stops a retry when the directory entry changed and refreshes on close", async () => {
+    vi.mocked(createTeammate)
+      .mockRejectedValueOnce(new Error("lost"))
+      .mockRejectedValueOnce(new ApiError("private detail", 409, "conflict"));
+    const { user, onClose, onSaved } = setup();
+    await user.type(screen.getByRole("textbox", { name: /What should/ }), "Review");
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Sam");
+    await user.click(screen.getByRole("button", { name: "Create teammate" }));
+    await user.click(screen.getByRole("button", { name: "Retry save" }));
+    expect(screen.getByText(/teammate or policy changed/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Create teammate" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Use a saved profile/ })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledWith(true);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("does not silently switch a draft to another connection when the chosen route disappears", async () => {
+    const { user, editor, onClose, onSaved } = setup();
+    const props = { onClose, onSaved };
+    await user.type(screen.getByRole("textbox", { name: /What should/ }), "Review");
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Sam");
+    const prior = routes.models;
+    try {
+      routes.models = prior.slice(0, 1);
+      editor.rerender(<TeammateEditor {...props} />);
+      expect(screen.getByRole("combobox", { name: "Default model" })).toHaveValue("");
+      expect(screen.getByRole("button", { name: "Create teammate" })).toBeDisabled();
+      routes.models = [];
+      editor.rerender(<TeammateEditor {...props} />);
+      expect(screen.getByText(/tool-capable cloud or local model/)).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(onClose).toHaveBeenCalledWith(false);
+      expect(createTeammate).not.toHaveBeenCalled();
+    } finally {
+      routes.models = prior;
+    }
+  });
+
   it("reviews eligible grants and creates only the named identity and its policy reference", async () => {
     const saved = { ...member, agent_preset_id: policy.id, description: "Review patches" };
     vi.mocked(createTeammate).mockResolvedValue({ object: "teammate", data: saved });
     const { user, onSaved } = setup();
+    await user.click(screen.getByRole("button", { name: /Use a saved profile/ }));
     const name = screen.getByRole("textbox", { name: "Name" });
     const save = screen.getByRole("button", { name: "Create teammate" });
     expect(name).toHaveFocus();
@@ -66,6 +185,20 @@ describe("TeammateEditor", () => {
       agent_preset_id: policy.id,
     });
     expect(onSaved).toHaveBeenCalledWith(saved);
+  });
+
+  it("never submits a hidden saved profile when returning from instructions", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: /Use a saved profile/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Sam");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Chat profile" }), policy.id);
+    await user.click(screen.getByRole("button", { name: "Write new instructions" }));
+    vi.mocked(getAgentPresets).mockRejectedValueOnce(new Error("network"));
+    await user.click(screen.getByRole("button", { name: /Use a saved profile/ }));
+    expect(await screen.findByText(/Could not load work policies/)).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Chat profile" })).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Create teammate" }));
+    expect(createTeammate).toHaveBeenCalledWith({ name: "Sam", description: "" });
   });
 
   it("preserves an unavailable profile on rename even if the catalog fails", async () => {
@@ -133,6 +266,7 @@ describe("TeammateEditor", () => {
   it("prevents duplicate creation when the response was lost", async () => {
     vi.mocked(createTeammate).mockRejectedValue(new Error("network"));
     const { user, onSaved, onClose } = setup();
+    await user.click(screen.getByRole("button", { name: /Use a saved profile/ }));
     const name = screen.getByRole("textbox", { name: "Name" });
     const save = screen.getByRole("button", { name: "Create teammate" });
     fireEvent.change(name, { target: { value: "Sam\u202e" } });

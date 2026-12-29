@@ -145,7 +145,9 @@ needed.
 
 A teammate has one name, description and optional Chat profile across this
 Hecate runtime. For example, Athena can be the Architect on one project and
-a reviewer on another.
+a reviewer on another. You can [create a teammate from instructions](../runtime/chat-sessions.md#create-a-teammate-from-instructions)
+before choosing a project. The new Work policy applies to native conversations.
+Adding the teammate to a project and assigning work are separate steps.
 
 Open **Teammates** and choose a scope. Use **…** beside a name for the profile.
 
