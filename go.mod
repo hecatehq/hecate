@@ -8,10 +8,10 @@ require (
 	github.com/coder/acp-go-sdk v0.20.0
 	github.com/go-json-experiment/json v1.27.0
 	github.com/gobwas/ws v1.6.1
-	github.com/hecatehq/acp-adapter-kit v0.5.1-0.20261229045306-1141ae3fc841
+	github.com/hecatehq/acp-adapter-kit v0.6.0
 	github.com/hecatehq/cairnline v0.1.0-alpha.6.0.20260719233717-aecf5281e3dd
-	github.com/hecatehq/claude-code-acp-adapter v0.4.1-0.20261229050130-926e44da86f3
-	github.com/hecatehq/codex-acp-adapter v0.3.1-0.20261229045919-cb7c506c00e0
+	github.com/hecatehq/claude-code-acp-adapter v0.5.0
+	github.com/hecatehq/codex-acp-adapter v0.4.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/ncruces/zenity v0.10.15
 	github.com/robfig/cron/v3 v3.0.1
