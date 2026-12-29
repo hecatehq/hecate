@@ -69,6 +69,7 @@ type Handler struct {
 	taskOriginRunGateMu               sync.Mutex
 	taskOriginRunGate                 *taskruncoord.Gate
 	workspaceCoordinator              *workspacecoord.Registry
+	managedRoot                       workspacecoord.ManagedRoot
 	sharedTeammateTurns               sync.Map // workspace origin ID -> active conversation ID
 	taskRuntimeStartOnce              sync.Once
 	taskRuntimeStartErr               error
@@ -257,10 +258,12 @@ func NewHandler(cfg config.Config, logger *slog.Logger, service *gateway.Service
 
 	taskOriginRunGate := taskruncoord.NewOriginGate()
 	workspaceCoordinator := workspacecoord.NewRegistry()
+	managedRoot := workspacecoord.RootForStorage(cfg.Server.TasksBackend, cfg.Server.DataDir)
 	modelToolProbeStore := modelprobe.NewMemoryStore()
 	browserRuntime, browserInspector, browserFlowRunner := browserRuntimeFromConfig(cfg, runtimeHost.ID)
 	runner := orchestrator.NewRunner(logger, taskStore, tracer, orchestrator.Config{
 		DefaultModel:           cfg.Router.DefaultModel,
+		ManagedRoot:            managedRoot,
 		ApprovalPolicies:       cfg.Server.TaskApprovalPolicies,
 		QueueBackend:           cfg.Server.TaskQueueBackend,
 		QueueWorkers:           cfg.Server.TaskQueueWorkers,
@@ -404,6 +407,7 @@ func NewHandler(cfg config.Config, logger *slog.Logger, service *gateway.Service
 		taskRunner:                        runner,
 		taskOriginRunGate:                 taskOriginRunGate,
 		workspaceCoordinator:              workspaceCoordinator,
+		managedRoot:                       managedRoot,
 		tracer:                            tracer,
 		rateLimiter:                       rl,
 		agentChat:                         chat.NewMemoryStore(),

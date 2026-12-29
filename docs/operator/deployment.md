@@ -440,6 +440,26 @@ without changing the bootstrap encryption key or stored credentials. Because
 coding agent executable approvals are scoped to runtime host plus adapter, a
 new runtime ID requires those identities to be reviewed and approved again.
 
+## Managed workspace files
+
+With SQLite or Postgres, Hecate creates new managed workspaces in
+`HECATE_DATA_DIR/workspaces` (`/data/workspaces` in Docker). Keep that volume
+mounted at the same path across upgrades. Back it up alongside your database.
+The files can contain private work and uncommitted changes. Monitor disk use,
+especially for recurring runs, which each get a separate folder. With
+`HECATE_BACKEND=memory`, workspaces stay in the system temporary directory.
+
+Keep the data directory outside folders that Hecate copies for tasks or
+recurring work. Hecate refuses to copy a folder into itself. The
+`workspaces` child must be a real directory private to the runtime user
+(mode `0700` on Unix, a restricted ACL on Windows).
+
+Existing conversations retain their recorded paths. Before replacing an
+older container or clearing temporary files, back up any work you need from
+its `hecate-workspaces` temporary folder. Restore older files at their
+original absolute paths to continue those conversations. If the files are
+gone, start a new conversation. The saved transcript cannot recreate them.
+
 ## Storage backend
 
 Hecate keeps one process-wide backend selector for Hecate-owned state.

@@ -6488,7 +6488,9 @@ bounded evidence artifacts.
 - `persistent` and `ephemeral` use a separate Hecate-managed workspace. They
   remain distinct stored settings, although both currently use the same
   isolated clone/copy provisioning path. Operator clients may render them as
-  one Managed choice until the lifecycles differ.
+  one Managed choice until the lifecycles differ. Both use the runtime's
+  [managed workspace storage](../operator/deployment.md#managed-workspace-files).
+  Preserve the returned absolute path when restoring a runtime.
 - `in_place` runs in the selected `workspace`, so tools write directly to that
   folder.
 

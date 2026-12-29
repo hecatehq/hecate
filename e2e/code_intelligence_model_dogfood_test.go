@@ -619,7 +619,7 @@ func TestCodeIntelligenceDogfoodCapabilityProbeUsesManagedWorkspaceRoot(t *testi
 	revision := codeIntelligenceDogfoodRevisionAt(t, sourceRoot)
 	workspace := codeIntelligenceDogfoodCapabilityProbeWorkspace(t, sourceRoot, runtimeTemp, revision)
 
-	managedRoot := filepath.Join(runtimeTemp, "hecate-workspaces")
+	managedRoot := filepath.Join(runtimeTemp, "data", "workspaces")
 	relative, err := filepath.Rel(managedRoot, workspace)
 	if err != nil || relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 		t.Fatalf("capability-probe workspace %q is outside managed root %q", workspace, managedRoot)
@@ -672,7 +672,11 @@ func codeIntelligenceDogfoodGatewayTemp(t *testing.T, env []string) string {
 
 func codeIntelligenceDogfoodCapabilityProbeWorkspace(t *testing.T, sourceRoot, runtimeTemp, sourceRevision string) string {
 	t.Helper()
-	workspace := filepath.Join(runtimeTemp, "hecate-workspaces", "capability-probe")
+	root := filepath.Join(runtimeTemp, "data", "workspaces")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	workspace := filepath.Join(root, "capability-probe")
 	if _, err := gitrunner.NewLocalRunner().Clone(context.Background(), sourceRoot, workspace); err != nil {
 		t.Fatalf("clone representative capability-probe workspace: %v", err)
 	}
@@ -702,9 +706,8 @@ func codeIntelligenceDogfoodGatewayEnv(t *testing.T, cfg codeIntelligenceDogfood
 		"HECATE_BACKEND=sqlite",
 		"HECATE_TASK_APPROVAL_POLICIES=shell_exec,git_exec,file_write",
 		"GOCACHE=" + t.TempDir(),
-		// Managed workspaces default to os.TempDir(). Keep every child-runtime
-		// temporary tree under this test's cleanup boundary; repeated dogfood
-		// runs must not accumulate persistent clones in the host temp root.
+		// Keep the probe and the SQLite server on the same managed volume.
+		"HECATE_DATA_DIR=" + filepath.Join(runtimeTemp, "data"),
 		"TMPDIR=" + runtimeTemp,
 		"TMP=" + runtimeTemp,
 		"TEMP=" + runtimeTemp,

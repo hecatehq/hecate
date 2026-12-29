@@ -65,6 +65,7 @@ var stepTelemetryAttrKeys = []string{
 }
 
 type Config struct {
+	ManagedRoot            workspacecoord.ManagedRoot
 	DefaultModel           string
 	ApprovalPolicies       []string
 	QueueBackend           string
@@ -297,7 +298,7 @@ func NewRunner(logger *slog.Logger, store taskstate.Store, tracer profiler.Trace
 		shell:      NewShellExecutor(worker),
 		file:       NewFileExecutor(worker),
 		git:        NewGitExecutor(worker),
-		workspaces: NewWorkspaceManager(""),
+		workspaces: &WorkspaceManager{root: cfg.ManagedRoot},
 		config:     cfg,
 		policies:   make(map[string]struct{}),
 	}

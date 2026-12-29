@@ -825,7 +825,7 @@ See [`mcp.md#hecate-as-mcp-client`](mcp.md#hecate-as-mcp-client) for the full sc
 
 Every run has a workspace — a directory the sandbox locks tools to. Two modes:
 
-- **isolated clone** (default; `WorkspaceMode` empty / `persistent` / `ephemeral`) — the workspace manager copies or git-clones `task.WorkingDirectory` (or `task.Repo`) to a fresh temp dir under `${TMPDIR}/hecate-workspaces/<task_id>/<run_id>`. Writes don't touch the source. Safe by default.
+- **isolated clone** (default for empty, `persistent` and `ephemeral` modes) — the workspace manager copies or Git-clones `task.WorkingDirectory` or `task.Repo` into a fresh `<task_id>/<run_id>` folder. SQLite and Postgres runtimes use `HECATE_DATA_DIR/workspaces`. In-memory runtimes use the system temporary directory under `hecate-workspaces`. Writes stay in the copy.
 - **managed reuse** (internal `WorkspaceReuse`) — when Hecate Chat needs a new task segment after a managed Task Run, the workspace manager reuses that runtime-owned root byte-for-byte. The operator source remains isolated, while unstaged and untracked work survives the segment boundary. Public task creation cannot set this flag.
 - **`in_place`** — the workspace IS `task.WorkingDirectory`. Tools write directly to the operator's source. Necessarily destructive; opt-in. Requires an absolute existing directory or the run fails up-front rather than silently flipping back to the clone behavior.
 
@@ -835,6 +835,8 @@ The new-task UI exposes `in_place` as a "Run directly in this workspace" checkbo
 single-commit Git checkouts, not linked worktrees. Provisioning repacks the
 reviewed commit without remotes, persistent alternates, host checkout filters
 or source configuration. Only the exact active checkout root is eligible.
+Keep that checkout separate from both the runtime's `workspaces` directory
+and older temporary workspaces. Hecate checks both paths before cloning.
 An approval resumes the same Run. New attempts, including Resume and Continue,
 start from the original commit without carrying forward edits and fail if
 the selected source no longer has that HEAD. The operator can inspect and

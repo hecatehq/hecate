@@ -22,7 +22,10 @@ func TestTeammateWorkspaceSQLiteRestart(t *testing.T) {
 	})
 	start := func(t *testing.T) string {
 		t.Helper()
-		base := gatewayServer(t, "HECATE_BACKEND=sqlite", "HECATE_DATA_DIR="+dir, "HECATE_SQLITE_PATH="+filepath.Join(dir, "workspace.db"),
+		// Each child gets a fresh temporary filesystem. Go removes the first
+		// after the write subtest exits, as when replacing a Docker container.
+		temp := t.TempDir()
+		base := gatewayServer(t, "TMPDIR="+temp, "TMP="+temp, "TEMP="+temp, "HECATE_BACKEND=sqlite", "HECATE_DATA_DIR="+dir, "HECATE_SQLITE_PATH="+filepath.Join(dir, "workspace.db"),
 			"HECATE_TASK_APPROVAL_POLICIES=", "PROVIDER_FAKE_API_KEY=dummy", "PROVIDER_FAKE_BASE_URL="+upstream,
 			"PROVIDER_FAKE_KIND=local", "PROVIDER_FAKE_MODELS="+agentLoopE2EModel) + "/hecate/v1"
 		probe := postJSONDecode[e2eModelToolProbeResponse](t, base+"/model-capabilities/tool-probes", fmt.Sprintf(`{"provider":"fake","model":%q}`, agentLoopE2EModel))

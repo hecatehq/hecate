@@ -344,6 +344,8 @@ Hermes to add a regression test. The two Tasks are independent: neither
 sees the other's edits. They don't create Cairnline assignments.
 
 1. Choose an active project folder at the root of a local Git checkout.
+   Keep the runtime data directory outside that checkout so the private
+   copies stay separate from the source.
    Both teammates can read **every committed file at HEAD**. Commit any
    inputs first. Local edits and untracked files aren't copied.
 2. Select two different members. Give each a title, distinct instructions,
