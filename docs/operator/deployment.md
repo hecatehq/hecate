@@ -52,8 +52,8 @@ authenticating reverse proxy is your access-control boundary.
 
 The Docker runtime image is shared by local/self-host deployments and remote
 runtimes. It includes the Hecate binary, embedded UI, git/ssh, and selected
-coding agent CLIs. To use Gemini CLI in Docker, install it separately in your
-runtime image. Hecate-owned ACP adapters are compiled into the binary.
+coding agent CLIs. To use Gemini CLI or DeepSeek Harness in a local container,
+install the chosen CLI separately in your runtime image. Hecate-owned ACP adapters are compiled into the binary.
 The image defaults to local/self-host mode;
 remote deployments opt into the remote security posture with runtime env. Start
 the runtime with:
@@ -263,7 +263,7 @@ selected workspace, owned by the supervised adapter session, disabled unless
 Remote runtime mode also requires `HECATE_REMOTE_ALLOW_ACP_TERMINALS=1`.
 
 Docker build arguments pin the Codex, Claude Code and Grok Build CLI
-versions for each release. Install Gemini CLI separately if needed.
+versions for each release. Install Gemini CLI or DeepSeek Harness separately if needed.
 
 If a `docker run` (or `docker compose up`) errors with `bind: address already in use` on `:8765`, a previous `just dev` / `just run` / `./hecate serve` is still listening from another shell. Free the port with `just stop` and retry; `just dev`, `just run`, and `just serve` also auto-run `stop` before starting so successive launches don't pile up.
 
@@ -365,9 +365,9 @@ environment.
 | `HECATE_CHAT_IDLE_TIMEOUT`          | `0s`    | Background idle auto-close sweeper                   |
 
 Codex and Claude Code use Hecate's built-in Go ACP adapter libraries, which
-launch their vendor CLIs as supervised child processes. Grok Build and Gemini CLI
-expose ACP directly. Install Gemini CLI separately
-on the runtime host. A Google Gemini model connection does not install or sign
+launch their vendor CLIs as supervised child processes. Grok Build, Gemini CLI
+and DeepSeek Harness expose ACP directly. Install Gemini CLI or DeepSeek
+Harness separately on the runtime host. Harness requires local mode. A Google Gemini model connection does not install or sign
 in the agent. See [Coding agents](../runtime/external-agents.md) for setup
 and upgrade guidance.
 
@@ -375,7 +375,8 @@ Opening **Connections** discovers paths and measures executable identities
 without running the apps. Review and approve the exact identity under
 **Coding agents**. Only an explicit **Check** calls
 `POST /hecate/v1/agent-adapters/{id}/probe`. That short-lived diagnostic starts
-the approved app and opens a disposable ACP session without sending a prompt.
+the approved app without sending a prompt. Harness stops after initialization.
+Other agents also open a disposable ACP session.
 **Check again** repeats it after a local repair or sign-in. When you start a
 coding agent chat in **Teammates**, Hecate resolves and revalidates the approved
 executable before preparing the ACP session. Direct ACP peers start during

@@ -49,6 +49,7 @@ const BRAND_ICONS: Record<string, BrandIconSpec> = {
   codex: { component: OpenaiIcon, monochrome: true },
   cohere: { component: CohereIcon },
   deepseek: { component: Deepseek },
+  deepseek_harness: { component: Deepseek },
   fireworks: { component: Fireworks },
   gemini: { component: GoogleGeminiIcon },
   grok_build: { component: GrokIcon, monochrome: true },

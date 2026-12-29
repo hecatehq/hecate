@@ -79,6 +79,9 @@ type acpSession struct {
 
 func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace, previousNativeSessionID string, selectedOptions []agentcontrols.ConfigOption, mcpServers []types.MCPServerConfig, logger *slog.Logger, coordinator *ApprovalCoordinator, metrics *telemetry.AgentAdapterMetrics, workspaceCoordinator *workspacecoord.Registry, terminalSupport bool) (*acpSession, bool, string, error) {
 	v2Enabled := useACPV2(adapter)
+	if adapter.ID == deepSeekHarnessID {
+		terminalSupport = false
+	}
 	if v2Enabled {
 		terminalSupport = false
 		adapter.NativeSessionScope = NativeSessionScopeProcess
@@ -165,7 +168,11 @@ func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace,
 			_ = peer.Close(closeCtx)
 		})
 	} else {
-		conn = newGuardedACPClientSideConnection(client, peer.stdin, peer.stdout, protocolLogger)
+		direct := newGuardedACPClientSideConnection(client, peer.stdin, peer.stdout, protocolLogger)
+		conn = direct
+		if adapter.ID == deepSeekHarnessID {
+			conn = harnessConnection{direct}
+		}
 	}
 	session.conn = conn
 	initCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -212,16 +219,17 @@ func startACPSession(ctx context.Context, adapter Adapter, sessionID, workspace,
 	var managedConfig map[string]struct{}
 	previousNativeSessionID = strings.TrimSpace(previousNativeSessionID)
 	if previousNativeSessionID != "" {
-		if !initResp.AgentCapabilities.LoadSession {
+		canRestore := initResp.AgentCapabilities.LoadSession || adapter.ID == deepSeekHarnessID
+		if !canRestore {
 			if adapter.NativeSessionScope != NativeSessionScopeProcess {
 				return nil, false, "", fmt.Errorf("restore ACP session %s: adapter %q does not support session/load", previousNativeSessionID, adapter.ID)
 			}
 			recovery = processScopedSessionRecoveryReason(previousNativeSessionID)
 		}
-		if initResp.AgentCapabilities.LoadSession && sessionLogger != nil {
+		if canRestore && sessionLogger != nil {
 			sessionLogger.Info("loading previous ACP session", slog.String("native_session_id", previousNativeSessionID))
 		}
-		if initResp.AgentCapabilities.LoadSession {
+		if canRestore {
 			loadCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 			loaded, loadErr := conn.LoadSession(loadCtx, acp.LoadSessionRequest{
 				SessionId:  acp.SessionId(previousNativeSessionID),
@@ -374,6 +382,7 @@ func (s *acpSession) runTurnLocked(ctx context.Context, req RunRequest) (RunResu
 		return RunResult{}, err
 	}
 	turn := newACPTurn(req.MaxOutputBytes, req.OnOutput)
+	turn.nativeSessionID = acp.SessionId(s.nativeID)
 	turn.setActivityCallback(req.OnActivity)
 	turn.setTerminalActivityCallback(req.OnTerminalActivity)
 	turn.setTerminalClosedCallback(req.OnTerminalClosed)

@@ -2024,6 +2024,45 @@ describe("Connections external-agent panel", () => {
       status: "available",
     };
 
+    it("explains Harness credentials and distinguishes native resume from replay", async () => {
+      const harness = {
+        id: "deepseek_harness",
+        name: "DeepSeek Harness",
+        command: "dsh",
+        kind: "acp",
+        available: true,
+        status: "available",
+        auth_status: "unknown",
+        executable_trust: {
+          schema_version: "hecate.external-agent-executable.v1",
+          state: "approved",
+        },
+      };
+      const { state, actions } = setup({
+        agentAdapters: [harness],
+        agentAdapterHealthByID: new Map([
+          [
+            harness.id,
+            {
+              adapter_id: harness.id,
+              status: "ready",
+              stage: "ready",
+              duration_ms: 13,
+              capabilities_known: true,
+              supports_load_session: false,
+              supports_resume_session: true,
+            },
+          ],
+        ]),
+      });
+      render(withRuntimeConsole(<ConnectionsPanel />, { state, actions }));
+      const row = await screen.findByTestId("external-agents-adapter-deepseek_harness");
+      expect(row).toHaveTextContent("DEEPSEEK_API_KEY");
+      expect(row).toHaveTextContent("resume session yes");
+      expect(row).not.toHaveTextContent("load session no");
+      expect(within(row).queryByRole("button", { name: "Sign in" })).toBeNull();
+    });
+
     it("links to the correct setup docs for missing Grok Build", async () => {
       const { state, actions } = setup({
         agentAdapters: [{ ...grok, available: false, status: "missing" }],

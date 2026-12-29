@@ -17,7 +17,7 @@ type Tasks interface {
 	ListWaitingApprovals(context.Context, int) ([]taskstate.WaitingApproval, error)
 }
 type Agents interface {
-	WaitingApprovals(int) []agentadapters.WaitingApproval
+	WaitingApprovals(context.Context, int) []agentadapters.WaitingApproval
 }
 
 type Entry struct {
@@ -34,7 +34,7 @@ func List(ctx context.Context, tasks Tasks, agents Agents) ([]Entry, bool, error
 	for _, a := range native {
 		entries = append(entries, Entry{ID: a.ID, Source: "task", Kind: a.Kind, TaskID: a.TaskID, RunID: a.RunID, CreatedAt: a.CreatedAt})
 	}
-	for _, a := range agents.WaitingApprovals(limit + 1) {
+	for _, a := range agents.WaitingApprovals(ctx, limit+1) {
 		entries = append(entries, Entry{ID: a.ID, Source: "external_agent", Kind: a.Kind, SessionID: a.SessionID, AdapterID: a.AdapterID, CreatedAt: a.CreatedAt})
 	}
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].CreatedAt.Before(entries[j].CreatedAt) })

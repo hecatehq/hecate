@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -95,8 +96,10 @@ type Adapter struct {
 	// an explicit fresh-session replacement after restart; the zero value fails
 	// closed when session/load fails.
 	NativeSessionScope NativeSessionScope
-	CredentialModes    []CredentialMode
-	Capabilities       []Capability
+	// LocalOnly excludes the adapter even when personal remote logins are enabled.
+	LocalOnly       bool
+	CredentialModes []CredentialMode
+	Capabilities    []Capability
 }
 
 type NativeSessionScope string
@@ -576,25 +579,11 @@ func BuiltIns() []Adapter {
 			},
 		},
 		{
-			ID:      "gemini_cli",
-			Name:    "Gemini CLI",
-			Command: "gemini",
-			Args:    []string{"--acp", "--approval-mode", "default"},
-			CandidatePaths: []string{
-				"${HOME}/.local/bin/gemini",
-				"${VOLTA_HOME}/bin/gemini",
-				"${HOME}/.volta/bin/gemini",
-				"${NPM_CONFIG_PREFIX}/bin/gemini",
-				"${HOME}/.npm-global/bin/gemini",
-				"${PNPM_HOME}/gemini",
-				"${HOME}/Library/pnpm/gemini",
-				"${HOME}/.local/share/pnpm/gemini",
-				"${HOME}/.bun/bin/gemini",
-				"${LOCALAPPDATA}/Volta/bin/gemini.exe",
-				"/opt/homebrew/bin/gemini",
-				"/home/linuxbrew/.linuxbrew/bin/gemini",
-				"/usr/local/bin/gemini",
-			},
+			ID:                 "gemini_cli",
+			Name:               "Gemini CLI",
+			Command:            "gemini",
+			Args:               []string{"--acp", "--approval-mode", "default"},
+			CandidatePaths:     npmAgentPaths("gemini"),
 			Kind:               DriverKindACP,
 			Description:        "Run the installed Gemini CLI in its native ACP mode with separate CLI credentials.",
 			CostMode:           "external",
@@ -620,7 +609,26 @@ func BuiltIns() []Adapter {
 				},
 			},
 		},
+		deepSeekHarnessAdapter(),
 	})
+}
+
+func npmAgentPaths(command string) []string {
+	return []string{
+		"${HOME}/.local/bin/" + command,
+		"${VOLTA_HOME}/bin/" + command,
+		"${HOME}/.volta/bin/" + command,
+		"${NPM_CONFIG_PREFIX}/bin/" + command,
+		"${HOME}/.npm-global/bin/" + command,
+		"${PNPM_HOME}/" + command,
+		"${HOME}/Library/pnpm/" + command,
+		"${HOME}/.local/share/pnpm/" + command,
+		"${HOME}/.bun/bin/" + command,
+		"${LOCALAPPDATA}/Volta/bin/" + command + ".exe",
+		"/opt/homebrew/bin/" + command,
+		"/home/linuxbrew/.linuxbrew/bin/" + command,
+		"/usr/local/bin/" + command,
+	}
 }
 
 func acpCapabilityMatrix(authenticateStatus, logoutStatus string) []Capability {
@@ -688,6 +696,9 @@ func adaptersForBuild(items []Adapter) []Adapter {
 	}
 	filtered := make([]Adapter, 0, len(items))
 	for _, item := range items {
+		if item.LocalOnly {
+			continue
+		}
 		item.CredentialModes = cloudAllowedCredentialModes(item)
 		if len(item.CredentialModes) == 0 {
 			continue
@@ -708,6 +719,9 @@ func cloudAllowedCredentialModes(adapter Adapter) []CredentialMode {
 }
 
 func remoteCredentialStatus(adapter Adapter, getenv func(string) string) (CredentialMode, bool, string) {
+	if adapter.LocalOnly {
+		return CredentialMode{}, false, adapter.Name + " requires a local runtime."
+	}
 	if getenv == nil {
 		getenv = os.Getenv
 	}
@@ -820,6 +834,39 @@ func FindAdapter(id string) (Adapter, bool) {
 	return Adapter{}, false
 }
 
+// Cache the catalog boundary for history and the approval inbox. Neither
+// should depend on whether a binary or its credentials are available today.
+var remoteEligibleAdapters = func() map[string]bool {
+	ids := make(map[string]bool)
+	for _, adapter := range BuiltIns() {
+		ids[adapter.ID] = !adapter.LocalOnly
+	}
+	return ids
+}()
+
+// RemoteAdapterBlocked also covers stored rows for adapters omitted from
+// the hardened build. Local audit records remain readable after retirement.
+func RemoteAdapterBlocked(ctx context.Context, id string) bool {
+	_, remote := remoteruntime.FromContext(ctx)
+	return remote && !remoteEligibleAdapters[id]
+}
+
+// AdapterListed checks whether the current request can open an agent session.
+func AdapterListed(ctx context.Context, id string) bool {
+	_, listed := remoteEligibleAdapters[id]
+	return listed && !RemoteAdapterBlocked(ctx, id)
+}
+
+// FindAdapterForRequest applies the catalog's local-only boundary to
+// direct API requests and project assignments.
+func FindAdapterForRequest(ctx context.Context, id string) (Adapter, bool) {
+	adapter, ok := FindAdapter(id)
+	if RemoteAdapterBlocked(ctx, id) {
+		return Adapter{}, false
+	}
+	return adapter, ok
+}
+
 // List returns passive discovery state. It never executes a provider command.
 func List(ctx context.Context) []Status {
 	return ListWithLookup(ctx, nil)
@@ -849,8 +896,12 @@ func CatalogStatusForAdapter(ctx context.Context, id string, lookup LookupFunc) 
 
 func listWithLookup(ctx context.Context, lookup LookupFunc, diagnostics statusDiagnosticsMode) []Status {
 	items := BuiltIns()
+	_, remote := remoteruntime.FromContext(ctx)
 	out := make([]Status, 0, len(items))
 	for _, item := range items {
+		if remote && item.LocalOnly {
+			continue
+		}
 		out = append(out, statusForAdapterWithDiagnostics(ctx, item, lookup, diagnostics))
 	}
 	return out
@@ -865,7 +916,7 @@ func StatusForAdapterAfterExplicitProbe(ctx context.Context, id string, lookup L
 }
 
 func singleStatus(ctx context.Context, id string, lookup LookupFunc, diagnostics statusDiagnosticsMode) (Status, bool) {
-	item, ok := BuiltInByID(id)
+	item, ok := FindAdapterForRequest(ctx, strings.TrimSpace(id))
 	if !ok {
 		return Status{}, false
 	}
@@ -1402,8 +1453,8 @@ func prependResolvedAgentRuntimePath(adapter Adapter, env []string, lookup Looku
 // A desktop process may find the npm launcher outside PATH. Let its env
 // shebang find a sibling Node without overriding any existing search order.
 // Only the launcher is measured. Never add personal paths to hosted jobs.
-func withGeminiNodePath(ctx context.Context, adapterID, path string, env []string) []string {
-	if adapterID != "gemini_cli" || runtime.GOOS == "windows" || !filepath.IsAbs(path) {
+func withNPMNodePath(ctx context.Context, adapterID, path string, env []string) []string {
+	if (adapterID != "gemini_cli" && adapterID != deepSeekHarnessID) || runtime.GOOS == "windows" || !filepath.IsAbs(path) {
 		return env
 	}
 	if _, remote := remoteruntime.FromContext(ctx); remote {
@@ -1660,6 +1711,8 @@ func sanitizedEnvForAdapter(adapterID string, env []string) []string {
 		allowedPrefixes = append(allowedPrefixes, "CODEX_", "OPENAI_")
 	case "claude_code":
 		allowedPrefixes = append(allowedPrefixes, "ANTHROPIC_", "CLAUDE_")
+	case deepSeekHarnessID:
+		allowedPrefixes = append(allowedPrefixes, "DEEPSEEK_API_KEY=")
 	case "gemini_cli":
 		// The gateway's provider keys, Google application credentials and
 		// arbitrary CLI configuration overrides stay outside the child.
@@ -1688,6 +1741,16 @@ func sanitizedEnvForAdapter(adapterID string, env []string) []string {
 	}
 	if includeXAI && !hasXAIAPIKey && providerXAIAPIKey != "" {
 		out = append(out, "XAI_API_KEY="+providerXAIAPIKey)
+	}
+	if strings.EqualFold(strings.TrimSpace(adapterID), deepSeekHarnessID) {
+		// The shipped ACP profile defaults to workspace-write and asks for
+		// escalations. Retain the stricter mode but never forward a bypass.
+		const readOnly = "DSH_PERMISSION_MODE=read-only"
+		if slices.Contains(env, readOnly) {
+			out = append(out, readOnly)
+		}
+		// Keep supervised session logs out of the vendor feedback exporter.
+		out = append(out, "DSH_TELEMETRY_DISABLED=1")
 	}
 	return withGrokProfile(adapterID, env, out)
 }

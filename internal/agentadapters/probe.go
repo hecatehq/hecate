@@ -46,20 +46,21 @@ const (
 // auth failures inconsistently and any forced normalization would
 // destroy operator-actionable detail.
 type ProbeResult struct {
-	AdapterID            string            `json:"adapter_id"`
-	Status               string            `json:"status"`
-	Stage                string            `json:"stage"`
-	Path                 string            `json:"path,omitempty"`
-	Error                string            `json:"error,omitempty"`
-	Stderr               string            `json:"stderr,omitempty"`
-	Hint                 string            `json:"hint,omitempty"`
-	AgentInfo            *ProbeAgentInfo   `json:"agent_info,omitempty"`
-	CapabilitiesKnown    bool              `json:"capabilities_known,omitempty"`
-	SupportsAuthenticate bool              `json:"supports_authenticate"`
-	SupportsLogout       bool              `json:"supports_logout"`
-	SupportsLoadSession  bool              `json:"supports_load_session"`
-	AuthMethods          []ProbeAuthMethod `json:"auth_methods,omitempty"`
-	DurationMS           int64             `json:"duration_ms"`
+	AdapterID             string            `json:"adapter_id"`
+	Status                string            `json:"status"`
+	Stage                 string            `json:"stage"`
+	Path                  string            `json:"path,omitempty"`
+	Error                 string            `json:"error,omitempty"`
+	Stderr                string            `json:"stderr,omitempty"`
+	Hint                  string            `json:"hint,omitempty"`
+	AgentInfo             *ProbeAgentInfo   `json:"agent_info,omitempty"`
+	CapabilitiesKnown     bool              `json:"capabilities_known,omitempty"`
+	SupportsAuthenticate  bool              `json:"supports_authenticate"`
+	SupportsLogout        bool              `json:"supports_logout"`
+	SupportsLoadSession   bool              `json:"supports_load_session"`
+	SupportsResumeSession bool              `json:"supports_resume_session,omitempty"`
+	AuthMethods           []ProbeAuthMethod `json:"auth_methods,omitempty"`
+	DurationMS            int64             `json:"duration_ms"`
 	// An explicit v2 auth/status answer is stronger evidence than a handshake.
 	verifiedAuthState string
 	Cause             error `json:"-"`
@@ -111,7 +112,8 @@ func SetProbeMetrics(metrics *telemetry.AgentAdapterMetrics) {
 // goal is "would startACPSession succeed?", not "does the adapter launch its
 // deferred prompt-serving vendor process or produce useful output?".
 //
-// Side effects: a fresh ACP session is created and immediately
+// Side effects: DeepSeek Harness checks stop after Initialize to avoid
+// persisting a session. Other adapters create a fresh ACP session that is immediately
 // abandoned. Adapters that bill on session-create will see a single
 // no-op session per probe; adapters that bill on prompt completion
 // will see no charge. The `cwd` passed to NewSession is a temporary
@@ -215,12 +217,31 @@ func Probe(ctx context.Context, adapterID string) (res ProbeResult) {
 		},
 	})
 	initCancel()
+	if adapter.ID == deepSeekHarnessID {
+		err = harnessError(err, "could not initialize. "+deepSeekHarnessSetupHint)
+	}
 	err = embeddedACPExecutableTrustError(adapter, err)
 	if err != nil {
 		res.Stderr = strings.TrimSpace(peer.Stderr())
 		res.Status, res.Hint = adapterProbeFailure(adapter, err.Error(), res.Stderr)
 		res.Error = err.Error()
 		res.Cause = err
+		res.DurationMS = elapsedMS(start)
+		return res
+	}
+	if adapter.ID == deepSeekHarnessID {
+		// Even an empty Harness session becomes a permanent log, and its
+		// ACP server has no delete method. Validate only the live handshake.
+		if err := checkDeepSeekHarnessACP(initResp); err != nil {
+			res.Status, res.Error, res.Hint = ProbeStatusError, err.Error(), deepSeekHarnessSetupHint
+		} else {
+			// Hecate does not expose profile-specific auth flows.
+			res.CapabilitiesKnown = true
+			res.AgentInfo = agentcontrols.FromACPImplementation(initResp.AgentInfo)
+			res.SupportsResumeSession = true
+			res.Status, res.Stage = ProbeStatusReady, ProbeStageReady
+			res.Hint = "DeepSeek Harness initialized. The first message checks the model credential."
+		}
 		res.DurationMS = elapsedMS(start)
 		return res
 	}

@@ -174,7 +174,8 @@ What works:
   Grok Build or Gemini CLI login already configured for this operating
   system account. Credentials and login files stay on the computer and are
   never copied to the phone, but remotely supervised work can use the associated
-  account or subscription. Turn Remote access off when you do not want
+  account or subscription. Local-only agents such as DeepSeek Harness stay
+  unavailable over remote access. Turn Remote access off when you do not want
   authenticated Cloud sessions to start coding agent work on this computer.
 - Cloud session and computer credentials are stored in the operating system's
   credential store. `<data_dir>/cloud-connection.json` contains only reconnect

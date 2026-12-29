@@ -67,7 +67,7 @@ func detectVersionCommand(ctx context.Context, command string, args ...string) s
 		defer processEnv.cleanup()
 	}
 	_, adapterID := executableTrustFromContext(ctx)
-	env := withGeminiNodePath(ctx, adapterID, command, processEnv.values)
+	env := withNPMNodePath(ctx, adapterID, command, processEnv.values)
 	out, _ := runAgentDiagnostic(ctx, command, args, env)
 	// Some CLI adapters print version text before exiting non-zero, so prefer
 	// any captured semver token before treating the command as unusable.

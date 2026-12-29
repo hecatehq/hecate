@@ -410,19 +410,10 @@ func New(opts Options) *Application {
 	}
 }
 
-// Only the build's catalog determines which conversations can be opened.
+// IsSessionListed applies the request catalog to history and project links.
 // Losing a local executable or signing out must never hide history.
-var listedAgentIDs = func() map[string]bool {
-	ids := map[string]bool{"": true, chat.DefaultAgentID: true}
-	for _, adapter := range agentadapters.BuiltIns() {
-		ids[adapter.ID] = true
-	}
-	return ids
-}()
-
-// IsSessionListed applies the same ownership rule to history and project links.
-func IsSessionListed(session chat.Session) bool {
-	return listedAgentIDs[session.AgentID]
+func IsSessionListed(ctx context.Context, session chat.Session) bool {
+	return !isExternalSession(session) || agentadapters.AdapterListed(ctx, session.AgentID)
 }
 
 func (app *Application) ListSessions(ctx context.Context) (*ListSessionsResult, error) {
@@ -435,7 +426,7 @@ func (app *Application) ListSessions(ctx context.Context) (*ListSessionsResult, 
 	}
 	result := &ListSessionsResult{}
 	for _, session := range sessions {
-		if !IsSessionListed(session) {
+		if !IsSessionListed(ctx, session) {
 			// Clients distinguish hidden sessions from deletion to retain queued prompts.
 			result.UnlistedSessionIDs = append(result.UnlistedSessionIDs, session.ID)
 			continue
@@ -470,7 +461,7 @@ func (app *Application) GetListedSession(ctx context.Context, id string) (*Sessi
 	if err != nil {
 		return nil, err
 	}
-	if !IsSessionListed(result.Session) {
+	if !IsSessionListed(ctx, result.Session) {
 		return nil, ErrSessionUnlisted
 	}
 	return result, nil
@@ -927,8 +918,8 @@ func (app *Application) DeleteAttachment(ctx context.Context, cmd AttachmentComm
 }
 
 func (app *Application) requireLiveAttachmentOwner(ctx context.Context, sessionID string) error {
-	_, err := app.GetSession(ctx, sessionID)
-	if errors.Is(err, ErrSessionNotFound) {
+	result, err := app.GetSession(ctx, sessionID)
+	if errors.Is(err, ErrSessionNotFound) || (err == nil && isExternalSession(result.Session) && agentadapters.RemoteAdapterBlocked(ctx, result.Session.AgentID)) {
 		return ErrAttachmentNotFound
 	}
 	if err != nil {
