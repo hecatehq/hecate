@@ -562,6 +562,9 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
 - Keep workspace review and workspace browsing as separate UI surfaces. The
   workspace changes panel's Review tab owns the fixed `staged`, `working_tree`,
   and `untracked` groups; the Files tab owns the bounded, curated workspace tree.
+  Keep review load failures inside **Review**, scoped to the current workspace
+  and read. Show the API's user-facing message or a safe fallback. Avoid raw
+  diagnostics and duplicate global notifications.
   Keep the tree collapsed by default and expand matching directories only when the
   operator searches or opens them. Use each opaque `file.id`—not `path`—for
   expansion, copy, busy, and confirmation state because one path may appear in
