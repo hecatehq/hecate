@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 
+import { ApiError } from "../../lib/api";
 import type {
   ChatChangedFileDiffRecord,
   ChatChangedFileRecord,
@@ -31,6 +32,7 @@ import {
   type WorkspaceReviewMarks,
 } from "./workspaceReviewProgress";
 
+const REVIEW_LOAD_FAILED = "Could not load the current workspace diff.";
 const EMPTY_CHANGED_FILES: ChatChangedFileRecord[] = [];
 const EMPTY_WORKSPACE_FILES: ChatWorkspaceFileRecord[] = [];
 const WORKSPACE_REVIEW_LAYER_ORDER: ChatWorkspaceReviewLayerKind[] = [
@@ -184,7 +186,7 @@ export function ChatWorkspaceChangesPanel({
   const [copiedKey, setCopiedKey] = useState("");
   const [revertingPath, setRevertingPath] = useState("");
   const [revertIntent, setRevertIntentState] = useState<WorkspaceRevertIntent | null>(null);
-  const [reviewFailed, setReviewFailed] = useState(false);
+  const [reviewError, setReviewError] = useState("");
   const [filesFailed, setFilesFailed] = useState(false);
   const [localError, setLocalError] = useState("");
   const tabIDPrefix = useId();
@@ -486,7 +488,7 @@ export function ChatWorkspaceChangesPanel({
     abortFileDiffReads();
     if (!isCurrentRead(reviewReadRef, read)) return;
     setLoadingReview(true);
-    setReviewFailed(false);
+    setReviewError("");
     setLocalError("");
     setLoadingPath("");
     updateRevertIntent(null);
@@ -496,7 +498,7 @@ export function ChatWorkspaceChangesPanel({
       commitSnapshot(owner, next);
       failedFileDiffPathsRef.current = new Set();
       replaceFileDiffs(owner, {});
-      setReviewFailed(next === null);
+      setReviewError(next === null ? REVIEW_LOAD_FAILED : "");
       if (next && isLayeredWorkspaceReview(next)) {
         const firstPreview = orderedWorkspaceReviewLayers(next)
           .flatMap((layer) => layer.files)
@@ -524,13 +526,17 @@ export function ChatWorkspaceChangesPanel({
       if (nestedReadBecameStale || !isCurrentRead(reviewReadRef, read)) return;
       setExpandedDiffPaths(firstSelection.file ? [firstSelection.file.path] : []);
       if (firstSelection.loadFailed) setLocalError("Could not load that file diff.");
-    } catch {
+    } catch (error) {
       if (!isCurrentRead(reviewReadRef, read)) return;
       commitSnapshot(owner, null);
       failedFileDiffPathsRef.current = new Set();
       replaceFileDiffs(owner, {});
       setExpandedDiffPaths([]);
-      setReviewFailed(true);
+      const guidance =
+        error instanceof ApiError && typeof error.userMessage === "string"
+          ? error.userMessage.trim()
+          : "";
+      setReviewError(guidance || REVIEW_LOAD_FAILED);
     } finally {
       const canWrite = isCurrentRead(reviewReadRef, read);
       finishRead(reviewReadRef, read);
@@ -772,7 +778,7 @@ export function ChatWorkspaceChangesPanel({
         failedFileDiffPathsRef.current = new Set();
         replaceFileDiffs(intent.owner, {});
         setExpandedDiffPaths([]);
-        setReviewFailed(true);
+        setReviewError(REVIEW_LOAD_FAILED);
         setLocalError(
           "Hecate could not confirm the discard result. Changes may have been applied. Refresh and inspect Git before continuing.",
         );
@@ -783,7 +789,7 @@ export function ChatWorkspaceChangesPanel({
         failedFileDiffPathsRef.current = new Set();
         replaceFileDiffs(intent.owner, {});
         setExpandedDiffPaths([]);
-        setReviewFailed(true);
+        setReviewError(REVIEW_LOAD_FAILED);
         setLocalError(
           "Hecate could not confirm the discard result. Changes may have been applied. Refresh and inspect Git before continuing.",
         );
@@ -879,7 +885,7 @@ export function ChatWorkspaceChangesPanel({
       setCopiedKey("");
       setRevertingPath("");
       setRevertIntentState(null);
-      setReviewFailed(false);
+      setReviewError("");
       setFilesFailed(false);
       setLocalError("");
     }
@@ -1154,7 +1160,7 @@ export function ChatWorkspaceChangesPanel({
                 query={reviewQuery}
                 revertingPath={renderedOwner ? revertingPath : ""}
                 revertDisabled={workspaceRevertDisabled}
-                reviewFailed={Boolean(renderedOwner && reviewFailed)}
+                reviewError={renderedOwner ? reviewError : ""}
                 summary={reviewSummary}
                 onCancelRevert={cancelRevert}
                 onChangeQuery={setReviewQuery}
@@ -2351,7 +2357,7 @@ function WorkspaceReviewView({
   query,
   revertingPath,
   revertDisabled,
-  reviewFailed,
+  reviewError,
   summary,
   onCancelRevert,
   onChangeQuery,
@@ -2375,7 +2381,7 @@ function WorkspaceReviewView({
   query: string;
   revertingPath: string;
   revertDisabled: boolean;
-  reviewFailed: boolean;
+  reviewError: string;
   summary: string;
   onCancelRevert: () => void;
   onChangeQuery: (query: string) => void;
@@ -2387,10 +2393,19 @@ function WorkspaceReviewView({
   onToggleDiff: (file: ChatChangedFileRecord) => void;
 }) {
   const discardAllButtonRef = useRef<HTMLButtonElement | null>(null);
-  if (reviewFailed) {
+  if (reviewError) {
     return (
-      <div style={{ color: "var(--red)", fontSize: 11, lineHeight: 1.5 }}>
-        Could not load the current workspace diff.
+      <div
+        role="status"
+        style={{
+          color: "var(--t2)",
+          fontSize: 13,
+          lineHeight: 1.5,
+          overflowWrap: "anywhere",
+          overflowY: "auto",
+        }}
+      >
+        {reviewError}
       </div>
     );
   }

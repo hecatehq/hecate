@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "../../lib/api";
 import type {
   ChatChangedFileDiffRecord,
   ChatWorkspaceDiffRecord,
@@ -157,6 +158,44 @@ describe("ChatWorkspaceChangesPanel", () => {
     const view = render(<ChatWorkspaceChangesPanel {...props} />);
     return { user, props, view };
   }
+
+  it("keeps safe recovery guidance in Review until the next successful read", async () => {
+    const user = userEvent.setup();
+    const userMessage =
+      "Restart Hecate with a temporary directory outside the Git checkout to review changes safely.";
+    const getReview = vi
+      .fn(async () => cleanWorkspace("/workspace/a"))
+      .mockRejectedValueOnce(
+        new ApiError("private diagnostic", 422, "invalid_request", { userMessage }),
+      )
+      .mockRejectedValueOnce(new ApiError("private diagnostic", 500));
+    render(
+      <ChatWorkspaceChangesPanel
+        sessionID="chat_a"
+        workspace="/workspace/a"
+        onGetWorkspaceDiff={getReview}
+        onGetWorkspaceFiles={async () => ({ workspace: "/workspace/a", files: [] })}
+        onGetWorkspaceFileDiff={async () => null}
+        onRevertWorkspaceFiles={async () => null}
+      />,
+    );
+
+    expect(await screen.findByText(userMessage)).toBeVisible();
+    expect(screen.queryByText("private diagnostic")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Files" }));
+    expect(screen.queryByText(userMessage)).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Review" }));
+    expect(screen.getByText(userMessage)).toBeVisible();
+
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    await user.click(refresh);
+    expect(await screen.findByText("Could not load the current workspace diff.")).toBeVisible();
+    expect(screen.queryByText(userMessage)).toBeNull();
+    expect(screen.queryByText("private diagnostic")).toBeNull();
+    await user.click(refresh);
+    expect(await screen.findByText("The current workspace is clean.")).toBeVisible();
+    expect(screen.queryByText("Could not load the current workspace diff.")).toBeNull();
+  });
 
   it("reviews each layer independently and navigates only matching previews", async () => {
     const { user, props } = setupProgress([
@@ -330,6 +369,26 @@ describe("ChatWorkspaceChangesPanel", () => {
     await userEvent.click(screen.getByRole("tab", { name: /Review/i }));
     expect(await screen.findByText("1 file changed, 1 insertion(+)")).toBeTruthy();
     expect(await screen.findByRole("region", { name: "Diff README.md" })).toBeTruthy();
+  });
+
+  it("ignores recovery guidance from a previous workspace after switching", async () => {
+    const { user, props, view } = setupProgress([]);
+    await screen.findByText("The current workspace is clean.");
+    const late = deferred<ChatWorkspaceLayeredDiffRecord>();
+    props.onGetWorkspaceDiff.mockReturnValueOnce(late.promise);
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(props.onGetWorkspaceDiff).toHaveBeenCalledTimes(2);
+
+    props.onGetWorkspaceDiff.mockResolvedValue(layeredWorkspace("/workspace/b"));
+    view.rerender(<ChatWorkspaceChangesPanel {...props} workspace="/workspace/b" />);
+    await screen.findByText("The current workspace is clean.");
+    await act(async () => {
+      late.reject(
+        new ApiError("old error", 400, "invalid_request", { userMessage: "Old guidance" }),
+      );
+    });
+    expect(screen.queryByText("Old guidance")).toBeNull();
+    expect(screen.getByText("The current workspace is clean.")).toBeVisible();
   });
 
   it("ignores a late review response when the workspace changes for the same session", async () => {

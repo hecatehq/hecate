@@ -4114,6 +4114,34 @@ async function reviewAgentApproval(page: Page, version: "v1" | "v2") {
   });
 }
 
+test("workspace review keeps Git guidance in the panel without a duplicate notification", async ({
+  page,
+}) => {
+  await openExistingChat(page);
+  const guidance = "Review needs a Git checkout. Open Files to browse this folder.";
+  const base = "/hecate/v1/chat/sessions/legacy-chat";
+  await page.route(base + "/workspace-diff", (route) =>
+    route.fulfill({
+      status: 400,
+      json: {
+        error: { type: "invalid_request", message: "private diagnostic", user_message: guidance },
+      },
+    }),
+  );
+  await page.route(base + "/workspace-files", (route) =>
+    route.fulfill({ json: { data: { workspace: "/tmp/hecate-e2e", files: [] } } }),
+  );
+  await page.getByRole("button", { name: "Workspace changes" }).click();
+  const panel = page.getByLabel("Workspace changes panel");
+  await expect(panel.getByRole("tabpanel", { name: "Review" })).toContainText(guidance);
+  await expect(page.getByText(guidance, { exact: true })).toHaveCount(1);
+  await expect(page.getByText("Could not load the current workspace diff.")).toHaveCount(0);
+  await panel.getByRole("tab", { name: "Files" }).click();
+  await expect(page.getByText(guidance)).toHaveCount(0);
+  await panel.getByRole("tab", { name: "Review" }).click();
+  await expect(panel.getByText(guidance)).toBeVisible();
+});
+
 test("workspace changes review inspects and discards a current file", async ({ page }) => {
   const readmeDiff = [
     "diff --git a/README.md b/README.md",
