@@ -39,6 +39,38 @@ const dockerProject = "hecate-e2e-smoke"
 // below the recipe's 10m package timeout so failures still produce test output.
 const dockerSmokeTimeout = 8 * time.Minute
 
+func TestDockerExampleKeepsPersistentStorage(t *testing.T) {
+	dir := t.TempDir()
+	for source, dest := range map[string]string{"docker-compose.yml": "docker-compose.yml", ".env.example": ".env"} {
+		data, err := os.ReadFile(filepath.Join(projectRoot(t), source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, dest), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	data, err := dockerComposeOutput(ctx, dir, "config", "--format", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Services map[string]struct{ Environment map[string]string }
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	env := cfg.Services["hecate"].Environment
+	if backend, set := env["HECATE_BACKEND"]; set && backend != "sqlite" {
+		t.Fatalf("example overrides image storage with %q", backend)
+	}
+	if env["HECATE_DATA_DIR"] != "/data" || env["HECATE_SQLITE_PATH"] != "/data/hecate.db" {
+		t.Fatal("example moves persistent state off the data volume")
+	}
+}
+
 // TestDockerSmokeImageBootsAndAuthenticates verifies the production image
 // produced by the project Dockerfile actually runs end-to-end:
 //   - the binary starts as nonroot;

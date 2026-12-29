@@ -1,6 +1,7 @@
 package config
 
 import (
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -29,6 +30,35 @@ func TestDefaultProviderTimeoutBranchesOnKind(t *testing.T) {
 			got := DefaultProviderTimeout(tc.kind)
 			if got != tc.want {
 				t.Fatalf("DefaultProviderTimeout(%q) = %v, want %v", tc.kind, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestLocalStorageDefaults(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "custom.db")
+	for _, tt := range []struct {
+		name, backend, dataDir, path, wantBackend, wantPath string
+	}{
+		{"fresh install", "", "", "", "sqlite", filepath.Join(".data", "hecate.db")},
+		{"private data dir", "", dir, "", "sqlite", filepath.Join(dir, "hecate.db")},
+		{"pinned path", "", dir, path, "sqlite", path},
+		{"existing sqlite", " SQLite ", dir, "", "sqlite", filepath.Join(".data", "hecate.db")},
+		{"explicit memory", "memory", dir, path, "memory", path},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HECATE_BACKEND", tt.backend)
+			t.Setenv("HECATE_DATA_DIR", tt.dataDir)
+			t.Setenv("HECATE_SQLITE_PATH", tt.path)
+			cfg := LoadFromEnv()
+			for _, backend := range cfg.storageBackends() {
+				if backend != tt.wantBackend {
+					t.Fatalf("backend = %q, want %q", backend, tt.wantBackend)
+				}
+			}
+			if cfg.SQLite.Path != tt.wantPath {
+				t.Fatalf("SQLite path = %q, want %q", cfg.SQLite.Path, tt.wantPath)
 			}
 		})
 	}

@@ -148,8 +148,8 @@ pkg/types/  ←  internal/api/  ←  internal/providers/
 The api↔providers parallel-struct duplication (`OpenAIChatMessage` ↔ `openAIChatMessage`) is intentional — it keeps `internal/providers/` free of `internal/api/` imports. Full rationale: [`docs-ai/skills/providers/SKILL.md`](docs-ai/skills/providers/SKILL.md).
 
 **Storage tier rule**: every Hecate-owned backend-bound concern mirrors the
-configured storage tiers — `memory` (fast/default), `sqlite`
-(`modernc.org/sqlite`, no CGO, local durable), and `postgres` (`pgx`,
+configured storage tiers — `memory` (ephemeral), `sqlite`
+(`modernc.org/sqlite`, no CGO, local default), and `postgres` (`pgx`,
 hosted/cloud durable). When adding a new Hecate-owned persisted thing, mirror
 memory plus both SQL backends unless the operator explicitly scopes the work
 differently. Portable Projects coordination is the exception: Cairnline owns

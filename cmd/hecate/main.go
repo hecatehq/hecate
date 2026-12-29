@@ -460,6 +460,9 @@ func printStartupBanner(cfg config.Config, listenAddr string) {
 	fmt.Fprintln(os.Stderr)
 	fmt.Fprintf(os.Stderr, "    data dir       %s\n", dataDir)
 	fmt.Fprintf(os.Stderr, "    storage        %s\n", storageSummary(cfg))
+	if cfg.Server.ControlPlaneBackend == "memory" {
+		fmt.Fprintln(os.Stderr, "    warning        Teammates, conversations and settings reset on restart. Set HECATE_BACKEND=sqlite for persistence.")
+	}
 	fmt.Fprintf(os.Stderr, "    default model  %s\n", cfg.Router.DefaultModel)
 	fmt.Fprintf(os.Stderr, "    providers      %d configured\n", providers)
 	if otel := otelSummary(cfg.OTel); otel != "" {

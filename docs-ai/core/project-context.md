@@ -586,8 +586,10 @@ Every Hecate-owned backend-bound concern (taskstate, Task Schedules and their
 occurrence ledger, chat, approvals, governor, retention history) ships with
 mirrored tiers:
 
-- `memory` — in-process, default, perfect for `go test` and `just dev`.
-- `sqlite` — single-file local persistence via `modernc.org/sqlite` (no CGO).
+- `memory` — opt in to disposable in-process state with `HECATE_BACKEND=memory`.
+- `sqlite` — local default via `modernc.org/sqlite` (no CGO). A fresh server
+  keeps its database with the bootstrap key. Isolate test data directories
+  and pin `HECATE_SQLITE_PATH` when explicitly selecting SQLite.
 - `postgres` — hosted/cloud-runtime persistence via `pgx`.
 
 When adding a new persisted thing, mirror memory and both SQL backends unless

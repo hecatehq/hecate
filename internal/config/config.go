@@ -402,9 +402,7 @@ type RetentionPolicy struct {
 }
 
 type SQLiteConfig struct {
-	// Path is the on-disk file. Defaults to .data/hecate.db so a fresh
-	// `just dev` plus `HECATE_BACKEND=sqlite` Just Works without extra
-	// mkdir or env. Parent directories are auto-created.
+	// Path is the on-disk file. Parent directories are auto-created.
 	Path        string
 	TablePrefix string
 	BusyTimeout time.Duration
@@ -486,7 +484,16 @@ type OpenAICompatibleProviderConfig struct {
 }
 
 func LoadFromEnv() Config {
-	storageBackend := strings.ToLower(strings.TrimSpace(getEnv("HECATE_BACKEND", "memory")))
+	dataDir := getEnv("HECATE_DATA_DIR", ".data")
+	storageBackend := os.Getenv("HECATE_BACKEND")
+	// Keep the original database location for explicitly configured SQLite
+	// installations. New installs keep the database with the bootstrap key.
+	sqlitePath := filepath.Join(".data", "hecate.db")
+	if storageBackend == "" {
+		storageBackend = "sqlite"
+		sqlitePath = filepath.Join(dataDir, "hecate.db")
+	}
+	storageBackend = strings.ToLower(strings.TrimSpace(storageBackend))
 	providersCfg := loadProvidersFromEnv()
 	remoteRuntimeMode := getEnvBool("HECATE_REMOTE_RUNTIME_MODE", false)
 	remoteAllowLocalProviders := getEnvBool("HECATE_REMOTE_ALLOW_LOCAL_PROVIDERS", false)
@@ -524,7 +531,7 @@ func LoadFromEnv() Config {
 			// (AES-GCM key for persisted provider secrets) out of the repo root so a stray
 			// `git add .` can't sweep it up. Docker overrides this to /data
 			// via the Dockerfile.
-			DataDir:                        getEnv("HECATE_DATA_DIR", ".data"),
+			DataDir:                        dataDir,
 			BootstrapFile:                  getEnv("HECATE_BOOTSTRAP_FILE", ""),
 			ControlPlaneBackend:            storageBackend,
 			ControlPlaneKey:                getEnv("HECATE_CONTROL_PLANE_KEY", "control-plane"),
@@ -633,7 +640,7 @@ func LoadFromEnv() Config {
 			ChatApprovals: loadRetentionPolicyFromEnv("HECATE_RETENTION_CHAT_APPROVALS_", 30*24*time.Hour, 10_000),
 		},
 		SQLite: SQLiteConfig{
-			Path:        getEnv("HECATE_SQLITE_PATH", ".data/hecate.db"),
+			Path:        getEnv("HECATE_SQLITE_PATH", sqlitePath),
 			TablePrefix: getEnv("HECATE_SQLITE_TABLE_PREFIX", "hecate"),
 			BusyTimeout: getEnvDuration("HECATE_SQLITE_BUSY_TIMEOUT", 5*time.Second),
 		},
