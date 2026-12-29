@@ -468,7 +468,7 @@ func (h *Handler) currentChatWorkspaceDiscardSnapshot(ctx context.Context, w htt
 	}
 	runner := h.chatWorkspaceGitRunner()
 	if !runner.IsWorkTree(ctx, canonicalWorkspace) {
-		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "chat workspace is not a git worktree")
+		writeChatWorkspaceReviewCaptureError(w, errChatWorkspaceNotGit)
 		return "", gitrunner.DiffSnapshot{}, false
 	}
 	snapshot, err := runner.SnapshotDiff(ctx, canonicalWorkspace, agentChatMaxOutputBytes)
@@ -645,7 +645,10 @@ func writeChatWorkspaceReviewCaptureError(w http.ResponseWriter, err error) {
 	case errors.Is(err, errChatWorkspaceInaccessible):
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "chat workspace is not accessible")
 	case errors.Is(err, errChatWorkspaceNotGit):
-		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "chat workspace is not a git worktree")
+		WriteErrorDetails(w, http.StatusBadRequest, errCodeInvalidRequest, errChatWorkspaceNotGit.Error(), ErrorDetails{
+			UserMessage:    "Review needs a Git checkout. Open Files to browse this folder.",
+			OperatorAction: "Use a Git checkout for the workspace and make sure Git is available to Hecate.",
+		})
 	case errors.Is(err, errChatWorkspaceReviewInventoryLarge):
 		WriteError(w, http.StatusUnprocessableEntity, errCodeInvalidRequest, "workspace change inventory is too large to review safely")
 	case errors.Is(err, errChatWorkspaceReviewPathsUnsafe):
