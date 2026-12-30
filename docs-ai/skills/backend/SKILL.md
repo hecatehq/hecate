@@ -35,9 +35,13 @@ Only the same run with matching credentials and exact approval can
 dispatch. Check the original provider instance before dispatch intent
 and again before each outbound request, including after token refresh.
 An imported provider row cannot vouch for a key supplied by the
-environment. Keep that identity scoped to the runtime. Preserve confirmed
-writes when later model calls fail, including worker recovery. Bind private
-results to the requesting provider instance and
+environment. Keep that identity scoped to the runtime. Record
+`EnvironmentKeyIsolated` with the actual model attempt. Reject an older
+app checkpoint for a saved local model if it lacks that marker. Do not
+rotate the shared provider identity to invalidate an app decision.
+
+Preserve confirmed writes when later model calls fail, including worker
+recovery. Bind private results to the requesting provider instance and
 model, even across approval or automatic routing. Check crash recovery,
 revoked permissions, replaced providers and stale reviews with
 synthetic transports. Never exercise live accounts in routine tests.
