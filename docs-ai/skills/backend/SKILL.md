@@ -16,6 +16,14 @@ Don't duplicate. This skill is the backend lens; the rules themselves live in:
 - [`../../core/workflow.md`](../../core/workflow.md) — operating loop, planning triggers, commit etiquette.
 - [`../../core/verification.md`](../../core/verification.md) — verification ladders, race-suite floor, done criteria.
 
+## App clients
+
+Keep the [app catalog](../../../docs/contributor/architecture.md#app-clients),
+closed input schemas and wire validation aligned. Use fixed service URLs,
+bounded result projections and fixed errors. Never retry a write with an
+uncertain result. Exercise the wire format with synthetic transports.
+Routine checks must never contact live accounts.
+
 ## Teammate workspace reuse
 
 Derive the managed root once with `workspacecoord.RootForStorage`. Share it
