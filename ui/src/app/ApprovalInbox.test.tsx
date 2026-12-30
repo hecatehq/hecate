@@ -131,6 +131,27 @@ it.each<[string, string | undefined, string]>([
   expect(onReview).toHaveBeenCalledWith(task);
 });
 
+it("updates the count when another tab stops the waiting conversation", async () => {
+  const inbox = (waitingSessionID?: string) => (
+    <ApprovalInbox
+      waitingSessionID={waitingSessionID}
+      disabled={false}
+      onReview={vi.fn()}
+      agentName={() => "Test agent"}
+      projectName={() => "My project"}
+    />
+  );
+  const { rerender } = render(inbox("session"));
+  await screen.findByRole("button", { name: "Waiting for you · 2" });
+  rerender(inbox("session"));
+  expect(fetchApprovals).toHaveBeenCalledTimes(1);
+  fetchApprovals.mockResolvedValueOnce({ ...snapshot, data: [] });
+  rerender(inbox());
+  await screen.findByRole("button", { name: "Inbox" });
+  expect(fetchApprovals).toHaveBeenCalledTimes(2);
+  expect(fetchTeammates).toHaveBeenCalledTimes(1);
+});
+
 it("refreshes only approvals after a decision and discards a late response", async () => {
   const { unmount } = setup();
   await screen.findByRole("button", { name: "Waiting for you · 2" });
