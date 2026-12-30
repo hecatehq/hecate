@@ -32,7 +32,11 @@ trace bodies. Enforce local setup and private chat scope, recheck the
 teammate, grant revision and shared workspace at dispatch, and keep
 operator reads and teammate writes subject to single-action review.
 Only the same run with matching credentials and exact approval can
-dispatch. Bind private results to the requesting provider instance and
+dispatch. Check the original provider instance before dispatch intent
+and again before each outbound request, including after token refresh.
+An environment-only model cannot keep its identity across restarts.
+Preserve confirmed writes when later model calls fail. Bind private
+results to the requesting provider instance and
 model, even across approval or automatic routing. Check crash recovery,
 revoked permissions, replaced providers and stale reviews with
 synthetic transports. Never exercise live accounts in routine tests.

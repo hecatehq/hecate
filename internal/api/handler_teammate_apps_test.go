@@ -258,7 +258,7 @@ func TestTeammateApps_PersonalSlackReadRequiresExactReview(t *testing.T) {
 }
 
 func TestTeammateApps_ModelIdentityIsPrivate(t *testing.T) {
-	step := types.TaskStep{Kind: "model", AppReadRoute: types.AppReadRoute{
+	step := types.TaskStep{Kind: "model", AppActionRoute: types.AppActionRoute{
 		Provider: "hidden-provider", Model: "hidden-model",
 		Instance: types.ProviderInstanceIdentity{ID: "hidden-instance", Kind: types.ProviderInstanceIdentityConfiguration},
 	}}
