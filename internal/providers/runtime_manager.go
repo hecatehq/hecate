@@ -259,6 +259,11 @@ func (m *ControlPlaneRuntimeManager) resolvedConfigs(ctx context.Context) ([]con
 			Timeout:            config.DefaultProviderTimeout(item.Kind),
 			Enabled:            true,
 		}
+		// An imported row cannot track changes to an environment key. Keep
+		// durable identities for stored credentials and keyless local models.
+		if item.CredentialID == "" && (apiKey != "" || providerKind(item) == string(KindCloud)) {
+			cfg.InstanceGeneration = ""
+		}
 		// Apply the gateway-wide Anthropic cache toggle to any
 		// provider whose protocol respects it. The flag is global by
 		// design (the AnthropicProvider's caching behavior is the

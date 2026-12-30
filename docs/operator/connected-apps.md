@@ -132,9 +132,10 @@ with `https://www.googleapis.com/auth/`.
   destination before requesting another attempt.
 - For work that may wait for approval across a restart, save your model
   connection in **Connections**. Hecate can recognize an unchanged saved
-  connection. A model configured only through environment variables gets
-  a new identity on every restart. Ask for a fresh review if the original
-  model connection can no longer be verified.
+  connection. If the key comes from an environment variable, Hecate
+  cannot verify it after a restart, even if the connection already
+  appears in Settings. Save the key in Connections for future requests.
+  Check the destination before requesting a fresh review.
 - A model reply can fail after a message was sent or an event created.
   Check the app action in **Tasks** and the destination. Never repeat a
   confirmed write just to get a reply.
