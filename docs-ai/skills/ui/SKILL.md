@@ -362,6 +362,15 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   Treat missing metadata, missing exact-turn terminal proof, timeout, or stale
   destructive-mutation ownership as `reconcile_required`; never let later
   queued work overtake it.
+- Observe a reopened native tools-on assistant through the existing session
+  stream, including during workspace setup before Task and Run IDs exist.
+  Keep one observer during a local submit. Follow it through a terminal
+  assistant for this turn. A new user row can still have the previous turn's
+  session status. Reconnect after interruptions and ignore old Task links
+  on tools-off turns. A failed approval POST must
+  only roll back its own optimistic change, preserving newer snapshots.
+  Require a typed `404 not_found` on a stream before fencing a deleted
+  session. A generic proxy response must preserve queued prompts.
 - An admitted External Agent turn is server-owned after its running assistant is
   durable. When app hydration or chat selection finds an authoritatively busy
   External Agent session, or a session whose durable tail is a user message,

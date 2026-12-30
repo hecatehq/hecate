@@ -150,6 +150,11 @@ own text. Route recovery by typed failure evidence.
   The task-backed Hecate Chat watcher is server-owned after commit and waits on
   its own bounded context plus the explicit live-turn cancel hook, so browser
   disconnect does not abandon a queued/running task or strand its transcript.
+  Keep the assistant active while projecting a terminal backing run. Let
+  the watcher commit the final reply, error, timing and terminal status
+  together, including after Stop, so a reconnect cannot close early. Hold
+  session admission closed while cancelling the run and reconcile any
+  approvals resolved by Stop before exposing the terminal assistant.
   The 30-minute Chat turn ceiling ends that watcher and terminalizes the Chat
   turn; it does not cancel the orchestrator-owned Task. A Task that remains
   active, including one awaiting approval, stays visible and independently

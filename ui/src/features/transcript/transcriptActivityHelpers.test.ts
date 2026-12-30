@@ -275,6 +275,15 @@ describe("orderVisibleActivities", () => {
 });
 
 describe("activityDisplay", () => {
+  it("replaces a pending step title after another tab stops the task", () => {
+    const row = activity({
+      type: "approval",
+      title: "Awaiting approval — model call 1",
+      status: "cancelled",
+    });
+    expect(activityDisplay(row).title).toBe("Approval cancelled");
+  });
+
   it("renders 'Waiting for approval' for a pending approval", () => {
     expect(
       activityDisplay(activity({ type: "approval", title: "Approval", status: "pending" })).title,

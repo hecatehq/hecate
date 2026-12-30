@@ -808,15 +808,16 @@ func (h *Handler) HandleCancelChatSession(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if session.Teammate != nil && session.ProjectID != "" {
+	projectTeammate := session.Teammate != nil && session.ProjectID != ""
+	if isHecateChatSession(session) || projectTeammate {
 		// The watcher can finish while CancelRun is draining its executor.
-		// Keep a successor out until the session-scoped cancellation and
-		// status update below can no longer target the next recipient.
+		// A second tab may already have the next prompt queued. Keep its
+		// watcher out until this session-scoped cancellation has finished.
 		closure := h.agentChatLive.closeSessionLifecycle(session.ID)
 		defer closure.release()
-		// Freeze handoff admission, then wait for any already-starting
-		// delegate to link before looking up the run to cancel.
-		if !closure.waitForOperations(r.Context()) {
+		// Only project handoffs need to wait for an already-starting
+		// delegate to link. Personal Stop must not wait on a settings edit.
+		if projectTeammate && !closure.waitForOperations(r.Context()) {
 			writeChatSessionStopping(w)
 			return
 		}
@@ -828,7 +829,12 @@ func (h *Handler) HandleCancelChatSession(w http.ResponseWriter, r *http.Request
 		// The task cancellation and the chat watcher are separate ownership
 		// boundaries. Stamp the operator reason and wake the detached watcher so
 		// its terminal metric cannot misclassify this as a request disconnect.
-		h.agentChatLive.cancelTurn(session.ID)
+		if h.agentChatLive.cancelTurn(session.ID) {
+			// Acknowledge the stop without closing observers in other tabs.
+			// The watcher owns the final assistant and session snapshot.
+			WriteJSON(w, http.StatusAccepted, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(session, h.agentChatSnapshotConfig())})
+			return
+		}
 		updated, updateErr := h.agentChat.UpdateSession(r.Context(), session.ID, func(item *chat.Session) {
 			item.Status = run.Status
 		})

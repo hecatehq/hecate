@@ -251,6 +251,18 @@ func TestHecateChatOperatorCancelRecordsOperatorMetricWithDetachedWatcher(t *tes
 	if !foundOperator {
 		t.Fatalf("missing hecate/operator cancellation metric: %+v", collected)
 	}
+	// A second tab can already see the old assistant finish. Its next
+	// prompt must not enter until the first Stop has drained and can no
+	// longer reach a successor by session ID.
+	attempt := handler.agentChatLive.snapshotLifecycle(sessionID)
+	got := handler.agentChatLive.registerTurn(attempt, func() {})
+	attempt.release()
+	if got == agentChatTurnAccepted {
+		handler.agentChatLive.clearTurn(sessionID)
+	}
+	if got != agentChatTurnAdmissionClosed {
+		t.Fatalf("admission while the previous Stop drains = %v, want closed", got)
+	}
 	close(release)
 	released = true
 	select {
@@ -261,6 +273,12 @@ func TestHecateChatOperatorCancelRecordsOperatorMetricWithDetachedWatcher(t *tes
 	case <-time.After(3 * time.Second):
 		t.Fatal("cancel handler did not finish after terminal transition release")
 	}
+	successor := handler.agentChatLive.snapshotLifecycle(sessionID)
+	defer successor.release()
+	if got := handler.agentChatLive.registerTurn(successor, func() {}); got != agentChatTurnAccepted {
+		t.Fatalf("admission after Stop = %v, want accepted", got)
+	}
+	handler.agentChatLive.clearTurn(sessionID)
 }
 
 func waitForChatTaskLink(t *testing.T, store chat.Store, sessionID string) {
