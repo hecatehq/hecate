@@ -602,7 +602,9 @@ func (app *Application) DeleteTask(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if task.OriginKind == "chat" && task.PersonalTeammateID != "" && task.ProjectID == "" && app.pendingTeammateReply != nil {
+	// The owning conversation can identify a personal reply even when the
+	// Task predates teammate attribution.
+	if task.OriginKind == "chat" && task.OriginID != "" && task.ProjectID == "" && task.ExecutionKind == "agent_loop" && app.pendingTeammateReply != nil {
 		pending, checkErr := app.pendingTeammateReply(ctx, task)
 		if checkErr != nil {
 			return checkErr

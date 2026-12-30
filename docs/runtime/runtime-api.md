@@ -8361,8 +8361,12 @@ are inactive once the Task Run is cancelled. A conversation timeout alone
 leaves the Task and its approvals active. Once the run finishes, Hecate
 stores the reply, approval outcomes and turn count together. A concurrent reader cannot
 count the turn twice. No request is resubmitted. This requires the same
-teammate, session, turn, workspace, Task and Run. Already terminal turns,
-direct model calls, coding agents and project coordination are excluded.
+teammate, session, turn, workspace, Task and Run. If a personal Task
+predates teammate attribution, Hecate checks the original conversation
+and both message links to recover the reply. A conflicting teammate ID
+or project membership prevents recovery. Recovery leaves the stored
+attribution and app permissions unchanged. Already terminal turns, direct
+model calls, coding agents and project coordination are excluded.
 
 Clients should subscribe before sending a message so they can receive live
 updates. A client that loads or reconnects to an authoritatively busy External

@@ -221,8 +221,9 @@ use their own policies.
   not rewrite history. Deleting their directory entry blocks new messages
   and task retries without deleting the transcript or interrupting an
   admitted turn. Open a conversation with a pending reply before deleting
-  its Task so Hecate can save the result. After deleting the Task, start
-  a new conversation.
+  its Task so Hecate can save the result. This also applies to older
+  personal Tasks that have no saved teammate ID. After deleting the
+  Task, start a new conversation.
 - To continue, use **Open source Chat** in Tasks and send a new message.
   Task-level retry and resume are unavailable because older Tasks can share
   the same files. You can still stop a Run or decide a pending approval.

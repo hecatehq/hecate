@@ -15,10 +15,21 @@ func (h *Handler) mayHaveDetachedTask(s chat.Session) bool {
 		(h.agentChatLive == nil || !h.agentChatLive.hasTurn(s.ID))
 }
 
-func activePersonalTask(s chat.Session) bool {
+func personalReplySession(s chat.Session) bool {
 	return s.AgentID == chat.DefaultAgentID && s.NativeSessionID == "" &&
-		s.ProjectID == "" && s.Teammate != nil && s.Teammate.ID != "" && s.ID != "" &&
-		s.TaskID != "" && s.LatestRunID != "" && chat.IsActiveWorkStatus(s.Status)
+		s.ProjectID == "" && s.Teammate != nil && s.Teammate.ID != "" && s.ID != ""
+}
+
+func activePersonalTask(s chat.Session) bool {
+	return personalReplySession(s) && s.TaskID != "" && s.LatestRunID != "" && chat.IsActiveWorkStatus(s.Status)
+}
+
+// Older Tasks lack outcome attribution. Their immutable conversation binding
+// can identify the reply owner, but must never confer tool or account access.
+func ownsPersonalReply(s chat.Session, task types.Task) bool {
+	return personalReplySession(s) && task.OriginKind == "chat" && task.OriginID == s.ID &&
+		task.ExecutionKind == "agent_loop" && task.ProjectID == "" && task.Teammate == (types.TaskTeammate{}) &&
+		(task.PersonalTeammateID == "" || task.PersonalTeammateID == s.Teammate.ID)
 }
 
 // Only an ordinary, fully linked user/assistant pair can be settled from
@@ -46,8 +57,7 @@ func (h *Handler) detachedTeammateRun(ctx context.Context, s chat.Session) (type
 		return types.TaskRun{}, false, nil
 	}
 	task, found, err := h.taskStore.GetTask(ctx, s.TaskID)
-	if err != nil || !found || task.ID != s.TaskID || task.ProjectID != "" || task.OriginKind != "chat" ||
-		task.OriginID != s.ID || task.PersonalTeammateID != s.Teammate.ID || task.ExecutionKind != "agent_loop" {
+	if err != nil || !found || task.ID != s.TaskID || !ownsPersonalReply(s, task) {
 		return types.TaskRun{}, false, err
 	}
 	run, found, err := h.taskStore.GetRun(ctx, s.TaskID, s.LatestRunID)
@@ -65,15 +75,15 @@ func (h *Handler) pendingTeammateReply(ctx context.Context, task types.Task) (bo
 	if h.agentChat == nil {
 		return false, errTeammateResult
 	}
-	if h.agentChatLive != nil && h.agentChatLive.hasTurn(task.OriginID) {
-		return true, nil
-	}
 	s, found, err := h.agentChat.Get(ctx, task.OriginID)
 	if err != nil {
 		return false, errTeammateResult
 	}
+	if !found || !ownsPersonalReply(s, task) {
+		return false, nil
+	}
 	// Even a terminal Task can be waiting for its initial transcript link.
-	return found && s.Teammate != nil && s.Teammate.ID == task.PersonalTeammateID && chat.IsActiveWorkStatus(s.Status), nil
+	return chat.IsActiveWorkStatus(s.Status) || h.agentChatLive != nil && h.agentChatLive.hasTurn(s.ID), nil
 }
 
 var errTeammateResult = errors.New("could not load the linked teammate task result")

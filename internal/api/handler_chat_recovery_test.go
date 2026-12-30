@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/hecatehq/hecate/internal/chat"
+	"github.com/hecatehq/hecate/internal/orchestrator"
 	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/pkg/types"
 )
@@ -45,6 +46,104 @@ func detachedTaskFixture(t *testing.T) (*Handler, chat.Session, types.Task, type
 		t.Fatal(err)
 	}
 	return h, s, task, run
+}
+
+func TestDetachedTeammateLegacyTurn(t *testing.T) {
+	for _, tc := range []struct{ name, pending, result string }{
+		{"approve", "awaiting_approval", "completed"},
+		{"reject", "awaiting_approval", "cancelled"},
+		{"stop", "queued", "cancelled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, s, task, run := detachedTaskFixture(t)
+			ctx := t.Context()
+			// A continuation can still use a Task created before outcome attribution.
+			task.PersonalTeammateID, task.LatestRunID, task.Status = "", run.ID, tc.pending
+			run.Status, run.FinishedAt = tc.pending, time.Time{}
+			if _, err := h.taskStore.UpdateTask(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.taskStore.UpdateRun(ctx, run); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.agentChat.UpdateMessage(ctx, s.ID, "answer", func(m *chat.Message) { m.Status = tc.pending }); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.agentChat.UpdateSession(ctx, s.ID, func(item *chat.Session) { item.Status = tc.pending }); err != nil {
+				t.Fatal(err)
+			}
+			h.reconcileAgentChatStore(ctx)
+			if tc.name == "stop" {
+				h.taskRunner = orchestrator.NewRunner(quietLogger(), h.taskStore, nil, orchestrator.Config{})
+				req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/cancel", nil)
+				req.SetPathValue("id", s.ID)
+				rec := httptest.NewRecorder()
+				h.HandleCancelChatSession(rec, req)
+				if rec.Code != http.StatusAccepted {
+					t.Fatalf("stop status=%d body=%s", rec.Code, rec.Body)
+				}
+				var response ChatSessionResponse
+				if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil || response.Data.Status != tc.result {
+					t.Fatalf("stop reply status=%q err=%v", response.Data.Status, err)
+				}
+			} else {
+				run.Status, run.FinishedAt = tc.result, time.Now().UTC()
+				if _, err := h.taskStore.UpdateRun(ctx, run); err != nil {
+					t.Fatal(err)
+				}
+			}
+			read, err := h.readLiveChatSession(ctx, s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved := read.session
+			if busy, status := h.hecateAgentSessionBusy(ctx, saved); busy {
+				t.Fatalf("next message blocked by %q after %s", status, tc.name)
+			}
+			if saved.Status != tc.result || saved.Messages[1].Status != tc.result || saved.TurnsUsed != s.TurnsUsed+1 {
+				t.Fatalf("session=%q reply=%q turns=%d", saved.Status, saved.Messages[1].Status, saved.TurnsUsed)
+			}
+			if tc.result == "completed" && saved.Messages[1].Content != "Finished." {
+				t.Fatal("lost the original answer")
+			}
+			if stored, found, err := h.taskStore.GetTask(ctx, task.ID); err != nil || !found || stored.PersonalTeammateID != "" {
+				t.Fatalf("changed attribution while reading the reply, found=%v err=%v", found, err)
+			}
+		})
+	}
+}
+
+func TestDetachedTeammateLegacyDeletion(t *testing.T) {
+	h, s, task, _ := detachedTaskFixture(t)
+	task.PersonalTeammateID = ""
+	if _, err := h.taskStore.UpdateTask(t.Context(), task); err != nil {
+		t.Fatal(err)
+	}
+	if status := deleteTeammateTaskForTest(t, h, task.ID); status != http.StatusConflict {
+		t.Fatalf("deleting an unrecovered legacy reply returned %d", status)
+	}
+	if _, err := h.restoreTeammateResult(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	if status := deleteTeammateTaskForTest(t, h, task.ID); status != http.StatusNoContent {
+		t.Fatalf("deleting a saved legacy reply returned %d", status)
+	}
+}
+
+func TestDetachedTeammateLegacyDeletionIgnoresOrdinaryChat(t *testing.T) {
+	h, s, task, _ := detachedTaskFixture(t)
+	task.PersonalTeammateID = ""
+	if _, err := h.taskStore.UpdateTask(t.Context(), task); err != nil {
+		t.Fatal(err)
+	}
+	s.Teammate = nil
+	h.agentChat = chat.NewMemoryStore()
+	if _, err := h.agentChat.Create(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	if status := deleteTeammateTaskForTest(t, h, task.ID); status != http.StatusNoContent {
+		t.Fatalf("ordinary chat deletion returned %d", status)
+	}
 }
 
 func TestDetachedTeammateReplayProjectsActiveRun(t *testing.T) {
@@ -403,6 +502,14 @@ func TestDetachedTeammateResultOnlyOnce(t *testing.T) {
 func TestDetachedTeammateResultChecksOwnership(t *testing.T) {
 	for name, change := range map[string]func(*chat.Session, *types.Task, *types.TaskRun){
 		"different teammate": func(_ *chat.Session, task *types.Task, _ *types.TaskRun) { task.PersonalTeammateID = "iris" },
+		"legacy project member": func(_ *chat.Session, task *types.Task, _ *types.TaskRun) {
+			task.PersonalTeammateID = ""
+			task.Teammate = types.TaskTeammate{TeammateID: "athena", MembershipRevision: "v1"}
+		},
+		"legacy other conversation": func(_ *chat.Session, task *types.Task, _ *types.TaskRun) {
+			task.PersonalTeammateID = ""
+			task.OriginID = "elsewhere"
+		},
 		"other conversation": func(_ *chat.Session, task *types.Task, _ *types.TaskRun) { task.OriginID = "other" },
 		"project":            func(s *chat.Session, _ *types.Task, _ *types.TaskRun) { s.ProjectID = "project" },
 		"mismatched turn":    func(s *chat.Session, _ *types.Task, _ *types.TaskRun) { s.Messages[0].TurnID = "older" },
