@@ -73,6 +73,13 @@ func (h *Handler) HandleChatSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	data := make([]ChatSessionSummaryItem, 0, len(result.Sessions))
 	for _, item := range result.Sessions {
+		if h.mayHaveDetachedTask(item) {
+			// SQL list rows omit messages. Only inspect the transcript of a
+			// linked, active personal turn without a live watcher.
+			if read, readErr := h.readLiveChatSession(r.Context(), item.ID); readErr == nil {
+				item = read.session
+			}
+		}
 		data = append(data, renderChatSessionSummary(h.liveChatSession(item)))
 	}
 	WriteJSON(w, http.StatusOK, ChatSessionsResponse{Object: "chat_sessions", Data: data, UnlistedSessionIDs: result.UnlistedSessionIDs})
@@ -391,8 +398,8 @@ func (h *Handler) liveChatSession(session chat.Session) chat.Session {
 }
 
 type liveChatRead struct {
-	session         chat.Session
-	observedRunning bool
+	session      chat.Session
+	observedTurn bool
 }
 
 // A task can look terminal before its goal or delegation writes the final
@@ -415,8 +422,15 @@ func (h *Handler) readLiveChatSession(ctx context.Context, id string) (liveChatR
 		}
 		// A retry can replace the stream's only observation of a running
 		// turn. Retain the observation, never the stale payload.
-		read.observedRunning = read.observedRunning || result.Session.Status == "running"
-		read.session = h.liveChatSession(result.Session)
+		// After a restart a queued or approval-pending turn can go directly
+		// to cancelled. Remember the active pair before settling the read.
+		_, _, linked := personalTaskPair(result.Session)
+		read.observedTurn = read.observedTurn || linked || result.Session.Status == "running"
+		session, err := h.restoreTeammateResult(ctx, result.Session)
+		if err != nil {
+			return liveChatRead{}, err
+		}
+		read.session = h.liveChatSession(session)
 		current := lease.coordinationRevision()
 		if current == revision {
 			return read, nil
@@ -522,7 +536,7 @@ func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request
 	writeSSEHeaders(w)
 	snapshotConfig := h.agentChatSnapshotConfig()
 	projector := newAgentChatStreamProjector(session, snapshotConfig)
-	if observedLiveTurn || initialRead.observedRunning {
+	if observedLiveTurn || initialRead.observedTurn {
 		projector.observeTurn()
 	}
 	externalSettlementPending := isExternalChatSession(session) && observedLiveTurn
@@ -568,7 +582,7 @@ func (h *Handler) HandleChatSessionStream(w http.ResponseWriter, r *http.Request
 			})
 			return AgentChatLiveEvent{}, false
 		}
-		if authoritative.observedRunning {
+		if authoritative.observedTurn {
 			projector.observeTurn()
 		}
 		reconciled := ChatSessionResponse{
@@ -835,9 +849,16 @@ func (h *Handler) HandleCancelChatSession(w http.ResponseWriter, r *http.Request
 			WriteJSON(w, http.StatusAccepted, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(session, h.agentChatSnapshotConfig())})
 			return
 		}
-		updated, updateErr := h.agentChat.UpdateSession(r.Context(), session.ID, func(item *chat.Session) {
-			item.Status = run.Status
-		})
+		var updated chat.Session
+		var updateErr error
+		if h.mayHaveDetachedTask(session) && session.TaskID == run.TaskID && session.LatestRunID == run.ID {
+			// A bare session status would strand the assistant at approval.
+			updated, updateErr = h.restoreTeammateResult(r.Context(), session)
+		} else {
+			updated, updateErr = h.agentChat.UpdateSession(r.Context(), session.ID, func(item *chat.Session) {
+				item.Status = run.Status
+			})
+		}
 		if updateErr == nil {
 			h.agentChatLive.publishSession(updated)
 			WriteJSON(w, http.StatusAccepted, ChatSessionResponse{Object: "chat_session", Data: renderChatSession(updated, h.agentChatSnapshotConfig())})
@@ -1235,6 +1256,11 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 	}
 	var req CreateChatMessageRequest
 	if !decodeChatSubmission(w, r, &req) {
+		return
+	}
+	// A client can send the next prompt without first reopening the transcript.
+	session, restoreErr := h.restoreTeammateResult(r.Context(), session)
+	if !chatSessionReadOK(w, restoreErr) {
 		return
 	}
 	if req.Goal != nil && strings.TrimSpace(req.ClientRequestID) == "" {

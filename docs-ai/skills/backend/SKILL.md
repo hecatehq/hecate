@@ -144,8 +144,8 @@ own text. Route recovery by typed failure evidence.
   waiter. Treat the per-session live bus as a latency hint: subscribe before the
   initial authoritative read and reread durable state on the stream heartbeat so
   a committed terminal update cannot be lost with its best-effort publication.
-  Do not claim process-restart resume: startup reconciliation still terminalizes
-  an interrupted running assistant.
+  Startup still terminalizes interrupted coding agent turns. Never restart
+  their prompts to reconstruct a reply.
 
   The task-backed Hecate Chat watcher is server-owned after commit and waits on
   its own bounded context plus the explicit live-turn cancel hook, so browser
@@ -159,6 +159,14 @@ own text. Route recovery by typed failure evidence.
   turn; it does not cancel the orchestrator-owned Task. A Task that remains
   active, including one awaiting approval, stays visible and independently
   cancellable through the Task runtime.
+
+  For a personal teammate without a live watcher, preserve the last active
+  tools-on pair at startup only if it matches its durable chat-origin Task
+  and Run. Recheck the session, teammate, turn and both message links under
+  the transcript lock before settling the reply and counter together.
+  Read the saved outcome without relaunching a model or replaying a tool.
+  Keep terminal turns, direct calls, project handoffs and goals out of this
+  path. Exercise both approval decisions across real process restarts.
 
   For goals and delegated turns, keep the session GET, initial SSE snapshot,
   updates and heartbeats on `readLiveChatSession`. A terminal Task can precede
