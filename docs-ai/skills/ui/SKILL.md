@@ -16,7 +16,10 @@ Use this skill for any work inside `ui/`. Backend work uses [`../backend/SKILL.m
 
 ## Connected apps
 
-Share the
+Use the same account editor for setup in the profile and credential
+management in Settings. Key drafts by local runtime and owner. Keep
+write-only credentials separate from permission payloads. Treat saving an
+account and enabling access as distinct actions. Share the
 [exact app review](../../../docs/runtime/runtime-api.md#reviewing-an-app-action)
 between conversations and Tasks. Show every field as inert text, reject
 unknown or partial actions, and send the original `reviewed_action`

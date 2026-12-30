@@ -60,6 +60,7 @@ on that machine and is unavailable from a remote session.
 | [Mobile companion](operator/mobile-app.md)                     | iOS/Android Cloud-client architecture, auth boundary, build commands, and honest alpha limits.                 |
 | [Projects](operator/projects.md)                               | Project setup, roots/worktrees, assignments, reviews, handoffs, evidence, and V1 boundaries.                   |
 | [Security](operator/security.md)                               | Local-first threat model, runtime boundaries, workspace safety, approvals, secrets, and advisory handling.     |
+| [Connected apps](operator/connected-apps.md)                   | Teammate accounts, optional personal reads, approvals and credential storage for Slack, Gmail and Calendar.    |
 | [Providers](operator/providers.md)                             | Built-in provider presets, custom endpoints, credentials, model discovery, health, circuit breaking.           |
 | [Desktop updater signing](operator/desktop-updater-signing.md) | Tauri updater signing key custody and release integration.                                                     |
 | [macOS signing](operator/macos-signing.md)                     | Developer ID, notarization, and maintainer-side macOS release signing setup.                                   |

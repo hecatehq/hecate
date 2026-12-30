@@ -38,6 +38,13 @@ conversation to work with another agent.
 
 ## Teammate profiles
 
+Under **No project**, choose **… → App access** to
+[connect Slack, Gmail or Google Calendar](../operator/connected-apps.md)
+to Hecate or a named teammate. Each profile has its own permissions.
+Personal reads and outgoing actions open a review in the conversation
+and in **Inbox**. Only native conversations with a private workspace,
+tools enabled and network permission can use these apps.
+
 Open **Teammates** at `/teammates`. Existing links such as
 `/chats?chat=…&message=…` still work for listed conversations. The sidebar puts teammates above history.
 Search covers names, profiles and conversations in the selected scope.
