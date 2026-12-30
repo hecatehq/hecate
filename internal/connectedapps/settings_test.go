@@ -98,6 +98,64 @@ func allow(t *testing.T, s *Service, id, app string, change Change) {
 	}
 }
 
+func TestConnectedApps_CancelDuringAuthorization(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	client := Client{
+		authorize: func(context.Context) error { cancel(); return nil },
+		transport: roundTrip(func(*http.Request) (*http.Response, error) {
+			t.Fatal("started a cancelled post")
+			return nil, nil
+		}),
+	}
+	_, err := client.Execute(ctx, Credentials{AccessToken: "xoxb-fake"}, "slack_post", []byte(postArgs))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v, want cancellation before dispatch", err)
+	}
+}
+
+func TestConnectedApps_RevocationBetweenRequests(t *testing.T) {
+	for _, action := range []string{"gmail_send", "gmail_search"} {
+		t.Run(action, func(t *testing.T) {
+			s := testApps(t, nil)
+			ctx := t.Context()
+			task := appTask("sam")
+			args := searchArgs
+			if action == "gmail_send" {
+				args = emailArgs
+				if err := s.UpdateAccount(ctx, "sam", "gmail", AccountChange{
+					Credentials: &SecretInput{ClientID: "test-client", ClientSecret: "test-secret", RefreshToken: "test-refresh"},
+				}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				connect(t, s, "sam", "gmail", "test-token")
+			}
+			allow(t, s, "sam", "gmail", Change{Read: true, Write: true})
+			revision := s.Grants(ctx, task)[action]
+			calls := 0
+			s.client.transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if calls > 1 {
+					t.Fatal("sent a request after access was removed")
+				}
+				if action == "gmail_send" {
+					if req.URL.Host != "oauth2.googleapis.com" {
+						t.Fatal("expected a token exchange")
+					}
+					connect(t, s, "sam", "gmail", "")
+					return reply(200, `{"access_token":"minted","token_type":"Bearer"}`), nil
+				}
+				allow(t, s, "sam", "gmail", Change{})
+				return reply(200, `{"messages":[{"id":"abc123"}]}`), nil
+			})
+			if _, err := s.Execute(ctx, task, action, revision, json.RawMessage(args)); !errors.Is(err, ErrChanged) || calls != 1 {
+				t.Fatalf("calls=%d err=%v", calls, err)
+			}
+		})
+	}
+}
+
 func TestConnectedApps_SlackIdentitiesAndReviewSeparation(t *testing.T) {
 	s := testApps(t, nil)
 	ctx := t.Context()

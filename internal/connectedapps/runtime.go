@@ -56,33 +56,45 @@ func (s *Service) Grants(ctx context.Context, task types.Task) map[string]string
 
 func (s *Service) Execute(ctx context.Context, task types.Task, name, revision string, args json.RawMessage) (json.RawMessage, error) {
 	op := lookup(name)
+	key, row, err := s.authorizedAccount(ctx, task, op, revision)
+	if err != nil {
+		return nil, err
+	}
+	var secret SecretInput
+	if err := s.open(key, row, &secret); err != nil {
+		return nil, err
+	}
+	client := s.client
+	client.authorize = func(ctx context.Context) error {
+		_, _, err := s.authorizedAccount(ctx, task, op, revision)
+		return err
+	}
+	return client.Execute(ctx, Credentials(secret), name, args)
+}
+
+func (s *Service) authorizedAccount(ctx context.Context, task types.Task, op operation, revision string) (string, record, error) {
 	if op.app == "" || revision == "" || !s.eligible(task) || !s.personal(ctx, task) {
-		return nil, ErrUnavailable
+		return "", record{}, ErrUnavailable
 	}
 	owner, err := s.identity(ctx, task.PersonalTeammateID)
 	if err != nil {
-		return nil, ErrUnavailable
+		return "", record{}, ErrUnavailable
 	}
 	app, asMe := strings.CutSuffix(op.app, "_user")
 	own, personal := accountKey(owner, app), accountKey(operator, app)
 	rows, err := s.store.snapshot(ctx, []string{own, personal, accessKey(owner, app)})
 	if err != nil {
-		return nil, ErrUnavailable
+		return "", record{}, ErrUnavailable
 	}
 	st := s.status(owner, app, rows)
 	if st.Revision != revision {
-		return nil, ErrChanged
+		return "", record{}, ErrChanged
 	}
 	if !st.allows(op) {
-		return nil, ErrUnavailable
+		return "", record{}, ErrUnavailable
 	}
-	key := own
 	if asMe {
-		key = personal
+		return personal, rows[personal], nil
 	}
-	var secret SecretInput
-	if err := s.open(key, rows[key], &secret); err != nil {
-		return nil, err
-	}
-	return s.client.Execute(ctx, Credentials(secret), name, args)
+	return own, rows[own], nil
 }
