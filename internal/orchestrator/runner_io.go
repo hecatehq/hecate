@@ -381,6 +381,11 @@ func (r *Runner) ownRunResumeCheckpoint(ctx context.Context, taskID, runID strin
 	for _, step := range steps {
 		if step.Index > checkpoint.LastStepIndex {
 			checkpoint.LastStepIndex = step.Index
+			checkpoint.connectedAppApprovalDigest, _ = step.Input[connectedAppGrantDigestKey].(string)
+		}
+		if step.Kind == "model" && step.Status == "completed" && step.ToolName == "builtin.agent_loop_llm" &&
+			intField(step.Input["model_call_index"]) == modelCallCount {
+			checkpoint.connectedAppReadRoute = step.AppReadRoute
 		}
 		if step.Status == "completed" {
 			checkpoint.CompletedStepCount++
@@ -551,9 +556,11 @@ func (r *Runner) sameRunPendingToolCallsApproved(ctx context.Context, taskID, ru
 	}
 	for _, approval := range approvals {
 		if approval.ID == latest.ApprovalID && approval.RunID == runID &&
-			approval.StepID == latest.ID &&
-			approval.Kind == "agent_loop_tool_call" && approval.Status == "approved" {
-			return true, nil
+			approval.StepID == latest.ID && approval.Status == "approved" {
+			if summary := connectedAppReview(pendingToolCalls); summary != nil {
+				return validAppReview(approval, summary), nil
+			}
+			return approval.Kind == "agent_loop_tool_call", nil
 		}
 	}
 	return false, nil

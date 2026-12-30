@@ -287,7 +287,7 @@ func (e *ResilientExecutor) Execute(ctx context.Context, trace *profiler.Trace, 
 			start := time.Now()
 			resp, err := dispatchProvider.Chat(ctx, wireReq)
 			latency := time.Since(start)
-			if providerdispatch.HasTeammateRecall(ctx) {
+			if providerdispatch.HasPrivateInput(ctx) {
 				// Keep provider-controlled errors and metadata out of ordinary
 				// health, telemetry, retry and history paths.
 				err = providers.PrivateInputError(err)

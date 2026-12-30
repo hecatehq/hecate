@@ -94,12 +94,19 @@ func (h *Handler) HandleResolveTaskApproval(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// A personal app review is local to the operator who controls the accounts.
+	// An ordinary approval without this payload cannot authorize an app action.
+	if len(req.ReviewedAction) != 0 && !h.requireLocalApps(w, r) {
+		return
+	}
+
 	result, err := h.taskApplication().ResolveTaskApproval(ctx, taskapp.ResolveApprovalCommand{
-		Task:       task,
-		ApprovalID: approvalID,
-		Decision:   req.Decision,
-		Note:       req.Note,
-		RequestID:  RequestIDFromContext(ctx),
+		ReviewedAction: req.ReviewedAction,
+		Task:           task,
+		ApprovalID:     approvalID,
+		Decision:       req.Decision,
+		Note:           req.Note,
+		RequestID:      RequestIDFromContext(ctx),
 	})
 	if err != nil {
 		h.writeResolveTaskApprovalError(w, r, err)
@@ -124,6 +131,8 @@ func (h *Handler) writeResolveTaskApprovalError(w http.ResponseWriter, r *http.R
 	case writeTaskAppError(w, err):
 	case errors.Is(err, orchestrator.ErrInvalidApprovalDecision):
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "decision must be approve or reject")
+	case errors.Is(err, orchestrator.ErrConnectedAppReviewRequired):
+		WriteError(w, http.StatusConflict, errCodeConflict, err.Error())
 	case errors.Is(err, orchestrator.ErrApprovalNotFound):
 		WriteError(w, http.StatusNotFound, errCodeNotFound, "task approval not found")
 	case errors.Is(err, orchestrator.ErrApprovalRunNotFound):

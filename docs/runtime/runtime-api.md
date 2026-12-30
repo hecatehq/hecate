@@ -1007,8 +1007,33 @@ The `kind` field on a `task_approval` is one of:
 - `file_write` — pre-execution gate for `execution_kind=file` tasks
 - `network_egress` — pre-execution gate when `sandbox_network=true`, except for an `agent_loop` task whose Agent Preset snapshot explicitly disables tools
 - `agent_loop_tool_call` — mid-loop gate when an `agent_loop` run calls a gated tool (`shell_exec`, `http_request`, etc.). The reason text lists the tools the agent wants to use. See [`agent-runtime.md`](agent-runtime.md#approval-gating) for the full flow.
+- `connected_app_read` — a single read through the operator's app account
+- `connected_app_write` — a single send, post or event creation through the teammate's app account
 
-Approval responses may also include `action_summary`, an ordered, sanitized
+#### Reviewing an app action
+
+The two connected app kinds require a complete `action_summary` with
+exactly two strings, the [tool name](agent-runtime.md#connected-apps) and
+its compact JSON arguments (up to 4 KiB). Review all fields as plain text.
+Keep the original strings intact. A local client approves the action by
+returning that array as `reviewed_action` to the resolve endpoint.
+
+```json
+{
+  "decision": "approve",
+  "reviewed_action": ["slack_user_history", "{\"channel\":\"D12345678\"}"]
+}
+```
+
+Missing, incomplete or different action details return `409` on approval.
+A client that cannot display the full action can still reject it with
+`{"decision":"reject"}`. Hecate checks the grant again before dispatch.
+A changed account or permission cannot inherit the earlier decision.
+Only local clients may submit `reviewed_action`.
+
+#### General approvals
+
+Other approval responses may include `action_summary`, an ordered, sanitized
 description of the complete pending tool-call bundle covered by that decision.
 This includes calls that would not independently require approval because
 approving one gated call authorizes dispatch of the whole model response. The

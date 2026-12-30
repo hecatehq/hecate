@@ -23,8 +23,10 @@ import (
 
 	"github.com/hecatehq/hecate/internal/browserrunner"
 	"github.com/hecatehq/hecate/internal/codeintel"
+	"github.com/hecatehq/hecate/internal/connectedapps"
 	"github.com/hecatehq/hecate/internal/gitrunner"
 	"github.com/hecatehq/hecate/internal/projectlearning"
+	"github.com/hecatehq/hecate/internal/providerdispatch"
 	"github.com/hecatehq/hecate/internal/runtimeevents"
 	"github.com/hecatehq/hecate/internal/taskworkflow"
 	"github.com/hecatehq/hecate/internal/telemetry"
@@ -117,8 +119,8 @@ type AgentLoopExecutor struct {
 // record, and returns awaiting_approval. The runner persists the
 // approval; when the operator approves, the same run is re-queued
 // and the loop hydrates from the saved conversation, dispatches the
-// previously-pending tool calls, and continues. Empty/nil = no gating
-// (every tool runs immediately).
+// previously-pending tool calls, and continues. Empty/nil removes
+// optional gates but never mandatory browser or connected app reviews.
 func NewAgentLoopExecutor(llm AgentLLMClient, shell Executor, file Executor, git Executor, maxModelCalls int, gatedTools []string, httpPolicy HTTPRequestPolicy, opts ...AgentLoopExecutorOption) *AgentLoopExecutor {
 	if maxModelCalls <= 0 {
 		maxModelCalls = 8
@@ -284,6 +286,9 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 		IncludeBrowserFlow:           dispatcher.browserFlowRunner != nil,
 		IncludeAttachments:           spec.AttachmentReader != nil && attachmentContextBudget(spec) > 0,
 	})
+	appTools, appGrants := connectedAppTools(ctx, spec, dispatcher.connectedApps, approvalGate)
+	spec.connectedAppGrants = appGrants
+	tools = append(tools, appTools...)
 	codeIntelligenceDocumented := false
 	terminals := e.terminalSessionsForRun(spec.Run.ID)
 	defer func() {
@@ -306,7 +311,18 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 		}
 	}
 	pendingToolCalls := conversation.PendingToolCallsForResume()
+	var appReadRoute types.AppReadRoute
+	if cp := spec.ResumeCheckpoint; cp != nil && cp.SameRun && cp.SourceRunID == spec.Run.ID {
+		appReadRoute = cp.connectedAppReadRoute
+	}
 	pendingToolCallsApproved := spec.ResumeCheckpoint != nil && spec.ResumeCheckpoint.SameRun && spec.ResumeCheckpoint.PendingToolCallsApproved
+	if pendingToolCallsApproved && spec.ResumeCheckpoint.connectedAppApprovalDigest != connectedAppGrantDigest(pendingToolCalls, appGrants) {
+		failed := runState.Result("failed")
+		failed.LastError = "App access changed while waiting for approval. Review the connection and send a new message."
+		failed.OtelStatusCode = "error"
+		failed.OtelStatusMessage = "connected_app_access_changed"
+		return failed, nil
+	}
 	if len(pendingToolCalls) > 0 {
 		beforeRecovery := len(pendingToolCalls)
 		pendingToolCalls, err = e.recoverDurableToolDispatches(spec, &conversation, runState, pendingToolCalls)
@@ -535,6 +551,7 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 				return failed, err
 			}
 			assistantMsg = modelCallResult.Assistant
+			appReadRoute = modelCallResult.ThinkingStep.AppReadRoute
 			// The model response and its accounting are durable at this point.
 			// Enforce the ceiling before interpreting that response as a final
 			// answer, approval request, or executable tool bundle.
@@ -602,6 +619,12 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 			// repeat externally visible side effects.
 			callsToRun = pendingToolCalls
 		}
+		if connectedAppReadRequested(callsToRun, appGrants) && !appReadRoute.Valid() {
+			failed := runState.Result("failed")
+			failed.LastError = "The original model connection could not be verified. Ask for the app read again."
+			failed.OtelStatusCode, failed.OtelStatusMessage = "error", "connected_app_route_missing"
+			return failed, nil
+		}
 		for _, toolCall := range callsToRun {
 			if applied, steeringErr := e.applySteering(spec, &conversation, runState); steeringErr != nil {
 				return nil, steeringErr
@@ -652,6 +675,9 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 				finalStep.Status == "failed"
 			if dispatch.PrivateAttachmentInput {
 				conversation.AppendPrivateAttachmentToolResult(toolCall.ID, dispatch.Text, isToolError)
+			} else if app, write := connectedapps.AppForTool(toolCall.Function.Name); app != "" && !write && !isToolError {
+				ctx = providerdispatch.WithPrivateAppInput(ctx)
+				conversation.appendPrivateAppResult(toolCall.ID, dispatch.Text, appReadRoute)
 			} else {
 				conversation.AppendToolResult(toolCall.ID, dispatch.Text, isToolError)
 			}
@@ -730,7 +756,11 @@ func emitAssistantMessageEvents(spec ExecutionSpec, modelCall int, msg types.Mes
 			progress, _ := goalProgressArgs(call.Function.Arguments)
 			input = map[string]any{"status": progress.Status, "report_bytes": len(progress.Report)}
 		default:
-			input = decodeToolArgumentsForEvent(call.Function.Arguments)
+			if app, _ := connectedapps.AppForTool(call.Function.Name); app != "" {
+				input = map[string]any{"app": app}
+			} else {
+				input = decodeToolArgumentsForEvent(call.Function.Arguments)
+			}
 		}
 		spec.EmitRunEvent(runtimeevents.EventAssistantToolCallProposed.String(), map[string]any{
 			"model_call_index": modelCall,
@@ -1243,7 +1273,8 @@ const (
 )
 
 func agentToolRequiresNetwork(name string) bool {
-	return name == AgentToolHTTPRequest || name == AgentToolWebSearch
+	app, _ := connectedapps.AppForTool(name)
+	return name == AgentToolHTTPRequest || name == AgentToolWebSearch || app != ""
 }
 
 func agentPresetBlocksNativeNetwork(task types.Task, name string) bool {
@@ -1291,6 +1322,9 @@ func hasAuthoritativeBrowserAgentPresetSnapshot(task types.Task) bool {
 func agentReadOnlyBlocksTool(task types.Task, name string) bool {
 	if !task.SandboxReadOnly {
 		return false
+	}
+	if _, write := connectedapps.AppForTool(name); write {
+		return true
 	}
 	switch name {
 	case "shell_exec", "git_exec", "file_write",

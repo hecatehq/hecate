@@ -60,7 +60,7 @@ func PrivateInputError(err error) error {
 // Never mutate the shared client, including during concurrent public calls.
 func doChatRequest(client *http.Client, req *http.Request) (*http.Response, error) {
 	benchmark := providerdispatch.IsTeammateBenchmark(req.Context())
-	if !providerdispatch.HasTeammateRecall(req.Context()) && !benchmark {
+	if !providerdispatch.HasPrivateInput(req.Context()) && !benchmark {
 		return client.Do(req)
 	}
 	pinned := *client

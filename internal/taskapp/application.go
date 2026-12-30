@@ -185,12 +185,13 @@ type RetryFromModelCallCommand struct {
 }
 
 type ResolveApprovalCommand struct {
-	Task       types.Task
-	ApprovalID string
-	Decision   string
-	Note       string
-	ResolvedBy string
-	RequestID  string
+	ReviewedAction []string
+	Task           types.Task
+	ApprovalID     string
+	Decision       string
+	Note           string
+	ResolvedBy     string
+	RequestID      string
 }
 
 type CancelRunsByOriginCommand struct {
@@ -909,12 +910,13 @@ func (app *Application) ResolveTaskApproval(ctx context.Context, cmd ResolveAppr
 		return nil, ErrRunnerNotConfigured
 	}
 	req := orchestrator.ResolveApprovalRequest{
-		Task:       cmd.Task,
-		ApprovalID: strings.TrimSpace(cmd.ApprovalID),
-		Decision:   cmd.Decision,
-		Note:       cmd.Note,
-		ResolvedBy: strings.TrimSpace(cmd.ResolvedBy),
-		RequestID:  cmd.RequestID,
+		ReviewedAction: cmd.ReviewedAction,
+		Task:           cmd.Task,
+		ApprovalID:     strings.TrimSpace(cmd.ApprovalID),
+		Decision:       cmd.Decision,
+		Note:           cmd.Note,
+		ResolvedBy:     strings.TrimSpace(cmd.ResolvedBy),
+		RequestID:      cmd.RequestID,
 	}
 	if req.ResolvedBy == "" {
 		req.ResolvedBy = "operator"
