@@ -62,6 +62,9 @@ func (c Credentials) ValidFor(app string) bool {
 
 type Client struct {
 	transport http.RoundTripper
+	// Applies to each outbound request, including every leg of a Google
+	// refresh or message lookup. Installed only on the service's call copy.
+	authorize func(context.Context) error
 	// Set only on Execute's per-call copy, after any token exchange.
 	private [3]string
 }
@@ -232,6 +235,14 @@ func (c Client) request(ctx context.Context, token, endpoint string, body, into 
 	}
 
 	write := body != nil && token != ""
+	if c.authorize != nil {
+		if err := c.authorize(ctx); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
 	res, err := c.transport.RoundTrip(req)
 	if err != nil {
 		if write {
