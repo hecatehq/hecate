@@ -191,3 +191,84 @@ func TestGateway_TeammateRecallRechecksProofAfterReceipt(t *testing.T) {
 		}
 	}
 }
+
+func TestGateway_PrivateConnectedAppInputRejectsReplacement(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		a := &recallProvider{sequenceProvider: sequenceProvider{name: "local", kind: providers.KindLocal}}
+		registry := providers.NewMutableRegistry(a)
+		previous, _ := registry.GetInstance("local")
+		b := &recallProvider{sequenceProvider: sequenceProvider{name: "local", kind: providers.KindLocal}}
+		registry.Replace(b)
+		now, _ := registry.GetInstance("local")
+		route := types.RouteDecision{Provider: "local", Model: "model-a", ProviderInstance: now.Identity}
+		store := governor.NewMemoryUsageStore()
+		service := NewService(Dependencies{
+			Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Router: staticFallbackRouter{route: route},
+			Governor:  governor.NewStaticGovernor(config.GovernorConfig{MaxPromptTokens: 100}, store, store),
+			Providers: registry, Tracer: profiler.NewInMemoryTracer(nil), Metrics: telemetry.NewMetrics(),
+			Resilience: ResilienceOptions{MaxAttempts: 1},
+		})
+		req := types.ChatRequest{
+			RequestID: "req-app-replaced", Model: route.Model, Scope: types.RequestScope{ProviderHint: route.Provider},
+			Messages:     []types.Message{{Role: "tool", Content: recallSecret, ToolCallID: "read"}},
+			Requirements: types.ChatRequestRequirements{ExactProvider: true, NoProviderFailover: true, ProviderInstance: previous.Identity},
+		}
+		ctx := providerdispatch.WithPrivateAppInput(t.Context())
+		var err error
+		if stream {
+			_, err = service.HandleChatStreamCapture(ctx, req, nil)
+		} else {
+			_, err = service.HandleChat(ctx, req)
+		}
+		if err == nil || !strings.Contains(err.Error(), "changed") || len(a.requests) != 0 || len(b.requests) != 0 {
+			t.Fatalf("stream=%t replacement provider reached or wrong reason: %v", stream, err)
+		}
+	}
+}
+
+func TestGateway_PrivateConnectedAppInput(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		p := &recallProvider{sequenceProvider: sequenceProvider{name: "bound", kind: providers.KindLocal}}
+		registry := providers.NewRegistry(p)
+		instance, _ := registry.GetInstance("bound")
+		route := types.RouteDecision{Provider: "bound", Model: "model-a", ProviderInstance: instance.Identity}
+		var logs bytes.Buffer
+		store := governor.NewMemoryUsageStore()
+		service := NewService(Dependencies{
+			Logger: slog.New(slog.NewJSONHandler(&logs, nil)), Router: staticFallbackRouter{route: route},
+			Governor:  governor.NewStaticGovernor(config.GovernorConfig{MaxPromptTokens: 100}, store, store),
+			Providers: registry, Tracer: profiler.NewInMemoryTracer(nil), Metrics: telemetry.NewMetrics(),
+			Resilience: ResilienceOptions{MaxAttempts: 1}, TraceBodyCapture: true, TraceBodyMode: traceBodyModeRedactedText,
+		})
+		req := types.ChatRequest{RequestID: "req-private-app", Model: route.Model, Scope: types.RequestScope{ProviderHint: route.Provider}, Messages: []types.Message{{Role: "user", Content: recallSecret}}}
+		ctx := providerdispatch.WithPrivateAppInput(t.Context())
+		for i := range 2 {
+			var resp *types.ChatResponse
+			var err error
+			if stream {
+				resp, err = service.HandleChatStreamCapture(ctx, req, nil)
+			} else {
+				trace := profiler.NewTrace(req.RequestID, nil)
+				result, e := service.HandleChatWithTrace(ctx, req, trace)
+				err = e
+				if result != nil {
+					resp = result.Response
+				}
+				events, _ := json.Marshal(trace.Events())
+				trace.Finalize()
+				if strings.Contains(string(events), recallSecret) || strings.Contains(string(events), "body.captured") {
+					t.Fatal("app data captured by trace")
+				}
+			}
+			if i == 0 && (err == nil || strings.Contains(err.Error(), recallSecret)) {
+				t.Fatalf("unexpected provider failure: %v", err)
+			}
+			if i == 1 && (err != nil || resp == nil || resp.ID != "" || resp.Model != route.Model || len(resp.Choices) == 0 || resp.Choices[0].FinishReason != "") {
+				t.Fatalf("unsafe private response metadata, streaming=%t: %+v %v", stream, resp, err)
+			}
+		}
+		if len(p.requests) != 2 || strings.Contains(logs.String(), recallSecret) {
+			t.Fatal("unexpected attempts or leaked private data")
+		}
+	}
+}

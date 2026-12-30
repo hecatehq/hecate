@@ -53,7 +53,14 @@ func TestTeammateRecallNeverFollowsRedirects(t *testing.T) {
 			if _, err := p.Chat(baseline, req); err == nil {
 				t.Fatal("baseline followed a redirect")
 			}
-			if calls != 3 {
+			private := providerdispatch.WithPrivateAppInput(t.Context())
+			if _, err := p.Chat(private, req); err == nil {
+				t.Fatal("connected app data followed redirect")
+			}
+			if err := p.ChatStream(private, req, io.Discard); err == nil {
+				t.Fatal("streaming connected app data followed redirect")
+			}
+			if calls != 5 {
 				t.Fatalf("expected one initial request per call, got %d", calls)
 			}
 		})

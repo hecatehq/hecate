@@ -322,6 +322,17 @@ Sharing and withdrawal use the existing private memory preview and
 confirmation spans. Never attach grant IDs, participant pairs, digests,
 lesson wording or received advice to spans or public events.
 
+### Connected app requests
+
+The `hecate.connectedapps.execute` span records the app and operation
+(`app.name`, `app.operation`) with a generic error status on failure.
+Credentials, queries, external errors and result bodies stay out of this
+span. Approval metrics distinguish `connected_app_read` and
+`connected_app_write`. Gateway requests containing live app results
+suppress body capture even with `HECATE_TRACE_BODY_MODE=redacted_text`.
+Model-generated answers and proposed actions can still contain private
+information. Treat task records and subsequent turns accordingly.
+
 ### Teammate benchmarks
 
 `teammates.benchmark.preview` and `teammates.benchmark.run` are operator

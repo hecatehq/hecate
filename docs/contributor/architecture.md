@@ -205,6 +205,10 @@ flowchart LR
     Gate -->|direct Task attempt| Blocked["409 · return to conversation"]
     Gate -->|admitted| Run["Supervised run"]
     Run --> Workspace["Managed workspace"]
+    Run -->|private, native, permitted| Apps
+    Apps -->|operator read or teammate write| GateApp["Exact action approval"]
+    GateApp -->|same run, current grant| Client["Fixed app client"]
+    Apps -->|teammate read after policy gates| Client
     Workspace -->|SQLite or Postgres| FilesOnDisk["Private data volume · workspaces"]
     Workspace -->|memory| TemporaryFiles["System temporary directory"]
     Operator -->|select completed source and run| Link["Same contact and scope · verify Task and Run"]
@@ -263,8 +267,15 @@ approval belong to the caller.
 The [account and permission APIs](../runtime/runtime-api.md#app-accounts-and-permissions)
 separate the operator (`me`), Hecate (`personal`) and each named teammate.
 `internal/connectedapps` owns service-specific tools, encrypted records
-and current-grant checks. Cairnline and the project roster never store or
-resolve credentials.
+and current-grant checks. The runtime supplies the client with just the
+chosen account. The model receives tool schemas and bounded results.
+Cairnline and the project roster never store or resolve credentials.
+
+The orchestrator binds the reviewed tool call and grant version to its
+same-run approval. A current workspace check excludes both sides of any
+file-sharing relationship. Review payloads survive restart while raw
+read results are omitted from persisted tool messages. See
+[connected app tools](../runtime/agent-runtime.md#connected-apps).
 
 ## Project teammate conversations
 
