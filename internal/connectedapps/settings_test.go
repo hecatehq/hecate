@@ -114,6 +114,39 @@ func TestConnectedApps_CancelDuringAuthorization(t *testing.T) {
 	}
 }
 
+func testAction(name, revision, args string) Action {
+	return Action{Name: name, Revision: revision, Arguments: json.RawMessage(args), ModelCurrent: func() bool { return true }}
+}
+
+func TestConnectedApps_LostModelBeforeSend(t *testing.T) {
+	s := testApps(t, nil)
+	ctx := t.Context()
+	task := appTask("sam")
+	if err := s.UpdateAccount(ctx, "sam", "gmail", AccountChange{
+		Credentials: &SecretInput{ClientID: "test-client", ClientSecret: "test-secret", RefreshToken: "test-refresh"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	allow(t, s, "sam", "gmail", Change{Write: true})
+	calls := 0
+	s.client.transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.URL.Host != "oauth2.googleapis.com" || calls != 1 {
+			t.Fatal("sent mail after the model connection changed")
+		}
+		return reply(200, `{"access_token":"minted","token_type":"Bearer"}`), nil
+	})
+	action := testAction("gmail_send", s.Grants(ctx, task)["gmail_send"], emailArgs)
+	action.ModelCurrent = nil
+	if _, err := s.Execute(ctx, task, action); !errors.Is(err, ErrChanged) || calls != 0 {
+		t.Fatalf("missing model check: calls=%d err=%v", calls, err)
+	}
+	action.ModelCurrent = func() bool { return calls == 0 }
+	if _, err := s.Execute(ctx, task, action); !errors.Is(err, ErrChanged) || calls != 1 {
+		t.Fatalf("model changed during token exchange: calls=%d err=%v", calls, err)
+	}
+}
+
 func TestConnectedApps_RevocationBetweenRequests(t *testing.T) {
 	for _, action := range []string{"gmail_send", "gmail_search"} {
 		t.Run(action, func(t *testing.T) {
@@ -149,7 +182,7 @@ func TestConnectedApps_RevocationBetweenRequests(t *testing.T) {
 				allow(t, s, "sam", "gmail", Change{})
 				return reply(200, `{"messages":[{"id":"abc123"}]}`), nil
 			})
-			if _, err := s.Execute(ctx, task, action, revision, json.RawMessage(args)); !errors.Is(err, ErrChanged) || calls != 1 {
+			if _, err := s.Execute(ctx, task, testAction(action, revision, args)); !errors.Is(err, ErrChanged) || calls != 1 {
 				t.Fatalf("calls=%d err=%v", calls, err)
 			}
 		})
@@ -189,7 +222,7 @@ func TestConnectedApps_SlackIdentitiesAndReviewSeparation(t *testing.T) {
 		if (grants["slack_user_history"] != "") != (id == "sam") {
 			t.Fatalf("personal access for %s", id)
 		}
-		if _, err := s.Execute(ctx, task, "slack_post", grants["slack_post"], json.RawMessage(`{"channel":"C123456","text":"hello"}`)); err != nil {
+		if _, err := s.Execute(ctx, task, testAction("slack_post", grants["slack_post"], `{"channel":"C123456","text":"hello"}`)); err != nil {
 			t.Fatal(err)
 		}
 		if len(seen) != 1 || seen[0] != "Bearer xoxb-fake-"+id {
@@ -202,10 +235,10 @@ func TestConnectedApps_SlackIdentitiesAndReviewSeparation(t *testing.T) {
 		t.Fatal("disconnect affected wrong account")
 	}
 	rev := s.Grants(ctx, appTask("sam"))["slack_user_history"]
-	if _, err := s.Execute(ctx, appTask("sam"), "slack_post", rev, json.RawMessage(postArgs)); err == nil {
+	if _, err := s.Execute(ctx, appTask("sam"), testAction("slack_post", rev, postArgs)); err == nil {
 		t.Fatal("personal grant authorized post")
 	}
-	if _, err := s.Execute(ctx, appTask("sam"), "slack_user_history", rev, json.RawMessage(`{"channel":"D123456"}`)); err != nil {
+	if _, err := s.Execute(ctx, appTask("sam"), testAction("slack_user_history", rev, `{"channel":"D123456"}`)); err != nil {
 		t.Fatal(err)
 	}
 	if len(seen) != 1 || seen[0] != "Bearer xoxp-fake-private" {
@@ -230,14 +263,14 @@ func TestConnectedApps_PersonalReadNeverFallsBack(t *testing.T) {
 				t.Fatalf("unexpected tools: %v", grants)
 			}
 			s.client.transport = roundTrip(func(*http.Request) (*http.Response, error) { t.Fatal("unauthorized dispatch"); return nil, nil })
-			if _, err := s.Execute(ctx, task, tc.own, grants[tc.personal], json.RawMessage(tc.args)); err == nil {
+			if _, err := s.Execute(ctx, task, testAction(tc.own, grants[tc.personal], tc.args)); err == nil {
 				t.Fatal("implicit fallback")
 			}
 			connect(t, s, "me", tc.app, tc.token+"-changed")
 			if len(s.Grants(ctx, task)) != 0 {
 				t.Fatal("user rotation kept access")
 			}
-			if _, err := s.Execute(ctx, task, tc.personal, grants[tc.personal], json.RawMessage(tc.args)); !errors.Is(err, ErrChanged) {
+			if _, err := s.Execute(ctx, task, testAction(tc.personal, grants[tc.personal], tc.args)); !errors.Is(err, ErrChanged) {
 				t.Fatal("old user approval remained valid")
 			}
 		})
@@ -322,7 +355,7 @@ func TestConnectedApps_PersistenceAndRevocation(t *testing.T) {
 			t.Fatal("stale profile applied to replacement")
 		}
 		s.client.transport = roundTrip(func(*http.Request) (*http.Response, error) { t.Fatal("revoked action dispatched"); return nil, nil })
-		if _, err := s.Execute(ctx, task, "gmail_send", rev, json.RawMessage(emailArgs)); !errors.Is(err, ErrChanged) {
+		if _, err := s.Execute(ctx, task, testAction("gmail_send", rev, emailArgs)); !errors.Is(err, ErrChanged) {
 			t.Fatalf("approval survived rotation: %v", err)
 		}
 		connect(t, s, "personal", "gmail", "")
@@ -336,7 +369,7 @@ func TestConnectedApps_PersistenceAndRevocation(t *testing.T) {
 			t.Fatal(err)
 		}
 		allow(t, s, "personal", "calendar", Change{Read: true})
-		if _, err := s.Execute(ctx, task, "calendar_list", s.Grants(ctx, task)["calendar_list"], json.RawMessage(intervalArgs)); !errors.Is(err, ErrUnavailable) {
+		if _, err := s.Execute(ctx, task, testAction("calendar_list", s.Grants(ctx, task)["calendar_list"], intervalArgs)); !errors.Is(err, ErrUnavailable) {
 			t.Fatal("cross-app ciphertext was accepted")
 		}
 	})
@@ -405,7 +438,7 @@ func TestConnectedApps_WorkspaceSharingRevokesBothSides(t *testing.T) {
 		if len(s.Grants(ctx, task)) != 0 {
 			t.Fatal("shared workspace retained app grants")
 		}
-		if _, err := s.Execute(ctx, task, "slack_post", rev, json.RawMessage(postArgs)); !errors.Is(err, ErrUnavailable) {
+		if _, err := s.Execute(ctx, task, testAction("slack_post", rev, postArgs)); !errors.Is(err, ErrUnavailable) {
 			t.Fatalf("shared workspace dispatched a reviewed action: %v", err)
 		}
 	}

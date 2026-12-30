@@ -14,7 +14,7 @@ type agentLoopConversation struct {
 	artifactID           string
 	messages             []types.Message
 	deferredContinuation *types.Message
-	privateAppRoute      types.AppReadRoute
+	privateAppRoute      types.AppActionRoute
 }
 
 func newAgentLoopConversation(spec ExecutionSpec) agentLoopConversation {
@@ -47,7 +47,7 @@ func (c *agentLoopConversation) AppendToolResult(toolCallID, text string, toolEr
 	})
 }
 
-func (c *agentLoopConversation) appendPrivateAppResult(toolCallID, text string, route types.AppReadRoute) {
+func (c *agentLoopConversation) appendPrivateAppResult(toolCallID, text string, route types.AppActionRoute) {
 	c.privateAppRoute = route
 	c.messages = append(c.messages, types.Message{
 		Role: "tool", ToolCallID: toolCallID, Content: text, PrivateAppResult: true,

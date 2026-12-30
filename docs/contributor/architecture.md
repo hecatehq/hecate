@@ -207,8 +207,9 @@ flowchart LR
     Run --> Workspace["Managed workspace"]
     Run -->|private, native, permitted| Apps
     Apps -->|operator read or teammate write| GateApp["Exact action approval"]
-    GateApp -->|same run, current grant| Client["Fixed app client"]
-    Apps -->|teammate read after policy gates| Client
+    GateApp -->|same run, current grant| AppModel["Check requesting model connection"]
+    Apps -->|teammate read after policy gates| AppModel
+    AppModel -->|recheck before each request| Client["Fixed app client"]
     Workspace -->|SQLite or Postgres| FilesOnDisk["Private data volume · workspaces"]
     Workspace -->|memory| TemporaryFiles["System temporary directory"]
     Operator -->|select completed source and run| Link["Same contact and scope · verify Task and Run"]
@@ -269,7 +270,9 @@ chosen account. The model receives tool schemas and bounded results.
 Cairnline and the project roster never store or resolve credentials.
 
 The orchestrator binds the reviewed tool call and grant version to its
-same-run approval. A current workspace check excludes both sides of any
+same-run approval. The gateway checks the requesting model's identity in
+the live provider registry without a network call. The app client repeats
+that check before each request. A current workspace check excludes both sides of any
 file-sharing relationship. Review payloads survive restart while raw
 read results are omitted from persisted tool messages. See
 [connected app tools](../runtime/agent-runtime.md#connected-apps).

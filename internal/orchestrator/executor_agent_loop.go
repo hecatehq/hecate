@@ -292,6 +292,10 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 	codeIntelligenceDocumented := false
 	terminals := e.terminalSessionsForRun(spec.Run.ID)
 	defer func() {
+		// Budget and dispatch failures can complete without a failed model step.
+		if res != nil && res.Status == "failed" {
+			res.LastError = appFailureMessage(spec, res.Steps, res.LastError)
+		}
 		if res == nil || res.Status != "awaiting_approval" {
 			e.closeTerminalSessionsForRun(context.Background(), spec.Run.ID)
 		}
@@ -311,9 +315,9 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 		}
 	}
 	pendingToolCalls := conversation.PendingToolCallsForResume()
-	var appReadRoute types.AppReadRoute
+	var appActionRoute types.AppActionRoute
 	if cp := spec.ResumeCheckpoint; cp != nil && cp.SameRun && cp.SourceRunID == spec.Run.ID {
-		appReadRoute = cp.connectedAppReadRoute
+		appActionRoute = cp.connectedAppActionRoute
 	}
 	pendingToolCallsApproved := spec.ResumeCheckpoint != nil && spec.ResumeCheckpoint.SameRun && spec.ResumeCheckpoint.PendingToolCallsApproved
 	if pendingToolCallsApproved && spec.ResumeCheckpoint.connectedAppApprovalDigest != connectedAppGrantDigest(pendingToolCalls, appGrants) {
@@ -551,7 +555,7 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 				return failed, err
 			}
 			assistantMsg = modelCallResult.Assistant
-			appReadRoute = modelCallResult.ThinkingStep.AppReadRoute
+			appActionRoute = modelCallResult.ThinkingStep.AppActionRoute
 			// The model response and its accounting are durable at this point.
 			// Enforce the ceiling before interpreting that response as a final
 			// answer, approval request, or executable tool bundle.
@@ -619,11 +623,16 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 			// repeat externally visible side effects.
 			callsToRun = pendingToolCalls
 		}
-		if connectedAppReadRequested(callsToRun, appGrants) && !appReadRoute.Valid() {
-			failed := runState.Result("failed")
-			failed.LastError = "The original model connection could not be verified. Ask for the app read again."
-			failed.OtelStatusCode, failed.OtelStatusMessage = "error", "connected_app_route_missing"
-			return failed, nil
+		if connectedAppRequested(callsToRun, appGrants) {
+			// A stale approval must fail before recording a dispatch intent.
+			// Keep the same check for each request, including after OAuth.
+			spec.appModelCurrent = appModelCheck(e.llm, appActionRoute)
+			if !spec.appModelCurrent() {
+				failed := runState.Result("failed")
+				failed.LastError = "The original model connection could not be verified. This app request was not sent. Ask for a new review."
+				failed.OtelStatusCode, failed.OtelStatusMessage = "error", "connected_app_route_missing"
+				return failed, nil
+			}
 		}
 		for _, toolCall := range callsToRun {
 			if applied, steeringErr := e.applySteering(spec, &conversation, runState); steeringErr != nil {
@@ -677,7 +686,7 @@ func (e *AgentLoopExecutor) Execute(ctx context.Context, spec ExecutionSpec) (re
 				conversation.AppendPrivateAttachmentToolResult(toolCall.ID, dispatch.Text, isToolError)
 			} else if app, write := connectedapps.AppForTool(toolCall.Function.Name); app != "" && !write && !isToolError {
 				ctx = providerdispatch.WithPrivateAppInput(ctx)
-				conversation.appendPrivateAppResult(toolCall.ID, dispatch.Text, appReadRoute)
+				conversation.appendPrivateAppResult(toolCall.ID, dispatch.Text, appActionRoute)
 			} else {
 				conversation.AppendToolResult(toolCall.ID, dispatch.Text, isToolError)
 			}

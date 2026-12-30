@@ -12,6 +12,7 @@ import (
 	"github.com/hecatehq/hecate/internal/connectedapps"
 	"github.com/hecatehq/hecate/internal/providerdispatch"
 	"github.com/hecatehq/hecate/internal/runtimeevents"
+	"github.com/hecatehq/hecate/internal/telemetry"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
@@ -19,14 +20,18 @@ type fakeConnectedApps struct {
 	grants map[string]string
 	calls  []string
 	err    error
+	after  func()
 }
 
 func (a *fakeConnectedApps) Grants(context.Context, types.Task) map[string]string {
 	return a.grants
 }
 
-func (a *fakeConnectedApps) Execute(_ context.Context, task types.Task, name, revision string, args json.RawMessage) (json.RawMessage, error) {
-	a.calls = append(a.calls, strings.Join([]string{task.PersonalTeammateID, name, revision, string(args)}, "|"))
+func (a *fakeConnectedApps) Execute(_ context.Context, task types.Task, action connectedapps.Action) (json.RawMessage, error) {
+	a.calls = append(a.calls, strings.Join([]string{task.PersonalTeammateID, action.Name, action.Revision, string(action.Arguments)}, "|"))
+	if a.after != nil {
+		a.after()
+	}
 	return json.RawMessage(`{"result":"private reply"}`), a.err
 }
 
@@ -82,9 +87,17 @@ type privateAppLLM struct {
 	*scriptedLLM
 	private  []bool
 	replaced bool
+	offline  bool
+}
+
+func (l *privateAppLLM) AppModelCurrent(route types.AppActionRoute) bool {
+	return !l.replaced && route.Provider == "local" && route.Model == "resolved-model" && route.Instance.ID == "original-generation"
 }
 
 func (l *privateAppLLM) Chat(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
+	if l.offline {
+		return nil, errors.New("connection closed")
+	}
 	l.private = append(l.private, providerdispatch.HasPrivateInput(ctx) && !providerdispatch.HasTeammateRecall(ctx))
 	route := types.RouteDecision{
 		Provider: "local", Model: "resolved-model",
@@ -161,6 +174,35 @@ func TestConnectedApps_MissingModelIdentityBlocksRead(t *testing.T) {
 	}
 }
 
+func TestConnectedApps_ConfirmedWriteWarning(t *testing.T) {
+	for _, tc := range []struct {
+		name, tool, result   string
+		prior, sameRun, warn bool
+	}{
+		{"confirmed", "slack_post", telemetry.ResultSuccess, false, false, true},
+		{"blocked", "slack_post", telemetry.ResultDenied, false, false, false},
+		{"read", "slack_history", telemetry.ResultSuccess, false, false, false},
+		{"prior claim", "gmail_send", telemetry.ResultSuccess, true, true, true},
+		{"prior run", "calendar_create", telemetry.ResultSuccess, true, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := appSpec(t)
+			steps := []types.TaskStep{{Kind: "tool", ToolName: tc.tool, TaskID: spec.Task.ID,
+				RunID: spec.Run.ID, Status: "completed", Result: tc.result}}
+			if tc.prior {
+				spec.ResumeCheckpoint = &ResumeCheckpoint{SameRun: tc.sameRun, SourceRunID: spec.Run.ID, ToolDispatchSteps: steps}
+				steps = nil
+			}
+			res, err := (&AgentLoopExecutor{}).failedFromError(spec, steps, nil, 7, time.Now(), "model failed")
+			if err != nil || len(res.Steps) != len(steps)+1 ||
+				strings.Contains(res.LastError, "Do not repeat") != tc.warn ||
+				res.Steps[len(steps)].Error != res.LastError {
+				t.Fatalf("unexpected failure: %+v err=%v", res, err)
+			}
+		})
+	}
+}
+
 func TestConnectedApps_ExactReviewAcrossClaims(t *testing.T) {
 	for _, tc := range []struct {
 		name, tool, args, action string
@@ -174,7 +216,11 @@ func TestConnectedApps_ExactReviewAcrossClaims(t *testing.T) {
 		{"rejected", "slack_post", `{"channel":"C123456","text":"Hello"}`, "reject"},
 		{"rotated", "slack_post", `{"channel":"C123456","text":"Hello"}`, "rotate"},
 		{"revoked", "slack_user_history", `{"channel":"D123456"}`, "revoke"},
-		{"provider replaced", "gmail_user_search", `{"query":"is:unread"}`, "replace"},
+		{"replacement during read", "gmail_user_search", `{"query":"is:unread"}`, "replace"},
+		{"replacement before read", "slack_user_history", `{"channel":"D123456"}`, "stale"},
+		{"replacement before write", "slack_post", `{"channel":"C123456","text":"Hello"}`, "stale"},
+		{"reply failed after write", "slack_post", `{"channel":"C123456","text":"Hello"}`, "offline"},
+		{"model limit after write", "slack_post", `{"channel":"C123456","text":"Hello"}`, "limit"},
 	} {
 		for _, backend := range approvalLifecycleStores(t) {
 			t.Run(tc.name+"/"+backend.name, func(t *testing.T) {
@@ -198,6 +244,9 @@ func TestConnectedApps_ExactReviewAcrossClaims(t *testing.T) {
 				}
 				apps := &fakeConnectedApps{grants: map[string]string{tc.tool: "grant-one"}}
 				runner.config.ConnectedApps = apps
+				if tc.action == "limit" {
+					runner.config.AgentLoopMaxModelCalls = 1
+				}
 				call := agentLoopToolCall("request", tc.tool, tc.args)
 				llm := &scriptedLLM{responses: []*types.ChatResponse{
 					makeChatResp(makeAssistantMsg("", call)),
@@ -253,6 +302,10 @@ func TestConnectedApps_ExactReviewAcrossClaims(t *testing.T) {
 				}
 				switch tc.action {
 				case "replace":
+					apps.after = func() { client.replaced = true }
+				case "offline":
+					apps.after = func() { client.offline = true }
+				case "stale":
 					client.replaced = true
 				case "rotate":
 					apps.grants[tc.tool] = "grant-two"
@@ -269,6 +322,15 @@ func TestConnectedApps_ExactReviewAcrossClaims(t *testing.T) {
 						t.Fatalf("replacement received private data or route was lost: %+v, calls=%v", next, apps.calls)
 					}
 					return
+				}
+				if tc.action == "offline" || tc.action == "limit" {
+					if next.Run.Status != "failed" || len(apps.calls) != 1 || strings.Count(next.Run.LastError, "Do not repeat") != 1 {
+						t.Fatalf("missed confirmed write: status=%q calls=%d error=%q", next.Run.Status, len(apps.calls), next.Run.LastError)
+					}
+					return
+				}
+				if tc.action == "stale" && !strings.Contains(next.Run.LastError, "model connection") {
+					t.Fatalf("stale model: status=%q calls=%d error=%q", next.Run.Status, len(apps.calls), next.Run.LastError)
 				}
 				if tc.action != "approve" {
 					if next.Run.Status != "failed" || len(apps.calls) != 0 || llm.calls.Load() != 1 {
