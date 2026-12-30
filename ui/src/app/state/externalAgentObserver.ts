@@ -26,6 +26,12 @@ export function externalAgentObserverFailureIsNonRetryable(error: unknown): erro
   );
 }
 
+// Missing proxy routes can return a plain 404. Only a runtime error
+// identifying a missing session may discard locally queued prompts.
+export function chatStreamConfirmsDeletion(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404 && error.code === "not_found";
+}
+
 export function externalAgentObserverFailureIsOrphanedTurn(error: unknown): error is ApiError {
   return (
     error instanceof ApiError && error.status === 409 && error.code === "chat.session_not_running"

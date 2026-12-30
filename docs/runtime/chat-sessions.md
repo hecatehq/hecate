@@ -158,8 +158,13 @@ With either model option, Hecate manages a workspace for you. Expand
 Try “Draft a checklist for my next release.” Adding a provider or selecting
 an app never sends a message.
 
-Reopen a conversation to continue with the same files. On a phone,
-use **Back to teammates** during setup or **Open teammates sidebar**
+Reopen a conversation to continue with the same files. While Hecate is
+still following your task, you can reload the page, review an approval
+and see the result without sending your message again. If the runtime
+restarted or the conversation reached its 30-minute limit, check
+**Tasks** for work still in progress.
+
+On a phone, use **Back to teammates** during setup or **Open teammates sidebar**
 in a conversation. Use the sidebar menu to choose Hecate or a coding
 agent for a new conversation. For another
 teammate, open a [profile](../operator/projects.md#teammates-and-project-rosters) with **…**,

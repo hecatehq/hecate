@@ -2788,6 +2788,8 @@ test("Existing Hecate Chat can move tools on, tools off, then tools on again in 
     messages,
   };
   let taskApprovalResolved = false;
+  let decisions = 0;
+  let readBeforeSettlement = false;
 
   function completeFirstTaskApproval() {
     taskApprovalResolved = true;
@@ -2845,13 +2847,19 @@ test("Existing Hecate Chat can move tools on, tools off, then tools on again in 
     await route.fulfill({ status: 405, body: "" });
   });
 
-  await page.route("/hecate/v1/chat/sessions/chat-tools-switch-e2e/stream", (route) =>
-    route.fulfill({
+  await page.route("/hecate/v1/chat/sessions/chat-tools-switch-e2e/stream", (route) => {
+    // Let the first read after approval see the original pending snapshot.
+    // Only a reconnected stream can deliver the final answer.
+    if (readBeforeSettlement && !taskApprovalResolved) completeFirstTaskApproval();
+    return route.fulfill({
       status: 200,
       contentType: "text/event-stream",
-      body: "",
-    }),
-  );
+      body:
+        taskApprovalResolved && submittedTurns.length === 1
+          ? `event: done\ndata: ${JSON.stringify({ object: "chat_session", data: session })}\n\n`
+          : "",
+    });
+  });
 
   await page.route("/hecate/v1/chat/sessions/chat-tools-switch-e2e/approvals*", (route) =>
     route.fulfill({
@@ -2861,18 +2869,20 @@ test("Existing Hecate Chat can move tools on, tools off, then tools on again in 
     }),
   );
 
-  await page.route("/hecate/v1/chat/sessions/chat-tools-switch-e2e", (route) =>
-    route.fulfill({
+  await page.route("/hecate/v1/chat/sessions/chat-tools-switch-e2e", async (route) => {
+    const afterDecision = decisions > 0;
+    await route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ object: "chat_session", data: session }),
-    }),
-  );
+    });
+    if (afterDecision) readBeforeSettlement = true;
+  });
 
   await page.route(
     "/hecate/v1/tasks/task-tools-1/approvals/appr-tools-1/resolve",
     async (route) => {
-      completeFirstTaskApproval();
+      decisions += 1;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -3010,9 +3020,13 @@ test("Existing Hecate Chat can move tools on, tools off, then tools on again in 
   await page.getByRole("textbox", { name: "Message" }).fill("first with tools");
   await page.locator("button[type='submit']").click();
   await expect(page.getByTestId("hecate-task-approval-banner")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("hecate-task-approval-banner")).toBeVisible();
   await page.getByRole("button", { name: /Approve Agent tool call/i }).click();
-  await expect(page.getByTestId("hecate-task-approval-banner")).toBeHidden();
   await expect(page.locator("body")).toContainText("Tools answer one from qwen2.5");
+  await expect(page.getByTestId("hecate-task-approval-banner")).toBeHidden();
+  expect(decisions).toBe(1);
+  expect(submittedTurns).toHaveLength(1);
 
   await page.getByRole("button", { name: "Chat settings" }).click();
   await page.getByRole("button", { name: "Tools on", exact: true }).click();

@@ -8039,22 +8039,26 @@ describe("useRuntimeConsole", () => {
     });
 
     it.each([
-      { disconnectKind: "eof", reconnectKind: "running" },
-      { disconnectKind: "error", reconnectKind: "running" },
-      { disconnectKind: "orphan", reconnectKind: "running" },
-      { disconnectKind: "eof", reconnectKind: "terminal" },
+      { kind: "external", disconnectKind: "eof", reconnectKind: "running" },
+      { kind: "external", disconnectKind: "error", reconnectKind: "running" },
+      { kind: "external", disconnectKind: "orphan", reconnectKind: "running" },
+      { kind: "external", disconnectKind: "eof", reconnectKind: "terminal" },
+      { kind: "native", disconnectKind: "eof", reconnectKind: "running" },
+      { kind: "native", disconnectKind: "admission", reconnectKind: "running" },
+      { kind: "native", disconnectKind: "error", reconnectKind: "terminal" },
     ] as const)(
-      "reconnects a local External Agent stream after $disconnectKind with a $reconnectKind snapshot",
-      async ({ disconnectKind, reconnectKind }) => {
-        window.localStorage.setItem("hecate.chatTarget", "external_agent");
-        window.localStorage.setItem("hecate.agentAdapterID", "codex");
+      "reconnects a local $kind stream after $disconnectKind with a $reconnectKind snapshot",
+      async ({ kind, disconnectKind, reconnectKind }) => {
+        const native = kind === "native";
+        window.localStorage.setItem("hecate.chatTarget", native ? "agent" : "external_agent");
+        if (!native) window.localStorage.setItem("hecate.agentAdapterID", "codex");
         window.localStorage.setItem("hecate.chatSessionID", "chat_a");
         window.localStorage.setItem("hecate.agentWorkspace", "/workspace");
         const encoder = new TextEncoder();
         let streamRequests = 0;
         let disconnected = false;
         let retryController: ReadableStreamDefaultController<Uint8Array> | null = null;
-        let messagePostStarted = false;
+        let messagePosts = 0;
         let releaseMessagePost: ((response: Response) => void) | undefined;
         const deferredMessagePost = new Promise<Response>((resolve) => {
           releaseMessagePost = resolve;
@@ -8065,7 +8069,15 @@ describe("useRuntimeConsole", () => {
         ): Record<string, unknown> => ({
           id: "chat_a",
           title: "External Agent chat",
-          agent_id: "codex",
+          agent_id: native ? "hecate" : "codex",
+          ...(native
+            ? {
+                model: "gpt-4o-mini",
+                provider: "openai",
+                tools_enabled: true,
+                capabilities: { tool_calling: "parallel", source: "catalog" },
+              }
+            : {}),
           status,
           workspace: "/workspace",
           messages:
@@ -8155,7 +8167,20 @@ describe("useRuntimeConsole", () => {
                         encoder.encode(
                           `event: session_update\ndata: ${JSON.stringify({
                             object: "chat_session",
-                            data: session("completed", ""),
+                            data:
+                              disconnectKind === "admission"
+                                ? {
+                                    ...session("completed", ""),
+                                    messages: [
+                                      {
+                                        id: "user_1",
+                                        role: "user",
+                                        content: "keep going",
+                                        status: "completed",
+                                      },
+                                    ],
+                                  }
+                                : session("completed", ""),
                           })}\n\n`,
                         ),
                       );
@@ -8189,10 +8214,10 @@ describe("useRuntimeConsole", () => {
             "/hecate/v1/chat/sessions/chat_a/approvals?status=pending": () =>
               jsonResponse({
                 object: "list",
-                data: disconnected ? [pendingApproval] : [],
+                data: disconnected && !native ? [pendingApproval] : [],
               }),
             "/hecate/v1/chat/sessions/chat_a/messages": () => {
-              messagePostStarted = true;
+              messagePosts += 1;
               return deferredMessagePost;
             },
           }),
@@ -8212,12 +8237,13 @@ describe("useRuntimeConsole", () => {
             preventDefault: vi.fn(),
           } as any);
         });
-        await waitFor(() => expect(messagePostStarted).toBe(true));
+        await waitFor(() => expect(messagePosts).toBe(1));
         await waitFor(() => expect(streamRequests).toBe(2), { timeout: 1_500 });
         const expectedReconnectStatus = reconnectKind === "terminal" ? "completed" : "running";
         const expectedReconnectContent =
           reconnectKind === "terminal" ? "Finished" : "Recovered live output";
-        const expectedReconnectApprovalIDs = reconnectKind === "terminal" ? [] : ["approval_gap"];
+        const expectedReconnectApprovalIDs =
+          native || reconnectKind === "terminal" ? [] : ["approval_gap"];
         await waitFor(() =>
           expect(result.current.runtimeConsole.state.activeChatSession).toMatchObject({
             status: expectedReconnectStatus,
@@ -8258,12 +8284,14 @@ describe("useRuntimeConsole", () => {
           false,
         );
         expect(streamRequests).toBe(2);
+        expect(messagePosts).toBe(1);
       },
     );
 
     it.each([
       { status: 401, code: "unauthorized", deleted: false },
       { status: 403, code: "forbidden", deleted: false },
+      { status: 404, code: "", deleted: false },
       { status: 404, code: "not_found", deleted: true },
     ] as const)(
       "does not retry a locally owned External Agent stream after $status",
@@ -15385,7 +15413,7 @@ describe("useRuntimeConsole", () => {
       expect(result.current.state.activeChatSession?.title).toBe("Renamed agent chat");
     });
 
-    it("resolveTaskApproval optimistically marks the row resolved before the API call returns", async () => {
+    it.each(["success", "lost reply"])("resolveTaskApproval on %s", async (outcome) => {
       // Hecate-task approvals (distinct from the external-agent ACP
       // approval map exercised below) live as activities on the
       // active Hecate Chat session. The banner derivation in the
@@ -15462,7 +15490,7 @@ describe("useRuntimeConsole", () => {
         return defaultBackendMock()(input, init);
       });
 
-      const { result } = renderRuntimeConsoleHook();
+      const { result } = renderRuntimeConsoleWithChatHook();
       await waitFor(() => expect(result.current.state.loading).toBe(false));
       await waitFor(() => expect(result.current.state.activeChatSession?.task_id).toBe("task_42"));
       const initialRefetches = refetchCalls;
@@ -15485,10 +15513,42 @@ describe("useRuntimeConsole", () => {
       // when the session was hydrated.)
       expect(refetchCalls).toBe(initialRefetches);
 
-      resolveResolveCall?.(new Response(null, { status: 204 }));
+      const success = outcome === "success";
+      if (success) {
+        resolveResolveCall?.(new Response(null, { status: 204 }));
+      } else {
+        // The stream commits the server decision while the POST is
+        // still in flight. Its error must not revive the approval.
+        act(() => {
+          result.current.chat.actions.setActiveChatSession({
+            ...seededSession,
+            status: "completed",
+            messages: seededSession.messages.map((message) => ({
+              ...message,
+              role: "assistant" as const,
+              content: "Finished",
+              status: "completed",
+              activities: message.activities.map((row) => ({
+                ...row,
+                status: "approved",
+                needs_action: false,
+              })),
+            })),
+          });
+        });
+        resolveResolveCall?.(new Response("Connection failed", { status: 502 }));
+      }
+
       const ok = await act(async () => pendingResolve!);
-      expect(ok).toBe(true);
-      expect(refetchCalls).toBeGreaterThan(initialRefetches);
+      expect(ok).toBe(success);
+      expect(refetchCalls > initialRefetches).toBe(success);
+      const final = result.current.state.activeChatSession?.messages?.[0];
+      expect(final?.content).toBe(success ? "" : "Finished");
+      expect(final?.activities?.[0]).toMatchObject(
+        success
+          ? seededSession.messages[0]!.activities[0]!
+          : { status: "approved", needs_action: false },
+      );
     });
 
     it("resolveTaskApproval rolls back the optimistic patch when the API rejects", async () => {

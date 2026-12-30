@@ -34,6 +34,7 @@ import { useSettingsActions } from "./coordinators/settings";
 import {
   externalAgentObserverFailureIsNonRetryable,
   externalAgentObserverFailureIsOrphanedTurn,
+  chatStreamConfirmsDeletion,
   hasLiveAgentActivity,
   externalAgentObserverRetryDelayMS,
   waitForExternalAgentObserverRetry,
@@ -43,6 +44,7 @@ import { modelSelectionSupportsTaskMode } from "../../lib/chat-setup-readiness";
 import { activeGoal } from "../../lib/project-chat-recipient";
 import { taskUsesLessons } from "../../lib/teammate-recall";
 import { teammateMemoryRequest } from "../../lib/teammate-memory-request";
+import type { ChatSessionRecord } from "../../types/chat";
 import type { ConfiguredStateResponse } from "../../types/provider";
 import { configuredProviderForKey, configuredProviderMatches } from "../../lib/provider-utils";
 
@@ -55,6 +57,27 @@ function chatSessionIsTerminal(session: { status?: string } | null): boolean {
     session?.status === "completed" ||
     session?.status === "failed" ||
     session?.status === "cancelled"
+  );
+}
+
+// A tools-on turn can outlive the tab that submitted it. Older task links
+// survive a switch to tools off, so the link alone is not evidence of work.
+function hasActiveNativeTask(session: ChatSessionRecord | null): boolean {
+  if (!session || chatSessionIsExternal(session)) return false;
+  const latest = session.messages?.at(-1);
+  if (latest?.turn_kind === "direct_model" || latest?.tools_enabled === false) return false;
+  // The runtime records the assistant before it provisions the workspace
+  // and attaches the first task. A user message alone can be orphaned.
+  const starting =
+    latest?.role === "assistant" &&
+    latest.turn_kind === "hecate_task" &&
+    latest.tools_enabled === true &&
+    latest.status === "running";
+  if (!starting && !(session.task_id && session.latest_run_id)) return false;
+  return (
+    session.status === "queued" ||
+    session.status === "running" ||
+    session.status === "awaiting_approval"
   );
 }
 
@@ -202,9 +225,11 @@ export function RootEffects() {
   const settingsConfig = settings.state.config;
   const projectCatalogOwnershipBlocked = Boolean(chatOwnershipMutationBlockReason());
   const observingGoal = activeGoal(activeChatSession?.goal);
+  const observingNativeTask = !observingGoal && hasActiveNativeTask(activeChatSession);
   const selectedObservableSessionID =
     activeChatSession?.id === activeChatSessionID &&
     (observingGoal ||
+      observingNativeTask ||
       (chatSessionIsExternal(activeChatSession) &&
         (chatSessionIsBusy(activeChatSession) ||
           hasLiveAgentActivity(activeChatSession) ||
@@ -445,7 +470,7 @@ export function RootEffects() {
             await loadDashboardRef.current();
             return;
           }
-          if (error instanceof ApiError && error.status === 404) {
+          if (chatStreamConfirmsDeletion(error)) {
             const currentActions = externalAgentObserverActionsRef.current;
             currentActions.invalidatePendingApprovals(sessionID);
             if (!currentActions.fenceDeletedChatSession(sessionID)) {
@@ -458,20 +483,26 @@ export function RootEffects() {
             return;
           }
           if (externalAgentObserverFailureIsOrphanedTurn(error)) {
+            const message = observingGoal
+              ? "This background goal is no longer active. Refresh the conversation."
+              : "This coding agent turn is no longer active.";
             externalAgentObserverActionsRef.current.setChatErrorState(
               error,
-              observingGoal
-                ? "This background goal is no longer active. Refresh the conversation."
-                : "This coding agent turn is no longer active.",
+              observingNativeTask
+                ? "This task is no longer active. Refresh the conversation."
+                : message,
             );
             return;
           }
           if (externalAgentObserverFailureIsNonRetryable(error)) {
+            const message = observingGoal
+              ? "Failed to follow the background goal. Refresh the conversation."
+              : "Failed to follow the coding agent chat.";
             externalAgentObserverActionsRef.current.setChatErrorState(
               error,
-              observingGoal
-                ? "Failed to follow the background goal. Refresh the conversation."
-                : "Failed to follow the coding agent chat.",
+              observingNativeTask
+                ? "Failed to follow the task. Refresh the conversation."
+                : message,
             );
             return;
           }
@@ -490,7 +521,12 @@ export function RootEffects() {
       disposed = true;
       abortController.abort();
     };
-  }, [localSubmitOwnsSelectedSession, selectedObservableSessionID, observingGoal]);
+  }, [
+    localSubmitOwnsSelectedSession,
+    selectedObservableSessionID,
+    observingGoal,
+    observingNativeTask,
+  ]);
 
   useEffect(() => {
     if (!activeChatSession || chatSessionIsExternal(activeChatSession)) {

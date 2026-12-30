@@ -267,6 +267,10 @@ sequenceDiagram
     Task->>Roster: Check membership at admission
     Task-->>App: Link Task and Run to managed workspace
     App-->>UI: Attributed transcript and supervised activity
+    opt Reopen a tools-on conversation during a Task
+        UI->>App: Subscribe to the existing session stream
+        App-->>UI: Current snapshot, approval updates and final result
+    end
 ```
 
 The project thread owns its transcript and may share its managed workspace
