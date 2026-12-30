@@ -44,6 +44,26 @@ func detachedTaskFixture(t *testing.T) (*Handler, chat.Session, types.Task, type
 	return h, s, task, run
 }
 
+func TestDetachedTeammateUsesCurrentSummaryAfterToolCall(t *testing.T) {
+	h, s, _, run := detachedTaskFixture(t)
+	if _, err := h.taskStore.CreateArtifact(t.Context(), types.TaskArtifact{
+		ID: "convo-run", TaskID: run.TaskID, RunID: run.ID, Kind: "agent_conversation", Status: "ready",
+		ContentText: `[
+			{"role":"user","content":"Check."},{"role":"assistant","content":"Checked."},
+			{"role":"user","content":"Send."},{"role":"assistant","tool_calls":[{"id":"send"}]}
+		]`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ready, err := h.restoreTeammateResult(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ready.Messages[1].Content; got != "Finished." {
+		t.Fatalf("recovered reply = %q, want current run summary", got)
+	}
+}
+
 func TestDetachedTeammateAdmissionWaitsForFinalReply(t *testing.T) {
 	h, s, _, run := detachedTaskFixture(t)
 	run.Status = "awaiting_approval"

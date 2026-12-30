@@ -2578,6 +2578,42 @@ func TestHecateAgentCommandOutputPromotesGitStdout(t *testing.T) {
 	}
 }
 
+func TestHecateAgentAnswerStaysInCurrentTurn(t *testing.T) {
+	history := []types.Message{
+		{Role: "user", Content: "Check the report."},
+		{Role: "assistant", Content: "Checked."},
+		{Role: "user", Content: "Now send it."},
+	}
+	call := types.Message{Role: "assistant", ToolCalls: []types.ToolCall{{ID: "send"}}}
+	result := types.Message{Role: "tool", ToolCallID: "send", Content: "ok"}
+	for _, tc := range []struct {
+		name string
+		turn []types.Message
+		want string
+	}{
+		{"awaiting approval", []types.Message{call}, ""},
+		{"awaiting model", []types.Message{call, result}, ""},
+		{"current progress", []types.Message{{Role: "assistant", Content: "Preparing."}, call}, "Preparing."},
+		{"current answer", []types.Message{call, result, {Role: "assistant", Content: "Sent."}}, "Sent."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := json.Marshal(append(history, tc.turn...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			store := taskstate.NewMemoryStore()
+			h := &Handler{taskStore: store}
+			snapshot := types.TaskArtifact{ID: "convo-run", TaskID: "task", RunID: "run", Kind: "agent_conversation", Status: "ready", ContentText: string(data)}
+			if _, err := store.CreateArtifact(t.Context(), snapshot); err != nil {
+				t.Fatal(err)
+			}
+			if got := h.finalHecateAgentAnswer(t.Context(), "task", "run"); got != tc.want {
+				t.Fatalf("live answer = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestHecateAgentFinalAnswerFallsBackToSummaryArtifact(t *testing.T) {
 	store := taskstate.NewMemoryStore()
 	handler := &Handler{taskStore: store}
