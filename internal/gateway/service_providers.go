@@ -22,6 +22,11 @@ func (s *Service) AppModelCurrent(route types.AppActionRoute) bool {
 	if !ok || current.Identity != route.Instance || current.Provider == nil || current.Provider.Name() != route.Provider {
 		return false
 	}
+	if p, ok := current.Provider.(providers.CredentialReporter); ok {
+		if state := p.CredentialState(); state != providers.CredentialStateConfigured && state != providers.CredentialStateNotRequired {
+			return false
+		}
+	}
 	enabled, ok := current.Provider.(providers.Enabler)
 	return !ok || enabled.Enabled()
 }

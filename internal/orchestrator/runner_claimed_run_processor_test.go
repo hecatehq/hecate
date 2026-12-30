@@ -13,6 +13,7 @@ import (
 	"github.com/hecatehq/hecate/internal/profiler"
 	"github.com/hecatehq/hecate/internal/taskruncoord"
 	"github.com/hecatehq/hecate/internal/taskstate"
+	"github.com/hecatehq/hecate/internal/telemetry"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
@@ -55,6 +56,37 @@ func newClaimedRunProcessorTestRunner(store taskstate.Store, queue RunQueue) *Ru
 	}
 	attachTestQueueCoordinator(runner, queue)
 	return runner
+}
+
+func TestClaimedRunProcessor_InterruptedModelAfterAppAction(t *testing.T) {
+	for _, tool := range []string{"slack_post", "slack_history"} {
+		t.Run(tool, func(t *testing.T) {
+			ctx := t.Context()
+			store := taskstate.NewMemoryStore()
+			runner := newClaimedRunProcessorTestRunner(store, &recordingQueue{})
+			spec := appSpec(t)
+			spec.Task.Status, spec.Run.Status = "queued", "queued"
+			spec.Run.ModelCallInFlight = types.ModelDispatchFence{Index: 2, TraceID: "previous-worker"}
+			if _, err := store.CreateTask(ctx, spec.Task); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.CreateRun(ctx, spec.Run); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.AppendStep(ctx, types.TaskStep{ID: "action", TaskID: spec.Task.ID, RunID: spec.Run.ID,
+				ToolName: tool, Kind: "tool", Status: "completed", Result: telemetry.ResultSuccess}); err != nil {
+				t.Fatal(err)
+			}
+			runner.queueCoordinator.processQueuedRun(QueueClaim{ClaimID: "new-worker", Job: QueueJob{TaskID: spec.Task.ID, RunID: spec.Run.ID}})
+			got, ok, err := store.GetRun(ctx, spec.Task.ID, spec.Run.ID)
+			if err != nil || !ok || got.Status != "failed" || !strings.Contains(got.LastError, "model call 2 was interrupted") {
+				t.Fatalf("recovered status=%s error=%q found=%t err=%v", got.Status, got.LastError, ok, err)
+			}
+			if strings.Contains(got.LastError, "Do not repeat") != (tool == "slack_post") {
+				t.Fatalf("wrong guidance after %s: %q", tool, got.LastError)
+			}
+		})
+	}
 }
 
 func TestClaimedRunProcessor_StartsExecutesAndAcksQueuedRun(t *testing.T) {
