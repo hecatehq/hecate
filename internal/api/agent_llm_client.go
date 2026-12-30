@@ -13,6 +13,10 @@ type gatewayAgentLLMClient struct {
 	service *gateway.Service
 }
 
+func (c gatewayAgentLLMClient) AppModelCurrent(route types.AppActionRoute) bool {
+	return c.service.AppModelCurrent(route)
+}
+
 func (c gatewayAgentLLMClient) Chat(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
 	if c.service == nil {
 		return nil, fmt.Errorf("chat service is not configured")

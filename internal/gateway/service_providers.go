@@ -11,6 +11,21 @@ import (
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
+// AppModelCurrent only consults the live registry. An approval can outlive
+// the connection that proposed it, including on an environment-only restart.
+// The follow-up model call still goes through normal route admission.
+func (s *Service) AppModelCurrent(route types.AppActionRoute) bool {
+	if s == nil || s.providers == nil || !route.Valid() {
+		return false
+	}
+	current, ok := s.providers.GetInstance(route.Provider)
+	if !ok || current.Identity != route.Instance || current.Provider == nil || current.Provider.Name() != route.Provider {
+		return false
+	}
+	enabled, ok := current.Provider.(providers.Enabler)
+	return !ok || enabled.Enabled()
+}
+
 func (s *Service) ListModels(ctx context.Context) (*ModelsResult, error) {
 	return s.listModels(ctx, false)
 }

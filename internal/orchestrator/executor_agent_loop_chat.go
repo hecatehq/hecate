@@ -40,7 +40,7 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	if !spec.Run.DelegationProviderInstance.Valid() && !spec.Run.GoalProviderInstance.Valid() {
 		runState.fenceProviderBoundRequest(&req)
 	}
-	var appRoute types.AppReadRoute
+	var appRoute types.AppActionRoute
 	if err := bindAppModelCall(&spec, &req, conversation.privateAppRoute, &appRoute); err != nil {
 		failed, failureErr := e.failedFromError(spec, runState.Steps(), runState.Artifacts(), runState.NextStepIndex(), startedAt, err.Error())
 		return agentLoopModelCall{}, runState.attachAccounting(failed), failureErr
@@ -94,9 +94,9 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	assistantMsg = sanitizeBrowserInspectionToolCalls(assistantMsg)
 	assistantMsg = sanitizeBrowserFlowToolCalls(assistantMsg)
 	toolCallValidationErr := validateRunToolCallBatch(spec, assistantMsg.ToolCalls)
-	appRead := connectedAppReadRequested(assistantMsg.ToolCalls, spec.connectedAppGrants)
-	if appRead && !appRoute.Valid() && toolCallValidationErr == nil {
-		toolCallValidationErr = errors.New("cannot read an app without a verified model connection")
+	appRequested := connectedAppRequested(assistantMsg.ToolCalls, spec.connectedAppGrants)
+	if appRequested && !appRoute.Valid() && toolCallValidationErr == nil {
+		toolCallValidationErr = errors.New("cannot use an app without a verified model connection")
 	}
 	if toolCallValidationErr == nil {
 		emitAssistantMessageEvents(spec, modelCall, assistantMsg)
@@ -120,8 +120,8 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 
 	modelCallCost := runState.AccumulateCost(resp)
 	thinkingStep := buildThinkingStep(spec, runState.NextStepIndex(), modelCall, startedAt, thinkingMessage, resp, runState.CostSpent())
-	if appRead && toolCallValidationErr == nil {
-		thinkingStep.AppReadRoute = appRoute
+	if appRequested && toolCallValidationErr == nil {
+		thinkingStep.AppActionRoute = appRoute
 	}
 	if spec.Run.TeammateAttempt == types.TeammateAttemptFirst && resp.Usage.TotalTokens > 0 {
 		thinkingStep.TeammateTokens = int64(resp.Usage.TotalTokens)
@@ -344,6 +344,7 @@ func isModelLacksToolsError(err error) bool {
 // carries the error message as its output. Returns a "failed"
 // ExecutionResult ready for the runner.
 func (e *AgentLoopExecutor) failedFromError(spec ExecutionSpec, allSteps []types.TaskStep, allArtifacts []types.TaskArtifact, stepIndex int, startedAt time.Time, msg string) (*ExecutionResult, error) {
+	msg = appFailureMessage(spec, allSteps, msg)
 	step := types.TaskStep{
 		ID:         spec.NewID("step"),
 		TaskID:     spec.Task.ID,
