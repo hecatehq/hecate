@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -12,6 +13,46 @@ import (
 	"github.com/hecatehq/hecate/internal/agentadapters"
 	"github.com/hecatehq/hecate/pkg/types"
 )
+
+func TestWaitingApprovals_AppNameLocalOnly(t *testing.T) {
+	f := newApprovalsHTTPFixture(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	store := f.handler.taskStore
+	if _, err := store.CreateTask(ctx, types.Task{ID: "t", Status: "awaiting_approval", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateRun(ctx, types.TaskRun{ID: "r", TaskID: "t", Status: "awaiting_approval", Number: 1, StartedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateApproval(ctx, types.TaskApproval{ID: "a", TaskID: "t", RunID: "r", Status: "pending", Kind: "connected_app_read", ActionSummary: []string{"gmail_user_search", `{"query":"private-data"}`}, Reason: "private-data", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, addr              string
+		forwarded, remote, want bool
+	}{
+		{"local", "127.0.0.1:1000", false, false, true},
+		{"forwarded", "127.0.0.1:1000", true, false, false},
+		{"network", "192.0.2.1:1000", false, false, false},
+		{"remote mode", "127.0.0.1:1000", false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f.handler.config.Server.RemoteRuntimeMode = tc.remote
+			r := httptest.NewRequest(http.MethodGet, "/hecate/v1/approvals/pending", nil)
+			r.RemoteAddr = tc.addr
+			if tc.forwarded {
+				r.Header.Set("Forwarded", "")
+			}
+			w := httptest.NewRecorder()
+			f.handler.HandlePendingApprovals(w, r)
+			data := w.Body.Bytes()
+			if w.Code != http.StatusOK || bytes.Contains(data, []byte("private-data")) || bytes.Contains(data, []byte("action_summary")) || !bytes.Contains(data, []byte("connected_app_read")) || bytes.Contains(data, []byte(`"app_action":"gmail_user_search"`)) != tc.want {
+				t.Fatalf("unexpected response: %s", data)
+			}
+		})
+	}
+}
 
 func TestWaitingApprovals_Inbox(t *testing.T) {
 	f := newApprovalsHTTPFixture(t)
