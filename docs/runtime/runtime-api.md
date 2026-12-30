@@ -8226,6 +8226,15 @@ session until the new assistant reaches its terminal state. Reconnect with
 bounded backoff after an interrupted stream. Never repeat the message or
 approval to reconnect. A generic proxy `404` does not confirm deletion.
 
+After a gateway restart, a personal teammate's last active tools-on pair
+can still be linked to a durable Task Run. The session list, detail and
+stream reconcile this pair against its original run. Active statuses
+reflect saved progress. Once the run finishes, Hecate stores the reply,
+approval outcomes and turn count together. A concurrent reader cannot
+count the turn twice. No request is resubmitted. This requires the same
+teammate, session, turn, workspace, Task and Run. Already terminal turns,
+direct model calls, coding agents and project coordination are excluded.
+
 Clients should subscribe before sending a message so they can receive live
 updates. A client that loads or reconnects to an authoritatively busy External
 Agent session should subscribe again, apply the stream's initial full snapshot,

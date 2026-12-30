@@ -210,6 +210,9 @@ flowchart LR
     Session -->|shared origin| Family["One active turn across linked conversations"]
     Family --> Workspace
     Run -->|attempt metadata| History["Task state"]
+    Existing -->|active pair without a watcher| Recover["Verify owner and exact run"]
+    History -->|progress, approvals and result| Recover
+    Recover -->|commit a finished reply once| Session
     History -->|first attempts only| Outcomes["Scoped work history"]
     Composer["Operator · teammate composer"] -->|private request| Editor["Notebook editor"]
     Operator --> Editor

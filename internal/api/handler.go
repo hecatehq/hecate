@@ -706,7 +706,11 @@ func (h *Handler) reconcileAgentChatStore(ctx context.Context) {
 	if h.agentChat == nil {
 		return
 	}
-	count, err := chat.ReconcileInterruptedTurns(ctx, h.agentChat, time.Now().UTC())
+	count, err := chat.ReconcileInterruptedTurnsWithTasks(ctx, h.agentChat, time.Now().UTC(), func(session chat.Session) bool {
+		_, found, err := h.detachedTeammateRun(ctx, session)
+		// A temporary read error is not evidence that the Task was lost.
+		return found || err != nil
+	})
 	if err != nil {
 		telemetry.Warn(h.logger, ctx, "agent chat reconciliation failed", slog.Any("error", err))
 		return
