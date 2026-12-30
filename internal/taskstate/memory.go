@@ -119,14 +119,26 @@ func (s *MemoryStore) UpdateTask(_ context.Context, task types.Task) (types.Task
 }
 
 func (s *MemoryStore) DeleteTask(_ context.Context, id string) error {
+	return s.deleteTask(id, nil)
+}
+
+func (s *MemoryStore) DeleteTaskIfLatestRun(_ context.Context, id, latestRunID string) error {
+	return s.deleteTask(id, &latestRunID)
+}
+
+func (s *MemoryStore) deleteTask(id string, latestRunID *string) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return fmt.Errorf("task id is required")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.tasks[id]; !ok {
+	task, ok := s.tasks[id]
+	if !ok {
 		return fmt.Errorf("%w: %q", ErrTaskNotFound, id)
+	}
+	if latestRunID != nil && task.LatestRunID != *latestRunID {
+		return ErrLatestRunChanged
 	}
 	for _, run := range s.runs {
 		if run.TaskID == id && !types.IsTerminalTaskRunStatus(run.Status) {

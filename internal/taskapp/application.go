@@ -58,6 +58,7 @@ var (
 	ErrActiveRun                   = orchestrator.ErrActiveRun
 	ErrOtherActiveRun              = errors.New("task already has another active run")
 	ErrDeleteActiveRun             = errors.New("cannot delete a task with an active run; cancel it first")
+	ErrDeletePendingReply          = errors.New("open the teammate conversation and let the reply finish or stop it before deleting this task")
 	ErrRunNotRetryable             = errors.New("run is not retryable until it reaches a terminal state")
 	ErrRunNotResumable             = errors.New("run is not resumable")
 	ErrRunNotModelCallRetryable    = errors.New("run is not retryable from a model call (must be terminal)")
@@ -109,6 +110,7 @@ type Application struct {
 
 	managedRoot                  workspacecoord.ManagedRoot
 	beginScheduledResponsibility func(context.Context, string) (context.Context, func(), error)
+	pendingTeammateReply         func(context.Context, types.Task) (bool, error)
 }
 
 type Options struct {
@@ -125,6 +127,8 @@ type Options struct {
 	ManagedRoot workspacecoord.ManagedRoot
 	// Pins project and roster until a scheduled teammate Run is published.
 	BeginScheduledResponsibility func(context.Context, string) (context.Context, func(), error)
+	// Protect a personal conversation while it links or saves its result.
+	PendingTeammateReply func(context.Context, types.Task) (bool, error)
 }
 
 type CreateCommand struct {
@@ -235,6 +239,7 @@ func New(opts Options) *Application {
 
 		managedRoot:                  opts.ManagedRoot,
 		beginScheduledResponsibility: opts.BeginScheduledResponsibility,
+		pendingTeammateReply:         opts.PendingTeammateReply,
 	}
 	if app.originRunGate == nil {
 		app.originRunGate = taskruncoord.NewOriginGate()
@@ -592,14 +597,26 @@ func (app *Application) RequireRunner() error {
 }
 
 func (app *Application) DeleteTask(ctx context.Context, id string) error {
-	if app == nil || app.store == nil {
-		return ErrStoreNotConfigured
+	task, err := app.LoadTask(ctx, id)
+	if err != nil {
+		return err
 	}
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return Validation(ErrTaskIDRequired)
+	if task.OriginKind == "chat" && task.PersonalTeammateID != "" && task.ProjectID == "" && app.pendingTeammateReply != nil {
+		pending, checkErr := app.pendingTeammateReply(ctx, task)
+		if checkErr != nil {
+			return checkErr
+		}
+		if pending {
+			return ErrDeletePendingReply
+		}
+		// A continuation may have started and finished during the check.
+		err = app.store.DeleteTaskIfLatestRun(ctx, task.ID, task.LatestRunID)
+		if errors.Is(err, taskstate.ErrLatestRunChanged) {
+			return ErrDeletePendingReply
+		}
+	} else {
+		err = app.store.DeleteTask(ctx, task.ID)
 	}
-	err := app.store.DeleteTask(ctx, id)
 	if errors.Is(err, taskstate.ErrActiveRun) {
 		return ErrDeleteActiveRun
 	}

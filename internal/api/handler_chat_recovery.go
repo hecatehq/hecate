@@ -59,6 +59,23 @@ func (h *Handler) detachedTeammateRun(ctx context.Context, s chat.Session) (type
 	return run, true, nil
 }
 
+// Deleting the Task would also remove the only durable source of a
+// detached reply. Let the conversation commit it before allowing deletion.
+func (h *Handler) pendingTeammateReply(ctx context.Context, task types.Task) (bool, error) {
+	if h.agentChat == nil {
+		return false, errTeammateResult
+	}
+	if h.agentChatLive != nil && h.agentChatLive.hasTurn(task.OriginID) {
+		return true, nil
+	}
+	s, found, err := h.agentChat.Get(ctx, task.OriginID)
+	if err != nil {
+		return false, errTeammateResult
+	}
+	// Even a terminal Task can be waiting for its initial transcript link.
+	return found && s.Teammate != nil && s.Teammate.ID == task.PersonalTeammateID && chat.IsActiveWorkStatus(s.Status), nil
+}
+
 var errTeammateResult = errors.New("could not load the linked teammate task result")
 
 // A worker can finish after the gateway that started the turn exits.
@@ -90,6 +107,9 @@ func (h *Handler) restoreTeammateResult(ctx context.Context, s chat.Session) (ch
 		assistant := &s.Messages[len(s.Messages)-1]
 		s.Status = agentChatStatusFromTaskRun(run.Status)
 		assistant.Status = s.Status
+		if text, ok := hecateConversationAnswer(artifacts); ok {
+			assistant.Content = text
+		}
 		for _, activity := range activities {
 			assistant.Activities = mergeChatActivity(assistant.Activities, activity)
 		}
