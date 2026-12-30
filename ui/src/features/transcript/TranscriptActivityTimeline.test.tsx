@@ -779,6 +779,27 @@ describe("TranscriptActivityTimeline", () => {
 });
 
 describe("scoped agent cancellation", () => {
+  it("keeps background Stop available while the main turn awaits approval", () => {
+    render(
+      <TranscriptActivityTimeline
+        awaitingApproval
+        activities={[
+          {
+            type: "tool_call",
+            id: "tool:1",
+            title: "Inspect",
+            status: "running",
+            live: true,
+            cancel_token: "stop-1",
+          },
+        ]}
+        onCancelActivity={async () => {}}
+      />,
+    );
+    expect(screen.getByText(/background work/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Stop tool Inspect" })).toBeVisible();
+  });
+
   it("binds Stop to a live entity and keeps the signal separate from its outcome", async () => {
     const calls: string[][] = [];
     const user = userEvent.setup();

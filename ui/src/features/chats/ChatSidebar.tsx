@@ -183,7 +183,7 @@ export function ChatSidebar({
     last_model: s.agent_id && s.agent_id !== "hecate" ? s.status : s.model,
     agent_brand: sidebarSessionBrand(s),
     agent_label: sidebarSessionAgentLabel(s, agentAdapters, labelTeammate),
-    status_label: s.status,
+    status_label: s.status === "awaiting_approval" ? "Review needed" : s.status,
     created_at: s.created_at,
     updated_at: s.updated_at,
   }));

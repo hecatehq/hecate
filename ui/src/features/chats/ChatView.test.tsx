@@ -5736,6 +5736,29 @@ describe("ChatView input", () => {
       screen.getByText(/Live guidance is unavailable while approval is pending/),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Queue message" })).toBeInTheDocument();
+    expect(screen.getByText("New messages will queue.")).toBeVisible();
+  });
+
+  it("keeps a follow-up local during attachment approval", () => {
+    const { state, actions } = setup({
+      chatLoading: true,
+      chatAttachmentTurnDraftCount: 1,
+      message: "After review",
+      activeChatSession: {
+        id: "chat_1",
+        agent_id: "hecate",
+        status: "awaiting_approval",
+        execution_mode: "hecate_task",
+        task_id: "task_1",
+        latest_run_id: "run_1",
+        messages: [],
+      },
+    });
+    render(withRuntimeConsole(<ChatView />, { state, actions }));
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("After review");
+    expect(screen.getByText("New text stays in the composer until this turn ends.")).toBeVisible();
+    expect(screen.queryByText("New messages will queue.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Wait for attachment response" })).toBeDisabled();
   });
 
   it("locks provider and model while a task-backed Hecate Chat segment is active", () => {

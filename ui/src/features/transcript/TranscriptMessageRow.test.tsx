@@ -419,7 +419,45 @@ describe("TranscriptMessageRow", () => {
     expect(screen.getByRole("button", { name: "Open Trace req_1" })).toBeVisible();
   });
 
-  it.each(["running", "awaiting_approval", "failed", "cancelled"])(
+  it("shows a pending decision instead of a spinner and keeps diagnostics available", async () => {
+    const user = userEvent.setup();
+    const props = {
+      ...baseProps,
+      content: "",
+      taskLink: { label: "Run run_1", href: "/tasks?task=task_1&run=run_1" },
+      activities: [{ type: "task_run", title: "Backing task", status: "running" }],
+    };
+    const { rerender } = render(<TranscriptMessageRow {...props} badge="running" />);
+    expect(screen.getByText(/Waiting for agent output/)).toBeVisible();
+    rerender(<TranscriptMessageRow {...props} badge="awaiting_approval" />);
+    expect(screen.getByText("Waiting for approval")).toBeVisible();
+    expect(screen.queryByText(/Waiting for agent output|awaiting_approval|working/)).toBeNull();
+    expect(screen.getByText("Activity").closest("details")).not.toHaveAttribute("open");
+    const details = screen.getByText("Message details");
+    expect(details.closest("details")).not.toHaveAttribute("open");
+    await user.click(details);
+    expect(screen.getByRole("link", { name: "Open Run run_1" })).toBeVisible();
+    rerender(<TranscriptMessageRow {...props} badge="running" />);
+    expect(screen.getByText(/Waiting for agent output/)).toBeVisible();
+    expect(screen.getByText("working").closest("details")).toHaveAttribute("open");
+  });
+
+  it("retains the current text and focused run link when approval is requested", () => {
+    const props = {
+      ...baseProps,
+      taskLink: { label: "Run run_1", href: "/tasks?task=task_1&run=run_1" },
+    };
+    const { rerender } = render(<TranscriptMessageRow {...props} badge="running" />);
+    const link = screen.getByRole("link", { name: "Open Run run_1" });
+    link.focus();
+    rerender(<TranscriptMessageRow {...props} badge="awaiting_approval" />);
+    expect(link).toHaveFocus();
+    expect(link).toBeVisible();
+    expect(screen.getByText("hello")).toBeVisible();
+    expect(screen.getByText("Waiting for approval")).toBeVisible();
+  });
+
+  it.each(["running", "failed", "cancelled"])(
     "keeps %s replies and execution links in view",
     (status) => {
       render(
