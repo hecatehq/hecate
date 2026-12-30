@@ -121,6 +121,7 @@ import { useSettings } from "../settings";
 import { useUsage } from "../usage";
 import {
   externalAgentObserverFailureIsNonRetryable,
+  chatStreamConfirmsDeletion,
   hasLiveAgentActivity,
   externalAgentObserverRetryDelayMS,
   waitForExternalAgentObserverRetry,
@@ -325,7 +326,7 @@ function chatSessionIsBusy(session: ChatSessionRecord | null): boolean {
   );
 }
 
-function chatSessionIsTerminal(session: ChatSessionRecord | null): boolean {
+function chatSessionIsTerminal(session: { status?: string } | null): boolean {
   return (
     session?.status === "completed" ||
     session?.status === "failed" ||
@@ -2981,9 +2982,15 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
               confirmChatTurnServerCancellation(turnGeneration);
             }
             latestStreamSession = event.payload.data;
+            // A new user row can briefly carry the previous session's
+            // terminal status while the new assistant is being admitted.
+            const tail = event.payload.data.messages?.at(-1);
             if (
               streamObservedCurrentTurn &&
               messagePostStarted &&
+              tail?.role === "assistant" &&
+              !submittedTurnBaselineMessageIDs.has(tail.id) &&
+              chatSessionIsTerminal(tail) &&
               chatSessionIsTerminal(event.payload.data)
             ) {
               streamObservedTerminalSnapshot = true;
@@ -3024,7 +3031,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
           }
         }
       };
-      if (isExternalAgent) {
+      if (isExternalAgent || (!isDirectModelTurn && !goal)) {
         streamPromise = (async () => {
           let retryAttempt = 0;
           while (
@@ -3038,7 +3045,7 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
               await streamChatSession(sessionID, handleStreamEvent, streamSignal);
             } catch (streamError) {
               if (streamSignal.aborted || !submitRequestIsFresh()) return;
-              if (streamError instanceof ApiError && streamError.status === 404) {
+              if (chatStreamConfirmsDeletion(streamError)) {
                 invalidatePendingApprovals(sessionID);
                 if (!fenceDeletedChatSession(sessionID)) {
                   setChatErrorState(
@@ -3050,7 +3057,12 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
                 return;
               }
               if (externalAgentObserverFailureIsNonRetryable(streamError)) {
-                setChatErrorState(streamError, "Failed to follow the coding agent chat.");
+                setChatErrorState(
+                  streamError,
+                  isExternalAgent
+                    ? "Failed to follow the coding agent chat."
+                    : "Failed to follow the task. Refresh the conversation.",
+                );
                 return;
               }
               failureMessage =
@@ -4665,90 +4677,43 @@ export function useChatActions(params: UseChatActionsParams): ChatActionsReturn 
     }
     const cancellationEpoch = currentChatCancellationEpoch(taskSessionID);
     const status = decision.decision === "approve" ? "approved" : "rejected";
-    // Capture the pre-resolve session synchronously from closure so
-    // we can roll back if the API call fails. We can't capture inside
-    // the state updater function because React invokes it
-    // asynchronously (and may invoke it twice under StrictMode); by
-    // the time the catch branch runs, the closure variable would
-    // either still be null or hold the already-patched state. Same
-    // pattern as deleteProvider above.
-    //
-    // Optimistic-update-before-call means the banner row disappears
-    // the moment the operator clicks; before this, the row hung
-    // around for the full network round-trip (50–500 ms), which
-    // looked unresponsive on slow links and let an operator
-    // double-click a duplicate request through.
-    const snapshot: ChatSessionRecord | null =
-      activeChatSession && activeChatSession.task_id === taskID ? activeChatSession : null;
-    if (snapshot) {
-      setActiveChatSession((current) => {
-        if (!current || current.task_id !== taskID) return current;
-        return {
-          ...current,
-          messages: (current.messages ?? []).map((message) => ({
-            ...message,
-            activities: message.activities?.map((activity) => {
-              if (
-                activity.approval_id !== approvalID &&
-                activity.id !== `task:approval:${approvalID}`
-              )
-                return activity;
-              return { ...activity, status, needs_action: false };
-            }),
-          })),
-        };
-      });
+    // Hide the pending action immediately. Pair each optimistic object
+    // with its original, including rows without IDs. A stream update or
+    // refresh replaces the object and owns the decision from then on.
+    const patches = new Map<ChatActivityRecord, ChatActivityRecord>();
+    const originals = new Map<ChatActivityRecord, ChatActivityRecord>();
+    if (activeChatSession?.task_id === taskID) {
+      for (const message of activeChatSession.messages ?? []) {
+        for (const row of message.activities ?? []) {
+          if (row.approval_id !== approvalID && row.id !== `task:approval:${approvalID}`) continue;
+          const optimistic = { ...row, status, needs_action: false };
+          patches.set(row, optimistic);
+          originals.set(optimistic, row);
+        }
+      }
     }
-    // rollbackOptimisticApproval restores the specific approval
-    // activity from the pre-resolve snapshot, while leaving every
-    // other field of the active session untouched. Two concurrency
-    // hazards force this surgical shape rather than
-    // `setActiveChatSession(snapshot)`:
-    //
-    //   1. The operator may have navigated to a different session
-    //      while the request was in flight. The functional updater
-    //      bails when the active session id has changed.
-    //   2. A stream `session_update` or a refresh may have applied
-    //      newer messages/activities on top of the optimistic
-    //      state. Restoring only the specific approval activity
-    //      preserves them.
-    //
-    // Reused by both the generic-failure path AND the
-    // not-pending+refresh-failed path so both cases produce the
-    // same operator-visible state ("we're not sure what the
-    // server thinks; show the row as still pending so the
-    // operator can retry") instead of leaving a possibly-wrong
-    // optimistic decision on screen.
-    const rollbackOptimisticApproval = () => {
-      if (!snapshot) return;
-      const snapshotForRollback = snapshot;
-      // Predicate matches the activity by approval_id (or the
-      // projected `task:approval:<id>` id). Using the SAME
-      // predicate on both sides matters because Activity.id is
-      // optional — matching by id alone could (a) fail to restore
-      // when the current row has no id and (b) wrongly match the
-      // first id-less row if both sides have undefined ids.
-      const matchesTargetApproval = (activity: ChatActivityRecord) =>
-        activity.approval_id === approvalID || activity.id === `task:approval:${approvalID}`;
+    const replaceActivities = (changes: ReadonlyMap<ChatActivityRecord, ChatActivityRecord>) => {
+      if (!changes.size) return;
       setActiveChatSession((current) => {
-        if (!current || current.id !== snapshotForRollback.id) return current;
+        if (
+          !current ||
+          current.id !== taskSessionID ||
+          current.task_id !== taskID ||
+          chatSessionIsTerminal(current)
+        )
+          return current;
         return {
           ...current,
-          messages: (current.messages ?? []).map((message) => {
-            const originalMessage = snapshotForRollback.messages?.find((m) => m.id === message.id);
-            if (!originalMessage) return message;
-            return {
-              ...message,
-              activities: message.activities?.map((activity) => {
-                if (!matchesTargetApproval(activity)) return activity;
-                const originalActivity = originalMessage.activities?.find(matchesTargetApproval);
-                return originalActivity ?? activity;
-              }),
-            };
-          }),
+          messages: current.messages?.map((message) =>
+            message.activities?.some((row) => changes.has(row))
+              ? { ...message, activities: message.activities.map((row) => changes.get(row) ?? row) }
+              : message,
+          ),
         };
       });
     };
+    replaceActivities(patches);
+    const rollbackOptimisticApproval = () => replaceActivities(originals);
 
     try {
       await resolveTaskApprovalRequest(taskID, approvalID, decision);

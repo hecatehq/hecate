@@ -1123,6 +1123,12 @@ func (h *Handler) waitForHecateAgentRun(ctx context.Context, taskID, runID, sess
 					chatcontext.TaskRunRefs(taskID, run.ID, ""),
 				))
 				message.Status = agentChatStatusFromTaskRun(run.Status)
+				if types.IsTerminalTaskRunStatus(run.Status) {
+					// The backing run is done, but the reply, error and timing
+					// still belong to finishHecateAgentMessage. A terminal
+					// snapshot here would close a reconnecting reader's stream.
+					message.Status = "running"
+				}
 				message.Context.DelegationRequested = run.DelegationRequest.TeammateID != ""
 				updateLessonDelivery(&message.Context, run)
 				if liveContent != "" {
@@ -1318,7 +1324,21 @@ func fencedCommandOutput(label, content string) string {
 }
 
 func (h *Handler) finishHecateAgentMessage(ctx context.Context, sessionID, messageID, status, output, errorText string, startedAt, completedAt time.Time, run *types.TaskRun, timing chat.Timing) (chat.Session, error) {
+	// Stop can interrupt a poll even after it reads the cancelled run.
+	// Reconcile the durable approval outcomes before closing the stream.
+	// A watcher timeout alone does not resolve a Task's approvals.
+	var settled []chat.Activity
+	if status == "cancelled" && run != nil && h.taskStore != nil {
+		state, err := newTaskRunStreamProjector(h.taskStore).liveState(ctx, run.TaskID, run.ID)
+		if err == nil && state.Run.Status == "cancelled" {
+			settled = agentChatActivitiesFromTaskActivity(state.Activity)
+			settled = append(settled, newHecateAgentRunActivity(run.TaskID, run.ID, state.Run.Status))
+		}
+	}
 	return h.agentChat.UpdateMessage(ctx, sessionID, messageID, func(message *chat.Message) {
+		for _, activity := range settled {
+			message.Activities = mergeChatActivity(message.Activities, activity)
+		}
 		message.Status = agentChatStatusFromTaskRun(status)
 		message.Content = output
 		message.Error = errorText

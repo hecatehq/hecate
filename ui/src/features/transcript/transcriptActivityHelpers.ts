@@ -686,6 +686,8 @@ function approvalActivityTitle(activity: ChatActivityRecord): string {
     case "rejected":
     case "denied":
       return "Approval rejected";
+    case "cancelled":
+      return "Approval cancelled";
     default:
       return activity.title;
   }

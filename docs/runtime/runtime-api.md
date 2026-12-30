@@ -8215,6 +8215,17 @@ goal or delegation changed during a read. If so, they reload the session
 before reporting the result. A `done` event reflects the end of the enclosing
 turn, including its final checkpoint.
 
+When reopening an active Hecate tools-on turn, subscribe as soon as the
+running `hecate_task` assistant appears, even before the Task and Run IDs
+are assigned. The first read after an approval can still show the previous
+state. The backing run can finish before the assistant's reply is ready.
+While a watcher is live, a successful Stop acknowledges cancellation with
+`202` and the session can still show work in progress. A new user message
+can also appear before the previous session status changes. Follow the
+session until the new assistant reaches its terminal state. Reconnect with
+bounded backoff after an interrupted stream. Never repeat the message or
+approval to reconnect. A generic proxy `404` does not confirm deletion.
+
 Clients should subscribe before sending a message so they can receive live
 updates. A client that loads or reconnects to an authoritatively busy External
 Agent session should subscribe again, apply the stream's initial full snapshot,

@@ -618,6 +618,87 @@ func TestCancelHecateChatTaskRunFindsUnlinkedOriginTask(t *testing.T) {
 	}
 }
 
+func TestHecateChatCancelLeavesFinalSnapshotToLiveWatcher(t *testing.T) {
+	h := newTestAPIHandlerWithSettings(quietLogger(), nil, config.Config{}, controlplane.NewMemoryStore())
+	server := NewServer(quietLogger(), h)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	const sessionID = "chat_watcher_cancel"
+	task, err := h.taskStore.CreateTask(ctx, types.Task{
+		ID: "task_cancel", Title: "Cancel", OriginKind: "chat", OriginID: sessionID,
+		LatestRunID: "run_cancel", Status: "awaiting_approval", CreatedAt: now, UpdatedAt: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	paused, err := h.taskStore.CreateRun(ctx, types.TaskRun{
+		ID: task.LatestRunID, TaskID: task.ID, Status: "awaiting_approval", StartedAt: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.taskStore.CreateApproval(ctx, types.TaskApproval{
+		ID: "check", TaskID: task.ID, RunID: paused.ID, Status: "pending", Kind: "shell", CreatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.agentChat.Create(ctx, chat.Session{
+		ID: sessionID, AgentID: chat.DefaultAgentID, Workspace: t.TempDir(), Status: "awaiting_approval",
+		TaskID: task.ID, LatestRunID: task.LatestRunID, CreatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.agentChat.AppendMessage(ctx, sessionID, chat.Message{
+		ID: "assistant", Role: "assistant", Status: "awaiting_approval", ExecutionMode: chat.ExecutionModeHecateTask,
+		TaskID: task.ID, RunID: task.LatestRunID, CreatedAt: now,
+		Activities: []chat.Activity{
+			{ID: "task:approval:check", Type: "approval", ApprovalID: "check", Status: "pending", NeedsAction: true},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Stop in one tab while another tab is following the assistant. Hold
+	// the watcher here so the terminal assistant cannot win by timing.
+	watcher, cancel := context.WithCancel(ctx)
+	defer cancel()
+	lease := h.agentChatLive.snapshotLifecycle(sessionID)
+	defer lease.release()
+	if got := h.agentChatLive.registerTurn(lease, cancel); got != agentChatTurnAccepted {
+		t.Fatalf("registerTurn = %v", got)
+	}
+	defer h.agentChatLive.clearTurn(sessionID)
+	response := performRequest(t, server, http.MethodPost, "/hecate/v1/chat/sessions/"+sessionID+"/cancel", "{}")
+	if response.Code != http.StatusAccepted || watcher.Err() == nil {
+		t.Fatalf("cancel status = %d, watcher err = %v", response.Code, watcher.Err())
+	}
+	run, found, err := h.taskStore.GetRun(ctx, task.ID, task.LatestRunID)
+	if err != nil || !found || run.Status != "cancelled" {
+		t.Fatalf("backing run = %q, found = %t, err = %v", run.Status, found, err)
+	}
+	session, found, err := h.agentChat.Get(ctx, sessionID)
+	if err != nil || !found || session.Status != "awaiting_approval" {
+		t.Fatalf("unfinished assistant session = %q, found = %t, err = %v", session.Status, found, err)
+	}
+	// Stop can interrupt a poll either before reading the cancelled
+	// run or after that read but before writing its approval activities.
+	for _, observed := range []types.TaskRun{paused, run} {
+		t.Run(observed.Status, func(t *testing.T) {
+			watcher := &Handler{agentChat: chat.NewMemoryStore(), taskStore: h.taskStore}
+			if _, err := watcher.agentChat.Create(ctx, session); err != nil {
+				t.Fatal(err)
+			}
+			final, err := watcher.finishHecateAgentMessage(ctx, sessionID, "assistant", "cancelled",
+				"Stopped", "cancelled", now, run.FinishedAt, &observed, chat.Timing{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if approval := final.Messages[0].Activities[0]; approval.NeedsAction || approval.Status != "cancelled" {
+				t.Fatalf("cancelled assistant still offers approval: %+v", approval)
+			}
+		})
+	}
+}
+
 func TestCancelUnlinkedHecateTaskRunReportsUnconfirmedCancellation(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	baseStore := taskstate.NewMemoryStore()
@@ -1695,6 +1776,29 @@ func TestHecateAgentChatPublishesLiveAssistantContent(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("waitForHecateAgentRun did not finish after run completion")
+	}
+	// A browser may reconnect between task completion and the watcher's
+	// final reply. Both the live event and the durable GET must keep it
+	// subscribed until the final content and timing have been committed.
+	pending := awaitAgentChatLiveSession(t, updates, 2*time.Second, func(item ChatSessionItem) bool {
+		for _, activity := range item.Messages[0].Activities {
+			if activity.Type == "task_run" && activity.Status == "completed" {
+				return true
+			}
+		}
+		return false
+	})
+	if pending.Status != "running" || pending.Messages[0].Status != "running" {
+		t.Fatalf("premature terminal event: session=%s message=%s", pending.Status, pending.Messages[0].Status)
+	}
+	reopened, found, err := chatStore.Get(ctx, session.ID)
+	if err != nil || !found || reopened.Status != "running" || !reopened.Messages[0].CompletedAt.IsZero() {
+		t.Fatalf("unfinished assistant session = %q, found = %t, err = %v", reopened.Status, found, err)
+	}
+	final, err := handler.finishHecateAgentMessage(ctx, session.ID, "msg_assistant", "completed",
+		"Final reply", "", now, run.FinishedAt, &run, chat.Timing{})
+	if err != nil || final.Status != "completed" || final.Messages[0].Content != "Final reply" || final.Messages[0].CompletedAt.IsZero() {
+		t.Fatalf("final assistant did not settle with its result: status=%q err=%v", final.Status, err)
 	}
 }
 

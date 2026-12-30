@@ -529,6 +529,166 @@ describe("RootEffects", () => {
     );
   });
 
+  it.each(["pending approval", "workspace setup"])(
+    "follows a reopened native task from %s without replaying the turn",
+    async (phase) => {
+      const pending: ChatSessionRecord = {
+        id: "native",
+        title: "Test a change",
+        agent_id: "hecate",
+        workspace: "/workspace",
+        task_id: "task",
+        latest_run_id: "run",
+        status: "awaiting_approval",
+        messages: [
+          {
+            id: "turn",
+            role: "assistant",
+            content: "Waiting",
+            turn_kind: "hecate_task",
+            status: "awaiting_approval",
+            task_id: "task",
+            run_id: "run",
+          },
+        ],
+      };
+      let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
+      let signal: AbortSignal | undefined;
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith("/chat/sessions/native/stream")) {
+          signal = init?.signal ?? undefined;
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                stream = controller;
+                controller.enqueue(
+                  chatSSEFrame("snapshot", { object: "chat_session", data: pending }),
+                );
+                signal?.addEventListener("abort", () => controller.close(), { once: true });
+              },
+            }),
+            { headers: { "Content-Type": "text/event-stream" } },
+          );
+        }
+        return Response.json({ object: "chat_approvals", data: [] });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      render(
+        withRuntimeConsole(
+          <>
+            <RootEffects />
+            <ExternalSessionObserverStatus />
+          </>,
+          {
+            state: createRuntimeConsoleFixture({
+              activeChatSessionID: pending.id,
+              activeChatSession:
+                phase === "workspace setup"
+                  ? {
+                      ...pending,
+                      status: "running",
+                      task_id: undefined,
+                      latest_run_id: undefined,
+                      messages: [
+                        {
+                          id: "turn",
+                          role: "assistant",
+                          content: "",
+                          turn_kind: "hecate_task",
+                          tools_enabled: true,
+                          status: "running",
+                        },
+                      ],
+                    }
+                  : pending,
+              chatTarget: "agent",
+            }),
+            actions: {
+              ...createRuntimeConsoleActions(),
+              loadDashboard: vi.fn(async () => undefined),
+              loadProjects: vi.fn(async () => ({ status: "applied" as const })),
+            },
+          },
+        ),
+      );
+      await waitFor(() => expect(stream).toBeDefined());
+      const update = (status: string, content: string): ChatSessionRecord => ({
+        ...pending,
+        status,
+        messages: pending.messages?.map((row) => ({ ...row, status, content })),
+      });
+      act(() => {
+        stream?.enqueue(chatSessionSSEFrame(update("running", "Continuing")));
+      });
+      await waitFor(() =>
+        expect(screen.getByLabelText("Observed session")).toHaveTextContent("running:Continuing"),
+      );
+      act(() => {
+        stream?.enqueue(
+          chatSSEFrame("done", { object: "chat_session", data: update("completed", "Finished") }),
+        );
+      });
+      await waitFor(() =>
+        expect(screen.getByLabelText("Observed session")).toHaveTextContent("completed:Finished"),
+      );
+      await waitFor(() => expect(signal?.aborted).toBe(true));
+      expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/stream"))).toHaveLength(
+        1,
+      );
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+    },
+  );
+
+  it.each(["local submit", "direct model", "past task", "user message alone"])(
+    "does not observe a %s as a reopened native task",
+    async (kind) => {
+      const submitting = kind === "local submit";
+      const fetchMock = vi.fn(async () => Response.json({ object: "chat_approvals", data: [] }));
+      vi.stubGlobal("fetch", fetchMock);
+      const actions = {
+        ...createRuntimeConsoleActions(),
+        loadDashboard: vi.fn(async () => undefined),
+        loadProjects: vi.fn(async () => ({ status: "applied" as const })),
+      };
+      render(
+        withRuntimeConsole(<RootEffects />, {
+          state: createRuntimeConsoleFixture({
+            activeChatSessionID: "native",
+            activeChatSession: {
+              id: "native",
+              title: "Example",
+              workspace: "/workspace",
+              agent_id: "hecate",
+              status: kind === "past task" ? "completed" : "running",
+              task_id: kind === "user message alone" ? undefined : "task",
+              latest_run_id: kind === "user message alone" ? undefined : "run",
+              messages: [
+                {
+                  id: "a",
+                  role: kind === "user message alone" ? "user" : "assistant",
+                  tools_enabled: true,
+                  content: "",
+                  turn_kind: kind === "direct model" ? "direct_model" : "hecate_task",
+                  status: "running",
+                },
+              ],
+            },
+            chatTarget: "agent",
+            chatTurnActive: submitting,
+            chatTurnSessionID: submitting ? "native" : "",
+            chatTurnKind: submitting ? "hecate_task" : "",
+          }),
+          actions,
+        }),
+      );
+      await waitFor(() => expect(actions.loadDashboard).toHaveBeenCalled());
+      expect(fetchMock).not.toHaveBeenCalledWith(
+        expect.stringContaining("/stream"),
+        expect.anything(),
+      );
+    },
+  );
+
   it("follows a selected busy external session through snapshots and approval events", async () => {
     let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
     let streamSignal: AbortSignal | null = null;
@@ -1203,6 +1363,48 @@ describe("RootEffects", () => {
     );
     await new Promise((resolve) => window.setTimeout(resolve, 350));
     expect(streamRequests).toBe(1);
+  });
+
+  it("keeps a reopened native task and its queue when a proxy returns a stream 404", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).endsWith("/stream")
+          ? new Response("No proxy route", { status: 404 })
+          : Response.json({ object: "chat_approvals", data: [] }),
+      ),
+    );
+    const session = {
+      ...externalSession("running", "Hydrated"),
+      agent_id: "hecate",
+      task_id: "task",
+      latest_run_id: "run",
+    };
+    render(
+      withRuntimeConsole(
+        <>
+          <RootEffects />
+          <ExternalSessionObserverStatus />
+        </>,
+        {
+          state: createRuntimeConsoleFixture({
+            activeChatSessionID: session.id,
+            activeChatSession: session,
+            chatSessions: [{ ...session, message_count: 1 }],
+            chatTarget: "agent",
+          }),
+          actions: {
+            ...createRuntimeConsoleActions(),
+            loadDashboard: vi.fn(async () => undefined),
+            loadProjects: vi.fn(async () => ({ status: "applied" as const })),
+          },
+        },
+      ),
+    );
+    await waitFor(() => expect(screen.getByLabelText("Observed error")).toHaveTextContent("404"));
+    expect(screen.getByLabelText("Observed session")).toHaveTextContent("running:Hydrated");
+    expect(screen.getByLabelText("Observed session list")).toHaveTextContent(session.id);
+    expect(screen.getByLabelText("Observed deletion")).toHaveTextContent("present");
   });
 
   it("fences a selected External Agent chat when its observer receives 404", async () => {
