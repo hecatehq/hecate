@@ -456,7 +456,7 @@ as a reason to reject these requests, including blank values.
 
 ### Connected app accounts
 
-The runtime stores [app accounts](../runtime/runtime-api.md#app-accounts-and-permissions) separately from
+The runtime stores [app accounts](connected-apps.md) separately from
 teammate profiles. App credentials and profile permissions are encrypted
 with the same control-plane key as provider credentials. Each encrypted
 record is bound to the namespace, purpose, owner, app and record version.
@@ -984,7 +984,7 @@ changed while keeping the old database, existing encrypted credentials cannot be
 decrypted. Changing `HECATE_CONTROL_PLANE_SECRET_KEY` has the same effect
 unless you also rekey the encrypted rows. Restore the original key if
 possible. Otherwise, re-enter provider, MCP and app credentials. For each
-app reporting `reset_required`, [clear its saved permissions](../runtime/runtime-api.md#app-accounts-and-permissions)
+app reporting `reset_required`, [clear its saved permissions](connected-apps.md)
 with all three flags off, then grant the intended permissions again.
 
 ### Key storage roadmap
