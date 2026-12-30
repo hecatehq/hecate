@@ -16,6 +16,124 @@ const settings = {
   teammates: [athena],
 };
 
+test("phone separates Slack bot credentials by teammate and asks before disconnecting", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const gateway = await mockGatewayAPIs(page, {
+    ...settings,
+    projects: [],
+    existingChat: legacyChat({
+      id: "work",
+      title: "Review",
+      teammate: athena,
+      workspace: "",
+      workspace_mode: "persistent",
+    }),
+  });
+  let connected = false;
+  let granted = false;
+  const writes: unknown[] = [];
+  const ids = ["gmail", "calendar", "slack"];
+  await page.route("**/settings/app-accounts/**", (route) => {
+    const request = route.request();
+    const owner = new URL(request.url()).pathname.split("/")[5];
+    if (request.method() === "PUT") {
+      expect(request.url()).toContain("/app-accounts/tm_a/slack");
+      writes.push(request.postDataJSON());
+      connected = true;
+    }
+    return route.fulfill({
+      json: {
+        object: "app_accounts",
+        data: {
+          owner_id: owner,
+          apps: ids.map((id) => {
+            const configured = id === "slack" && owner === athena.id && connected;
+            return { id, configured, revision: configured ? "credential1" : "" };
+          }),
+        },
+      },
+    });
+  });
+  await page.route("**/teammates/*/apps**", (route) => {
+    const request = route.request();
+    const teammate = new URL(request.url()).pathname.split("/")[4];
+    if (request.method() === "PUT") {
+      expect(request.url()).toContain("/teammates/tm_a/apps/slack");
+      writes.push(request.postDataJSON());
+      granted = true;
+    }
+    return route.fulfill({
+      json: {
+        object: "teammate_apps",
+        data: {
+          teammate_id: teammate,
+          apps: ids.map((id) => {
+            const configured = id === "slack" && teammate === athena.id && connected;
+            return {
+              id,
+              configured,
+              revision: granted ? "next" : "initial",
+              personal_configured: false,
+              read: false,
+              write: granted && configured,
+              read_as_me: false,
+            };
+          }),
+        },
+      },
+    });
+  });
+  await page.goto("/teammates");
+  const profile = page.getByRole("dialog");
+  const appAccess = profile.getByRole("button", { name: "App access" });
+  const slack = profile.getByRole("button", { name: "Slack" });
+  await page.getByRole("button", { name: "Profile for Athena" }).click();
+  await appAccess.click();
+  await slack.click();
+  await profile.getByRole("button", { name: "Add Slack bot" }).click();
+  const token = profile.getByLabel("Slack bot token");
+  await token.fill("xoxb-fixture");
+  expect(await profile.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(await token.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThan(320);
+  await profile.getByRole("button", { name: "Save account" }).click();
+  await expect(
+    profile.getByRole("status").filter({ hasText: "Slack account saved." }),
+  ).toBeVisible();
+  await expect(slack).toBeFocused();
+  await expect(slack).toHaveAccessibleDescription(
+    "Off Slack account saved. Access starts off. Choose permissions below.",
+  );
+  await expect(profile.getByRole("button", { name: /Add my account/ })).toBeEnabled();
+  await expect(profile.getByRole("checkbox", { name: /Post as this bot/ })).not.toBeChecked();
+  await profile.getByRole("checkbox", { name: /Post as this bot/ }).check();
+  expect(await profile.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await profile.getByRole("button", { name: "Save access" }).click();
+  await expect(slack).toHaveAccessibleDescription("Write");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Profile for Hecate" }).click();
+  await appAccess.click();
+  await expect(slack).toHaveAccessibleDescription("Set up");
+  await page.keyboard.press("Escape");
+  await page.goto("/settings");
+  const accounts = page.getByRole("region", { name: "App accounts" });
+  await accounts.getByRole("button", { name: "Manage accounts" }).click();
+  await accounts.getByRole("combobox", { name: "Account owner" }).selectOption(athena.id);
+  const bot = accounts.getByRole("button", { name: "Slack" });
+  await expect(bot).toHaveAccessibleDescription("Saved");
+  await bot.click();
+  await accounts.getByRole("button", { name: "Disconnect" }).click();
+  await expect(accounts.getByText(/This teammate loses access/)).toBeVisible();
+  await accounts.getByRole("button", { name: "Cancel" }).click();
+  expect(writes).toEqual([
+    { revision: "", credentials: { access_token: "xoxb-fixture" } },
+    { revision: "initial", read: false, write: true, read_as_me: false },
+  ]);
+  expect(gateway.chatMessagePayloads).toEqual([]);
+});
+
 test("phone reviews an entire Slack post from the bot before an explicit decision", async ({
   page,
 }) => {

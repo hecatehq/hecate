@@ -3946,8 +3946,8 @@ candidate returns `409 conflict`.
 These endpoints require a local runtime and a loopback client without
 forwarding headers. The settings handlers set
 `Cache-Control: private, no-store` on their responses.
-See [account security](../operator/security.md#connected-app-accounts)
-for local storage and revocation.
+The [operator guide](../operator/connected-apps.md) covers setup, scopes
+and the distinction between an operator's account and a teammate's.
 
 | Method and path                                         | Response object | Effect                                   |
 | ------------------------------------------------------- | --------------- | ---------------------------------------- |

@@ -108,6 +108,12 @@ You can also use a saved profile or set one up later.
   <img src="docs/screenshots/teammate-create.png" width="245" alt="Creating a release reviewer with instructions, a local model and read-only permissions">
 </p>
 
+In a personal conversation, a teammate can
+[use Slack, Gmail or Google Calendar](docs/operator/connected-apps.md).
+Add its account in **App access**. You decide whether it can read, send
+or create events. Every outgoing action and every read of your own account
+needs your approval.
+
 For shared work, add teammates to
 a [project roster](docs/operator/projects.md#teammates-and-project-rosters).
 Choose a member when starting a project conversation. You can then
