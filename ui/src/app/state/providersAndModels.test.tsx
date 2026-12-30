@@ -1145,6 +1145,7 @@ describe("verifyModelToolSupport", () => {
         models: "model catalog unavailable",
       }),
     );
+    expect(result.current.state.modelCatalogLoading).toBe(false);
     expect(result.current.state.models[0]?.metadata?.capabilities).toMatchObject({
       tool_calling: "basic",
       tool_verification: { status: "supported" },
@@ -1317,6 +1318,7 @@ describe("verifyModelToolSupport", () => {
       });
       await olderRefresh;
     });
+    expect(result.current.state.modelCatalogLoading).toBe(true);
     expect(result.current.state.models[0]?.metadata?.capabilities?.tool_calling).toBe("unknown");
 
     await act(async () => {
@@ -1339,6 +1341,7 @@ describe("verifyModelToolSupport", () => {
       });
       await newerRefresh;
     });
+    expect(result.current.state.modelCatalogLoading).toBe(false);
     expect(result.current.state.models[0]?.metadata?.capabilities).toMatchObject({
       tool_calling: "basic",
       tool_verification: { status: "supported" },

@@ -65,6 +65,7 @@ export type ProvidersAndModelsState = {
    */
   providerPresetsLoaded: boolean;
   models: ModelResponse["data"];
+  modelCatalogLoading: boolean;
   agentAdapters: AgentAdapterRecord[];
   agentCatalogFailed: boolean;
   agentAdapterApprovalMode: string;
@@ -137,6 +138,7 @@ type Action =
   | { type: "providerPresets/set"; next: SetStateAction<ProviderPresetRecord[]> }
   | { type: "providerPresetsLoaded/mark" }
   | { type: "models/set"; next: SetStateAction<ModelResponse["data"]> }
+  | { type: "models/loading"; loading: boolean }
   | { type: "agentAdapters/set"; next: SetStateAction<AgentAdapterRecord[]> }
   | { type: "agentAdapters/catalogFailed" }
   | { type: "agentAdapters/catalogSet"; next: AgentAdapterRecord[] }
@@ -160,6 +162,7 @@ const initialState: ProvidersAndModelsState = {
   providerPresets: [],
   providerPresetsLoaded: false,
   models: [],
+  modelCatalogLoading: false,
   agentAdapters: [],
   agentCatalogFailed: false,
   agentAdapterApprovalMode: "",
@@ -242,7 +245,11 @@ function reducer(state: ProvidersAndModelsState, action: Action): ProvidersAndMo
     case "providerPresetsLoaded/mark":
       return state.providerPresetsLoaded ? state : { ...state, providerPresetsLoaded: true };
     case "models/set":
-      return { ...state, models: resolve(state.models, action.next) };
+      return { ...state, models: resolve(state.models, action.next), modelCatalogLoading: false };
+    case "models/loading":
+      return state.modelCatalogLoading === action.loading
+        ? state
+        : { ...state, modelCatalogLoading: action.loading };
     case "agentAdapters/set":
       return { ...state, agentAdapters: resolve(state.agentAdapters, action.next) };
     case "agentAdapters/catalogFailed":
@@ -384,14 +391,18 @@ export function ProvidersAndModelsProvider({
   const loadModelCatalog = useCallback<typeof getModels>(async (options) => {
     const modelsMutationRevisionAtStart = modelsMutationRevisionRef.current;
     const refreshID = ++latestModelsRefreshRef.current;
-    const response = await getModels(options);
-    if (
+    const current = () =>
       modelsMutationRevisionRef.current === modelsMutationRevisionAtStart &&
-      latestModelsRefreshRef.current === refreshID
-    ) {
-      dispatch({ type: "models/set", next: response.data ?? [] });
+      latestModelsRefreshRef.current === refreshID;
+    dispatch({ type: "models/loading", loading: true });
+    try {
+      const response = await getModels(options);
+      if (current()) dispatch({ type: "models/set", next: response.data ?? [] });
+      return response;
+    } catch (error) {
+      if (current()) dispatch({ type: "models/loading", loading: false });
+      throw error;
     }
-    return response;
   }, []);
   const setAgentAdapters = useCallback((next: SetStateAction<AgentAdapterRecord[]>) => {
     // This low-level projection setter exists for test fixtures and explicit
