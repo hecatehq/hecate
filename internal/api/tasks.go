@@ -73,8 +73,9 @@ type TaskLifecycleRequest struct {
 }
 
 type ResolveTaskApprovalRequest struct {
-	Decision string `json:"decision"`
-	Note     string `json:"note"`
+	ReviewedAction []string `json:"reviewed_action,omitempty"`
+	Decision       string   `json:"decision"`
+	Note           string   `json:"note"`
 }
 
 type RetryTaskRunRequest struct {

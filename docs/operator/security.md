@@ -456,19 +456,27 @@ as a reason to reject these requests, including blank values.
 
 ### Connected app accounts
 
-The runtime stores [app accounts](../runtime/runtime-api.md#app-accounts-and-permissions)
-separately from teammate profiles. App credentials and profile permissions
-are encrypted with the same control-plane key as provider credentials.
-Each encrypted record is bound to the namespace, purpose, owner, app and
-record version. The local settings API accepts secrets on write and
-returns status only. It rejects forwarded requests. Treat access to the
-runtime, data directory and bootstrap key as privileged. Encryption does
-not protect against a process with access to both the database and that key.
+The runtime stores [app accounts](../runtime/runtime-api.md#app-accounts-and-permissions) separately from
+teammate profiles. App credentials and profile permissions are encrypted
+with the same control-plane key as provider credentials. Each encrypted
+record is bound to the namespace, purpose, owner, app and record version.
+The local settings API accepts secrets on write and returns status only.
+It rejects forwarded requests. Treat access to the runtime, data directory
+and bootstrap key as privileged. Encryption does not protect against a
+process with access to both the database and that key.
 
-Connecting an account grants no permissions. Replacing or disconnecting an
-account invalidates grants tied to that credential. Deleting a teammate
-removes its own credentials and permissions. Provider-side revocation is
-separate.
+Each operation uses one account. Operator credentials are read-only in
+these tools. Personal reads and teammate writes require an exact local
+decision. The runtime checks the active grant before each app request
+and never falls back to a different identity. Replacing or disconnecting an account
+invalidates grants tied to that credential. Deleting a teammate removes
+its own credentials and permissions. Provider-side revocation is separate.
+
+The model can see bounded mail, messages and events. Treat all returned
+text as untrusted. Avoid broad tool access and review what the model
+proposes to disclose. Review records, generated answers and later tool
+arguments may contain private content. A credential in a message, shell
+command or other ordinary field is outside the account store's protections.
 
 Hecate stores local configuration and operational state on disk.
 

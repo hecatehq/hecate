@@ -14,6 +14,7 @@ type agentLoopConversation struct {
 	artifactID           string
 	messages             []types.Message
 	deferredContinuation *types.Message
+	privateAppRoute      types.AppReadRoute
 }
 
 func newAgentLoopConversation(spec ExecutionSpec) agentLoopConversation {
@@ -43,6 +44,13 @@ func (c *agentLoopConversation) AppendToolResult(toolCallID, text string, toolEr
 		Content:    text,
 		ToolCallID: toolCallID,
 		ToolError:  toolError,
+	})
+}
+
+func (c *agentLoopConversation) appendPrivateAppResult(toolCallID, text string, route types.AppReadRoute) {
+	c.privateAppRoute = route
+	c.messages = append(c.messages, types.Message{
+		Role: "tool", ToolCallID: toolCallID, Content: text, PrivateAppResult: true,
 	})
 }
 
@@ -343,6 +351,11 @@ func conversationMessagesForArtifact(messages []types.Message) []types.Message {
 	result := make([]types.Message, len(messages))
 	for i, message := range messages {
 		result[i] = message
+		if message.PrivateAppResult {
+			result[i].Content = "[Private app result omitted. Read again if needed.]"
+			result[i].ContentBlocks = nil
+			continue
+		}
 		if len(message.ContentBlocks) == 0 {
 			continue
 		}

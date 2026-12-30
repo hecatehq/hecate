@@ -448,8 +448,14 @@ func buildTaskActivityItems(steps []TaskStepItem, artifacts []TaskArtifactItem, 
 			status = approval.Status
 			needsAction = approval.Status == "pending"
 		}
+		kind := step.Kind
 		summary := cloneActivitySummary(step.OutputSummary)
 		if hasApproval {
+			// A step and an approval resource can project the same request.
+			// Preserve the review contract whichever one the client sees last.
+			if orchestrator.IsConnectedAppReviewKind(approval.Kind) {
+				kind = approval.Kind
+			}
 			addTaskApprovalActivitySummary(summary, approval)
 		}
 		if step.Result == telemetry.ResultDenied {
@@ -466,7 +472,7 @@ func buildTaskActivityItems(steps []TaskStepItem, artifacts []TaskArtifactItem, 
 			StepID:      step.ID,
 			ApprovalID:  step.ApprovalID,
 			ToolName:    step.ToolName,
-			Kind:        step.Kind,
+			Kind:        kind,
 			Summary:     summary,
 			OccurredAt:  firstNonEmpty(step.StartedAt, step.FinishedAt),
 			NeedsAction: needsAction,

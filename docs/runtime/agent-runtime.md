@@ -230,12 +230,15 @@ sequenceDiagram
         Agent->>Store: save completed model Step and conversation
         Agent->>Store: confirm checkpoint and clear reservation
         alt assistant emitted tool_calls
-            opt any tool gated by runtime, frozen preset, browser, or per-server MCP policy
+            opt any tool gated by runtime, preset, connected app, browser or MCP policy
                 Agent->>Store: persist approval as pending
                 Agent-->>Runner: pause as awaiting_approval
             end
             loop each unresolved tool_call
                 Agent->>Store: persist running dispatch intent
+                opt connected app
+                    Agent->>Store: check current teammate, scope and grant revision
+                end
                 Agent->>Tools: dispatch tool_call
                 Tools-->>Agent: tool result text
                 Agent->>Store: finalize same Step and persist updated conversation
@@ -810,6 +813,46 @@ attempt lease. They are kept alive when a same-run approval pause returns
 the run reaches a terminal state or is cancelled. Runtime shutdown fences new
 handles and closes retained approval-paused handles too.
 
+## Connected apps
+
+The runtime advertises only the [app permissions](runtime-api.md#app-accounts-and-permissions)
+available to the frozen personal teammate in a native, tool-enabled
+conversation. It verifies the current chat, directory identity and private
+workspace. Project work, shared workspaces, scheduled runs, coding agents
+and remote runtimes receive no app tools.
+
+| Tool on teammate account | Tool on operator account | Required string arguments |
+| ------------------------ | ------------------------ | ------------------------- |
+| `gmail_search`           | `gmail_user_search`      | `query`                   |
+| `slack_history`          | `slack_user_history`     | `channel`                 |
+| `calendar_list`          | `calendar_user_list`     | `start`, `end`            |
+| `gmail_send`             | —                        | `to`, `subject`, `body`   |
+| `slack_post`             | —                        | `channel`, `text`         |
+| `calendar_create`        | —                        | `summary`, `start`, `end` |
+
+All calls need network access. Writes also need write permission. A read
+using the operator's account or any write must be the only tool call in
+the model response. It always goes through
+[exact action review](runtime-api.md#reviewing-an-app-action).
+An approval-blocking policy prevents these tools from being advertised.
+Reads through the teammate account follow normal tool approval policy.
+
+The approval binds the pending call and the account and permission
+revisions to the same run. The runtime persists intent before dispatch
+and rechecks access before every outbound request, including requests
+after a token refresh or a Gmail search. The app client uses fixed HTTPS
+destinations, rejects redirects and never retries a write. If the result
+is uncertain, check the external service before trying again.
+
+Tool credentials stay in the app client. The live model sees bounded
+results as untrusted content. A read is bound to the exact provider
+instance and model that requested it, including across approvals. While
+the results remain in context, the runtime prevents failover and stops
+if that connection changes. Conversation checkpoints replace raw read
+results with an omission marker. Resuming from a checkpoint may require a
+new read. Model answers and the precise arguments needed for review can
+remain in task records.
+
 ## External MCP tools
 
 In addition to the built-ins, an `agent_loop` task can declare external MCP servers on the `mcp_servers` task field. Their tools join the LLM's catalog at run start under `mcp__<server>__<tool>` aliases — for example a `read_file` tool on a server aliased `fs` becomes `mcp__fs__read_file`. Approval gating is per-server (`auto` / `require_approval` / `block`), distinct from the built-in approval policy axis. Report-only QA is the exception: task creation rejects `mcp_servers`, and the runtime fails closed before starting an MCP host if a malformed or older stored QA task still carries one.
@@ -1026,8 +1069,8 @@ When the LLM calls a gated tool inside an `agent_loop` run, the loop pauses. Pol
   outside QA v0; QA v0 reports Git evidence unavailable without an approval
 - `file_write` → pauses on `file_write`, `file_edit`, and `apply_patch` tool calls
 - `read_file` → pauses on `read_file`, `grep`, `glob`, `code_intelligence`, `artifact_read`, `read_attachment`, and `search_attachment` tool calls
-- `network_egress` → pauses on `http_request` and configured `web_search` tool calls
-- `all_tools` → pauses on every otherwise-permitted tool call (`shell_exec`, `terminal_open`, `terminal_write`, `terminal_read`, `terminal_wait`, `terminal_kill`, `git_exec`, `git_status`, `git_diff`, `file_write`, `file_edit`, `apply_patch`, `read_file`, `grep`, `glob`, `code_intelligence`, `artifact_read`, `read_attachment`, `search_attachment`, `list_dir`, `http_request`, `web_search`, `draft_project_proposal`); QA v0 Git evidence remains unavailable without an approval
+- `network_egress` → pauses on `http_request`, configured `web_search` and connected app calls
+- `all_tools` → pauses on every otherwise-permitted tool call, including [connected apps](#connected-apps) and native tools (`shell_exec`, `terminal_open`, `terminal_write`, `terminal_read`, `terminal_wait`, `terminal_kill`, `git_exec`, `git_status`, `git_diff`, `file_write`, `file_edit`, `apply_patch`, `read_file`, `grep`, `glob`, `code_intelligence`, `artifact_read`, `read_attachment`, `search_attachment`, `list_dir`, `http_request`, `web_search`, `draft_project_proposal`); QA v0 Git evidence remains unavailable without an approval
 
 `browser_inspect` and `browser_flow` are intentionally not in that policy
 mapping: every otherwise-permitted browser call pauses for

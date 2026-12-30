@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/hecatehq/hecate/internal/browserrunner"
+	"github.com/hecatehq/hecate/internal/connectedapps"
 	"github.com/hecatehq/hecate/internal/gitrunner"
 	"github.com/hecatehq/hecate/internal/profiler"
 	"github.com/hecatehq/hecate/internal/projectlearning"
@@ -89,6 +90,8 @@ type Config struct {
 	// WebSearch enables the optional agent_loop `web_search` tool.
 	// Nil means the tool is omitted from the LLM catalog.
 	WebSearch websearch.Client
+	// ConnectedApps is optional. Its grants are scoped to a native personal conversation.
+	ConnectedApps ConnectedApps
 	// BrowserInspector enables the deliberately narrow native browser evidence
 	// tool. Nil keeps it out of every agent catalog.
 	BrowserInspector browserrunner.Inspector
@@ -315,7 +318,7 @@ func NewRunner(logger *slog.Logger, store taskstate.Store, tracer profiler.Trace
 	// Gated tools come from the same approval policies as
 	// task-level gating, so an operator who approves shell at the
 	// task layer also approves it inside agent_loop tool calls.
-	agent := NewAgentLoopExecutor(nil, runner.shell, runner.file, runner.git, cfg.AgentLoopMaxModelCalls, agentLoopGatedTools(runner.policies), cfg.HTTPPolicy, WithWebSearchClient(cfg.WebSearch), WithBrowserInspector(cfg.BrowserInspector), WithBrowserFlowRunner(cfg.BrowserFlowRunner))
+	agent := NewAgentLoopExecutor(nil, runner.shell, runner.file, runner.git, cfg.AgentLoopMaxModelCalls, agentLoopGatedTools(runner.policies), cfg.HTTPPolicy, WithWebSearchClient(cfg.WebSearch), WithBrowserInspector(cfg.BrowserInspector), WithBrowserFlowRunner(cfg.BrowserFlowRunner), WithConnectedApps(cfg.ConnectedApps))
 	agent.SetMCPHostFactory(DefaultMCPHostFactory)
 	runner.mcpHostFactory = DefaultMCPHostFactory
 	runner.agent = agent
@@ -385,7 +388,7 @@ func (r *Runner) SetAgentInputResolver(resolver AgentInputResolver) {
 // service is constructed, since the chat path needs its own deps that
 // the runner doesn't otherwise know about. Nil unwires the loop.
 func (r *Runner) SetAgentLLMClient(llm AgentLLMClient) {
-	agent := NewAgentLoopExecutor(llm, r.shell, r.file, r.git, r.config.AgentLoopMaxModelCalls, agentLoopGatedTools(r.policies), r.config.HTTPPolicy, WithWebSearchClient(r.config.WebSearch), WithBrowserInspector(r.config.BrowserInspector), WithBrowserFlowRunner(r.config.BrowserFlowRunner))
+	agent := NewAgentLoopExecutor(llm, r.shell, r.file, r.git, r.config.AgentLoopMaxModelCalls, agentLoopGatedTools(r.policies), r.config.HTTPPolicy, WithWebSearchClient(r.config.WebSearch), WithBrowserInspector(r.config.BrowserInspector), WithBrowserFlowRunner(r.config.BrowserFlowRunner), WithConnectedApps(r.config.ConnectedApps))
 	// Re-bind the stored MCP factory — the executor is rebuilt from
 	// scratch above so the prior binding is gone. Fall back to the
 	// no-cipher default if SetMCPHostFactory was never called.
@@ -440,10 +443,16 @@ func (r *Runner) hasPolicy(name string) bool {
 // workspace/artifact/private-attachment inspection tools.
 // all_tools short-circuits to the full set of every agent tool.
 func agentLoopGatedTools(policies map[string]struct{}) []string {
+	withApps := func(tools []string) []string {
+		for _, tool := range connectedapps.Tools() {
+			tools = append(tools, tool.Function.Name)
+		}
+		return tools
+	}
 	// all_tools gates every tool the agent can call — no need to enumerate.
 	if _, ok := policies["all_tools"]; ok {
 		out := []string{"shell_exec", "git_exec", "git_status", "git_diff", "file_write", "file_edit", "apply_patch", "read_file", "grep", "glob", "artifact_read", "list_dir", AgentToolCodeIntelligence, AgentToolReadAttachment, AgentToolSearchAttachment, "http_request", AgentToolWebSearch, AgentToolDraftProjectProposal, AgentToolDelegateToTeammate, AgentToolReportGoalProgress}
-		return append(out, agentLoopTerminalToolNames()...)
+		return withApps(append(out, agentLoopTerminalToolNames()...))
 	}
 	out := make([]string, 0, len(policies))
 	for p := range policies {
@@ -463,7 +472,7 @@ func agentLoopGatedTools(policies map[string]struct{}) []string {
 			// reuse it here so an operator who already gates
 			// network on shell automatically gates the agent's
 			// HTTP and web-search tools too — no second toggle to remember.
-			out = append(out, "http_request", AgentToolWebSearch)
+			out = withApps(append(out, "http_request", AgentToolWebSearch))
 		}
 	}
 	return out

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/hecatehq/hecate/internal/connectedapps"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
@@ -81,6 +82,9 @@ func validateRunToolCallBatch(spec ExecutionSpec, calls []types.ToolCall) error 
 		return err
 	}
 	for _, call := range calls {
+		if connectedapps.RequiresReview(call.Function.Name) && connectedAppReview(calls) == nil {
+			return errors.New("an app review requires a single call with valid arguments up to 4 KiB")
+		}
 		switch call.Function.Name {
 		case AgentToolDelegateToTeammate:
 			if _, ok := delegationRequest(spec, call); !ok || len(calls) != 1 {
