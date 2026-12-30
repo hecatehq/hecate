@@ -6670,6 +6670,115 @@ describe("ChatView input", () => {
     });
   });
 
+  async function openEmailReview(remote = false) {
+    const resolveTaskApproval = vi.fn(async () => true);
+    const email = {
+      to: "team@example.test",
+      subject: "Design",
+      body: "Line  one\n<img src=x> [Review](https://example.test)",
+    };
+    const action = ["gmail_send", JSON.stringify(email)];
+    const { state, actions } = setup(
+      {
+        sessionInfo: {
+          role: "operator",
+          runtime_host: createRuntimeHostFixture(
+            remote
+              ? {
+                  runtime_mode: "remote_runtime",
+                  operator_access: "remote_supervision",
+                  local_only_actions_available: false,
+                }
+              : {},
+          ),
+        },
+        chatTarget: "agent",
+        activeChatSessionID: "chat_mail",
+        activeChatSession: {
+          id: "chat_mail",
+          teammate: { id: "tm-a", name: "Athena" },
+          execution_mode: "hecate_task",
+          title: "Mail review",
+          task_id: "task_mail",
+          latest_run_id: "run_mail",
+          provider: "ollama",
+          model: "test",
+          workspace: "/tmp/hecate",
+          status: "awaiting_approval",
+          messages: [
+            {
+              id: "mail",
+              run_id: "run_mail",
+              role: "assistant",
+              content: "",
+              status: "awaiting_approval",
+              activities: [
+                {
+                  id: "task:approval:ap_mail",
+                  type: "approval",
+                  status: "awaiting_approval",
+                  kind: "connected_app_write",
+                  title: "Awaiting approval",
+                  approval_id: "ap_mail",
+                  action_summary: action,
+                  needs_action: true,
+                },
+                {
+                  id: "task:step:step_mail",
+                  type: "approval",
+                  status: "awaiting_approval",
+                  kind: "approval",
+                  title: "Awaiting approval",
+                  approval_id: "ap_mail",
+                  action_summary: action,
+                  needs_action: true,
+                },
+              ],
+            },
+          ],
+        },
+      },
+      { resolveTaskApproval },
+    );
+    render(withRuntimeConsole(<ChatView />, { state, actions }));
+    const banner = within(screen.getByTestId("hecate-task-approval-banner"));
+    const user = userEvent.setup();
+    await user.click(banner.getByRole("button", { name: "Review" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Send from the teammate’s Gmail" }));
+    expect(dialog.getByText("Athena")).toBeVisible();
+    return { user, dialog, email, resolveTaskApproval, action };
+  }
+
+  it("allows rejection but prevents app approval from a remote conversation", async () => {
+    const { user, dialog, resolveTaskApproval } = await openEmailReview(true);
+    expect(dialog.getByRole("alert")).toHaveTextContent("computer running Hecate");
+    expect(dialog.getByRole("button", { name: "Approve" })).toBeDisabled();
+    await user.click(dialog.getByRole("button", { name: "Reject" }));
+    expect(resolveTaskApproval).toHaveBeenCalledExactlyOnceWith("task_mail", "ap_mail", {
+      decision: "reject",
+    });
+  });
+
+  it.each(["approve", "reject"] as const)(
+    "shows the exact inert email and binds the reviewed action on %s",
+    async (decision) => {
+      const { user, dialog, email, resolveTaskApproval, action } = await openEmailReview();
+      expect(dialog.getByText(email.to)).toBeVisible();
+      expect(dialog.getByText(email.subject)).toBeVisible();
+      expect(dialog.getByText(/Line/).textContent).toBe(email.body);
+      expect(dialog.queryByRole("img")).toBeNull();
+      expect(dialog.queryByRole("link")).toBeNull();
+      await user.click(
+        dialog.getByRole("button", { name: decision === "approve" ? "Approve" : "Reject" }),
+      );
+      expect(resolveTaskApproval).toHaveBeenCalledExactlyOnceWith(
+        "task_mail",
+        "ap_mail",
+        decision === "approve" ? { decision, reviewed_action: action } : { decision },
+      );
+    },
+  );
+
   it("shows complete browser interaction details before inline approval", () => {
     const { state, actions } = setup({
       chatTarget: "agent",

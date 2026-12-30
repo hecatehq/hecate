@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -27,6 +27,7 @@ import {
 import {
   createRuntimeConsoleActions,
   createRuntimeConsoleFixture,
+  createRuntimeHostFixture,
 } from "../../test/runtime-console-fixture";
 import { withRuntimeConsole } from "../../test/runtime-console-render";
 import type { ProjectDeleteRecord, ProjectRecord } from "../../types/project";
@@ -1800,6 +1801,154 @@ describe("TasksView selected task", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Remove attached files");
     expect(selectProject).not.toHaveBeenCalled();
     expect(getTaskRuns).not.toHaveBeenCalled();
+  });
+
+  function openAppReview(
+    kind: string,
+    tool: string,
+    args: object,
+    access: "local" | "remote" | "other" = "local",
+  ) {
+    const paused = {
+      ...task,
+      status: "awaiting_approval",
+      origin_kind: "chat",
+      origin_id: "chat_1",
+    };
+    const summary = [tool, JSON.stringify(args)];
+    vi.mocked(getTasks).mockResolvedValue({ object: "list", data: [paused] });
+    vi.mocked(getTask).mockResolvedValue({ object: "task", data: paused });
+    vi.mocked(getTaskRuns).mockResolvedValue({
+      object: "list",
+      data: [{ ...run, status: paused.status }],
+    });
+    vi.mocked(getTaskApprovals).mockResolvedValue({
+      object: "list",
+      data: [
+        {
+          task_id: task.id,
+          id: "ap",
+          run_id: run.id,
+          kind,
+          status: "pending",
+          action_summary: summary,
+        },
+      ],
+    });
+    vi.mocked(streamTaskRun).mockReturnValue(deferred<void>().promise);
+    const request = { taskID: task.id, runID: run.id, nonce: 1, approvalID: "ap" };
+    render(
+      withRuntimeConsole(<TasksView focusRequest={request} focusIntent={request} />, {
+        state: createRuntimeConsoleFixture({
+          session: localSession,
+          sessionInfo: {
+            role: "operator",
+            runtime_host: createRuntimeHostFixture({
+              local_only_actions_available: access !== "remote",
+            }),
+          },
+          chatSessions: [
+            {
+              id: access === "other" ? "chat_2" : "chat_1",
+              agent_id: "hecate",
+              workspace: "/managed/personal",
+              teammate: { id: "tm-a", name: "Athena" },
+              title: "Work",
+              status: "awaiting_approval",
+              message_count: 2,
+              created_at: task.created_at,
+              updated_at: task.updated_at,
+            },
+          ],
+        }),
+        actions: createRuntimeConsoleActions(),
+      }),
+    );
+    return summary;
+  }
+
+  it.each(["remote", "other"] as const)(
+    "keeps Inbox app rejection available with %s access",
+    async (access) => {
+      openAppReview(
+        "connected_app_write",
+        "slack_post",
+        { channel: "C123456", text: "hold" },
+        access,
+      );
+      const review = within(
+        await screen.findByRole("group", { name: "Post as this teammate’s Slack bot" }),
+      );
+      expect(review.getByRole("alert")).toHaveTextContent(
+        access === "remote" ? "computer running Hecate" : "original conversation",
+      );
+      expect(review.getByRole("button", { name: /Approve and resume/ })).toBeDisabled();
+      fireEvent.click(review.getByRole("button", { name: /Reject and stop/ }));
+      expect(resolveTaskApproval).toHaveBeenCalledExactlyOnceWith(task.id, "ap", {
+        decision: "reject",
+      });
+    },
+  );
+
+  it.each([
+    ["connected_app_read", "gmail_user_search", { query: "from:example.test" }, "Search my Gmail"],
+    [
+      "connected_app_write",
+      "gmail_send",
+      { to: "team@example.test", subject: "Draft", body: "Line  one\nLine two" },
+      "Send from the teammate’s Gmail",
+    ],
+    [
+      "connected_app_read",
+      "calendar_user_list",
+      { start: "2026-07-14T10:00:00+02:00", end: "2026-07-14T11:00:00+02:00" },
+      "Read my primary Google Calendar",
+    ],
+    ["connected_app_read", "slack_user_history", { channel: "D123456" }, "Read my Slack messages"],
+    [
+      "connected_app_write",
+      "slack_post",
+      { channel: "C123456", text: "Hello" },
+      "Post as this teammate’s Slack bot",
+    ],
+    [
+      "connected_app_write",
+      "calendar_create",
+      {
+        summary: "Review sync",
+        start: "2026-07-14T10:00:00+02:00",
+        end: "2026-07-14T11:00:00+02:00",
+      },
+      "Add to the teammate’s Google Calendar",
+    ],
+  ] as const)("reviews only the exact Inbox action for %s %s", async (kind, tool, args, title) => {
+    const summary = openAppReview(kind, tool, args);
+    const review = await screen.findByRole("group", { name: title });
+    expect(within(review).getByText("Athena")).toBeVisible();
+    expect(
+      within(review)
+        .getAllByRole("definition")
+        .map((el) => el.textContent),
+    ).toEqual(Object.values(args));
+    const account =
+      kind === "connected_app_read"
+        ? {
+            slack_user_history: "Slack",
+            gmail_user_search: "Gmail",
+            calendar_user_list: "Google Calendar",
+          }[tool]
+        : undefined;
+    expect(review).toHaveTextContent(
+      account
+        ? `using your ${account} account. Results may reach the selected model and task history.`
+        : title,
+    );
+    expect(resolveTaskApproval).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Approve and resume/ }));
+    expect(resolveTaskApproval).toHaveBeenCalledExactlyOnceWith(task.id, "ap", {
+      decision: "approve",
+      reviewed_action: summary,
+    });
   });
 
   it.each(["success", "failure"])(

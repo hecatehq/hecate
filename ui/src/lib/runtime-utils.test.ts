@@ -23,6 +23,7 @@ import {
   findProvider,
   healthStatusTone,
   isRemoteRuntimeSession,
+  localAppHostID,
   modelDisplayName,
   parseCSV,
   providerStatusTone,
@@ -560,5 +561,39 @@ describe("runtime-utils", () => {
     // 1-23h -> hours
     const twoHr = new Date(now - 2 * 60 * 60_000).toISOString();
     expect(formatRelativeTime(twoHr).label).toBe("2h ago");
+  });
+});
+
+describe("local app access", () => {
+  const session = { role: "operator", runtime_host: createRuntimeHostFixture() };
+  it.each(["localhost", "127.0.0.1", "127.0.0.2", "[::1]"])(
+    "allows a direct %s connection",
+    (host) => {
+      expect(localAppHostID(session, host)).toBe(session.runtime_host.id);
+    },
+  );
+  it.each(["10.2.3.4", "hecate.example", "127.0.0.1.example", "127.999.0.1", ""])(
+    "keeps local actions off for %s",
+    (host) => {
+      expect(localAppHostID(session, host)).toBeUndefined();
+    },
+  );
+  it("denies missing sessions and supervised hosts", () => {
+    expect(localAppHostID(null, "localhost")).toBeUndefined();
+    expect(
+      localAppHostID(
+        { ...session, runtime_host: createRuntimeHostFixture({ runtime_mode: "remote_runtime" }) },
+        "localhost",
+      ),
+    ).toBeUndefined();
+    expect(
+      localAppHostID(
+        {
+          ...session,
+          runtime_host: createRuntimeHostFixture({ local_only_actions_available: false }),
+        },
+        "localhost",
+      ),
+    ).toBeUndefined();
   });
 });

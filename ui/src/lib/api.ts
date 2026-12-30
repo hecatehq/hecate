@@ -365,6 +365,7 @@ export type UpsertTaskSchedulePayload = {
 
 export type ResolveTaskApprovalPayload = {
   decision: "approve" | "reject";
+  reviewed_action?: string[];
   note?: string;
 };
 
@@ -2067,7 +2068,7 @@ export async function resolveTaskApproval(
 ): Promise<void> {
   await fetchJSON(
     `${HECATE_API}/tasks/${encodeURIComponent(taskID)}/approvals/${encodeURIComponent(approvalID)}/resolve`,
-    { method: "POST", body: payload },
+    { method: "POST", body: payload, redirect: "error" },
   );
 }
 
