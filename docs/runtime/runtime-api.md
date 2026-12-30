@@ -1049,11 +1049,15 @@ Only local clients may submit `reviewed_action`.
 The resolve response records a decision. Check the run and its tool step
 for the outcome. A missing, replaced or disabled model connection stops
 the app request before dispatch. A provider using an environment key
-gets a new identity on restart, including after automatic import.
+gets a new identity whenever the gateway restarts or reloads its provider
+registry, even after automatic import. Editing another connection can
+trigger a reload and invalidate a pending request.
+
 For saved local models, the gateway also rejects app requests from
 older checkpoints that cannot distinguish a keyless connection from
-one that previously used an environment key. This check affects app
-dispatch only. Existing model settings and other Tasks keep their identities.
+one that previously used an environment key. This compatibility check
+only stops the app request. It leaves saved model settings intact.
+
 If a later model call fails or is interrupted after a confirmed write,
 check the tool step and the destination before requesting further action.
 
