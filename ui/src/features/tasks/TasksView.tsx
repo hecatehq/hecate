@@ -35,8 +35,10 @@ import {
   useProvidersAndModels,
 } from "../../app/state/providersAndModels";
 import { useChat } from "../../app/state/chat";
+import { chatTeammateLabeler } from "../../lib/teammate-labels";
 import { useRuntime } from "../../app/state/runtime";
-import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
+import { isRemoteRuntimeSession, localAppHostID } from "../../lib/runtime-utils";
+import { isAppAction } from "../shared/AppActionReview";
 import { useProjects } from "../../app/state/projects";
 import { useSettings } from "../../app/state/settings";
 import { projectDefaultWorkspace } from "../../lib/project-workspace";
@@ -288,7 +290,8 @@ export function TasksView({
   ) => void;
 } = {}) {
   const [loading, setLoading] = useState(true);
-  const remoteRuntime = isRemoteRuntimeSession(useRuntime().state.sessionInfo);
+  const { sessionInfo } = useRuntime().state;
+  const remoteRuntime = isRemoteRuntimeSession(sessionInfo);
   const [taskListLoadError, setTaskListLoadError] = useState("");
   const [taskDetailLoadError, setTaskDetailLoadError] = useState("");
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
@@ -372,6 +375,10 @@ export function TasksView({
     () => tasks.find((t) => t.id === selectedTaskID) ?? null,
     [tasks, selectedTaskID],
   );
+  const sourceTeammate =
+    selectedTask?.origin_kind === "chat"
+      ? chat.state.chatSessions.find((session) => session.id === selectedTask.origin_id)?.teammate
+      : undefined;
   const selectedRun = useMemo(
     () => runs.find((r) => r.id === selectedRunID) ?? null,
     [runs, selectedRunID],
@@ -1058,7 +1065,13 @@ export function TasksView({
     const stillSelected = trackRunAction();
     setBusyAction(decision);
     try {
-      await resolveTaskApproval(selectedTaskID, approval.id, { decision });
+      await resolveTaskApproval(selectedTaskID, approval.id, {
+        decision,
+        ...(decision === "approve" &&
+          isAppAction(approval.kind) && {
+            reviewed_action: approval.action_summary,
+          }),
+      });
       if (!stillSelected(selectedRunID)) return;
       setNotice({ tone: "success", message: decision === "approve" ? "Approved." : "Denied." });
       await loadTaskDetail(selectedTaskID, approval.run_id);
@@ -1611,11 +1624,9 @@ export function TasksView({
               : undefined
           }
           onOpenParallelPeer={handleSelectTask}
-          sourceIsTeammate={
-            selectedTask.origin_kind === "chat" &&
-            chat.state.chatSessions.some(
-              (session) => session.id === selectedTask.origin_id && session.teammate,
-            )
+          appHostID={localAppHostID(sessionInfo)}
+          sourceTeammateLabel={
+            sourceTeammate && chatTeammateLabeler(chat.state.chatSessions)(sourceTeammate)
           }
           focusApprovalID={inboxTarget?.approvalID}
           focusRequestNonce={
