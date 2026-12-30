@@ -652,7 +652,7 @@ func (h *Handler) runHecateChatSegment(runCtx context.Context, exec hecateChatEx
 		terminalCtx, terminalCancel := newAgentChatPersistenceContext(runCtx)
 		terminal, terminalErr := h.finishHecateAgentMessage(
 			terminalCtx,
-			session.ID,
+			session,
 			assistantID,
 			status,
 			hecateAgentFallbackOutput(status, "", "", errorText),
@@ -710,7 +710,7 @@ func (h *Handler) runHecateChatSegment(runCtx context.Context, exec hecateChatEx
 			operatorAction = "Check task-runtime storage health and cancel the newest chat-origin Run from Tasks before retrying. Workspace review remains disabled."
 		}
 		terminalCtx, terminalCancel := newAgentChatPersistenceContext(runCtx)
-		terminal, terminalErr := h.finishHecateAgentMessage(terminalCtx, session.ID, assistantID, "failed", failureOutput, "managed workspace link failed", startedAt, completedAt, &run, chat.Timing{})
+		terminal, terminalErr := h.finishHecateAgentMessage(terminalCtx, session, assistantID, "failed", failureOutput, "managed workspace link failed", startedAt, completedAt, &run, chat.Timing{})
 		terminalCancel()
 		if terminalErr != nil {
 			h.logger.ErrorContext(context.WithoutCancel(runCtx), "chat.hecate.task_link_terminal_update_failed", "session_id", session.ID, "message_id", assistantID, "error", terminalErr)
@@ -821,7 +821,7 @@ func (h *Handler) runHecateChatSegment(runCtx context.Context, exec hecateChatEx
 			Reason:    reason,
 		})
 	}
-	updated, err = h.finishHecateAgentMessage(terminalCtx, session.ID, assistantID, status, output, errorText, startedAt, completedAt, &finalRun, timing)
+	updated, err = h.finishHecateAgentMessage(terminalCtx, session, assistantID, status, output, errorText, startedAt, completedAt, &finalRun, timing)
 	if err != nil {
 		h.logger.ErrorContext(terminalCtx, "chat.hecate.assistant_terminal_update_failed",
 			"session_id", session.ID,
@@ -843,6 +843,11 @@ func (h *Handler) runHecateChatSegment(runCtx context.Context, exec hecateChatEx
 			"run_id", finalRun.ID,
 			"error", routeErr,
 		)
+	}
+	if activePersonalTask(session) {
+		// The link already stored the workspace and model. The personal
+		// turn count was committed atomically with the assistant.
+		return updated, finalRun, nil
 	}
 	if inc, incErr := h.agentChat.UpdateSession(terminalCtx, session.ID, func(item *chat.Session) {
 		if !segment.additional {
@@ -1035,6 +1040,11 @@ func hecateAgentMessageSnapshot(session chat.Session, caps types.ModelCapabiliti
 }
 
 func (h *Handler) hecateAgentSessionBusy(ctx context.Context, session chat.Session) (bool, string) {
+	// A worker can finish after the admission snapshot. The previous
+	// reply must be saved before a new prompt can replace its last pair.
+	if _, assistant, active := personalTaskPair(session); active {
+		return true, assistant.Status
+	}
 	_, run, found, err := h.activeHecateChatTaskRun(ctx, session)
 	if err != nil {
 		// A task-store failure cannot prove that no unlinked backing run is
@@ -1114,6 +1124,9 @@ func (h *Handler) waitForHecateAgentRun(ctx context.Context, taskID, runID, sess
 				lastContent = liveContent
 			}
 			updated, updateErr := h.agentChat.UpdateMessage(ctx, sessionID, messageID, func(message *chat.Message) {
+				if isTerminalAgentChatStatus(message.Status) {
+					return // Another gateway already committed the reply.
+				}
 				message.RunID = run.ID
 				message.RequestID = firstNonEmpty(run.RequestID, message.RequestID)
 				message.TraceID = firstNonEmpty(run.TraceID, message.TraceID)
@@ -1162,14 +1175,7 @@ func (h *Handler) persistHecateAgentInputRoute(ctx context.Context, sessionID st
 	}
 	conflict := false
 	_, err := h.agentChat.UpdateMessage(ctx, sessionID, inputRef, func(message *chat.Message) {
-		if (strings.TrimSpace(message.Provider) != "" && strings.TrimSpace(message.Provider) != provider) ||
-			(message.ProviderInstance.Valid() && message.ProviderInstance != run.InputProviderDisclosedInstance) {
-			conflict = true
-			return
-		}
-		message.Provider = provider
-		message.ProviderInstance = run.InputProviderDisclosedInstance
-		message.Model = firstNonEmpty(run.Model, message.Model)
+		conflict = !applyHecateInputRoute(message, run)
 	})
 	if err != nil {
 		return err
@@ -1178,6 +1184,18 @@ func (h *Handler) persistHecateAgentInputRoute(ctx context.Context, sessionID st
 		return fmt.Errorf("stored rich-input route conflicts with the execution route")
 	}
 	return nil
+}
+
+func applyHecateInputRoute(message *chat.Message, run types.TaskRun) bool {
+	provider := strings.TrimSpace(run.Provider)
+	if provider == "" || (strings.TrimSpace(message.Provider) != "" && strings.TrimSpace(message.Provider) != provider) ||
+		(message.ProviderInstance.Valid() && message.ProviderInstance != run.InputProviderDisclosedInstance) {
+		return false
+	}
+	message.Provider = provider
+	message.ProviderInstance = run.InputProviderDisclosedInstance
+	message.Model = firstNonEmpty(run.Model, message.Model)
+	return true
 }
 
 func (h *Handler) persistHecateAgentInputRouteWithRetry(ctx context.Context, sessionID string, run types.TaskRun) error {
@@ -1199,13 +1217,24 @@ func (h *Handler) persistHecateAgentInputRouteWithRetry(ctx context.Context, ses
 }
 
 func (h *Handler) hecateChatReply(ctx context.Context, session chat.Session, taskID, runID string) string {
-	answer := h.finalHecateAgentAnswer(ctx, taskID, runID)
+	artifacts, err := h.taskStore.ListArtifacts(ctx, taskstate.ArtifactFilter{TaskID: taskID, RunID: runID})
+	if err != nil {
+		return ""
+	}
+	return hecateReplyFromArtifacts(session, artifacts)
+}
+
+func hecateReplyFromArtifacts(session chat.Session, artifacts []types.TaskArtifact) string {
+	answer := hecateConversationAnswer(artifacts)
+	if answer == "" {
+		answer = hecateAgentSummary(artifacts)
+	}
 	// Shared replies become handoff context. Keep command logs available as
 	// task artifacts, never automatically append them to a teammate's reply.
 	if session.Teammate != nil && session.ProjectID != "" {
 		return answer
 	}
-	return mergeHecateAgentAnswerWithCommandOutput(answer, h.finalHecateAgentCommandOutput(ctx, taskID, runID))
+	return mergeHecateAgentAnswerWithCommandOutput(answer, hecateCommandOutput(artifacts))
 }
 
 func (h *Handler) finalHecateAgentAnswer(ctx context.Context, taskID, runID string) string {
@@ -1213,6 +1242,17 @@ func (h *Handler) finalHecateAgentAnswer(ctx context.Context, taskID, runID stri
 	if err != nil {
 		return ""
 	}
+	if answer := hecateConversationAnswer(artifacts); answer != "" {
+		return answer
+	}
+	artifacts, err = h.taskStore.ListArtifacts(ctx, taskstate.ArtifactFilter{TaskID: taskID, RunID: runID})
+	if err != nil {
+		return ""
+	}
+	return hecateAgentSummary(artifacts)
+}
+
+func hecateConversationAnswer(artifacts []types.TaskArtifact) string {
 	for _, artifact := range artifacts {
 		if artifact.Kind != "agent_conversation" || strings.TrimSpace(artifact.ContentText) == "" {
 			continue
@@ -1227,17 +1267,10 @@ func (h *Handler) finalHecateAgentAnswer(ctx context.Context, taskID, runID stri
 			}
 		}
 	}
-	if answer := h.finalHecateAgentSummary(ctx, taskID, runID); answer != "" {
-		return answer
-	}
 	return ""
 }
 
-func (h *Handler) finalHecateAgentSummary(ctx context.Context, taskID, runID string) string {
-	artifacts, err := h.taskStore.ListArtifacts(ctx, taskstate.ArtifactFilter{TaskID: taskID, RunID: runID})
-	if err != nil {
-		return ""
-	}
+func hecateAgentSummary(artifacts []types.TaskArtifact) string {
 	for _, artifact := range artifacts {
 		if artifact.Kind != "summary" || artifact.Name != "agent-final-answer.txt" {
 			continue
@@ -1252,11 +1285,7 @@ func (h *Handler) finalHecateAgentSummary(ctx context.Context, taskID, runID str
 	return ""
 }
 
-func (h *Handler) finalHecateAgentCommandOutput(ctx context.Context, taskID, runID string) string {
-	artifacts, err := h.taskStore.ListArtifacts(ctx, taskstate.ArtifactFilter{TaskID: taskID, RunID: runID})
-	if err != nil {
-		return ""
-	}
+func hecateCommandOutput(artifacts []types.TaskArtifact) string {
 	var stdout, stderr string
 	for _, artifact := range artifacts {
 		if artifact.Status != "ready" && artifact.Status != "applied" {
@@ -1323,7 +1352,7 @@ func fencedCommandOutput(label, content string) string {
 	return fmt.Sprintf("%s:\n\n```%s\n%s\n```", label, lang, content)
 }
 
-func (h *Handler) finishHecateAgentMessage(ctx context.Context, sessionID, messageID, status, output, errorText string, startedAt, completedAt time.Time, run *types.TaskRun, timing chat.Timing) (chat.Session, error) {
+func (h *Handler) finishHecateAgentMessage(ctx context.Context, session chat.Session, messageID, status, output, errorText string, startedAt, completedAt time.Time, run *types.TaskRun, timing chat.Timing) (chat.Session, error) {
 	// Stop can interrupt a poll even after it reads the cancelled run.
 	// Reconcile the durable approval outcomes before closing the stream.
 	// A watcher timeout alone does not resolve a Task's approvals.
@@ -1335,44 +1364,52 @@ func (h *Handler) finishHecateAgentMessage(ctx context.Context, sessionID, messa
 			settled = append(settled, newHecateAgentRunActivity(run.TaskID, run.ID, state.Run.Status))
 		}
 	}
-	return h.agentChat.UpdateMessage(ctx, sessionID, messageID, func(message *chat.Message) {
-		for _, activity := range settled {
-			message.Activities = mergeChatActivity(message.Activities, activity)
-		}
-		message.Status = agentChatStatusFromTaskRun(status)
-		message.Content = output
-		message.Error = errorText
-		message.StartedAt = startedAt
-		message.CompletedAt = completedAt
-		if run == nil {
-			updateLessonDelivery(&message.Context, types.TaskRun{Status: status})
-		}
-		if run != nil {
-			if run.GoalProviderInstance.Valid() && message.Status == "completed" && run.GoalRole != types.GoalRoleHelper {
-				message.Context.GoalOutcome = run.GoalProgress.Status
-				if run.GoalRole == types.GoalRoleLead && run.DelegationRequest.TeammateID != "" {
-					message.Context.GoalOutcome = chat.GoalOutcomeDelegated
-					message.Context.GoalDelegateID = run.DelegationRequest.TeammateID
-				} else if message.Context.GoalOutcome == "" {
-					message.Context.GoalOutcome = "paused"
-				}
+	finish := func(message *chat.Message) {
+		applyHecateAgentResult(message, settled, status, output, errorText, startedAt, completedAt, run, timing)
+	}
+	if activePersonalTask(session) && run != nil && run.ID == session.LatestRunID {
+		return h.commitPersonalTaskResult(ctx, session, *run, finish)
+	}
+	return h.agentChat.UpdateMessage(ctx, session.ID, messageID, finish)
+}
+
+func applyHecateAgentResult(message *chat.Message, settled []chat.Activity, status, output, errorText string, startedAt, completedAt time.Time, run *types.TaskRun, timing chat.Timing) {
+	for _, activity := range settled {
+		message.Activities = mergeChatActivity(message.Activities, activity)
+	}
+	message.Status = agentChatStatusFromTaskRun(status)
+	message.Content = output
+	message.Error = errorText
+	message.StartedAt = startedAt
+	message.CompletedAt = completedAt
+	if run == nil {
+		updateLessonDelivery(&message.Context, types.TaskRun{Status: status})
+	}
+	if run != nil {
+		if run.GoalProviderInstance.Valid() && message.Status == "completed" && run.GoalRole != types.GoalRoleHelper {
+			message.Context.GoalOutcome = run.GoalProgress.Status
+			if run.GoalRole == types.GoalRoleLead && run.DelegationRequest.TeammateID != "" {
+				message.Context.GoalOutcome = chat.GoalOutcomeDelegated
+				message.Context.GoalDelegateID = run.DelegationRequest.TeammateID
+			} else if message.Context.GoalOutcome == "" {
+				message.Context.GoalOutcome = "paused"
 			}
-			message.Context.DelegationRequested = run.DelegationRequest.TeammateID != ""
-			updateLessonDelivery(&message.Context, *run)
-			message.RunID = run.ID
-			message.RequestID = firstNonEmpty(run.RequestID, message.RequestID)
-			message.TraceID = firstNonEmpty(run.TraceID, message.TraceID)
-			message.SpanID = firstNonEmpty(run.RootSpanID, message.SpanID)
-			message.CostMode = "hecate"
-			message.Timing = timing
-			message.Provider = firstNonEmpty(run.Provider, message.Provider)
-			if run.InputProviderDisclosedInstance.Valid() {
-				message.ProviderInstance = run.InputProviderDisclosedInstance
-			}
-			message.Model = firstNonEmpty(run.Model, message.Model)
 		}
-		message.Activities = append(message.Activities, newChatActivity(message.Status, message.Status, finalChatActivityTitle(message.Status), errorText))
-	})
+		message.Context.DelegationRequested = run.DelegationRequest.TeammateID != ""
+		updateLessonDelivery(&message.Context, *run)
+		message.RunID = run.ID
+		message.RequestID = firstNonEmpty(run.RequestID, message.RequestID)
+		message.TraceID = firstNonEmpty(run.TraceID, message.TraceID)
+		message.SpanID = firstNonEmpty(run.RootSpanID, message.SpanID)
+		message.CostMode = "hecate"
+		message.Timing = timing
+		message.Provider = firstNonEmpty(run.Provider, message.Provider)
+		if run.InputProviderDisclosedInstance.Valid() {
+			message.ProviderInstance = run.InputProviderDisclosedInstance
+		}
+		message.Model = firstNonEmpty(run.Model, message.Model)
+	}
+	message.Activities = append(message.Activities, newChatActivity(message.Status, message.Status, finalChatActivityTitle(message.Status), errorText))
 }
 
 func agentChatStatusFromTaskRun(status string) string {

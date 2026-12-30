@@ -687,7 +687,7 @@ func TestHecateChatCancelLeavesFinalSnapshotToLiveWatcher(t *testing.T) {
 			if _, err := watcher.agentChat.Create(ctx, session); err != nil {
 				t.Fatal(err)
 			}
-			final, err := watcher.finishHecateAgentMessage(ctx, sessionID, "assistant", "cancelled",
+			final, err := watcher.finishHecateAgentMessage(ctx, session, "assistant", "cancelled",
 				"Stopped", "cancelled", now, run.FinishedAt, &observed, chat.Timing{})
 			if err != nil {
 				t.Fatal(err)
@@ -1795,7 +1795,7 @@ func TestHecateAgentChatPublishesLiveAssistantContent(t *testing.T) {
 	if err != nil || !found || reopened.Status != "running" || !reopened.Messages[0].CompletedAt.IsZero() {
 		t.Fatalf("unfinished assistant session = %q, found = %t, err = %v", reopened.Status, found, err)
 	}
-	final, err := handler.finishHecateAgentMessage(ctx, session.ID, "msg_assistant", "completed",
+	final, err := handler.finishHecateAgentMessage(ctx, session, "msg_assistant", "completed",
 		"Final reply", "", now, run.FinishedAt, &run, chat.Timing{})
 	if err != nil || final.Status != "completed" || final.Messages[0].Content != "Final reply" || final.Messages[0].CompletedAt.IsZero() {
 		t.Fatalf("final assistant did not settle with its result: status=%q err=%v", final.Status, err)
@@ -2559,7 +2559,7 @@ func TestHecateAgentCommandOutputPromotesGitStdout(t *testing.T) {
 		t.Fatalf("CreateArtifact(stderr): %v", err)
 	}
 
-	output := handler.finalHecateAgentCommandOutput(context.Background(), "task_1", "run_1")
+	output := handler.hecateChatReply(t.Context(), chat.Session{}, "task_1", "run_1")
 	if !strings.Contains(output, "Command output") || !strings.Contains(output, "```diff") || !strings.Contains(output, "+hello") {
 		t.Fatalf("command output not promoted as diff block:\n%s", output)
 	}

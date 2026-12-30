@@ -110,6 +110,14 @@ func (p taskRunStreamProjector) liveState(ctx context.Context, taskID, runID str
 		taskApprovals = nil
 	}
 
+	state := renderTaskRunState(run, steps, artifacts, taskApprovals)
+	if taskFound {
+		state.Run = renderTaskRun(run, task)
+	}
+	return state, nil
+}
+
+func renderTaskRunState(run types.TaskRun, steps []types.TaskStep, artifacts []types.TaskArtifact, taskApprovals []types.TaskApproval) TaskRunStreamEventData {
 	stepItems := make([]TaskStepItem, 0, len(steps))
 	for _, step := range steps {
 		stepItems = append(stepItems, renderTaskStep(step))
@@ -120,23 +128,19 @@ func (p taskRunStreamProjector) liveState(ctx context.Context, taskID, runID str
 	}
 	approvalItems := make([]TaskApprovalItem, 0, len(taskApprovals))
 	for _, approval := range taskApprovals {
-		if approval.RunID != runID {
+		if approval.RunID != run.ID {
 			continue
 		}
 		approvalItems = append(approvalItems, renderTaskApproval(approval))
 	}
 	activityItems := buildTaskActivityItems(stepItems, artifactItems, approvalItems, run)
-	runItem := renderTaskRun(run)
-	if taskFound {
-		runItem = renderTaskRun(run, task)
-	}
 	return TaskRunStreamEventData{
-		Run:       runItem,
+		Run:       renderTaskRun(run),
 		Steps:     stepItems,
 		Artifacts: artifactItems,
 		Activity:  activityItems,
 		Approvals: approvalItems,
-	}, nil
+	}
 }
 
 func (p taskRunStreamProjector) snapshotEventData(state TaskRunStreamEventData) (map[string]any, error) {
