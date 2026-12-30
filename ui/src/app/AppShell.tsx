@@ -995,6 +995,11 @@ function AuthenticatedShell({
         <ApprovalInbox
           sessions={chat.state.chatSessions}
           reviewTurn={chat.state.activeChatSession?.goal_reviews?.at(-1)?.turn_id}
+          waitingSessionID={
+            chat.state.activeChatSession?.status === "awaiting_approval"
+              ? chat.state.activeChatSession.id
+              : undefined
+          }
           disabled={chatWorkspaceDiscardPending}
           projectName={(id) =>
             projects.state.projects.find((project) => project.id === id)?.name || "Project"

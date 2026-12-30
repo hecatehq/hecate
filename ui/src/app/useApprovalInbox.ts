@@ -12,8 +12,15 @@ type Snapshot<T> = T | "loading" | "unavailable";
 
 // Keep independent deadlines and retries. A failing teammate feed must never
 // delay an approval or make a pending decision disappear.
-export function useApprovalInbox(open: boolean, reviewTurn?: string) {
-  const approvals = useInboxSnapshot(open, getPendingApprovals, "pending_approvals");
+export function useApprovalInbox(open: boolean, reviewTurn?: string, waitingSessionID?: string) {
+  // A decision or Stop can come from another tab. Refresh when the
+  // conversation enters or leaves approval, never on every streamed token.
+  const approvals = useInboxSnapshot(
+    open,
+    getPendingApprovals,
+    "pending_approvals",
+    waitingSessionID,
+  );
   const teammates = useInboxSnapshot(open, getTeammateInbox, "teammate_inbox", reviewTurn);
   return {
     approvals: approvals.snapshot,
@@ -33,7 +40,7 @@ function useInboxSnapshot<T extends PendingApprovalsResponse | TeammateInboxResp
   open: boolean,
   read: (signal: AbortSignal) => Promise<T>,
   object: T["object"],
-  reviewTurn?: string,
+  refreshKey?: string,
 ) {
   const [snapshot, setSnapshot] = useState<Snapshot<T>>("loading");
   const [revision, setRevision] = useState(0);
@@ -93,7 +100,7 @@ function useInboxSnapshot<T extends PendingApprovalsResponse | TeammateInboxResp
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [open, revision, read, object, reviewTurn]);
+  }, [open, revision, read, object, refreshKey]);
   return {
     snapshot,
     refresh: () => {
