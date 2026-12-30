@@ -1,3 +1,4 @@
+import { notifyApprovalResolved } from "./approval-changes";
 import type {
   HealthResponse,
   MCPCacheStatsResponse,
@@ -1752,20 +1753,24 @@ export async function resolveChatApproval(
   approvalID: string,
   payload: ResolveChatApprovalPayload,
 ): Promise<ChatApprovalResponse> {
-  return fetchJSON<ChatApprovalResponse>(
+  const result = await fetchJSON<ChatApprovalResponse>(
     `${HECATE_API}/chat/sessions/${encodeURIComponent(sessionID)}/approvals/${encodeURIComponent(approvalID)}/resolve`,
     { method: "POST", body: payload },
   );
+  notifyApprovalResolved();
+  return result;
 }
 
 export async function cancelChatApproval(
   sessionID: string,
   approvalID: string,
 ): Promise<ChatApprovalResponse> {
-  return fetchJSON<ChatApprovalResponse>(
+  const result = await fetchJSON<ChatApprovalResponse>(
     `${HECATE_API}/chat/sessions/${encodeURIComponent(sessionID)}/approvals/${encodeURIComponent(approvalID)}/cancel`,
     { method: "POST", body: {} },
   );
+  notifyApprovalResolved();
+  return result;
 }
 
 export type ChatGrantFilter = {
@@ -2118,6 +2123,7 @@ export async function resolveTaskApproval(
     `${HECATE_API}/tasks/${encodeURIComponent(taskID)}/approvals/${encodeURIComponent(approvalID)}/resolve`,
     { method: "POST", body: payload, redirect: "error" },
   );
+  notifyApprovalResolved();
 }
 
 export async function cancelTaskRun(taskID: string, runID: string): Promise<void> {

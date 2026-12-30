@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { onApprovalResolved } from "./approval-changes";
 
 import {
   acceptProjectHandoffWithFollowUp,
@@ -89,6 +90,7 @@ import {
   revokeAgentAdapterExecutable,
   revertChatWorkspaceFiles,
   resolveChatApproval,
+  resolveTaskApproval,
   setChatSettings,
   setProviderAPIKey,
   setProviderBaseURL,
@@ -123,6 +125,30 @@ describe("api client", () => {
     window.sessionStorage.clear();
     window.localStorage.clear();
     vi.unstubAllGlobals();
+  });
+
+  it("signals a refresh without passing approval data and only after success", async () => {
+    const refresh = vi.fn();
+    const unsubscribe = onApprovalResolved(refresh);
+    try {
+      fetchMock.mockResolvedValueOnce(new Response("", { status: 409 }));
+      await expect(resolveTaskApproval("t", "a", { decision: "approve" })).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(refresh).not.toHaveBeenCalled();
+      fetchMock.mockImplementation(async () => jsonResponse({ data: {} }));
+      await resolveTaskApproval("t", "a", { decision: "reject" });
+      await resolveChatApproval("s", "a", {
+        decision: "approve",
+        scope: "once",
+        selected_option: "opt-1",
+      });
+      await cancelChatApproval("s", "a");
+      expect(refresh).toHaveBeenCalledTimes(3);
+      for (const [event] of refresh.mock.calls) expect(event).not.toHaveProperty("detail");
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("sets the json content-type when posting a body", () => {

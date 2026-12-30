@@ -1,7 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { getPendingApprovals, getTeammateInbox } from "../lib/api";
+import { notifyApprovalResolved } from "../lib/approval-changes";
 import { ApprovalInbox } from "./ApprovalInbox";
 import type { PendingApprovalsResponse, TeammateInboxResponse } from "../types/approval-inbox";
 import type { ChatSessionSummaryRecord } from "../types/chat";
@@ -103,6 +104,56 @@ it.each(["Task · shell command", "Test agent · file write"])(
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   },
 );
+it.each<[string, string | undefined, string]>([
+  ["connected_app_read", "slack_user_history", "Read my Slack messages"],
+  ["connected_app_write", "gmail_send", "Send from the teammate’s Gmail"],
+  ["connected_app_write", "calendar_create", "Add to the teammate’s Google Calendar"],
+  ["connected_app_read", "slack_post", "Personal account read"],
+  ["connected_app_read", "constructor", "Personal account read"],
+  ["connected_app_write", undefined, "Teammate account action"],
+])("labels %s safely with the hint %s", async (kind, appAction, label) => {
+  const task = {
+    source: "task" as const,
+    id: "slot",
+    created_at: goal.updated_at,
+    task_id: "task-1",
+    run_id: "run-4",
+    kind,
+    app_action: appAction,
+  };
+  fetchApprovals.mockResolvedValue({ ...snapshot, data: [task] });
+  const { user, onReview } = setup();
+  await user.click(await screen.findByRole("button", { name: "Waiting for you · 1" }));
+  const button = await screen.findByRole("button", { name: new RegExp("Task · " + label) });
+  expect(button).not.toHaveTextContent(/connected_app|constructor|slack_post/);
+  expect(onReview).not.toHaveBeenCalled();
+  await user.click(button);
+  expect(onReview).toHaveBeenCalledWith(task);
+});
+
+it("refreshes only approvals after a decision and discards a late response", async () => {
+  const { unmount } = setup();
+  await screen.findByRole("button", { name: "Waiting for you · 2" });
+  let finish: () => void;
+  const stale = new Promise<PendingApprovalsResponse>((resolve) => {
+    finish = () => resolve(snapshot);
+  });
+  fetchApprovals.mockReturnValueOnce(stale).mockResolvedValueOnce({ ...snapshot, data: [] });
+  await act(async () => {
+    notifyApprovalResolved();
+    notifyApprovalResolved();
+  });
+  await screen.findByRole("button", { name: "Inbox" });
+  await act(async () => {
+    finish();
+  });
+  expect(screen.getByRole("button", { name: "Inbox" })).toBeVisible();
+  expect(fetchTeammates).toHaveBeenCalledTimes(1);
+  unmount();
+  notifyApprovalResolved();
+  expect(fetchApprovals).toHaveBeenCalledTimes(3);
+});
+
 it("labels only matching owners and never substitutes IDs or workspace details", async () => {
   const summary = {
     workspace: "/secret/workspace",

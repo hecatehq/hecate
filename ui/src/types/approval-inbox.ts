@@ -3,7 +3,7 @@ export type PendingApproval = {
   kind: string;
   created_at: string;
 } & (
-  | { source: "task"; task_id: string; run_id: string }
+  | { source: "task"; task_id: string; run_id: string; app_action?: string }
   | { source: "external_agent"; session_id: string; adapter_id: string }
 );
 

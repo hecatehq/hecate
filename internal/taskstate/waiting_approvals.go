@@ -6,13 +6,23 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 // WaitingApproval omits arguments, action previews, reasons and trace metadata.
 // A historical pending record alone does not prove a Run is still paused.
 type WaitingApproval struct {
 	ID, TaskID, RunID, Kind string
+	AppAction               string
 	CreatedAt               time.Time
+}
+
+func waitingApproval(a types.TaskApproval) WaitingApproval {
+	return WaitingApproval{
+		ID: a.ID, TaskID: a.TaskID, RunID: a.RunID, Kind: a.Kind,
+		AppAction: a.InboxAppAction(), CreatedAt: a.CreatedAt,
+	}
 }
 
 func (s *MemoryStore) ListWaitingApprovals(ctx context.Context, limit int) ([]WaitingApproval, error) {
@@ -33,7 +43,7 @@ func (s *MemoryStore) ListWaitingApprovals(ctx context.Context, limit int) ([]Wa
 		if !ok || run.TaskID != a.TaskID || run.Status != "awaiting_approval" {
 			continue
 		}
-		rows = append(rows, WaitingApproval{ID: a.ID, TaskID: a.TaskID, RunID: a.RunID, Kind: a.Kind, CreatedAt: a.CreatedAt})
+		rows = append(rows, waitingApproval(a))
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].CreatedAt.Equal(rows[j].CreatedAt) {
@@ -62,11 +72,11 @@ func (s *SQLiteStore) ListWaitingApprovals(ctx context.Context, limit int) ([]Wa
 		if err := rows.Scan(&payload); err != nil {
 			return nil, err
 		}
-		var item WaitingApproval
+		var item types.TaskApproval
 		if err := json.Unmarshal(payload, &item); err != nil {
 			return nil, err
 		}
-		items = append(items, item)
+		items = append(items, waitingApproval(item))
 	}
 	return items, rows.Err()
 }

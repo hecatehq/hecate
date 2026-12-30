@@ -32,6 +32,22 @@ export function isAppAction(kind?: string) {
   return kind === "connected_app_write" || kind === "connected_app_read";
 }
 
+function actionFor(kind?: string, name?: string) {
+  if (!isAppAction(kind) || typeof name !== "string" || !Object.hasOwn(actions, name)) return;
+  const action = actions[name as keyof typeof actions];
+  if ("personalRead" in action !== (kind === "connected_app_read")) return;
+  return action;
+}
+
+// The Inbox can name a request without fetching the approval or its arguments.
+export function appInboxTitle(kind: string, name?: string) {
+  if (!isAppAction(kind)) return;
+  return (
+    actionFor(kind, name)?.title ??
+    (kind === "connected_app_read" ? "Personal account read" : "Teammate account action")
+  );
+}
+
 type Review = {
   blockedReason?: string;
   title: string;
@@ -49,10 +65,10 @@ export function appActionReview(
 ): Review | undefined {
   if (!isAppAction(kind)) return;
   const blocked = { title: "App action" };
-  if (incomplete || summary?.length !== 2 || !Object.hasOwn(actions, summary[0])) return blocked;
-  const action = actions[summary[0] as keyof typeof actions];
+  if (incomplete || summary?.length !== 2) return blocked;
+  const action = actionFor(kind, summary[0]);
+  if (!action) return blocked;
   const personalRead = "personalRead" in action ? action.personalRead : undefined;
-  if (Boolean(personalRead) !== (kind === "connected_app_read")) return blocked;
   try {
     const data: Record<string, unknown> = JSON.parse(summary[1]);
     const entries = Object.entries(action.fields);

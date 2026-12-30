@@ -25,7 +25,12 @@ func runStoreWaitingApprovals(t *testing.T, store Store) {
 		if id == "c" {
 			state = "approved"
 		}
-		if _, err := store.CreateApproval(ctx, types.TaskApproval{TaskID: id, RunID: "run" + id, ID: "approval" + id, Kind: "file_write", Status: state, CreatedAt: now.Add(-time.Duration(i) * time.Minute)}); err != nil {
+		approval := types.TaskApproval{TaskID: id, RunID: "run" + id, ID: "approval" + id, Kind: "file_write", Status: state, CreatedAt: now.Add(-time.Duration(i) * time.Minute)}
+		if id == "a" {
+			approval.Kind = "connected_app_write"
+			approval.ActionSummary = []string{"slack_post", "private"}
+		}
+		if _, err := store.CreateApproval(ctx, approval); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -33,6 +38,9 @@ func runStoreWaitingApprovals(t *testing.T, store Store) {
 		got, err := store.ListWaitingApprovals(ctx, limit)
 		if err != nil || len(got) != min(2, limit) || got[0].ID != "approvalb" || got[0].RunID != "runb" || got[0].TaskID != "b" || got[0].Kind != "file_write" || !got[0].CreatedAt.Equal(now.Add(-time.Minute)) {
 			t.Fatalf("got %+v, %v", got, err)
+		}
+		if got[0].AppAction != "" || (limit > 1 && got[1].AppAction != "slack_post") {
+			t.Fatalf("wrong app label: %+v", got)
 		}
 	}
 }
