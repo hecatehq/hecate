@@ -2131,6 +2131,7 @@ export async function cancelTaskRun(taskID: string, runID: string): Promise<void
     `${HECATE_API}/tasks/${encodeURIComponent(taskID)}/runs/${encodeURIComponent(runID)}/cancel`,
     { method: "POST" },
   );
+  notifyApprovalResolved();
 }
 
 export async function retryTaskRun(taskID: string, runID: string): Promise<TaskRunResponse> {
