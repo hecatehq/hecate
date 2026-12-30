@@ -244,10 +244,29 @@ func (h *Handler) saveTeammate(w http.ResponseWriter, r *http.Request, id string
 func (h *Handler) HandleDeleteTeammate(w http.ResponseWriter, r *http.Request) {
 	ctx, span := h.startTeammateSpan(r, "teammates.delete")
 	defer span.End()
-	id := r.PathValue("teammate_id")
+	id := strings.TrimSpace(r.PathValue("teammate_id"))
+	var removed projectruntime.Teammate
+	if h.connectedApps != nil && h.connectedApps.forget != nil {
+		current, ok, err := h.projectRuntime.GetTeammate(ctx, id)
+		if err != nil {
+			writeTeammateError(w, err)
+			return
+		}
+		if !ok {
+			writeTeammateError(w, projectruntime.ErrNotFound)
+			return
+		}
+		removed = current
+	}
 	if err := h.projectRuntime.DeleteTeammate(ctx, id); err != nil {
 		writeTeammateError(w, err)
 		return
+	}
+	if removed.ID != "" {
+		if err := h.connectedApps.forget(ctx, removed); err != nil {
+			WriteError(w, http.StatusInternalServerError, errCodeGatewayError, "The teammate was deleted. Revoke its app credentials with the providers because local cleanup could not be confirmed.")
+			return
+		}
 	}
 	writeTeammateResponse(w, http.StatusOK, "teammate.deleted", teammateDeletion{ID: id, Deleted: true})
 }
