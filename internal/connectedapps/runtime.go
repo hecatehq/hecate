@@ -54,9 +54,18 @@ func (s *Service) Grants(ctx context.Context, task types.Task) map[string]string
 	return grants
 }
 
-func (s *Service) Execute(ctx context.Context, task types.Task, name, revision string, args json.RawMessage) (json.RawMessage, error) {
-	op := lookup(name)
-	key, row, err := s.authorizedAccount(ctx, task, op, revision)
+// Action carries a live model check scoped to the call that the operator
+// reviewed. The runtime supplies it directly, never through an API field.
+type Action struct {
+	Name         string
+	Revision     string
+	Arguments    json.RawMessage
+	ModelCurrent func() bool `json:"-"`
+}
+
+func (s *Service) Execute(ctx context.Context, task types.Task, action Action) (json.RawMessage, error) {
+	op := lookup(action.Name)
+	key, row, err := s.authorizedAccount(ctx, task, op, action.Revision)
 	if err != nil {
 		return nil, err
 	}
@@ -66,10 +75,15 @@ func (s *Service) Execute(ctx context.Context, task types.Task, name, revision s
 	}
 	client := s.client
 	client.authorize = func(ctx context.Context) error {
-		_, _, err := s.authorizedAccount(ctx, task, op, revision)
-		return err
+		if _, _, err := s.authorizedAccount(ctx, task, op, action.Revision); err != nil {
+			return err
+		}
+		if action.ModelCurrent == nil || !action.ModelCurrent() {
+			return ErrChanged
+		}
+		return nil
 	}
-	return client.Execute(ctx, Credentials(secret), name, args)
+	return client.Execute(ctx, Credentials(secret), action.Name, action.Arguments)
 }
 
 func (s *Service) authorizedAccount(ctx context.Context, task types.Task, op operation, revision string) (string, record, error) {

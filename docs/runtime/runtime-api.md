@@ -1046,6 +1046,13 @@ A client that cannot display the full action can still reject it with
 A changed account or permission cannot inherit the earlier decision.
 Only local clients may submit `reviewed_action`.
 
+The resolve response records a decision. Check the run and its tool step
+for the outcome. A missing, replaced or disabled model connection stops
+the app request before dispatch. A provider configured only through
+environment variables gets a new identity on restart. If a later model
+call fails after the app confirmed a write, check the destination before
+requesting any further action.
+
 #### General approvals
 
 Other approval responses may include `action_summary`, an ordered, sanitized

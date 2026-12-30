@@ -8,18 +8,20 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/hecatehq/hecate/internal/connectedapps"
+	"github.com/hecatehq/hecate/internal/telemetry"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
 // ConnectedApps supplies the authorized tool names for a personal conversation.
-// Execute must recheck the binding and grant revision before provider I/O.
+// Execute rechecks the grant and the model connection before every request.
 // Credentials never cross this boundary.
 type ConnectedApps interface {
 	Grants(ctx context.Context, task types.Task) map[string]string
-	Execute(ctx context.Context, task types.Task, name, revision string, args json.RawMessage) (json.RawMessage, error)
+	Execute(ctx context.Context, task types.Task, action connectedapps.Action) (json.RawMessage, error)
 }
 
 func WithConnectedApps(apps ConnectedApps) AgentLoopExecutorOption {
@@ -38,6 +40,26 @@ const (
 // return the complete action shown in the review.
 func IsConnectedAppReviewKind(kind string) bool {
 	return kind == connectedAppWriteKind || kind == connectedAppReadKind
+}
+
+// A later failure cannot undo an app write. A completed step can also
+// represent a policy refusal, so require a successful dispatch for this run.
+func appFailureMessage(spec ExecutionSpec, steps []types.TaskStep, message string) string {
+	const warning = "An app action already succeeded. Do not repeat it. Check the destination. "
+	if strings.HasPrefix(message, warning) {
+		return message
+	}
+	confirmed := func(step types.TaskStep) bool {
+		_, write := connectedapps.AppForTool(step.ToolName)
+		return write && step.Kind == "tool" && step.Status == "completed" &&
+			step.Result == telemetry.ResultSuccess && step.RunID == spec.Run.ID && step.TaskID == spec.Task.ID
+	}
+	cp := spec.ResumeCheckpoint
+	if slices.ContainsFunc(steps, confirmed) ||
+		(cp != nil && cp.SameRun && cp.SourceRunID == spec.Run.ID && slices.ContainsFunc(cp.ToolDispatchSteps, confirmed)) {
+		return warning + message
+	}
+	return message
 }
 
 func connectedAppScope(spec ExecutionSpec) bool {
@@ -76,21 +98,32 @@ func (g agentLoopApprovalGate) requiresAppApproval(name string) bool {
 	return connectedapps.RequiresReview(name) || g.requiresExplicitApproval(name)
 }
 
-func connectedAppReadRequested(calls []types.ToolCall, grants map[string]string) bool {
+func connectedAppRequested(calls []types.ToolCall, grants map[string]string) bool {
 	for _, call := range calls {
 		name := call.Function.Name
-		if app, write := connectedapps.AppForTool(name); app != "" && !write && grants[name] != "" {
+		if app, _ := connectedapps.AppForTool(name); app != "" && grants[name] != "" {
 			return true
 		}
 	}
 	return false
 }
 
+type appModelChecker interface {
+	AppModelCurrent(types.AppActionRoute) bool
+}
+
+func appModelCheck(client AgentLLMClient, route types.AppActionRoute) func() bool {
+	checker, ok := client.(appModelChecker)
+	return func() bool {
+		return ok && route.Valid() && checker.AppModelCurrent(route)
+	}
+}
+
 // Observe the actual dispatch, which can differ from the initial routing
 // decision after failover. Keep the existing rich-input recorder in the chain.
 // While private results are live, every attempt must use the original model
 // and provider instance, even if a named connection is replaced.
-func bindAppModelCall(spec *ExecutionSpec, req *types.ChatRequest, bound types.AppReadRoute, actual *types.AppReadRoute) error {
+func bindAppModelCall(spec *ExecutionSpec, req *types.ChatRequest, bound types.AppActionRoute, actual *types.AppActionRoute) error {
 	if len(spec.connectedAppGrants) == 0 && !bound.Valid() {
 		return nil
 	}
@@ -104,7 +137,7 @@ func bindAppModelCall(spec *ExecutionSpec, req *types.ChatRequest, bound types.A
 	}
 	record := spec.RecordProviderAttempt
 	spec.RecordProviderAttempt = func(route types.RouteDecision) error {
-		attempt := types.AppReadRoute{Provider: route.Provider, Model: route.Model, Instance: route.ProviderInstance}
+		attempt := types.AppActionRoute{Provider: route.Provider, Model: route.Model, Instance: route.ProviderInstance}
 		if bound.Valid() && attempt != bound {
 			return errors.New("the model connection changed before the app result could be used")
 		}
@@ -189,7 +222,9 @@ func (d *agentLoopToolDispatcher) dispatchConnectedApp(ctx context.Context, spec
 	if ctx.Err() != nil {
 		return agentLoopToolDispatchResult{Text: "Connected app request cancelled before dispatch.", ToolError: true}
 	}
-	data, err := d.connectedApps.Execute(ctx, spec.Task, fn.Name, revision, args)
+	data, err := d.connectedApps.Execute(ctx, spec.Task, connectedapps.Action{
+		Name: fn.Name, Revision: revision, Arguments: args, ModelCurrent: spec.appModelCurrent,
+	})
 	step := &types.TaskStep{Title: fn.Name, Phase: "execution", Status: "completed"}
 	if err != nil {
 		step.Status = "failed"
