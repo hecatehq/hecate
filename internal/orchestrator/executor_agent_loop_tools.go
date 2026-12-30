@@ -9,6 +9,7 @@ import (
 
 	"github.com/hecatehq/hecate/internal/browserrunner"
 	"github.com/hecatehq/hecate/internal/codeintel"
+	"github.com/hecatehq/hecate/internal/connectedapps"
 	mcpclient "github.com/hecatehq/hecate/internal/mcp/client"
 	"github.com/hecatehq/hecate/internal/runtimeevents"
 	"github.com/hecatehq/hecate/internal/taskworkflow"
@@ -25,6 +26,7 @@ type agentLoopToolDispatcher struct {
 	httpPolicy                HTTPRequestPolicy
 	httpClient                *http.Client
 	webSearch                 websearch.Client
+	connectedApps             ConnectedApps
 	browserInspector          browserrunner.Inspector
 	browserFlowRunner         browserrunner.FlowRunner
 	projectAssistantDraftTool ProjectAssistantDraftTool
@@ -127,6 +129,9 @@ func (d *agentLoopToolDispatcher) Dispatch(ctx context.Context, spec ExecutionSp
 	}
 	if agentReadOnlyBlocksTool(spec.Task, call.Function.Name) {
 		return blockedNativeReadOnlyToolCall(spec, call, stepIndex, startedAt), nil
+	}
+	if app, _ := connectedapps.AppForTool(call.Function.Name); app != "" {
+		return d.dispatchConnectedApp(ctx, spec, call, stepIndex, startedAt), nil
 	}
 
 	// External MCP tools surface under names of the form

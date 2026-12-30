@@ -15,10 +15,11 @@ import (
 )
 
 var (
-	ErrApprovalNotFound        = errors.New("task approval not found")
-	ErrApprovalRunNotFound     = errors.New("task run not found")
-	ErrApprovalConflict        = errors.New("task approval is not actionable")
-	ErrInvalidApprovalDecision = errors.New("approval decision must be approve or reject")
+	ErrApprovalNotFound           = errors.New("task approval not found")
+	ErrApprovalRunNotFound        = errors.New("task run not found")
+	ErrApprovalConflict           = errors.New("task approval is not actionable")
+	ErrInvalidApprovalDecision    = errors.New("approval decision must be approve or reject")
+	ErrConnectedAppReviewRequired = errors.New("review the exact app action before approving")
 )
 
 type approvalConflictError struct {
@@ -34,13 +35,14 @@ func (e approvalConflictError) Is(target error) bool {
 }
 
 type ResolveApprovalRequest struct {
-	Task        types.Task
-	ApprovalID  string
-	Decision    string
-	Note        string
-	ResolvedBy  string
-	RequestID   string
-	IDGenerator func(prefix string) string
+	Task           types.Task
+	ApprovalID     string
+	Decision       string
+	ReviewedAction []string
+	Note           string
+	ResolvedBy     string
+	RequestID      string
+	IDGenerator    func(prefix string) string
 }
 
 type ResolveApprovalResult struct {
@@ -52,6 +54,17 @@ type ResolveApprovalResult struct {
 }
 
 func (r *Runner) ResumeTaskAfterApproval(ctx context.Context, task types.Task, approval types.TaskApproval, idgen func(prefix string) string) (*StartTaskResult, error) {
+	// This helper cannot carry an operator's review. Check the stored kind,
+	// even if a stale caller supplies only an approval ID.
+	if r.store != nil {
+		saved, found, err := r.store.GetApproval(ctx, task.ID, approval.ID)
+		if err != nil {
+			return nil, err
+		}
+		if found && IsConnectedAppReviewKind(saved.Kind) {
+			return nil, ErrConnectedAppReviewRequired
+		}
+	}
 	lease, err := r.beginOriginRunMutation(ctx, task, approval.RunID)
 	if err != nil {
 		return nil, err
@@ -187,6 +200,10 @@ func (r *Runner) ResolveTaskApproval(ctx context.Context, req ResolveApprovalReq
 
 	if approval.Status != "pending" {
 		return nil, approvalConflictError{message: fmt.Sprintf("task approval is not pending (status %s)", approval.Status)}
+	}
+	if decision == "approved" && IsConnectedAppReviewKind(approval.Kind) &&
+		!validAppReview(approval, req.ReviewedAction) {
+		return nil, ErrConnectedAppReviewRequired
 	}
 
 	run, found, err := r.store.GetRun(ctx, req.Task.ID, approval.RunID)

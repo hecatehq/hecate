@@ -28,9 +28,14 @@ Routine checks must never contact live accounts.
 
 Use the [app account contracts](../../../docs/runtime/runtime-api.md#app-accounts-and-permissions).
 Keep credentials out of profiles, model input, tools, events, errors and
-trace bodies. Enforce local setup and private chat scope. Recheck the
-teammate, grant revision and shared workspace at dispatch. Never transfer
-a grant across credential rotation or from one owner to another.
+trace bodies. Enforce local setup and private chat scope, recheck the
+teammate, grant revision and shared workspace at dispatch, and keep
+operator reads and teammate writes subject to single-action review.
+Only the same run with matching credentials and exact approval can
+dispatch. Bind private results to the requesting provider instance and
+model, even across approval or automatic routing. Check crash recovery,
+revoked permissions, replaced providers and stale reviews with
+synthetic transports. Never exercise live accounts in routine tests.
 
 ## Teammate workspace reuse
 
