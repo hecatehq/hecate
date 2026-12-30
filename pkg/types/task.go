@@ -574,6 +574,25 @@ type TaskApproval struct {
 	SpanID                  string
 }
 
+// InboxAppAction is a closed set of navigation labels. Never forward a
+// free-form tool name, arguments, or the approval reason to the inbox.
+func (a TaskApproval) InboxAppAction() string {
+	if a.ActionSummaryIncomplete || len(a.ActionSummary) != 2 {
+		return ""
+	}
+	switch a.ActionSummary[0] {
+	case "gmail_user_search", "calendar_user_list", "slack_user_history":
+		if a.Kind == "connected_app_read" {
+			return a.ActionSummary[0]
+		}
+	case "gmail_send", "calendar_create", "slack_post":
+		if a.Kind == "connected_app_write" {
+			return a.ActionSummary[0]
+		}
+	}
+	return ""
+}
+
 type TaskArtifact struct {
 	ID          string
 	TaskID      string

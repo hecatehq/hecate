@@ -6,6 +6,35 @@ import (
 	"testing"
 )
 
+func TestTaskApprovalInboxAppAction(t *testing.T) {
+	for kind, names := range map[string][]string{
+		"connected_app_read":  {"gmail_user_search", "calendar_user_list", "slack_user_history"},
+		"connected_app_write": {"gmail_send", "calendar_create", "slack_post"},
+	} {
+		for _, name := range names {
+			approval := TaskApproval{Kind: kind, ActionSummary: []string{name, "sensitive"}}
+			if got := approval.InboxAppAction(); got != name {
+				t.Fatalf("%s: got %q", name, got)
+			}
+			approval.ActionSummaryIncomplete = true
+			if approval.InboxAppAction() != "" {
+				t.Fatal("incomplete action")
+			}
+		}
+	}
+	for _, a := range []TaskApproval{
+		{Kind: "connected_app_write", ActionSummary: []string{"slack_user_history", "private"}},
+		{Kind: "connected_app_read", ActionSummary: []string{"slack_post", "private"}},
+		{Kind: "connected_app_read", ActionSummary: []string{"private", "private"}},
+		{Kind: "connected_app_write", ActionSummary: []string{"gmail_send"}},
+		{Kind: "agent_loop_tool_call", ActionSummary: []string{"slack_post", "private"}},
+	} {
+		if a.InboxAppAction() != "" {
+			t.Fatalf("unexpected action for %s", a.Kind)
+		}
+	}
+}
+
 // TestTaskJSONRoundTrip_MCPServers pins the JSON contract for the
 // MCPServers field. Both task-state backends (sqlite and postgres)
 // store the entire Task as a JSON blob — there's no per-field
