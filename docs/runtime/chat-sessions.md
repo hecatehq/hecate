@@ -20,8 +20,12 @@ where `run_id` identifies the backing Task Run. Direct-model and coding agent
 turns do not have a Task Run and therefore do not use `run_id`. Consumers must
 not infer a Turn identity from `run_id` when `turn_id` is absent.
 
-For a completed reply, open **Message details** below the answer to see the
-linked Task Run, trace, timing, reported usage and context when available.
+When a reply says **Waiting for approval**, review the request before
+continuing. A new text message can queue while you decide. If an attachment
+is still being processed, new text stays in the composer.
+
+For a pending approval or a completed reply, open **Message details** to
+see the linked Task Run, trace, timing, reported usage and context when available.
 You can also inspect raw agent output or copy the turn's debug bundle there.
 Review a bundle before sharing it because it includes your prompt and reply.
 File changes, approvals, live activity and failure notices stay in the conversation.
