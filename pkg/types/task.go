@@ -538,19 +538,20 @@ type TaskStep struct {
 	// Private per-call usage, kept off the public OutputSummary. A typed
 	// integer survives a SQL JSON round trip without float64 conversion.
 	TeammateTokens int64 `json:",omitempty"`
-	// AppReadRoute binds a pending read to the model that requested it.
+	// AppActionRoute binds each pending app action to its requesting model.
 	// Persist it privately across worker changes and approval pauses. Omit
 	// this field from API step projections, public events and telemetry.
-	AppReadRoute AppReadRoute `json:",omitzero"`
+	// Preserve the checkpoint key used when only reads carried this binding.
+	AppActionRoute AppActionRoute `json:"AppReadRoute,omitzero"`
 }
 
-type AppReadRoute struct {
+type AppActionRoute struct {
 	Provider string
 	Model    string
 	Instance ProviderInstanceIdentity
 }
 
-func (r AppReadRoute) Valid() bool {
+func (r AppActionRoute) Valid() bool {
 	return strings.TrimSpace(r.Provider) != "" && strings.TrimSpace(r.Model) != "" && r.Instance.Valid()
 }
 
