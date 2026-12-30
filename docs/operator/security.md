@@ -449,6 +449,27 @@ that adapter within the selected scope.
 
 ## Secrets and local state
 
+Run local-only endpoints directly on loopback. A proxy can hide the
+original client address. Hecate treats the presence of `Forwarded`,
+`X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Host` or `X-Forwarded-Proto`
+as a reason to reject these requests, including blank values.
+
+### Connected app accounts
+
+The runtime stores [app accounts](../runtime/runtime-api.md#app-accounts-and-permissions)
+separately from teammate profiles. App credentials and profile permissions
+are encrypted with the same control-plane key as provider credentials.
+Each encrypted record is bound to the namespace, purpose, owner, app and
+record version. The local settings API accepts secrets on write and
+returns status only. It rejects forwarded requests. Treat access to the
+runtime, data directory and bootstrap key as privileged. Encryption does
+not protect against a process with access to both the database and that key.
+
+Connecting an account grants no permissions. Replacing or disconnecting an
+account invalidates grants tied to that credential. Deleting a teammate
+removes its own credentials and permissions. Provider-side revocation is
+separate.
+
 Hecate stores local configuration and operational state on disk.
 
 - Provider credentials and settings are local to the gateway data directory / desktop app data directory.
@@ -915,7 +936,7 @@ backups as carefully as the source attachments.
 
 ### Bootstrap key today
 
-Persisted provider and MCP literal credentials are encrypted
+Persisted app, provider and MCP literal credentials are encrypted
 with a gateway-local AES-GCM control-plane key. Hecate resolves that key at
 startup:
 
@@ -953,8 +974,10 @@ Back up the settings database and bootstrap key together when you want stored
 credentials to survive a restore. If the bootstrap key is deleted, lost, or
 changed while keeping the old database, existing encrypted credentials cannot be
 decrypted. Changing `HECATE_CONTROL_PLANE_SECRET_KEY` has the same effect
-unless encrypted rows are rekeyed at the same time; today the recovery path is
-to restore the old key or re-enter the provider and MCP credentials.
+unless you also rekey the encrypted rows. Restore the original key if
+possible. Otherwise, re-enter provider, MCP and app credentials. For each
+app reporting `reset_required`, [clear its saved permissions](../runtime/runtime-api.md#app-accounts-and-permissions)
+with all three flags off, then grant the intended permissions again.
 
 ### Key storage roadmap
 

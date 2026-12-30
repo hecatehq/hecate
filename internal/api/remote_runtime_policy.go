@@ -11,6 +11,10 @@ type remoteRuntimeRoutePattern struct {
 }
 
 var remoteRuntimeLocalOnlyRoutes = []remoteRuntimeRoutePattern{
+	{method: http.MethodGet, path: "/hecate/v1/settings/app-accounts/{owner_id}"},
+	{method: http.MethodPut, path: "/hecate/v1/settings/app-accounts/{owner_id}/{app}"},
+	{method: http.MethodGet, path: "/hecate/v1/teammates/{teammate_id}/apps"},
+	{method: http.MethodPut, path: "/hecate/v1/teammates/{teammate_id}/apps/{app}"},
 	{method: http.MethodPost, path: "/hecate/v1/projects/{id}/parallel-work/preflight"},
 	{method: http.MethodPost, path: "/hecate/v1/projects/{id}/parallel-work"},
 	{method: http.MethodGet, path: "/hecate/v1/tasks/{id}/runs/{run_id}/parallel-patch"},

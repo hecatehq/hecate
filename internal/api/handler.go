@@ -90,6 +90,7 @@ type Handler struct {
 	memoryCandidates                  memory.CandidateStore
 	projectWork                       projectwork.Store
 	projectRuntime                    projectruntime.Store
+	connectedApps                     *appRuntime
 	projectSkills                     projectskills.Store
 	projectAssistantProposals         projectassistant.ProposalStore
 	pluginRegistry                    pluginregistry.Store
@@ -261,6 +262,7 @@ func NewHandler(cfg config.Config, logger *slog.Logger, service *gateway.Service
 	managedRoot := workspacecoord.RootForStorage(cfg.Server.TasksBackend, cfg.Server.DataDir)
 	modelToolProbeStore := modelprobe.NewMemoryStore()
 	browserRuntime, browserInspector, browserFlowRunner := browserRuntimeFromConfig(cfg, runtimeHost.ID)
+	apps := &appRuntime{}
 	runner := orchestrator.NewRunner(logger, taskStore, tracer, orchestrator.Config{
 		DefaultModel:           cfg.Router.DefaultModel,
 		ManagedRoot:            managedRoot,
@@ -392,6 +394,7 @@ func NewHandler(cfg config.Config, logger *slog.Logger, service *gateway.Service
 		projectAssistantProposalStore = projectassistant.NewMemoryProposalStore()
 	}
 	h := &Handler{
+		connectedApps:                     apps,
 		githubConnection:                  githubapp.New(cfg.GitHub),
 		config:                            cfg,
 		runtimeHost:                       runtimeHost,
