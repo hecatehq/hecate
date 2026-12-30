@@ -111,7 +111,9 @@ unless there is an explicit product reason and a documented follow-up.
 The approval inbox is a read-only navigation aid. Use existing session
 summaries for labels. Match the optional local `app_action` hint to its
 kind before showing a known label. Do not fetch transcripts or commands
-for the list. Refresh pending approvals after a successful decision.
+for the list. Refresh pending approvals after a successful decision or
+Task cancellation and when the selected conversation enters or leaves
+approval. Keep the teammate feed independent of these changes.
 Keep approval IDs in transient focus requests. Match the exact pending
 approval and awaiting Task run, or verify the coding agent's live inbox
 entry, session and full pending permission before offering a decision.

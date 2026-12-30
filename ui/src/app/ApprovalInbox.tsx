@@ -23,6 +23,7 @@ type Destination =
 type Props = {
   sessions?: ChatSessionSummaryRecord[];
   reviewTurn?: string;
+  waitingSessionID?: string;
   disabled: boolean;
   onReview: (entry: Destination) => void;
   agentName: (id: string) => string;
@@ -126,12 +127,17 @@ export function ApprovalInbox({
   agentName,
   projectName,
   reviewTurn,
+  waitingSessionID,
   sessions,
 }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(() => new Set<string>());
-  const { approvals, teammates, reports, reviews, refresh } = useApprovalInbox(open, reviewTurn);
+  const { approvals, teammates, reports, reviews, refresh } = useApprovalInbox(
+    open,
+    reviewTurn,
+    waitingSessionID,
+  );
   const attention = updateRows(typeof teammates === "string" ? [] : teammates.data, hidden);
   const completed = updateRows(reports ?? [], hidden);
   const requested = updateRows(reviews ?? [], hidden);
