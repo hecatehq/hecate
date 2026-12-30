@@ -1367,6 +1367,11 @@ func (h *Handler) finishHecateAgentMessage(ctx context.Context, session chat.Ses
 	if status == "cancelled" && run != nil && h.taskStore != nil {
 		state, err := newTaskRunStreamProjector(h.taskStore).liveState(ctx, run.TaskID, run.ID)
 		if err == nil && state.Run.Status == "cancelled" {
+			// The projector can confirm Stop even if listing approvals
+			// failed. Clear pending actions using the confirmed status.
+			confirmed := *run
+			confirmed.Status = state.Run.Status
+			run = &confirmed
 			settled = agentChatActivitiesFromTaskActivity(state.Activity)
 			settled = append(settled, newHecateAgentRunActivity(run.TaskID, run.ID, state.Run.Status))
 		}

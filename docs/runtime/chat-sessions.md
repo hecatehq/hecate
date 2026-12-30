@@ -167,6 +167,9 @@ your teammate has something to say. Earlier answers stay with their
 original messages. Reopening the conversation shows the saved result,
 including a rejection, without repeating the action.
 
+After **Stop**, a pending request can remain visible while Hecate checks
+the Task. Once Hecate confirms cancellation, the reply clears the request.
+
 If a turn already timed out or shows an interruption, check **Tasks**
 before trying again. A Task can outlive the 30-minute conversation limit.
 Coding agents, direct model calls and project handoffs have separate

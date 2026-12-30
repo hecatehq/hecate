@@ -158,6 +158,8 @@ own text. Route recovery by typed failure evidence.
   A tool-only turn can have no text until its own result arrives.
   Hold session admission closed while cancelling the run and reconcile any
   approvals resolved by Stop before exposing the terminal assistant.
+  When a fresh read confirms cancellation, clear pending actions even
+  if the approval list is unavailable and the last poll saw a paused run.
   The 30-minute Chat turn ceiling ends that watcher and terminalizes the Chat
   turn; it does not cancel the orchestrator-owned Task. A Task that remains
   active, including one awaiting approval, stays visible and independently

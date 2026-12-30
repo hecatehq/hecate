@@ -8226,7 +8226,9 @@ running `hecate_task` assistant appears, even before the Task and Run IDs
 are assigned. The first read after an approval can still show the previous
 state. The backing run can finish before the assistant's reply is ready.
 While a watcher is live, a successful Stop acknowledges cancellation with
-`202` and the session can still show work in progress. A new user message
+`202` and the session can still show work in progress. Once the gateway
+confirms run cancellation, the final reply clears pending actions even
+if it could not refresh the approval list. A new user message
 can also appear before the previous session status changes. Follow the
 session until the new assistant reaches its terminal state. Reconnect with
 bounded backoff after an interrupted stream. Never repeat the message or
