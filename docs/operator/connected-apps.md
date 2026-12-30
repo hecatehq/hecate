@@ -136,6 +136,10 @@ with `https://www.googleapis.com/auth/`.
   cannot verify it after a restart, even if the connection already
   appears in Settings. Save the key in Connections for future requests.
   Check the destination before requesting a fresh review.
+- Upgrading from a development build can leave an older app request
+  for a saved local model without a reliable record of how it connected.
+  Hecate stops that request. Check the linked Task and the destination,
+  then send a new request if needed. Your saved model stays configured.
 - A model reply can fail after a message was sent or an event created.
   Check the app action in **Tasks** and the destination. Never repeat a
   confirmed write just to get a reply.
