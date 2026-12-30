@@ -24,6 +24,43 @@ export type TeammateActivityResponse = {
   has_more: boolean;
 };
 
+export type AppAccount = {
+  id: "gmail" | "calendar" | "slack";
+  configured: boolean;
+  revision: string;
+};
+
+export type AppAccountsResponse = {
+  object: "app_accounts";
+  data: { owner_id: string; apps: AppAccount[] };
+};
+
+export type TeammateApp = AppAccount & {
+  read: boolean;
+  write: boolean;
+  personal_configured: boolean;
+  reset_required?: boolean;
+  read_as_me: boolean;
+};
+
+export type TeammateAppsResponse = {
+  object: "teammate_apps";
+  data: { teammate_id: string; apps: TeammateApp[] };
+};
+
+export type TeammateAppChange = Pick<TeammateApp, "revision" | "read" | "write" | "read_as_me">;
+
+export type AppAccountChange = Pick<AppAccount, "revision"> &
+  (
+    | { disconnect: true; credentials?: never }
+    | {
+        disconnect?: never;
+        credentials:
+          | { access_token: string }
+          | { client_id: string; client_secret: string; refresh_token: string };
+      }
+  );
+
 export type TeammatePayload = {
   name: string;
   description?: string;

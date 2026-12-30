@@ -140,6 +140,9 @@ import type {
 } from "../types/project";
 import type {
   AssignmentTeammateSelection,
+  AppAccount,
+  AppAccountChange,
+  AppAccountsResponse,
   ChatTeammateSelection,
   CreateTeammateResponsibilityPayload,
   ProjectRosterMemberResponse,
@@ -149,6 +152,9 @@ import type {
   ProjectRosterResponse,
   RosterRemovalPayload,
   TeammateActivityResponse,
+  TeammateApp,
+  TeammateAppChange,
+  TeammateAppsResponse,
   TeammateBenchmarkInput,
   TeammateBenchmarkPreview,
   TeammateBenchmarkResponse,
@@ -818,6 +824,48 @@ export async function getProjectSetupReadiness(
 
 export function getTeammates(signal?: AbortSignal): Promise<TeammatesResponse> {
   return fetchJSON(`${HECATE_API}/teammates`, { signal });
+}
+
+export function getAppAccounts(id: string, signal: AbortSignal): Promise<AppAccountsResponse> {
+  return fetchJSON(`${HECATE_API}/settings/app-accounts/${encodeURIComponent(id)}`, {
+    signal,
+    cache: "no-store",
+    redirect: "error",
+  });
+}
+
+export function updateAppAccount(
+  id: string,
+  app: AppAccount["id"],
+  body: AppAccountChange,
+): Promise<AppAccountsResponse> {
+  return fetchJSON(`${HECATE_API}/settings/app-accounts/${encodeURIComponent(id)}/${app}`, {
+    method: "PUT",
+    body,
+    cache: "no-store",
+    redirect: "error",
+  });
+}
+
+export function getTeammateApps(id: string, signal: AbortSignal): Promise<TeammateAppsResponse> {
+  return fetchJSON(`${HECATE_API}/teammates/${encodeURIComponent(id)}/apps`, {
+    signal,
+    cache: "no-store",
+    redirect: "error",
+  });
+}
+
+export function updateTeammateApp(
+  id: string,
+  app: TeammateApp["id"],
+  body: TeammateAppChange,
+): Promise<TeammateAppsResponse> {
+  return fetchJSON(`${HECATE_API}/teammates/${encodeURIComponent(id)}/apps/${app}`, {
+    method: "PUT",
+    body,
+    cache: "no-store",
+    redirect: "error",
+  });
 }
 
 export function getTeammateActivity(
