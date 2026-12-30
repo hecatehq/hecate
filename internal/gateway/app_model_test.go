@@ -1,8 +1,12 @@
 package gateway
 
 import (
+	"log/slog"
+	"strconv"
 	"testing"
 
+	"github.com/hecatehq/hecate/internal/config"
+	"github.com/hecatehq/hecate/internal/controlplane"
 	"github.com/hecatehq/hecate/internal/providers"
 	"github.com/hecatehq/hecate/pkg/types"
 )
@@ -13,6 +17,66 @@ type appModelProvider struct {
 }
 
 func (p *appModelProvider) Enabled() bool { return p.enabled }
+
+func TestAppModelCurrentAfterEnvironmentImport(t *testing.T) {
+	for _, tc := range []struct {
+		preset, key string
+		durable     bool
+	}{
+		{"openai", "test-environment-key", false},
+		{"ollama", "test-environment-key", false},
+		{"ollama", "", true},
+	} {
+		t.Run(tc.preset+"/keyed="+strconv.FormatBool(tc.key != ""), func(t *testing.T) {
+			store := controlplane.NewMemoryStore()
+			preset, ok := config.BuiltInProviderByID(tc.preset)
+			if !ok {
+				t.Fatal("expected a built-in model provider")
+			}
+			cfg := preset.RuntimeConfig()
+			cfg.APIKey = tc.key
+			if err := controlplane.AutoImportEnvProviders(t.Context(), slog.Default(), store, []config.OpenAICompatibleProviderConfig{cfg}, true); err != nil {
+				t.Fatal(err)
+			}
+			boot := func(key string) (*Service, types.AppActionRoute) {
+				t.Helper()
+				base := cfg
+				base.APIKey = key
+				manager := providers.NewControlPlaneRuntimeManager(slog.Default(), []config.OpenAICompatibleProviderConfig{base}, store, nil)
+				manager.SetLocalProvidersAllowed(true)
+				if err := manager.Reload(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				instance, ok := manager.Registry().GetInstance(cfg.Name)
+				if !ok {
+					t.Fatal("imported connection missing")
+				}
+				return &Service{providers: manager.Registry()}, types.AppActionRoute{
+					Provider: cfg.Name, Model: "test-model", Instance: instance.Identity,
+				}
+			}
+			service, original := boot(tc.key)
+			if !service.AppModelCurrent(original) {
+				t.Fatal("current connection unavailable")
+			}
+			restarted, _ := boot(tc.key)
+			if restarted.AppModelCurrent(original) != tc.durable {
+				t.Errorf("same configuration after restart, want durable=%v", tc.durable)
+			}
+			changed, _ := boot("replacement-test-key")
+			if changed.AppModelCurrent(original) {
+				t.Error("environment credential replacement accepted the previous action")
+			}
+			missing, route := boot("")
+			if missing.AppModelCurrent(original) != tc.durable {
+				t.Error("wrong identity with no environment credential")
+			}
+			if tc.preset == "openai" && missing.AppModelCurrent(route) {
+				t.Error("cloud provider with a missing credential accepted an action")
+			}
+		})
+	}
+}
 
 func TestAppModelCurrent(t *testing.T) {
 	p := &appModelProvider{enabled: true}
