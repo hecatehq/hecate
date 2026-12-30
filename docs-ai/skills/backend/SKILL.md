@@ -152,8 +152,11 @@ own text. Route recovery by typed failure evidence.
   disconnect does not abandon a queued/running task or strand its transcript.
   Keep the assistant active while projecting a terminal backing run. Let
   the watcher commit the final reply, error, timing and terminal status
-  together, including after Stop, so a reconnect cannot close early. Hold
-  session admission closed while cancelling the run and reconcile any
+  together, including after Stop, so a reconnect cannot close early.
+  Continuations include earlier turns in `agent_conversation`. Stop at
+  the latest user message when selecting live or recovered assistant text.
+  A tool-only turn can have no text until its own result arrives.
+  Hold session admission closed while cancelling the run and reconcile any
   approvals resolved by Stop before exposing the terminal assistant.
   The 30-minute Chat turn ceiling ends that watcher and terminalizes the Chat
   turn; it does not cancel the orchestrator-owned Task. A Task that remains
