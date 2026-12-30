@@ -4,13 +4,14 @@ import { useRetentionActions } from "../../app/state/coordinators/retention";
 import { useRuntime } from "../../app/state/runtime";
 import { useSettings } from "../../app/state/settings";
 import { ApiError, getPlugins } from "../../lib/api";
-import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
+import { isRemoteRuntimeSession, localAppHostID } from "../../lib/runtime-utils";
 import type { PluginRecord } from "../../types/plugin";
 import { Badge, Icon, Icons, InlineError } from "../shared/ui";
 import { DesktopCloudSettings } from "./DesktopCloudSettings";
 import { SettingsSectionHeader as SectionHeader } from "./SettingsSectionHeader";
 import { WorkPoliciesSettings } from "./WorkPoliciesSettings";
 import { BrowserSettings } from "./BrowserSettings";
+import { AppAccounts } from "./AppAccounts";
 import "./Appearance.css";
 
 export function SettingsView() {
@@ -23,6 +24,7 @@ export function SettingsView() {
   const loadRetentionRuns = retention.actions.loadRuns;
   const storageBackend = settings.state.config?.backend ?? "memory";
   const remoteRuntime = isRemoteRuntimeSession(runtime.state.sessionInfo);
+  const hostID = localAppHostID(runtime.state.sessionInfo);
   const runtimeLabel =
     runtime.state.sessionInfo?.runtime_host.label?.trim() || "this Hecate instance";
   const [plugins, setPlugins] = useState<PluginRecord[]>([]);
@@ -77,6 +79,7 @@ export function SettingsView() {
     <div style={{ height: "100%", display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div className="settings-view__scroll" style={{ flex: 1, overflowY: "auto", padding: 16 }}>
         <AppearanceSettings />
+        {hostID && <AppAccounts key={hostID} />}
         <DesktopCloudSettings remoteRuntime={remoteRuntime} />
         <BrowserSettings remoteRuntime={remoteRuntime} />
         <WorkPoliciesSettings browserEvidenceReadiness={settings.state.config?.browser_evidence} />

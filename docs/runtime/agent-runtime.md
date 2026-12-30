@@ -815,7 +815,7 @@ handles and closes retained approval-paused handles too.
 
 ## Connected apps
 
-The runtime advertises only the [app permissions](runtime-api.md#app-accounts-and-permissions)
+The runtime advertises only the [app permissions](../operator/connected-apps.md)
 available to the frozen personal teammate in a native, tool-enabled
 conversation. It verifies the current chat, directory identity and private
 workspace. Project work, shared workspaces, scheduled runs, coding agents
