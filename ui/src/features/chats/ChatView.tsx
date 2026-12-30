@@ -52,7 +52,7 @@ import {
   projectDefaultChatWorkspaceMode,
   projectDefaultWorkspace,
 } from "../../lib/project-workspace";
-import { isRemoteRuntimeSession } from "../../lib/runtime-utils";
+import { isRemoteRuntimeSession, localAppHostID } from "../../lib/runtime-utils";
 import { isMobileTauriRuntime } from "../../lib/tauri";
 import { chatTeammateLabeler } from "../../lib/teammate-labels";
 import type { TeammateOutcomeTarget } from "../../types/teammate";
@@ -1617,12 +1617,19 @@ function ChatWorkspace({
     }
   }
 
-  async function handleResolveTaskApproval(approvalID: string, decision: "approve" | "reject") {
+  async function handleResolveTaskApproval(
+    approvalID: string,
+    decision: "approve" | "reject",
+    reviewedAction?: string[],
+  ) {
     const taskID = state.activeChatSession?.task_id;
     if (!taskID) return;
     setTaskApprovalBusyID(`${approvalID}:${decision}`);
     try {
-      await actions.resolveTaskApproval(taskID, approvalID, { decision });
+      await actions.resolveTaskApproval(taskID, approvalID, {
+        decision,
+        ...(decision === "approve" && reviewedAction && { reviewed_action: reviewedAction }),
+      });
     } finally {
       setTaskApprovalBusyID("");
     }
@@ -1920,6 +1927,8 @@ function ChatWorkspace({
               state.activeChatSession?.task_id &&
               pendingTaskApprovals.length > 0 && (
                 <HecateTaskApprovalsBanner
+                  appHostID={localAppHostID(runtime.state.sessionInfo)}
+                  teammateLabel={activeTeammate && labelTeammate(activeTeammate)}
                   approvals={pendingTaskApprovals}
                   taskID={state.activeChatSession.task_id}
                   runID={state.activeChatSession.latest_run_id}

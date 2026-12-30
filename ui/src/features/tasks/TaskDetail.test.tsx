@@ -1861,6 +1861,24 @@ describe("TaskDetail runtime debugging", () => {
     expect(screen.queryByText("ls -la")).toBeNull();
   });
 
+  it("keeps rejection available and blocks task approval for an incomplete app action", () => {
+    setup({
+      approvals: [
+        {
+          id: "approval",
+          task_id: "task-1",
+          run_id: "run-1",
+          kind: "connected_app_write",
+          status: "pending",
+        },
+      ],
+      run: makeRun({ status: "awaiting_approval" }),
+    }).render();
+    expect(screen.getByRole("button", { name: /Approve and resume/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Reject and stop/ })).toBeEnabled();
+    expect(screen.getByText(/full action is unavailable/)).toBeVisible();
+  });
+
   it("keeps the direct-task command preview when no action summary exists", () => {
     const approval = {
       id: "approval-direct",

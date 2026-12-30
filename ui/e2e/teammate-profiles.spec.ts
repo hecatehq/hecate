@@ -16,6 +16,78 @@ const settings = {
   teammates: [athena],
 };
 
+test("phone reviews an entire Slack post from the bot before an explicit decision", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const text = "Review this\n" + "unchanged".repeat(80) + "\nFinal line";
+  const summary = ["slack_post", JSON.stringify({ text, channel: "C1234567" })];
+  await mockGatewayAPIs(page, {
+    ...settings,
+    projects: [],
+    existingChat: legacyChat({
+      id: "work",
+      title: "Review",
+      teammate: athena,
+      workspace_mode: "persistent",
+      status: "awaiting_approval",
+      task_id: "task",
+      latest_run_id: "run",
+      execution_mode: "hecate_task",
+      messages: [
+        { id: "q", role: "user", content: "Propose a message" },
+        {
+          id: "a",
+          role: "assistant",
+          content: "",
+          status: "awaiting_approval",
+          run_id: "run",
+          activities: [
+            {
+              id: "task:approval:post",
+              type: "approval",
+              status: "awaiting_approval",
+              kind: "connected_app_write",
+              title: "Awaiting approval",
+              approval_id: "post",
+              action_summary: summary,
+              needs_action: true,
+            },
+          ],
+        },
+      ],
+    }),
+  });
+  const decisions: unknown[] = [];
+  await page.route("/hecate/v1/tasks/task/approvals/post/resolve", (route) => {
+    decisions.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/teammates?chat=work");
+  const banner = page.getByTestId("hecate-task-approval-banner");
+  await banner.waitFor();
+  await expect(banner).toBeInViewport({ ratio: 0.99 });
+  const review = banner.getByRole("button", { name: "Review" });
+  await review.click();
+  const dialog = page.getByRole("dialog", { name: "Post as this teammate’s Slack bot" });
+  await expect(dialog.getByText("Athena", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("C1234567")).toBeInViewport();
+  await expect(dialog.getByText(/Final line/)).toHaveText(text);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(decisions).toEqual([]);
+  await review.click();
+  const body = dialog.getByRole("region", { name: "Full app action" });
+  await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(dialog.getByRole("button", { name: "Reject" })).toBeInViewport({ ratio: 0.99 });
+  const approve = dialog.getByRole("button", { name: "Approve" });
+  await expect(approve).toBeInViewport({ ratio: 0.99 });
+  await approve.click();
+  await expect.poll(() => decisions).toEqual([{ decision: "approve", reviewed_action: summary }]);
+});
+
 test("profile memory changes preserve other notebooks and retire the affected composer preview", async ({
   page,
 }) => {

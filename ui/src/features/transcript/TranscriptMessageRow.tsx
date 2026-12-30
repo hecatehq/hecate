@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { isLoopbackHost } from "../../lib/runtime-utils";
 import type {
   ChatActivityRecord,
   ChatContextPacketRecord,
@@ -952,14 +953,6 @@ function cspSource(value: unknown, kind: CSPSourceKind): string {
     return parsed.origin;
   }
   return "";
-}
-
-function isLoopbackHost(hostname: string): boolean {
-  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (normalized === "localhost" || normalized === "::1") return true;
-  const parts = normalized.split(".");
-  if (parts.length !== 4 || parts[0] !== "127") return false;
-  return parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
 }
 
 function escapeHTMLAttribute(value: string): string {
