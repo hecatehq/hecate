@@ -91,7 +91,8 @@ type privateAppLLM struct {
 }
 
 func (l *privateAppLLM) AppModelCurrent(route types.AppActionRoute) bool {
-	return !l.replaced && route.Provider == "local" && route.Model == "resolved-model" && route.Instance.ID == "original-generation"
+	return !l.replaced && route.EnvironmentKeyIsolated && route.Provider == "local" &&
+		route.Model == "resolved-model" && route.Instance.ID == "original-generation"
 }
 
 func (l *privateAppLLM) Chat(ctx context.Context, req types.ChatRequest) (*types.ChatResponse, error) {
