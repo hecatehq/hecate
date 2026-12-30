@@ -178,6 +178,7 @@ export type ChatComposerProps = {
 
   // Hecate-chat config view.
   hecateAgentModelLocked: boolean;
+  loadingTeammateModel: boolean;
   hecateChatProviderValue: string;
   hecateChatModelValue: string;
   hecateProviderOptions: HecateProviderOption[];
@@ -278,6 +279,7 @@ export function ChatComposer(props: ChatComposerProps) {
     selectedModelIssue,
     chatDiagnostic,
     hecateAgentModelLocked,
+    loadingTeammateModel,
     hecateChatProviderValue,
     hecateChatModelValue,
     hecateProviderOptions,
@@ -1225,7 +1227,11 @@ export function ChatComposer(props: ChatComposerProps) {
               }
             />
           )}
-          {!messageControlsVisible ? null : isExternalAgentChat ? (
+          {loadingTeammateModel ? (
+            <span role="status" style={{ color: "var(--t1)", fontSize: 12, lineHeight: "28px" }}>
+              Loading models…
+            </span>
+          ) : !messageControlsVisible ? null : isExternalAgentChat ? (
             <>
               <ExternalAgentConfigControls
                 session={externalConfigSession}
@@ -1298,7 +1304,7 @@ export function ChatComposer(props: ChatComposerProps) {
           )}
           {!goal.request && delegation.controls}
           {goal.controls}
-          {!goal.request && recall.controls}
+          {!loadingTeammateModel && !goal.request && recall.controls}
         </fieldset>
       )}
       {composerVisible && (

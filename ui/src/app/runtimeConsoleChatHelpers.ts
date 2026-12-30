@@ -110,15 +110,15 @@ export function hasPinnedTeammateRoute(session: ChatSessionRecord | null): boole
   return Boolean(session?.teammate && (session.teammate.execution_revision || session.project_id));
 }
 
-// Keep a saved route (even if stale) visible until the operator changes it.
+// Even without a saved work policy, a teammate can have a last-used model.
+// Keep that exact route visible until the operator changes it.
 export function retainsTeammateRoute(
   session: ChatSessionRecord | null,
   provider: string,
   model: string,
   configuredProviders: ConfiguredStateResponse["data"]["providers"] = [],
 ) {
-  if (!session || !hasPinnedTeammateRoute(session) || !model || model !== session.model)
-    return false;
+  if (!session?.teammate || !model || model !== session.model) return false;
   const saved = session.provider || "auto";
   if (provider === saved) return true;
   if (provider === "auto" || saved === "auto") return false;

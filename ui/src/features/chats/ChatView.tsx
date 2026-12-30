@@ -673,6 +673,15 @@ function ChatWorkspace({
   const activeHecateTaskID = activeHecateAgentSegment?.task_id || "";
   const activeHecateRunID = activeHecateAgentSegment?.latest_run_id || "";
   const hecateAgentModelLocked = hecateAgentBusy;
+  // A saved transcript can arrive before the first catalog. A missing model
+  // during that interval is not evidence that the connection needs repair.
+  const loadingTeammateModel =
+    selectedChatReady &&
+    isTeammate &&
+    isHecateChat &&
+    !hecateAgentModelLocked &&
+    providersAndModels.state.modelCatalogLoading &&
+    providersAndModels.state.models.length === 0;
   const hecateChatProviderValue = hecateAgentModelLocked
     ? activeHecateAgentSegment?.provider || state.activeChatSession?.provider || "auto"
     : selectedProviderRouteKey;
@@ -700,6 +709,7 @@ function ChatWorkspace({
   const latestChatUsage = isAgentChat ? findLatestAgentUsage(state.activeChatSession) : null;
   const selectedModelIssue =
     isHecateChat &&
+    !loadingTeammateModel &&
     !hecateAgentModelLocked &&
     providerConfigLoaded &&
     state.model &&
@@ -771,7 +781,10 @@ function ChatWorkspace({
   const hecateChatModelReady =
     isHecateAgentChat && hecateAgentModelLocked
       ? Boolean(hecateChatModelValue)
-      : Boolean(state.model) && !modelRouteUnavailable && !selectedModelIssue;
+      : !loadingTeammateModel &&
+        Boolean(state.model) &&
+        !modelRouteUnavailable &&
+        !selectedModelIssue;
   const workspaceRequired =
     isExternalAgentChat || (hecateTaskToolsAvailable && !isTeammate && !newNative);
   const activeHeaderSubline = buildActiveChatHeaderSubline({
@@ -781,6 +794,7 @@ function ChatWorkspace({
     isExternalAgentChat,
     isHecateAgentChat,
     hecateTaskToolsAvailable,
+    loadingTeammateModel,
     activeSession: state.activeChatSession,
     selectedAgent,
     newChatAgentID,
@@ -882,8 +896,13 @@ function ChatWorkspace({
     draftDetailAvailable &&
     state.chatSessions.length === 0;
   const composerRepair =
-    composerVisible && !emptyStateAlreadyShowsRepair(chatSetupRepair, visibleMessages.length)
-      ? composerVisibleRepair(chatSetupRepair)
+    !loadingTeammateModel &&
+    composerVisible &&
+    !emptyStateAlreadyShowsRepair(chatSetupRepair, visibleMessages.length)
+      ? composerVisibleRepair(
+          chatSetupRepair,
+          isTeammate && isHecateChat && !hecateAgentModelLocked,
+        )
       : null;
   const emptyStateExplainsModelRoute =
     visibleMessages.length === 0 &&
@@ -1986,8 +2005,8 @@ function ChatWorkspace({
                         : undefined
                     }
                     isRemoteRuntime={isRemoteRuntime}
-                    setupRepair={chatSetupRepair}
-                    modelRouteUnavailable={modelRouteUnavailable}
+                    setupRepair={loadingTeammateModel ? null : chatSetupRepair}
+                    modelRouteUnavailable={!loadingTeammateModel && modelRouteUnavailable}
                     selectedModelIssue={selectedModelIssue}
                     modelMutationDisabled={selectedChatCancelling || workspaceDiscardPending}
                     agentDiscoveryFailed={
@@ -2245,6 +2264,7 @@ function ChatWorkspace({
                 selectedModelIssue={selectedModelIssue}
                 chatDiagnostic={chatDiagnostic}
                 hecateAgentModelLocked={hecateAgentModelLocked}
+                loadingTeammateModel={loadingTeammateModel}
                 hecateChatProviderValue={hecateChatProviderValue}
                 hecateChatModelValue={hecateChatModelValue}
                 hecateProviderOptions={hecateProviderOptions}
@@ -2484,6 +2504,7 @@ function buildActiveChatHeaderSubline({
   isExternalAgentChat,
   isHecateAgentChat,
   hecateTaskToolsAvailable,
+  loadingTeammateModel,
   activeSession,
   selectedAgent,
   newChatAgentID,
@@ -2495,6 +2516,7 @@ function buildActiveChatHeaderSubline({
   isExternalAgentChat: boolean;
   isHecateAgentChat: boolean;
   hecateTaskToolsAvailable: boolean;
+  loadingTeammateModel: boolean;
   activeSession: ChatSessionRecord | null;
   selectedAgent?: AgentAdapterRecord;
   newChatAgentID: string;
@@ -2512,6 +2534,7 @@ function buildActiveChatHeaderSubline({
       ? `Project teammates · ${linkedProjectName}`
       : teammateLabel;
     const shared = activeSession.teammate.workspace_origin_id ? " · Shared files" : "";
+    if (loadingTeammateModel) return `${scope}${shared}`;
     return `${scope} · ${hecateTaskToolsAvailable ? "Tools on" : "Tools required"}${shared}`;
   }
   const mode = isHecateAgentChat
@@ -2522,9 +2545,15 @@ function buildActiveChatHeaderSubline({
   return [mode, activeSession?.workspace || ""].filter(Boolean).join(" · ");
 }
 
-function composerVisibleRepair(repair: ChatSetupRepairState | null): ChatSetupRepairState | null {
+function composerVisibleRepair(
+  repair: ChatSetupRepairState | null,
+  showMissingModel: boolean,
+): ChatSetupRepairState | null {
   if (!repair) return null;
   switch (repair.kind) {
+    case "no_provider":
+    case "no_routable_model":
+      return showMissingModel ? repair : null;
     case "teammate_tools_unavailable":
     case "workspace_required":
     case "external_agent_unavailable":
