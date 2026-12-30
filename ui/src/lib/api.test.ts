@@ -7,6 +7,7 @@ import {
   buildRequestOptions,
   confirmTeammateMemory,
   cancelChatApproval,
+  cancelTaskRun,
   chatCompletions,
   authenticateAgentAdapter,
   createProjectCollaborationArtifact,
@@ -144,7 +145,8 @@ describe("api client", () => {
         selected_option: "opt-1",
       });
       await cancelChatApproval("s", "a");
-      expect(refresh).toHaveBeenCalledTimes(3);
+      await cancelTaskRun("t", "run");
+      expect(refresh).toHaveBeenCalledTimes(4);
       for (const [event] of refresh.mock.calls) expect(event).not.toHaveProperty("detail");
     } finally {
       unsubscribe();
