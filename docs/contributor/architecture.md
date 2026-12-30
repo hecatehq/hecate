@@ -187,6 +187,8 @@ flowchart LR
     Operator -->|same guarded start| Picker
     Operator -->|identity| Directory
     Operator -->|expand history| Outcomes
+    Operator -->|app permissions| Apps["connectedapps · versioned grants"]
+    Settings["Local app accounts"] -->|encrypted credentials| Apps
     App -->|personal| Builtin["Built-in Hecate"]
     App -->|named ID| Directory["projectruntime directory"]
     Directory -->|optional preset ID| Policy["Chat Work policy"]
@@ -255,6 +257,14 @@ errors into messages safe for task history. Its transport has no ambient
 proxy, cookies or redirect handling. A write with an uncertain outcome
 requires checking the destination before trying again. Authorization and
 approval belong to the caller.
+
+### App account ownership
+
+The [account and permission APIs](../runtime/runtime-api.md#app-accounts-and-permissions)
+separate the operator (`me`), Hecate (`personal`) and each named teammate.
+`internal/connectedapps` owns service-specific tools, encrypted records
+and current-grant checks. Cairnline and the project roster never store or
+resolve credentials.
 
 ## Project teammate conversations
 
@@ -1145,6 +1155,10 @@ to `sqlite`. Choose `memory` for disposable state. `HECATE_SQLITE_PATH`
 configures the shared SQLite client for local durable state, while
 `HECATE_POSTGRES_URL` / `DATABASE_URL` configures the shared Postgres client for
 hosted/cloud-runtime durable state.
+
+The local app store follows the control-plane backend and namespace.
+SQLite and Postgres keep encrypted accounts and grants in the
+`connected_apps` table. In-memory records last for the process lifetime.
 
 This selector covers Hecate-owned state. Portable Projects coordination is
 owned by embedded Cairnline and stored in

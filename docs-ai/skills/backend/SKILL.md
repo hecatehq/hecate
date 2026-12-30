@@ -24,6 +24,14 @@ bounded result projections and fixed errors. Never retry a write with an
 uncertain result. Exercise the wire format with synthetic transports.
 Routine checks must never contact live accounts.
 
+## Connected apps
+
+Use the [app account contracts](../../../docs/runtime/runtime-api.md#app-accounts-and-permissions).
+Keep credentials out of profiles, model input, tools, events, errors and
+trace bodies. Enforce local setup and private chat scope. Recheck the
+teammate, grant revision and shared workspace at dispatch. Never transfer
+a grant across credential rotation or from one owner to another.
+
 ## Teammate workspace reuse
 
 Derive the managed root once with `workspacecoord.RootForStorage`. Share it
