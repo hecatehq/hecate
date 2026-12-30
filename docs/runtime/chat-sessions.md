@@ -1739,6 +1739,10 @@ The shared renderer keeps the high-signal path visible:
 - final answer
 - terminal outcome
 
+On a phone, expand the activity summary to read the full activity names.
+For a live background command, use **Stop** beside its name to stop just
+that command.
+
 Lower-level task artifacts, raw output markers, and internal bookkeeping are
 grouped under **Details**. Hecate keeps those details collapsed by default so the
 conversation stays readable; Task Detail opens the activity section by default
