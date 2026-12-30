@@ -73,8 +73,14 @@ func isLoopbackRemoteAddr(remoteAddr string) bool {
 }
 
 func hasForwardedClientHeaders(r *http.Request) bool {
-	return strings.TrimSpace(r.Header.Get("X-Forwarded-For")) != "" ||
-		strings.TrimSpace(r.Header.Get("X-Real-IP")) != ""
+	// Presence is sufficient. A proxy may append its value to an existing
+	// header, leaving an empty first entry visible to Header.Get.
+	for _, name := range []string{"Forwarded", "X-Forwarded-For", "X-Real-IP", "X-Forwarded-Host", "X-Forwarded-Proto"} {
+		if len(r.Header.Values(name)) != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func validateWorkspaceOpenRequest(path, target string) (string, workspaceOpenTarget, error) {

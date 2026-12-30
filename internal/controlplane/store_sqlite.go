@@ -40,14 +40,20 @@ func NewPostgresStore(ctx context.Context, client *storage.PostgresClient, key s
 	return newSQLStore(ctx, client, key)
 }
 
+// StorageKey is the namespace shared by control-plane settings and
+// encrypted app records. Keep blank keys and padded names equivalent.
+func StorageKey(key string) string {
+	if name := strings.TrimSpace(key); name != "" {
+		return name
+	}
+	return "control-plane"
+}
+
 func newSQLStore(ctx context.Context, client storage.SQLClient, key string) (*SQLiteStore, error) {
 	if client == nil || client.DB() == nil {
 		return nil, fmt.Errorf("sql client is required")
 	}
-	key = strings.TrimSpace(key)
-	if key == "" {
-		key = "control-plane"
-	}
+	key = StorageKey(key)
 
 	store := &SQLiteStore{
 		db:      client.DB(),

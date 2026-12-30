@@ -3910,6 +3910,72 @@ Rejects or dismisses a pending candidate without creating durable memory. The
 optional request body is `{ "reason": "..." }`. Rejecting an already resolved
 candidate returns `409 conflict`.
 
+### App accounts and permissions
+
+These endpoints require a local runtime and a loopback client without
+forwarding headers. The settings handlers set
+`Cache-Control: private, no-store` on their responses.
+See [account security](../operator/security.md#connected-app-accounts)
+for local storage and revocation.
+
+| Method and path                                         | Response object | Effect                                   |
+| ------------------------------------------------------- | --------------- | ---------------------------------------- |
+| `GET /hecate/v1/settings/app-accounts/{owner_id}`       | `app_accounts`  | Read account status for one owner.       |
+| `PUT /hecate/v1/settings/app-accounts/{owner_id}/{app}` | `app_accounts`  | Save, replace or disconnect one account. |
+| `GET /hecate/v1/teammates/{teammate_id}/apps`           | `teammate_apps` | Read the permissions for one teammate.   |
+| `PUT /hecate/v1/teammates/{teammate_id}/apps/{app}`     | `teammate_apps` | Replace one set of permissions.          |
+
+`app` is `gmail`, `calendar` or `slack`. Use `personal` for Hecate and
+the directory ID for a named teammate. Only the account endpoints accept
+`me`, the operator's read-only identity.
+
+An `app_accounts` response has `data.owner_id` and `data.apps[]` with
+`id`, `configured` and an opaque `revision`. It never returns credentials.
+Send the revision from the current row, including the empty string for a
+new slot. For example, the following request shape saves a Slack bot token.
+
+```json
+{
+  "revision": "",
+  "credentials": { "access_token": "xoxb-example-only" }
+}
+```
+
+For Google, supply an access token or the three fields `client_id`,
+`client_secret` and `refresh_token` together in `credentials`. For Slack
+use a bot token for the teammate or a user token for `me`. To disconnect,
+send `{"revision":"<current>","disconnect":true}`. Changing credentials
+invalidates existing permissions for that account. No app request is
+made during setup.
+
+A `teammate_apps` response has `data.teammate_id` and `data.apps[]` with
+`id`, `configured`, `personal_configured`, `revision`, `read`, `write` and
+`read_as_me`. Use this row's revision for permission changes. The example
+below allows reads through the teammate's account and reviewed reads
+through the operator's account.
+
+```json
+{
+  "revision": "<current>",
+  "read": true,
+  "write": false,
+  "read_as_me": true
+}
+```
+
+If a stored permission cannot be decrypted, that app returns
+`reset_required: true` with all grants off. Other apps remain usable.
+Submit its current permission revision with all three flags false to
+reset it. Replace unreadable credentials separately, then grant access
+again.
+
+A grant requires the corresponding account. The permission revision
+includes both credential versions. A stale change returns `409`. Reload
+before deciding how to proceed. Unknown fields, invalid credentials or
+a grant with no matching account return `400`. Settings bodies are
+limited to 32 KiB. A missing teammate returns `404`. Remote or forwarded
+access returns `403`. The two PUT responses have the same shape as GET.
+
 ### Teammates and project rosters
 
 The [teammate directory](../operator/projects.md#teammates-and-project-rosters)

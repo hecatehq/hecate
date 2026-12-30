@@ -25,6 +25,7 @@ import (
 	"github.com/hecatehq/hecate/internal/chatapp"
 	"github.com/hecatehq/hecate/internal/chatattachments"
 	"github.com/hecatehq/hecate/internal/config"
+	"github.com/hecatehq/hecate/internal/connectedapps"
 	"github.com/hecatehq/hecate/internal/controlplane"
 	"github.com/hecatehq/hecate/internal/gateway"
 	"github.com/hecatehq/hecate/internal/governor"
@@ -343,6 +344,19 @@ func runServe() {
 	// at subprocess spawn time. SetSecretCipher is a no-op when cipher
 	// is nil (no HECATE_CONTROL_PLANE_SECRET_KEY configured).
 	handler.SetSecretCipher(secretCipher)
+	var appDB storage.SQLClient
+	switch cfg.Server.ControlPlaneBackend {
+	case "sqlite":
+		appDB = sqliteClient
+	case "postgres":
+		appDB = postgresClient
+	}
+	apps, err := connectedapps.New(context.Background(), appDB, cfg.Server.ControlPlaneKey, secretCipher, projectRuntimeStore, agentChatStore)
+	if err != nil {
+		logger.Error("connected app store init failed", slog.Any("error", err))
+		os.Exit(1)
+	}
+	handler.SetConnectedApps(apps)
 	// MCP client cache: amortizes subprocess spawn cost across runs by
 	// holding one Client per upstream config and handing it back to
 	// later runs that configure the same server. The handler owns it
