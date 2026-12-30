@@ -523,43 +523,44 @@ function ActivityLine({ activity, prefix }: { activity: ChatActivityRecord; pref
           flexShrink: 0,
         }}
       />
-      {prefix && (
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "baseline",
+          columnGap: 8,
+          minWidth: 0,
+        }}
+      >
         <span
           style={{
             fontFamily: "var(--font-mono)",
-            fontSize: 10,
-            color: "var(--t3)",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {prefix}
-        </span>
-      )}
-      <span
-        style={{
-          fontFamily: "var(--font-mono)",
-          fontSize: 11,
-          color: "var(--t1)",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {display.title}
-        {["paused", "unknown", "requires_action"].includes(status) &&
-          ` · ${status.replaceAll("_", " ")}`}
-      </span>
-      {display.detail && (
-        <span
-          style={{
             fontSize: 11,
-            color: "var(--t3)",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
+            color: "var(--t1)",
+            overflowWrap: "anywhere",
           }}
         >
-          {display.detail}
+          {prefix && <span style={{ fontSize: 10, color: "var(--t3)" }}>{prefix} </span>}
+          <span>
+            {display.title}
+            {["paused", "unknown", "requires_action"].includes(status) &&
+              ` · ${status.replaceAll("_", " ")}`}
+          </span>
         </span>
-      )}
+        {display.detail && (
+          <span
+            style={{
+              fontSize: 11,
+              color: "var(--t3)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {display.detail}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
