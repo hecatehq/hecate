@@ -618,6 +618,12 @@ func TestCancelHecateChatTaskRunFindsUnlinkedOriginTask(t *testing.T) {
 	}
 }
 
+type unavailableWatcherApprovals struct{ taskstate.Store }
+
+func (unavailableWatcherApprovals) ListApprovals(context.Context, string) ([]types.TaskApproval, error) {
+	return nil, context.DeadlineExceeded
+}
+
 func TestHecateChatCancelLeavesFinalSnapshotToLiveWatcher(t *testing.T) {
 	h := newTestAPIHandlerWithSettings(quietLogger(), nil, config.Config{}, controlplane.NewMemoryStore())
 	server := NewServer(quietLogger(), h)
@@ -681,9 +687,18 @@ func TestHecateChatCancelLeavesFinalSnapshotToLiveWatcher(t *testing.T) {
 	}
 	// Stop can interrupt a poll either before reading the cancelled
 	// run or after that read but before writing its approval activities.
-	for _, observed := range []types.TaskRun{paused, run} {
-		t.Run(observed.Status, func(t *testing.T) {
-			watcher := &Handler{agentChat: chat.NewMemoryStore(), taskStore: h.taskStore}
+	for _, tc := range []struct {
+		name     string
+		observed types.TaskRun
+		store    taskstate.Store
+	}{
+		{"awaiting_approval", paused, h.taskStore},
+		{"cancelled", run, h.taskStore},
+		{"approval list unavailable", paused, unavailableWatcherApprovals{h.taskStore}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			observed := tc.observed
+			watcher := &Handler{agentChat: chat.NewMemoryStore(), taskStore: tc.store}
 			if _, err := watcher.agentChat.Create(ctx, session); err != nil {
 				t.Fatal(err)
 			}
@@ -694,6 +709,9 @@ func TestHecateChatCancelLeavesFinalSnapshotToLiveWatcher(t *testing.T) {
 			}
 			if approval := final.Messages[0].Activities[0]; approval.NeedsAction || approval.Status != "cancelled" {
 				t.Fatalf("cancelled assistant still offers approval: %+v", approval)
+			}
+			if observed.Status != tc.observed.Status {
+				t.Fatal("finishing the message mutated the watcher's snapshot")
 			}
 		})
 	}
