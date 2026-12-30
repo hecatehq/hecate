@@ -1,0 +1,137 @@
+.teammate-apps .teammate-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  padding: 5px 0;
+  min-height: 36px;
+  color: var(--t0);
+}
+
+.teammate-apps .teammate-row strong {
+  flex-shrink: 0;
+}
+
+.teammate-apps .teammate-row > span {
+  color: var(--t2);
+  font-size: 12px;
+  text-align: right;
+  margin-left: auto;
+}
+
+.teammate-apps .teammate-row:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--teal);
+}
+
+.teammate-app {
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
+}
+
+.teammate-app fieldset {
+  padding: 6px 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+
+.teammate-app fieldset,
+.teammate-app fieldset:not(.teammate-app-grants) > label {
+  display: grid;
+  gap: 8px;
+}
+
+.teammate-app .input {
+  min-width: 0;
+  width: 100%;
+}
+
+.teammate-app summary {
+  color: var(--teal);
+  cursor: pointer;
+  padding-block: 4px;
+}
+
+.teammate-app-grants label,
+.teammate-app-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.teammate-app-grants label {
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.teammate-app-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .teammate-apps .teammate-row,
+  .teammate-apps .btn,
+  .teammate-app summary,
+  .teammate-app-grants label {
+    min-height: 44px;
+  }
+
+  .teammate-app summary {
+    padding-block: 12px;
+  }
+
+  .teammate-app .input {
+    font-size: 16px;
+  }
+}
+
+.teammate-apps .teammate-row > svg {
+  flex-shrink: 0;
+}
+
+.teammate-apps p {
+  margin: 0;
+  color: var(--t2);
+  line-height: 1.5;
+}
+.teammate-apps [role="alert"] {
+  color: var(--red);
+}
+.teammate-apps [role="status"] {
+  margin-top: 6px;
+  color: var(--teal);
+}
+.teammate-app-grants strong {
+  margin-top: 6px;
+}
+.app-accounts {
+  margin-bottom: 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--t1);
+  font-size: 13px;
+}
+.app-accounts .card {
+  padding: 14px 16px;
+}
+.app-accounts .app-owner {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.app-accounts .input {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+.app-accounts fieldset label {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .app-accounts .input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}

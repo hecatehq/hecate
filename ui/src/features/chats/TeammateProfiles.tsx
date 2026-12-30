@@ -8,6 +8,7 @@ import type { TeammateOutcomeTarget } from "../../types/teammate";
 import { TeammateExperience } from "../shared/TeammateWorkHistory";
 import { BrandAvatar, Icon, Icons, Modal } from "../shared/ui";
 import { TeammateCurrentWork } from "./TeammateCurrentWork";
+import { TeammateApps } from "./TeammateApps";
 import { TeammateMailbox } from "./TeammateMailbox";
 import { TeammateEditor } from "./TeammateEditor";
 import { activityLabels, useTeammateActivity } from "./useTeammateActivity";
@@ -18,6 +19,7 @@ export type ProfileConversation = NewTeammateChat & { reportDraft?: string };
 
 type Props = {
   projectID: string;
+  localHostID?: string;
   projectName?: string;
   workspace: string;
   personalPolicy?: AgentPresetRecord;
@@ -394,6 +396,8 @@ export function TeammateProfiles(props: Props) {
 
 function Profile({
   returnFocusRef,
+  localHostID,
+  personalPolicy,
   choice,
   activity,
   membership,
@@ -420,6 +424,7 @@ function Profile({
   onEdit: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [savingApps, setSavingApps] = useState(false);
   const [workspaceFrom, setWorkspaceFrom] = useState<NewTeammateChat["workspaceFrom"]>();
   const workspaceHintID = useId();
   const target: TeammateOutcomeTarget = projectID
@@ -456,7 +461,7 @@ function Profile({
       onClose();
       onOpenTask(id, runID);
     });
-  const blocked = disabled || confirming;
+  const blocked = disabled || confirming || savingApps;
   return (
     <Modal
       title="Teammate profile"
@@ -464,7 +469,7 @@ function Profile({
       returnFocusRef={returnFocusRef}
       ariaLabel={`Profile for ${choice.label}`}
       onClose={onClose}
-      dismissible={!confirming}
+      dismissible={!confirming && !savingApps}
       footer={
         <>
           {!projectID && choice.record && (
@@ -511,6 +516,16 @@ function Profile({
             </p>
           )}
         </section>
+        {!projectID && localHostID && (
+          <TeammateApps
+            key={JSON.stringify([localHostID, choice.value])}
+            teammateID={choice.value}
+            label={choice.label}
+            policy={choice.value === "personal" ? personalPolicy : choice.preset}
+            disabled={blocked}
+            onSaving={setSavingApps}
+          />
+        )}
         {projectID && activity.member && (activity.member.goals.length > 0 || activity.partial) && (
           <section aria-label="Background goals">
             <h4>Background goals</h4>
@@ -663,7 +678,7 @@ function Profile({
             </p>
           )}
         </section>
-        <section>
+        <section inert={savingApps}>
           <h4>{target.scope === "project" ? "Project experience" : "Personal experience"}</h4>
           <TeammateExperience
             label={choice.label}
