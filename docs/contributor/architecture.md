@@ -242,6 +242,17 @@ conversation may start a new attempt. The origin gate rechecks the directory;
 an existing run may finish or receive an approval decision.
 This path uses neither project membership nor Cairnline coordination.
 
+### App clients
+
+`internal/connectedapps` defines a fixed catalog for Gmail, Google Calendar
+and Slack. Each operation has one credential type, a closed argument
+schema and a fixed destination. The client validates inputs before
+obtaining a token, projects bounded read results, and translates upstream
+errors into messages safe for task history. Its transport has no ambient
+proxy, cookies or redirect handling. A write with an uncertain outcome
+requires checking the destination before trying again. Authorization and
+approval belong to the caller.
+
 ## Project teammate conversations
 
 ```mermaid
