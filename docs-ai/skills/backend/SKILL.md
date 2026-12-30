@@ -34,8 +34,9 @@ operator reads and teammate writes subject to single-action review.
 Only the same run with matching credentials and exact approval can
 dispatch. Check the original provider instance before dispatch intent
 and again before each outbound request, including after token refresh.
-An environment-only model cannot keep its identity across restarts.
-Preserve confirmed writes when later model calls fail. Bind private
+An imported provider row cannot vouch for a key supplied by the
+environment. Keep that identity scoped to the runtime. Preserve confirmed
+writes when later model calls fail, including worker recovery. Bind private
 results to the requesting provider instance and
 model, even across approval or automatic routing. Check crash recovery,
 revoked permissions, replaced providers and stale reviews with
