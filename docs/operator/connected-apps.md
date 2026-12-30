@@ -114,6 +114,9 @@ with `https://www.googleapis.com/auth/`.
   Project conversations, scheduled work, coding agents and remote
   runtimes do not get these tools. Both conversations lose access when
   you reuse files from an earlier conversation. Start with a new workspace.
+- If an older conversation still lacks app tools, start a new personal
+  conversation. Hecate can recover a reply from a Task created before
+  it recorded the teammate ID. That Task cannot use connected apps.
 - Check **App access** in the profile. Check the owner in **Settings →
   App accounts**. A saved account and a permission are both required.
 - Review **Settings → Work policies**. A teammate created from instructions

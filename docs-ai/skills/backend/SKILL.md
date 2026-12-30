@@ -203,6 +203,10 @@ own text. Route recovery by typed failure evidence.
   tools-on pair at startup only if it matches its durable chat-origin Task
   and Run. Recheck the session, teammate, turn and both message links under
   the transcript lock before settling the reply and counter together.
+  For a Task created before personal attribution, use the immutable
+  owning conversation to recover and protect the reply. Reject a
+  conflicting teammate ID or any project membership. Never backfill
+  the ID or use this compatibility path to authorize app tools.
   Recover the snapshot returned by a message request claim, including on
   replay. Preserve silent turns and current progress. Keep the Task until
   the reply is saved. Check for an active turn before its Task link commits
