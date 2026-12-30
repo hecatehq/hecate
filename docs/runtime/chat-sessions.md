@@ -162,8 +162,10 @@ Reopen a conversation to continue with the same files. You can reload
 the page, review an approval and see the result without resending your
 message. With SQLite or PostgreSQL, this also works after Hecate restarts
 if your personal teammate's turn is still open and linked to a Task.
-The conversation picks up the saved result, including a rejected request.
-Reopening it never repeats the action.
+While a request is waiting for approval, the reply can be empty until
+your teammate has something to say. Earlier answers stay with their
+original messages. Reopening the conversation shows the saved result,
+including a rejection, without repeating the action.
 
 If a turn already timed out or shows an interruption, check **Tasks**
 before trying again. A Task can outlive the 30-minute conversation limit.

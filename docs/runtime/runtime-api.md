@@ -8226,6 +8226,10 @@ session until the new assistant reaches its terminal state. Reconnect with
 bounded backoff after an interrupted stream. Never repeat the message or
 approval to reconnect. A generic proxy `404` does not confirm deletion.
 
+For Task-backed replies, assistant text comes from the current turn.
+A tool call can leave `content` empty while `status` is `awaiting_approval`.
+Use the status and approval details to decide whether to show a review.
+
 After a gateway restart, a personal teammate's last active tools-on pair
 can still be linked to a durable Task Run. The session list, detail and
 stream reconcile this pair against its original run. Active statuses

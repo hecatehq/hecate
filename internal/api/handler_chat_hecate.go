@@ -1262,6 +1262,11 @@ func hecateConversationAnswer(artifacts []types.TaskArtifact) string {
 			continue
 		}
 		for i := len(messages) - 1; i >= 0; i-- {
+			// Continuations retain earlier turns. A tool call can be
+			// waiting for approval before this turn has any reply text.
+			if messages[i].Role == "user" {
+				return ""
+			}
 			if messages[i].Role == "assistant" && strings.TrimSpace(messages[i].Content) != "" {
 				return strings.TrimSpace(messages[i].Content)
 			}
