@@ -13,6 +13,7 @@ type pendingApprovalItem struct {
 	ID        string    `json:"id"`
 	Source    string    `json:"source"`
 	Kind      string    `json:"kind"`
+	AppAction string    `json:"app_action,omitempty"`
 	TaskID    string    `json:"task_id,omitempty"`
 	RunID     string    `json:"run_id,omitempty"`
 	SessionID string    `json:"session_id,omitempty"`
@@ -43,8 +44,16 @@ func (h *Handler) HandlePendingApprovals(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	items := make([]pendingApprovalItem, 0, len(rows))
+	local := !h.config.Server.RemoteRuntimeMode && isLoopbackRemoteAddr(r.RemoteAddr) && !hasForwardedClientHeaders(r)
 	for _, row := range rows {
-		items = append(items, pendingApprovalItem{ID: row.ID, Source: row.Source, Kind: row.Kind, TaskID: row.TaskID, RunID: row.RunID, SessionID: row.SessionID, AdapterID: row.AdapterID, CreatedAt: row.CreatedAt})
+		item := pendingApprovalItem{
+			ID: row.ID, Source: row.Source, Kind: row.Kind, TaskID: row.TaskID, RunID: row.RunID,
+			SessionID: row.SessionID, AdapterID: row.AdapterID, CreatedAt: row.CreatedAt,
+		}
+		if local {
+			item.AppAction = row.AppAction
+		}
+		items = append(items, item)
 	}
 	WriteJSON(w, http.StatusOK, pendingApprovalsResponse{Object: "pending_approvals", Data: items, HasMore: more})
 }
