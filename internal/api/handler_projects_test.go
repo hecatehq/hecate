@@ -19,6 +19,7 @@ import (
 	"github.com/hecatehq/hecate/internal/chat"
 	"github.com/hecatehq/hecate/internal/config"
 	"github.com/hecatehq/hecate/internal/memory"
+	"github.com/hecatehq/hecate/internal/orchestrator"
 	"github.com/hecatehq/hecate/internal/projectassistant"
 	"github.com/hecatehq/hecate/internal/projects"
 	"github.com/hecatehq/hecate/internal/projectskills"
@@ -87,6 +88,11 @@ func newProjectsCairnlineIdentityAuthorityTestServer(t *testing.T) (*Handler, ht
 
 func newProjectsCairnlineReplacementIdentityAuthorityTestServer(t *testing.T) (*Handler, http.Handler) {
 	t.Helper()
+	return newEmbeddedProjectServerWithQueue(t, nil)
+}
+
+func newEmbeddedProjectServerWithQueue(t *testing.T, queue orchestrator.RunQueue) (*Handler, http.Handler) {
+	t.Helper()
 	handler := NewHandler(config.Config{
 		Server: config.ServerConfig{DataDir: t.TempDir()},
 		Projects: config.ProjectsConfig{
@@ -95,7 +101,7 @@ func newProjectsCairnlineReplacementIdentityAuthorityTestServer(t *testing.T) (*
 			CairnlineReadSource:      "embedded",
 			CairnlineReplacementMode: "embedded",
 		},
-	}, quietLogger(), nil, nil, nil, nil)
+	}, quietLogger(), nil, nil, nil, queue)
 	handler.SetProjectStore(projects.NewMemoryStore())
 	return handler, NewServer(quietLogger(), handler)
 }

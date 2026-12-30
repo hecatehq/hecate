@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,7 +17,17 @@ import (
 
 func TestTeammateResponsibilityThroughScheduledAdmission(t *testing.T) {
 	t.Parallel()
-	h, server := newProjectsCairnlineReplacementIdentityAuthorityTestServer(t)
+	// This test supplies the result after checking admission. Do not let a
+	// worker without a model finish the run before the first Inbox read.
+	queue := &nonClaimingRunQueue{}
+	h, server := newEmbeddedProjectServerWithQueue(t, queue)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := h.Shutdown(ctx); err != nil {
+			t.Error(err)
+		}
+	})
 	c := newAPITestClient(t, server)
 	root := t.TempDir()
 	project := mustRequestJSONStatus[ProjectResponse](c, 201, "POST", "/hecate/v1/projects", projectJourneyJSON(t, map[string]any{
@@ -55,6 +66,9 @@ func TestTeammateResponsibilityThroughScheduledAdmission(t *testing.T) {
 	history := mustRequestJSON[TaskScheduleOccurrencesResponse](c, "GET", schedule+"/occurrences", "").Data
 	if len(history) != 1 || history[0].Status != taskstate.TaskScheduleOccurrenceStarted || history[0].RunID == "" {
 		t.Fatalf("history = %+v", history)
+	}
+	if depth, err := queue.Depth(t.Context()); err != nil || depth != 1 {
+		t.Fatalf("scheduled jobs = %d, want 1, err = %v", depth, err)
 	}
 	stored := mustRequestJSON[TaskResponse](c, "GET", "/hecate/v1/tasks/"+task.ID, "").Data
 	if stored.Teammate == nil || *stored.Teammate != member || stored.LatestRunID != history[0].RunID {
