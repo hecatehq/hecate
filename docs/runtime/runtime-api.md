@@ -1042,10 +1042,10 @@ Only local clients may submit `reviewed_action`.
 
 The resolve response records a decision. Check the run and its tool step
 for the outcome. A missing, replaced or disabled model connection stops
-the app request before dispatch. A provider configured only through
-environment variables gets a new identity on restart. If a later model
-call fails after the app confirmed a write, check the destination before
-requesting any further action.
+the app request before dispatch. A provider using an environment key
+gets a new identity on restart, including after automatic import.
+If a later model call fails or is interrupted after a confirmed write,
+check the tool step and the destination before requesting further action.
 
 #### General approvals
 
