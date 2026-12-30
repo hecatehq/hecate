@@ -990,6 +990,15 @@ Each item carries `id`, `kind`, `created_at`, and one typed destination:
   awaiting approval. This includes native Chat-backed Tasks exactly once.
 - `source: external_agent` — `adapter_id` and `session_id` for a persisted,
   unexpired request with a live permission waiter in this runtime process.
+  A successful decision or cancellation removes the item from the snapshot
+  before the waiting agent resumes.
+
+On a local runtime, direct loopback clients can also receive `app_action`
+for a Task. The names for personal reads are `gmail_user_search`,
+`calendar_user_list` and `slack_user_history`. The names for teammate
+writes are `gmail_send`, `calendar_create` and `slack_post`. This optional
+label is for navigation only. Forwarded and remote requests omit it.
+Use the full approval to review the account and arguments.
 
 The two owners are read independently. The snapshot can change before navigation;
 resolve only through the original Task or Chat after viewing the current decision.

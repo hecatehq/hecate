@@ -860,8 +860,8 @@ flowchart TD
     McpServers --> RunEvents
 
     State --> Snapshot["Run state payload<br/>(includes approvals)"]
-    State -->|"Pending decisions on paused Runs"| Inbox["Read-only approval inbox"]
-    ACPWaiters["Live External Agent permission requests"] --> Inbox
+    State -->|"Paused Runs · local app labels omit arguments"| Inbox["Read-only approval inbox"]
+    ACPWaiters["Live coding agent permission requests"] --> Inbox
     Inbox -->|"Approvals first"| Waiting["Waiting for you"]
     GoalMetadata["Current Chat goal + live turn"] --> Signals["Read-only teammate inbox"]
     State -->|"Active Run check + latest recurring outcomes"| Signals

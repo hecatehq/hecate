@@ -481,6 +481,11 @@ func (c *ApprovalCoordinator) unregisterWaiter(id string) {
 func (c *ApprovalCoordinator) wakeWaiter(id string, resp acp.RequestPermissionResponse) bool {
 	c.mu.Lock()
 	w, ok := c.waiters[id]
+	if ok {
+		// The store has committed the decision. A fresh inbox snapshot can
+		// arrive before the permission receiver finishes unregistering.
+		w.waiting = WaitingApproval{}
+	}
 	c.mu.Unlock()
 	if !ok {
 		return false

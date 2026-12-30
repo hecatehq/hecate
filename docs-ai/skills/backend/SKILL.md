@@ -36,6 +36,10 @@ dispatch. Bind private results to the requesting provider instance and
 model, even across approval or automatic routing. Check crash recovery,
 revoked permissions, replaced providers and stale reviews with
 synthetic transports. Never exercise live accounts in routine tests.
+Keep the Inbox label restricted to known app actions on direct local
+requests. Leave arguments and approval reasons with the owning Task.
+Remove coding agent requests from the Inbox when waking a resolved waiter.
+The client may refresh before the agent reads its response.
 
 ## Teammate workspace reuse
 
