@@ -101,6 +101,7 @@ type ExecutionSpec struct {
 	observePackage          func(projectlearning.Observation)
 	recordTeammateDelivery  func(context.Context, taskstate.TeammateDeliveryAction) error
 	connectedAppGrants      map[string]string
+	appModelCurrent         func() bool
 }
 
 type ResumeCheckpoint struct {
@@ -152,7 +153,7 @@ type ResumeCheckpoint struct {
 	// inherit this authority.
 	PendingToolCallsApproved   bool
 	connectedAppApprovalDigest string
-	connectedAppReadRoute      types.AppReadRoute
+	connectedAppActionRoute    types.AppActionRoute
 	// PendingToolCallsOriginRunID and PendingToolCallsOriginModelCallIndex
 	// identify the Run-local, 1-based model call that produced the unresolved
 	// assistant tool-call batch. A cross-Run resume preserves this source
