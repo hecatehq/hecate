@@ -92,6 +92,16 @@ func TestTeammateApps_SlackBotReviewSurvivesRestart(t *testing.T) {
 		if !found {
 			t.Fatal("missing bot connection after restart")
 		}
+		pending := getJSON[struct {
+			Data []struct {
+				ID        string
+				AppAction string   `json:"app_action"`
+				Summary   []string `json:"action_summary"`
+			}
+		}](t, base+"/hecate/v1/approvals/pending").Data
+		if len(pending) != 1 || pending[0].AppAction != "slack_post" || pending[0].Summary != nil {
+			t.Fatal("expected a local inbox action name without the message")
+		}
 		approvals := base + "/hecate/v1/tasks/" + taskID + "/approvals"
 		items := getJSON[struct {
 			Data []struct {
@@ -101,6 +111,9 @@ func TestTeammateApps_SlackBotReviewSurvivesRestart(t *testing.T) {
 		}](t, approvals).Data
 		if len(items) != 1 || items[0].Kind != "connected_app_write" || items[0].Status != "pending" || len(items[0].Summary) != 2 || items[0].Summary[0] != "slack_post" || items[0].Summary[1] != args {
 			t.Fatalf("unexpected pending action: %+v", items)
+		}
+		if pending[0].ID != items[0].ID {
+			t.Fatal("inbox opened a different approval")
 		}
 		resolve := approvals + "/" + items[0].ID + "/resolve"
 		postJSONDecodeStatus[struct{}](t, resolve, `{"decision":"approve"}`, http.StatusConflict)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getPendingApprovals, getTeammateInbox } from "../lib/api";
+import { onApprovalResolved } from "../lib/approval-changes";
 import { validTeammateReview } from "../lib/teammate-messages";
 import type {
   PendingApprovalsResponse,
@@ -83,10 +84,12 @@ function useInboxSnapshot<T extends PendingApprovalsResponse | TeammateInboxResp
       void load();
     }
     refresh();
+    const unsubscribe = object === "pending_approvals" ? onApprovalResolved(refresh) : undefined;
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
     return () => {
       clear();
+      unsubscribe?.();
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
     };

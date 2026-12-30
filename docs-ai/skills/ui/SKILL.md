@@ -109,7 +109,9 @@ unless there is an explicit product reason and a documented follow-up.
 ## Information architecture
 
 The approval inbox is a read-only navigation aid. Use existing session
-summaries for labels. Do not fetch transcripts or commands for the list.
+summaries for labels. Match the optional local `app_action` hint to its
+kind before showing a known label. Do not fetch transcripts or commands
+for the list. Refresh pending approvals after a successful decision.
 Keep approval IDs in transient focus requests. Match the exact pending
 approval and awaiting Task run, or verify the coding agent's live inbox
 entry, session and full pending permission before offering a decision.

@@ -50,8 +50,9 @@ token from the text you enter.
 
 Every read using your account and every send, post or event creation
 pauses for approval, including under a permissive work policy. Choose
-**Review** in the conversation or open the request in **Inbox**. Check
-the account, channel ID, query, recipient, time range and full text as
+**Review** in the conversation or find the app action in **Inbox** on
+the local computer. Open the request and check the account, channel ID,
+query, recipient, time range and full text as
 applicable. Closing the review leaves it pending. **Reject** stops the
 run. Approving covers only the displayed action. To approve, use the
 local address on the computer running Hecate. If the teammate is missing

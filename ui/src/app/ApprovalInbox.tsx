@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { appInboxTitle } from "../features/shared/AppActionReview";
 import { Modal } from "../features/shared/Overlays";
 import { agentApprovalToolKindLabel } from "../lib/agent-approval-labels";
 import { formatAbsoluteTime } from "../lib/format";
@@ -97,8 +98,12 @@ function approvalRows(
         ? label(session.teammate)
         : "Task"
       : agentName(entry.adapter_id);
+    const app = native ? appInboxTitle(entry.kind, entry.app_action) : undefined;
     const kind =
-      entry.kind === "agent_loop_tool_call" ? "tool call" : agentApprovalToolKindLabel(entry.kind);
+      app ??
+      (entry.kind === "agent_loop_tool_call"
+        ? "tool call"
+        : agentApprovalToolKindLabel(entry.kind));
     const context = [session?.project_id && projectName(session.project_id), session?.title?.trim()]
       .filter(Boolean)
       .join(" · ");
