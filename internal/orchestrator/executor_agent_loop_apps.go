@@ -137,8 +137,7 @@ func bindAppModelCall(spec *ExecutionSpec, req *types.ChatRequest, bound types.A
 	}
 	record := spec.RecordProviderAttempt
 	spec.RecordProviderAttempt = func(route types.RouteDecision) error {
-		attempt := types.AppActionRoute{Provider: route.Provider, Model: route.Model, Instance: route.ProviderInstance}
-		if bound.Valid() && attempt != bound {
+		if bound.Valid() && (route.Provider != bound.Provider || route.Model != bound.Model || route.ProviderInstance != bound.Instance) {
 			return errors.New("the model connection changed before the app result could be used")
 		}
 		if record != nil {
@@ -146,7 +145,10 @@ func bindAppModelCall(spec *ExecutionSpec, req *types.ChatRequest, bound types.A
 				return err
 			}
 		}
-		*actual = attempt
+		*actual = types.AppActionRoute{
+			Provider: route.Provider, Model: route.Model, Instance: route.ProviderInstance,
+			EnvironmentKeyIsolated: true,
+		}
 		return nil
 	}
 	return nil
