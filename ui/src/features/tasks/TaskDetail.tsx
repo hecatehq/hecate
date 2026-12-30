@@ -26,6 +26,7 @@ import {
 } from "../../lib/agent-terminal-tools";
 import { providerDisplayName } from "../../lib/provider-utils";
 import { ContextInspectorModalTrigger } from "../shared/ContextInspector";
+import { AppActionReview, appActionReview } from "../shared/AppActionReview";
 import { AssignmentTeammate } from "../shared/AssignmentTeammate";
 import { EntityDetailHeader, EntityDetailPane } from "../shared/EntityWorkspace";
 import { Badge, BrandAvatar, CopyableID, Dot, Icon, Icons, Modal } from "../shared/ui";
@@ -401,6 +402,8 @@ function CostCeilingBanner({
 
 function TaskApprovalCallout({
   task,
+  teammateLabel,
+  appHostID,
   approvals,
   focusApprovalID,
   approvalRef,
@@ -408,12 +411,23 @@ function TaskApprovalCallout({
   onResolveApproval,
 }: {
   task: TaskRecord;
+  teammateLabel?: string;
+  appHostID?: string;
   approvals: TaskApprovalRecord[];
   focusApprovalID?: string;
   approvalRef: RefObject<HTMLDivElement | null>;
   busyAction: string;
   onResolveApproval: (approval: TaskApprovalRecord, decision: "approve" | "reject") => void;
 }) {
+  const requests = approvals.map((approval) => ({
+    approval,
+    app: appActionReview(
+      approval.kind,
+      approval.action_summary,
+      approval.action_summary_incomplete,
+      { hostID: appHostID, teammateLabel },
+    ),
+  }));
   return (
     <div
       data-testid="task-approval-callout"
@@ -450,12 +464,12 @@ function TaskApprovalCallout({
         </div>
       </div>
 
-      {approvals.map((approval) => (
+      {requests.map(({ approval, app }) => (
         <div
           key={approval.id}
           ref={approval.id === focusApprovalID ? approvalRef : undefined}
           role="group"
-          aria-label={describeApprovalKind(approval.kind)}
+          aria-label={app?.title ?? describeApprovalKind(approval.kind)}
           tabIndex={-1}
           className="task-approval-request"
           style={{
@@ -472,7 +486,11 @@ function TaskApprovalCallout({
         >
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <Badge status="awaiting" label={describeApprovalKind(approval.kind)} />
+              {app ? (
+                <strong style={{ color: "var(--amber)", fontSize: 13 }}>{app.title}</strong>
+              ) : (
+                <Badge status="awaiting" label={describeApprovalKind(approval.kind)} />
+              )}
               {approval.requested_by && (
                 <span style={{ fontFamily: "var(--font-mono)", fontSize: 10, color: "var(--t2)" }}>
                   requested by <span style={{ color: "var(--t1)" }}>{approval.requested_by}</span>
@@ -484,12 +502,13 @@ function TaskApprovalCallout({
                 </span>
               )}
             </div>
-            {approval.reason && (
+            {app && <AppActionReview review={app} teammateLabel={teammateLabel} />}
+            {!app && approval.reason && (
               <div style={{ color: "var(--amber)", fontSize: 12, marginTop: 6, lineHeight: 1.45 }}>
                 {approval.reason}
               </div>
             )}
-            {approval.action_summary && approval.action_summary.length > 0 && (
+            {!app && approval.action_summary && approval.action_summary.length > 0 && (
               <div style={{ marginTop: 8 }}>
                 <div
                   style={{
@@ -520,7 +539,7 @@ function TaskApprovalCallout({
                 </ol>
               </div>
             )}
-            {approval.action_summary_incomplete && (
+            {!app && approval.action_summary_incomplete && (
               <div
                 style={{
                   color: "var(--amber-lo)",
@@ -532,7 +551,8 @@ function TaskApprovalCallout({
                 Some call details were withheld or could not be summarized safely.
               </div>
             )}
-            {(!approval.action_summary || approval.action_summary.length === 0) &&
+            {!app &&
+              (!approval.action_summary || approval.action_summary.length === 0) &&
               approvalCommandPreview(task) && (
                 <div
                   style={{
@@ -559,7 +579,7 @@ function TaskApprovalCallout({
           >
             <button
               className="btn btn-primary btn-sm"
-              disabled={busyAction !== ""}
+              disabled={busyAction !== "" || Boolean(app && (!app.fields || app.blockedReason))}
               onClick={() => onResolveApproval(approval, "approve")}
               style={{ gap: 5 }}
             >
@@ -601,7 +621,8 @@ type Props = {
   streamState: StreamState;
   busyAction: string;
   staleRecall?: boolean;
-  sourceIsTeammate?: boolean;
+  sourceTeammateLabel?: string;
+  appHostID?: string;
   notice: { tone: "success" | "error"; message: string } | null;
   onSelectRun: (runID: string) => void;
   onResolveApproval: (approval: TaskApprovalRecord, decision: "approve" | "reject") => void;
@@ -670,7 +691,8 @@ export function TaskDetail({
   streamState,
   busyAction,
   staleRecall = false,
-  sourceIsTeammate = false,
+  sourceTeammateLabel,
+  appHostID,
   notice,
   onSelectRun,
   onResolveApproval,
@@ -758,7 +780,7 @@ export function TaskDetail({
     task.conversation_turn_required ||
     // Older Personal tasks predate private attribution. Only a positive
     // match in the existing session list identifies their origin.
-    sourceIsTeammate ||
+    sourceTeammateLabel !== undefined ||
     (task.origin_kind === "chat" && task.project_id?.trim() && task.teammate),
   );
   const blockNewRun = conversationTurnRequired || staleRecall;
@@ -1188,6 +1210,8 @@ export function TaskDetail({
 
       {pendingApprovals.length > 0 && (
         <TaskApprovalCallout
+          teammateLabel={sourceTeammateLabel}
+          appHostID={appHostID}
           task={task}
           approvals={pendingApprovals}
           focusApprovalID={focusApprovalID}

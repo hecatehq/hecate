@@ -1,6 +1,9 @@
+import { useState } from "react";
+import { Modal } from "../shared/ui";
 import { formatLocaleTime } from "../../lib/format";
 import { hasAgentTerminalToolMention } from "../../lib/agent-terminal-tools";
 import type { ChatActivityRecord, ChatSegmentRecord, ChatSessionRecord } from "../../types/chat";
+import { AppActionReview, appActionReview, isAppAction } from "../shared/AppActionReview";
 import { ChatNoticeFrame, ChatNoticeHeader, ChatNoticeRow } from "./ChatNotice";
 import { toChatSegmentViewModel } from "./chatTurnViewModels";
 
@@ -35,6 +38,10 @@ export function pendingHecateTaskApprovals(
         byID.delete(approvalID);
         continue;
       }
+      // The step and its approval can both appear at the same timestamp.
+      // Keep the approval's typed review when a generic step follows it.
+      const previous = byID.get(approvalID);
+      if (isAppAction(previous?.kind) && activity.kind === "approval") continue;
       byID.set(approvalID, {
         approvalID,
         title: activity.title || activity.kind || "Approval required",
@@ -133,6 +140,8 @@ function isResolvedTaskApprovalStatus(status: string): boolean {
 
 export function HecateTaskApprovalsBanner({
   approvals,
+  teammateLabel,
+  appHostID,
   taskID,
   runID,
   busyID,
@@ -141,44 +150,89 @@ export function HecateTaskApprovalsBanner({
   onResolve,
 }: {
   approvals: HecateTaskApproval[];
+  teammateLabel?: string;
+  appHostID?: string;
   taskID: string;
   runID?: string;
   busyID: string;
   disabled?: boolean;
   onOpenTask?: (taskID: string, runID?: string) => void;
-  onResolve: (approvalID: string, decision: "approve" | "reject") => void;
+  onResolve: (
+    approvalID: string,
+    decision: "approve" | "reject",
+    reviewedAction?: string[],
+  ) => void;
 }) {
   const visible = approvals.slice(0, 2);
   const overflow = approvals.length - visible.length;
+  const singleApp = approvals.length === 1 && isAppAction(approvals[0].kind);
   return (
     <ChatNoticeFrame
-      aria-label="Pending Hecate Chat task approvals"
+      ariaLabel="Pending Hecate Chat task approvals"
       testID="hecate-task-approval-banner"
       tone="amber"
       style={{ maxHeight: "min(42vh, 420px)", overflowY: "auto", overscrollBehavior: "contain" }}
     >
-      <ChatNoticeHeader
-        tone="amber"
-        title={
-          approvals.length === 1 ? "Approval required" : `${approvals.length} approvals required`
-        }
-        action={
-          onOpenTask && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => onOpenTask(taskID, runID)}
-              style={{ marginLeft: "auto" }}
-            >
-              Open task
-            </button>
-          )
-        }
-      />
+      {!singleApp && (
+        <ChatNoticeHeader
+          tone="amber"
+          title={
+            approvals.length === 1 ? "Approval required" : `${approvals.length} approvals required`
+          }
+          action={
+            onOpenTask && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => onOpenTask(taskID, runID)}
+                style={{ marginLeft: "auto" }}
+              >
+                Open task
+              </button>
+            )
+          }
+        />
+      )}
       {visible.map((approval) => {
         const approveBusy = busyID === `${approval.approvalID}:approve`;
         const rejectBusy = busyID === `${approval.approvalID}:reject`;
         const actionDisabled = disabled || busyID !== "";
+        const app = appActionReview(
+          approval.kind,
+          approval.actionSummary,
+          approval.actionSummaryIncomplete,
+          { hostID: appHostID, teammateLabel },
+        );
+        if (app) {
+          return (
+            <ReviewAppAction
+              key={JSON.stringify([
+                taskID,
+                runID,
+                appHostID,
+                teammateLabel,
+                approval.approvalID,
+                approval.kind,
+                approval.actionSummary,
+                approval.actionSummaryIncomplete,
+              ])}
+              app={app}
+              teammateLabel={teammateLabel}
+              approveBusy={approveBusy}
+              rejectBusy={rejectBusy}
+              disabled={actionDisabled}
+              onDecide={(decision) =>
+                onResolve(
+                  approval.approvalID,
+                  decision,
+                  decision === "approve" && app.fields && !app.blockedReason
+                    ? approval.actionSummary
+                    : undefined,
+                )
+              }
+            />
+          );
+        }
         const label = describeTaskApprovalKind(approval.kind || approval.title);
         const hasReviewableSummary = Boolean(approval.actionSummary?.length);
         const inlineApprovalBlockedReason = !hasReviewableSummary
@@ -351,6 +405,74 @@ export function HecateTaskApprovalsBanner({
         </ChatNoticeRow>
       )}
     </ChatNoticeFrame>
+  );
+}
+
+// A long message must never push the recipient or decisions behind the
+// composer. The dialog owns the scroll area and keeps both decisions visible.
+function ReviewAppAction({
+  app,
+  teammateLabel,
+  disabled,
+  approveBusy,
+  rejectBusy,
+  onDecide,
+}: {
+  app: NonNullable<ReturnType<typeof appActionReview>>;
+  teammateLabel?: string;
+  disabled: boolean;
+  approveBusy: boolean;
+  rejectBusy: boolean;
+  onDecide: (decision: "approve" | "reject") => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <ChatNoticeHeader
+        title={app.title}
+        action={
+          <button
+            className="btn btn-ghost"
+            type="button"
+            style={{ marginLeft: "auto" }}
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          >
+            Review
+          </button>
+        }
+      />
+      {open && (
+        <Modal
+          title={app.title}
+          bodyRegionLabel="Full app action"
+          dismissible={!approveBusy && !rejectBusy}
+          onClose={() => setOpen(false)}
+          footer={
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={disabled}
+                onClick={() => onDecide("reject")}
+              >
+                {rejectBusy ? "Rejecting…" : "Reject"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={disabled || !app.fields || Boolean(app.blockedReason)}
+                onClick={() => onDecide("approve")}
+              >
+                {approveBusy ? "Approving…" : "Approve"}
+              </button>
+            </div>
+          }
+        >
+          <AppActionReview review={app} teammateLabel={teammateLabel} />
+        </Modal>
+      )}
+    </>
   );
 }
 

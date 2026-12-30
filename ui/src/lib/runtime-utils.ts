@@ -81,6 +81,30 @@ export function modelDisplayName(model: Pick<ModelRecord, "id"> | string): strin
   return accountScoped?.[1] || id;
 }
 
+export function isLoopbackHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (normalized === "localhost" || normalized === "::1") return true;
+  const parts = normalized.split(".");
+  if (parts.length !== 4 || parts[0] !== "127") return false;
+  return parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+// A LAN browser may be connected to a local-mode runtime. Account
+// changes and positive app reviews require a direct local client too.
+// The server checks the peer address and rejects forwarding headers.
+export function localAppHostID(session: SessionInfo, hostname = window.location.hostname) {
+  const host = session?.runtime_host;
+  if (
+    host?.runtime_mode === "local" &&
+    host.operator_access === "local_operator" &&
+    !session?.remote_identity &&
+    host.local_only_actions_available &&
+    isLoopbackHost(hostname)
+  ) {
+    return host.id || undefined;
+  }
+}
+
 export function isRemoteRuntimeSession(sessionInfo: SessionInfo): boolean {
   return Boolean(sessionInfo?.remote_identity);
 }
