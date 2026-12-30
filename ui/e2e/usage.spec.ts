@@ -80,9 +80,18 @@ test.describe("Usage lazy-fetch", () => {
     await page.route("/hecate/v1/usage/events*", async (route) => {
       eventsCount += 1;
       await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ object: "usage_events", data: [] }),
+        json: {
+          object: "usage_events",
+          data: [
+            {
+              type: "usage",
+              provider: "openai",
+              model: "usage-cache-test",
+              amount_micros_usd: 0,
+              amount_usd: "$0.000000",
+            },
+          ],
+        } satisfies UsageEventsResponse,
       });
     });
     // Expose counters to the page-level tests via window-style refs.
@@ -116,17 +125,20 @@ test.describe("Usage lazy-fetch", () => {
       page as unknown as { usageRouteCounts: { summary: () => number; events: () => number } }
     ).usageRouteCounts;
 
-    // First mount fires both fetches once each.
+    // The empty state is also visible before the first request. Wait
+    // for the event returned after both requests finish.
+    const model = page.getByRole("cell", { name: "usage-cache-test", exact: true });
     await page.locator(".hecate-activitybar [aria-label^='Usage']").click();
-    await expect(page.locator("text=No cloud usage recorded yet")).toBeVisible();
+    await expect(model).toBeVisible();
     expect(counts.summary()).toBe(1);
     expect(counts.events()).toBe(1);
 
     // Navigate to Teammates and back; the slice's `loaded` flag should
     // keep us from re-fetching.
     await page.locator(".hecate-activitybar [aria-label^='Teammates']").click();
+    await expect(model).toBeHidden();
     await page.locator(".hecate-activitybar [aria-label^='Usage']").click();
-    await expect(page.locator("text=No cloud usage recorded yet")).toBeVisible();
+    await expect(model).toBeVisible();
     expect(counts.summary()).toBe(1);
     expect(counts.events()).toBe(1);
   });
