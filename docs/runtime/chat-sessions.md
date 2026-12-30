@@ -210,7 +210,9 @@ use their own policies.
 - The name is saved when you start the thread. Renaming a teammate does
   not rewrite history. Deleting their directory entry blocks new messages
   and task retries without deleting the transcript or interrupting an
-  admitted turn. If you delete the backing Task, start a new conversation.
+  admitted turn. Open a conversation with a pending reply before deleting
+  its Task so Hecate can save the result. After deleting the Task, start
+  a new conversation.
 - To continue, use **Open source Chat** in Tasks and send a new message.
   Task-level retry and resume are unavailable because older Tasks can share
   the same files. You can still stop a Run or decide a pending approval.

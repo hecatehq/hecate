@@ -15,6 +15,8 @@ var (
 	// ErrActiveRun is returned when an atomic Run admission or Task deletion
 	// finds a durable non-terminal Run for the same Task.
 	ErrActiveRun = errors.New("task already has an active run")
+	// ErrLatestRunChanged protects a decision made against an earlier Run.
+	ErrLatestRunChanged = errors.New("latest task run changed")
 	// ErrBudgetLower protects the durable per-task ceiling from stale or
 	// concurrent resume requests that would lower it.
 	ErrBudgetLower = errors.New("budget_micros_usd cannot be lower than the current task ceiling")
@@ -458,6 +460,9 @@ type Store interface {
 	// DeleteTask serializes with Run admission, rejects a Task with any
 	// non-terminal Run, and cascades all durable Task children atomically.
 	DeleteTask(ctx context.Context, id string) error
+	// DeleteTaskIfLatestRun also compares the observed Run under the
+	// admission lock. An empty latestRunID means no Run was observed.
+	DeleteTaskIfLatestRun(ctx context.Context, id, latestRunID string) error
 
 	CreateRun(ctx context.Context, run types.TaskRun) (types.TaskRun, error)
 	GetRun(ctx context.Context, taskID, runID string) (types.TaskRun, bool, error)

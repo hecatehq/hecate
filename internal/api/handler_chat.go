@@ -1258,11 +1258,6 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 	if !decodeChatSubmission(w, r, &req) {
 		return
 	}
-	// A client can send the next prompt without first reopening the transcript.
-	session, restoreErr := h.restoreTeammateResult(r.Context(), session)
-	if !chatSessionReadOK(w, restoreErr) {
-		return
-	}
 	if req.Goal != nil && strings.TrimSpace(req.ClientRequestID) == "" {
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, "a background goal requires a client request ID")
 		return
@@ -1302,41 +1297,47 @@ func (h *Handler) HandleCreateChatMessage(w http.ResponseWriter, r *http.Request
 		WriteError(w, http.StatusInternalServerError, errCodeGatewayError, "failed to reserve chat message request")
 		return
 	}
-	if requestResult != nil {
-		session = requestResult.Session
-		if requestResult.Replay {
-			if len(req.AttachmentIDs) > 0 {
-				releaseOperation, accepted := h.agentChatLive.beginLifecycleOperation(lifecycle)
-				if !accepted {
-					writeChatSessionStopping(w)
-					return
-				}
-				defer releaseOperation()
-				repairCtx, repairCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Second)
-				repairErr := h.chatApplication().ResolveAttachmentClaim(repairCtx, chatattachments.ClaimRef{
-					SessionID:     session.ID,
-					MessageID:     requestResult.CommittedMessageID,
-					AttachmentIDs: req.AttachmentIDs,
-				}, chatattachments.ClaimLinked)
-				repairCancel()
-				if repairErr != nil {
-					WriteError(w, http.StatusInternalServerError, errCodeGatewayError, chatAttachmentFinalizeFailureMessage)
-					return
-				}
-			}
-			WriteJSON(w, http.StatusOK, ChatSessionResponse{
-				Object:         "chat_session",
-				Data:           renderChatSession(h.liveChatSession(session), h.agentChatSnapshotConfig()),
-				MessageRequest: requestGuard.responseMetadata(true, requestResult.CommittedMessageID),
-			})
-			return
-		}
-	}
 	defer func() {
 		if releaseErr := requestGuard.release(r.Context()); releaseErr != nil {
 			h.logger.WarnContext(context.WithoutCancel(r.Context()), "chat.message_request_release_failed", "session_id", session.ID, "error", releaseErr)
 		}
 	}()
+	if requestResult != nil {
+		session = requestResult.Session
+	}
+	// A claim may have waited for a concurrent request to commit. Recover
+	// the resulting snapshot before replaying or admitting the next prompt.
+	session, restoreErr := h.restoreTeammateResult(r.Context(), session)
+	if !chatSessionReadOK(w, restoreErr) {
+		return
+	}
+	if requestResult != nil && requestResult.Replay {
+		if len(req.AttachmentIDs) > 0 {
+			releaseOperation, accepted := h.agentChatLive.beginLifecycleOperation(lifecycle)
+			if !accepted {
+				writeChatSessionStopping(w)
+				return
+			}
+			defer releaseOperation()
+			repairCtx, repairCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Second)
+			repairErr := h.chatApplication().ResolveAttachmentClaim(repairCtx, chatattachments.ClaimRef{
+				SessionID:     session.ID,
+				MessageID:     requestResult.CommittedMessageID,
+				AttachmentIDs: req.AttachmentIDs,
+			}, chatattachments.ClaimLinked)
+			repairCancel()
+			if repairErr != nil {
+				WriteError(w, http.StatusInternalServerError, errCodeGatewayError, chatAttachmentFinalizeFailureMessage)
+				return
+			}
+		}
+		WriteJSON(w, http.StatusOK, ChatSessionResponse{
+			Object:         "chat_session",
+			Data:           renderChatSession(h.liveChatSession(session), h.agentChatSnapshotConfig()),
+			MessageRequest: requestGuard.responseMetadata(true, requestResult.CommittedMessageID),
+		})
+		return
+	}
 	limits := h.agentChatSnapshotConfig()
 	admission, err := h.chatApplication().AdmitMessage(r.Context(), chatapp.AdmitMessageCommand{
 		Recipient:       req.projectRecipient(),

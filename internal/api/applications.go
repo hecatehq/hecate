@@ -47,6 +47,7 @@ func (h *Handler) taskApplication() *taskapp.Application {
 
 		ManagedRoot:                  h.managedRoot,
 		BeginScheduledResponsibility: h.beginTeammateExperience,
+		PendingTeammateReply:         h.pendingTeammateReply,
 	})
 }
 
