@@ -819,6 +819,12 @@ manual or scheduled Run admission share one storage lock/transaction, so a
 race has one durable winner: either deletion completes and admission finds no
 Task, or admission completes and deletion reports the active-Run conflict.
 
+A personal teammate's Task also returns `409 invalid_request` if the
+conversation has an active turn, still needs to save the reply, or
+starts another Run during deletion. Open the conversation to recover
+a finished result. Wait for active work to finish or stop it before
+retrying deletion.
+
 ### Resume semantics
 
 - the HTTP resume endpoint accepts `failed` and `cancelled` source runs; retry also accepts `completed` source runs
@@ -8232,9 +8238,11 @@ Use the status and approval details to decide whether to show a review.
 
 After a gateway restart, a personal teammate's last active tools-on pair
 can still be linked to a durable Task Run. The session list, detail and
-stream reconcile this pair against its original run. Active statuses
-reflect saved progress. Once the run finishes, Hecate stores the reply,
-approval outcomes and turn count together. A concurrent reader cannot
+stream reconcile this pair against its original run. Replaying a committed
+message request also returns current progress. Pending approval controls
+are inactive once the Task Run is cancelled. A conversation timeout alone
+leaves the Task and its approvals active. Once the run finishes, Hecate
+stores the reply, approval outcomes and turn count together. A concurrent reader cannot
 count the turn twice. No request is resubmitted. This requires the same
 teammate, session, turn, workspace, Task and Run. Already terminal turns,
 direct model calls, coding agents and project coordination are excluded.

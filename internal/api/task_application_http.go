@@ -32,6 +32,7 @@ var taskAppErrorMappings = []appErrorMapping{
 		taskapp.ErrActiveRun,
 		taskapp.ErrOtherActiveRun,
 		taskapp.ErrDeleteActiveRun,
+		taskapp.ErrDeletePendingReply,
 		taskapp.ErrRunNotRetryable,
 		taskapp.ErrRunNotResumable,
 		taskapp.ErrOriginRunAdmissionClosed,

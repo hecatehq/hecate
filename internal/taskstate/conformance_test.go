@@ -244,6 +244,29 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreDeleteTaskRejectsActiveRun(t, factory(t))
 	})
+	t.Run(name+"/DeleteTaskIfLatestRun", func(t *testing.T) {
+		t.Parallel()
+		store := factory(t)
+		ctx := t.Context()
+		task := types.Task{ID: "guarded-delete", LatestRunID: "finished", Status: "completed"}
+		if _, err := store.CreateTask(ctx, task); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.CreateRun(ctx, types.TaskRun{TaskID: task.ID, ID: task.LatestRunID, Status: "completed"}); err != nil {
+			t.Fatal(err)
+		}
+		for _, prior := range []string{"", "old"} {
+			if err := store.DeleteTaskIfLatestRun(ctx, task.ID, prior); !errors.Is(err, ErrLatestRunChanged) {
+				t.Fatalf("stale run %q, got %v", prior, err)
+			}
+		}
+		if _, ok, err := store.GetRun(ctx, task.ID, task.LatestRunID); !ok || err != nil {
+			t.Fatalf("missing run after stale deletion: %v", err)
+		}
+		if err := store.DeleteTaskIfLatestRun(ctx, task.ID, task.LatestRunID); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run(name+"/DeleteTaskMissing", func(t *testing.T) {
 		t.Parallel()
 		runStoreDeleteTaskMissing(t, factory(t))

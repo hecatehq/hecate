@@ -1,10 +1,13 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -42,6 +45,220 @@ func detachedTaskFixture(t *testing.T) (*Handler, chat.Session, types.Task, type
 		t.Fatal(err)
 	}
 	return h, s, task, run
+}
+
+func TestDetachedTeammateReplayProjectsActiveRun(t *testing.T) {
+	h, session, _, run := detachedTaskFixture(t)
+	ctx := t.Context()
+	store := chat.NewMemoryStore()
+	h.agentChat = store
+	user, reply := session.Messages[0], session.Messages[1]
+	session.Messages = nil
+	if _, err := store.Create(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	body := CreateChatMessageRequest{ClientRequestID: "recover-active", Content: "Continue"}
+	guard, _, err := beginChatMessageRequest(ctx, h.chatApplication(), session.ID, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user.Content = body.Content
+	if _, err := guard.appendUserMessage(ctx, session.ID, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AppendMessage(ctx, session.ID, reply); err != nil {
+		t.Fatal(err)
+	}
+	run.Status = "awaiting_approval"
+	if _, err := h.taskStore.UpdateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay := func() {
+		t.Helper()
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/messages", bytes.NewReader(data))
+		req.SetPathValue("id", session.ID)
+		rec := httptest.NewRecorder()
+		h.HandleCreateChatMessage(rec, req)
+		var got ChatSessionResponse
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil ||
+			got.MessageRequest == nil || !got.MessageRequest.Replay || got.MessageRequest.CommittedMessageID != user.ID {
+			t.Fatalf("expected original request, status=%d body=%s", rec.Code, rec.Body)
+		}
+		if got.Data.Status != run.Status || len(got.Data.Messages) != 2 || got.Data.Messages[1].Status != run.Status {
+			t.Fatalf("replayed status=%q messages=%d, want %s", got.Data.Status, len(got.Data.Messages), run.Status)
+		}
+	}
+	replay()
+	if _, err := store.UpdateSession(ctx, session.ID, func(s *chat.Session) {
+		s.Status, s.Messages[1].Status = run.Status, run.Status
+	}); err != nil {
+		t.Fatal(err)
+	}
+	run.Status = "queued"
+	if _, err := h.taskStore.UpdateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	replay()
+}
+
+func TestDetachedTeammateProjectsCurrentProgress(t *testing.T) {
+	for _, tc := range []struct{ name, conversation, want string }{
+		{"silent tool", `[{"role":"user","content":"Check"},{"role":"assistant","content":"Checked."},{"role":"user","content":"Send"},{"role":"assistant","tool_calls":[{"id":"send"}]}]`, ""},
+		{"new progress", `[{"role":"user","content":"Send"},{"role":"assistant","content":"Preparing."}]`, "Preparing."},
+		{"unreadable", `[`, "Checked."},
+		{"empty", `[]`, "Checked."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, s, _, run := detachedTaskFixture(t)
+			run.Status = "awaiting_approval"
+			if _, err := h.taskStore.UpdateRun(t.Context(), run); err != nil {
+				t.Fatal(err)
+			}
+			s.Messages[1].Content = "Checked."
+			if _, err := h.taskStore.CreateArtifact(t.Context(), types.TaskArtifact{TaskID: run.TaskID, RunID: run.ID,
+				ID: "current", Kind: "agent_conversation", Status: "ready", ContentText: tc.conversation}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := h.restoreTeammateResult(t.Context(), s)
+			if err != nil || got.Messages[1].Content != tc.want || got.Status != run.Status || got.TurnsUsed != s.TurnsUsed {
+				t.Fatalf("projected reply=%q status=%s turns=%d err=%v", got.Messages[1].Content, got.Status, got.TurnsUsed, err)
+			}
+		})
+	}
+}
+
+func TestDetachedTeammateCancelledWithLateApproval(t *testing.T) {
+	for _, path := range []string{"watcher", "recovery"} {
+		t.Run(path, func(t *testing.T) {
+			h, s, task, run := detachedTaskFixture(t)
+			ctx := t.Context()
+			run.Status = "cancelled"
+			if _, err := h.taskStore.UpdateRun(ctx, run); err != nil {
+				t.Fatal(err)
+			}
+			pending := types.TaskApproval{ID: "late", TaskID: task.ID, RunID: run.ID, StepID: "step", Status: "pending", Kind: "shell_exec"}
+			if _, err := h.taskStore.CreateApproval(ctx, pending); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.taskStore.AppendStep(ctx, types.TaskStep{ID: pending.StepID, TaskID: task.ID, RunID: run.ID,
+				Kind: "tool", ApprovalID: pending.ID, Status: "awaiting_approval"}); err != nil {
+				t.Fatal(err)
+			}
+			var got chat.Session
+			var err error
+			if path == "watcher" {
+				got, err = h.finishHecateAgentMessage(ctx, s, "answer", run.Status, "Stopped.", "", s.Messages[1].StartedAt, run.FinishedAt, &run, chat.Timing{})
+			} else {
+				got, err = h.restoreTeammateResult(ctx, s)
+			}
+			if err != nil || got.Status != run.Status {
+				t.Fatalf("cancelled turn=%s err=%v", got.Status, err)
+			}
+			var matched int
+			for _, a := range got.Messages[1].Activities {
+				if a.ApprovalID == pending.ID {
+					matched++
+					if a.NeedsAction || a.Status == "pending" || a.Status == "awaiting_approval" {
+						t.Errorf("stale %s activity, status=%s", a.Type, a.Status)
+					}
+				}
+			}
+			if matched != 2 {
+				t.Fatalf("expected approval and step, got %d", matched)
+			}
+			if row, ok, err := h.taskStore.GetApproval(ctx, task.ID, pending.ID); err != nil || !ok || row.Status != "pending" {
+				t.Fatal("reading a result must leave the approval decision to the runner")
+			}
+		})
+	}
+}
+
+func TestDetachedTeammateTimeoutKeepsTaskApproval(t *testing.T) {
+	h, s, _, run := detachedTaskFixture(t)
+	run.Status = "awaiting_approval"
+	if _, err := h.taskStore.UpdateRun(t.Context(), run); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.agentChat.UpdateMessage(t.Context(), s.ID, "answer", func(m *chat.Message) {
+		m.Activities = []chat.Activity{{Type: "approval", ApprovalID: "still-open", Status: "pending", NeedsAction: true}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.finishHecateAgentMessage(t.Context(), s, "answer", "failed", "Timed out.", "deadline exceeded",
+		s.Messages[1].StartedAt, time.Now(), &run, chat.Timing{})
+	if err != nil || !slices.ContainsFunc(got.Messages[1].Activities, func(a chat.Activity) bool {
+		return a.ApprovalID == "still-open" && a.Status == "pending" && a.NeedsAction
+	}) {
+		t.Fatalf("watcher timeout hid the active Task approval, err=%v", err)
+	}
+}
+
+func deleteTeammateTaskForTest(t *testing.T, h *Handler, taskID string) int {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/tasks/"+taskID, nil)
+	req.SetPathValue("id", taskID)
+	rec := httptest.NewRecorder()
+	h.HandleDeleteTask(rec, req)
+	return rec.Code
+}
+
+func TestDetachedTeammateDeletionBeforeTaskLink(t *testing.T) {
+	h, s, task, _ := detachedTaskFixture(t)
+	// A fast worker finished before the gateway linked the first run.
+	if _, err := h.agentChat.UpdateSession(t.Context(), s.ID, func(s *chat.Session) {
+		s.TaskID, s.LatestRunID = "", ""
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if status := deleteTeammateTaskForTest(t, h, task.ID); status != http.StatusConflict {
+		t.Fatalf("pre-link deletion status=%d, want conflict", status)
+	}
+}
+
+type changedTeammateRunStore struct{ taskstate.Store }
+
+func (s changedTeammateRunStore) GetTask(ctx context.Context, id string) (types.Task, bool, error) {
+	old, ok, err := s.Store.GetTask(ctx, id)
+	if err != nil || !ok {
+		return old, ok, err
+	}
+	next := old
+	next.LatestRunID = "after-check"
+	if _, err := s.Store.UpdateTask(ctx, next); err != nil {
+		return old, false, err
+	}
+	_, err = s.Store.CreateRun(ctx, types.TaskRun{ID: next.LatestRunID, TaskID: id, Status: "completed"})
+	return old, true, err
+}
+
+func TestDetachedTeammateDeletionAfterFastContinuation(t *testing.T) {
+	h, s, task, _ := detachedTaskFixture(t)
+	if _, err := h.restoreTeammateResult(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	// The next turn can start and finish after the gateway reads the Task.
+	h.taskStore = changedTeammateRunStore{h.taskStore}
+	if status := deleteTeammateTaskForTest(t, h, task.ID); status != http.StatusConflict {
+		t.Fatalf("stale deletion status=%d, want conflict", status)
+	}
+}
+
+func TestDetachedTeammatePreservesResultBeforeTaskDeletion(t *testing.T) {
+	h, s, task, _ := detachedTaskFixture(t)
+	if status := deleteTeammateTaskForTest(t, h, task.ID); status != http.StatusConflict {
+		t.Fatalf("unrecovered reply deletion status=%d, want conflict", status)
+	}
+	saved, err := h.restoreTeammateResult(t.Context(), s)
+	if err != nil || saved.Status != "completed" || saved.Messages[1].Content != "Finished." {
+		t.Fatalf("lost reply, status=%q err=%v", saved.Status, err)
+	}
+	if status := deleteTeammateTaskForTest(t, h, task.ID); status != http.StatusNoContent {
+		t.Fatalf("saved reply deletion status=%d, want success", status)
+	}
 }
 
 func TestDetachedTeammateUsesCurrentSummaryAfterToolCall(t *testing.T) {
