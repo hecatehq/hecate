@@ -200,6 +200,18 @@ use their own policies.
   doesn't inherit a project, role or files and can't be moved into a project.
   There is no automatic sharing or memory between conversations.
 
+### Review an app request
+
+When a teammate asks to read your account, send a message or create an
+event, choose **Review** in the conversation or open the request from
+**Inbox**. Both views resolve the same [pending action](runtime-api.md#reviewing-an-app-action).
+Check the recipient, account, time range and full text as applicable.
+Closing the review leaves it pending. Approving covers only that action.
+Reject an incomplete request and ask the teammate to try again.
+To approve, use the local address on the computer running Hecate.
+If the requester is missing, open the original conversation before
+approving. You can still reject the action from another device.
+
 ## Project teammate conversations
 
 The console won't send a message to an unassigned project or choose a
