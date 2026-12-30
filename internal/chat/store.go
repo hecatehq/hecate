@@ -583,6 +583,12 @@ func IsPotentialWorkspaceOwnerStatus(status string) bool {
 }
 
 func ReconcileInterruptedTurns(ctx context.Context, store Store, now time.Time) (int, error) {
+	return ReconcileInterruptedTurnsWithTasks(ctx, store, now, nil)
+}
+
+// ReconcileInterruptedTurnsWithTasks keeps a turn whose durable owner can
+// still finish it after the in-process watcher disappeared.
+func ReconcileInterruptedTurnsWithTasks(ctx context.Context, store Store, now time.Time, keep func(Session) bool) (int, error) {
 	if store == nil {
 		return 0, nil
 	}
@@ -600,6 +606,9 @@ func ReconcileInterruptedTurns(ctx context.Context, store Store, now time.Time) 
 			return reconciled, err
 		}
 		if !ok {
+			continue
+		}
+		if keep != nil && keep(session) {
 			continue
 		}
 		sessionReconciled := false

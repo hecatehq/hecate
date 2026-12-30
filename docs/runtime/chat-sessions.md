@@ -148,11 +148,17 @@ With either model option, Hecate manages a workspace for you. Expand
 Try “Draft a checklist for my next release.” Adding a provider or selecting
 an app never sends a message.
 
-Reopen a conversation to continue with the same files. While Hecate is
-still following your task, you can reload the page, review an approval
-and see the result without sending your message again. If the runtime
-restarted or the conversation reached its 30-minute limit, check
-**Tasks** for work still in progress.
+Reopen a conversation to continue with the same files. You can reload
+the page, review an approval and see the result without resending your
+message. With SQLite or PostgreSQL, this also works after Hecate restarts
+if your personal teammate's turn is still open and linked to a Task.
+The conversation picks up the saved result, including a rejected request.
+Reopening it never repeats the action.
+
+If a turn already timed out or shows an interruption, check **Tasks**
+before trying again. A Task can outlive the 30-minute conversation limit.
+Coding agents, direct model calls and project handoffs have separate
+recovery rules.
 
 On a phone, use **Back to teammates** during setup or **Open teammates sidebar**
 in a conversation. Use the sidebar menu to choose Hecate or a coding
