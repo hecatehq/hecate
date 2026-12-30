@@ -385,7 +385,7 @@ func (r *Runner) ownRunResumeCheckpoint(ctx context.Context, taskID, runID strin
 		}
 		if step.Kind == "model" && step.Status == "completed" && step.ToolName == "builtin.agent_loop_llm" &&
 			intField(step.Input["model_call_index"]) == modelCallCount {
-			checkpoint.connectedAppReadRoute = step.AppReadRoute
+			checkpoint.connectedAppActionRoute = step.AppActionRoute
 		}
 		if step.Status == "completed" {
 			checkpoint.CompletedStepCount++
