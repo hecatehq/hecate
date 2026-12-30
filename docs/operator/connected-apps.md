@@ -132,10 +132,11 @@ with `https://www.googleapis.com/auth/`.
   destination before requesting another attempt.
 - For work that may wait for approval across a restart, save your model
   connection in **Connections**. Hecate can recognize an unchanged saved
-  connection. If the key comes from an environment variable, Hecate
-  cannot verify it after a restart, even if the connection already
-  appears in Settings. Save the key in Connections for future requests.
-  Check the destination before requesting a fresh review.
+  connection. If an environment variable supplies the key, Hecate
+  cannot verify the original connection after a restart or a reload
+  of the provider list. Even editing another connection can trigger
+  a reload. Save the key in Connections for future requests. Check
+  the destination before requesting a fresh review.
 - Upgrading from a development build can leave an older app request
   for a saved local model without a reliable record of how it connected.
   Hecate stops that request. Check the linked Task and the destination,
