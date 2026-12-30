@@ -14,6 +14,15 @@ Use this skill for any work inside `ui/`. Backend work uses [`../backend/SKILL.m
 - [`../../core/workflow.md`](../../core/workflow.md) — operating loop, planning triggers, commit etiquette (UI agent-doc updates use `chore:`).
 - [`../../core/verification.md`](../../core/verification.md) — UI verification ladder, snapshot review, done criteria.
 
+## Connected apps
+
+Share the
+[exact app review](../../../docs/runtime/runtime-api.md#reviewing-an-app-action)
+between conversations and Tasks. Show every field as inert text, reject
+unknown or partial actions, and send the original `reviewed_action`
+strings only on approval. Cover personal reads, teammate writes, stale
+responses and phone-size review in tests.
+
 ## Product lens
 
 The Hecate UI should feel like:

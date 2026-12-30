@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ChatSessionRecord } from "../../types/chat";
@@ -91,6 +91,45 @@ describe("pendingHecateTaskApprovals", () => {
 });
 
 describe("HecateTaskApprovalsBanner", () => {
+  it.each([
+    { summary: undefined },
+    { summary: ["gmail_send", "{}"] },
+    { summary: ["unknown_action", "{}"] },
+    { summary: ["calendar_create", "invalid"] },
+    {
+      summary: [
+        "slack_post",
+        JSON.stringify({ channel: "C123456", text: "ok", extra: "unreviewed" }),
+      ],
+    },
+    {
+      summary: ["slack_post", JSON.stringify({ channel: "C123456", text: "ok" })],
+      incomplete: true,
+    },
+    { summary: ["slack_user_history", JSON.stringify({ channel: "D123456" })] },
+  ])("blocks an incomplete or unsupported app preview %j", ({ summary, incomplete }) => {
+    render(
+      createElement(HecateTaskApprovalsBanner, {
+        approvals: [
+          {
+            approvalID: "ap",
+            title: "App",
+            kind: "connected_app_write",
+            actionSummary: summary,
+            actionSummaryIncomplete: incomplete,
+          },
+        ],
+        taskID: "task",
+        busyID: "",
+        onResolve: vi.fn(),
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("full action is unavailable");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeEnabled();
+  });
+
   it("shows the ordered action bundle and blocks approval when the safe summary is incomplete", () => {
     render(
       createElement(HecateTaskApprovalsBanner, {
