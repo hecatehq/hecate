@@ -457,6 +457,37 @@ describe("TranscriptMessageRow", () => {
     expect(screen.getByText("Waiting for approval")).toBeVisible();
   });
 
+  it("links a failed reply to the exact task instead of showing an old pending approval", () => {
+    const href = "/tasks?task=task_1&run=run_1";
+    const onClick = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+    const error = "This reply timed out.";
+    render(
+      <TranscriptMessageRow
+        {...baseProps}
+        badge="failed"
+        content={error}
+        error={error}
+        taskLink={{ label: "Run run_1", href, onClick }}
+        activities={[
+          { type: "task_run", title: "Backing task", status: "awaiting_approval" },
+          { type: "approval", title: "Post to Slack", status: "pending", needs_action: true },
+          { type: "approval", title: "Prior decision", status: "rejected" },
+          { type: "tool_call", title: "slack_post", status: "running" },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText(error)).toHaveLength(1);
+    expect(screen.queryByText(/waiting for approval|working/i)).toBeNull();
+    expect(screen.getByText("Approval rejected")).toBeInTheDocument();
+    expect(screen.getByText(/1 tool/)).toBeInTheDocument();
+    expect(screen.getByText(/slack_post/)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Open task" });
+    expect(link).toHaveAttribute("href", href);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    fireEvent.click(link);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
   it.each(["running", "failed", "cancelled"])(
     "keeps %s replies and execution links in view",
     (status) => {

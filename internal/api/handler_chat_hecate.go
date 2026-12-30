@@ -745,7 +745,7 @@ func (h *Handler) runHecateChatSegment(runCtx context.Context, exec hecateChatEx
 	errorText := ""
 	if err != nil {
 		status = "failed"
-		errorText = err.Error()
+		errorText = hecateTaskWatchErrorText(runCtx, err)
 	}
 	if errors.Is(runCtx.Err(), context.Canceled) {
 		status = "cancelled"
@@ -1077,6 +1077,14 @@ func shouldStartNewHecateAgentSegment(session chat.Session, provider, model stri
 		return false
 	}
 	return false
+}
+
+func hecateTaskWatchErrorText(ctx context.Context, err error) string {
+	// Only the conversation stopped waiting. An approved action can still run.
+	if errors.Is(err, context.DeadlineExceeded) && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "This reply timed out. The task may still finish. Check Tasks before trying again."
+	}
+	return err.Error()
 }
 
 func (h *Handler) waitForHecateAgentRun(ctx context.Context, taskID, runID, sessionID, messageID string) (types.TaskRun, error) {

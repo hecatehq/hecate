@@ -308,8 +308,13 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
 - Hecate-owned chats store provider/model state on the session and durable
   runtime snapshots on each message. Tools-on turns create or continue a backing
   task and should show per-turn task links in the transcript. Hecate may resolve
-  pending task approvals inline; Tasks remains canonical for artifacts,
-  retry/resume, full event history, and patch review. While a task-backed
+  pending task approvals inline. A failed reply can retain an outdated
+  pending request. Keep it out of the approval banner and link to that
+  message's Task and Run for the current decision. Keep tool diagnostics
+  without announcing a saved step as live work. Use typed status and
+  activity fields even when the error text changes.
+  Tasks remains canonical for artifacts, retry/resume, full event history,
+  and patch review. While a task-backed
   segment is active, the whole Hecate Chat session is busy: keep
   the default submit/Enter action as Queue message. A separate Send now action
   may submit bounded text guidance to a queued/running native Run; preserve all

@@ -7263,7 +7263,10 @@ Other chats reject these recipient fields.
   ceiling ends the chat watcher and terminalizes the Chat Turn; it does not
   cancel the orchestrator-owned Task. A Task that remains active, including one
   awaiting approval, stays visible and independently cancellable through the
-  Task API. In-flight External Agent turns are not resumed after a Hecate process
+  Task API. On a watcher timeout the failed reply directs the user to
+  check Tasks before retrying. Use its `task_id` and `run_id` to read
+  the outcome. The reply's `error` text is for display.
+  In-flight External Agent turns are not resumed after a Hecate process
   restart; startup reconciliation marks the running assistant interrupted.
   Same-key replay only reads the resulting durable turn; it never redispatches
   it.

@@ -130,6 +130,7 @@ export function TranscriptMessageRow({
   const awaitingApproval = isAssistant && badge === "awaiting_approval";
   const failed = isAssistant && badge === "failed";
   const cancelled = isAssistant && badge === "cancelled";
+  const checkTask = failed && taskLink && activities?.some(isUnfinishedTaskActivity);
   const showRawOutput =
     isAssistant &&
     rawOutput &&
@@ -149,6 +150,7 @@ export function TranscriptMessageRow({
       ? activities.filter((activity) => {
           if ((failed || cancelled) && isTerminalSessionMetadata(activity)) return false;
           if ((failed || cancelled) && isStaleTerminalPlaceholder(activity)) return false;
+          if (checkTask && isUnfinishedTaskActivity(activity)) return false;
           if (failed && duplicatesFailureNotice(activity, error || content, Boolean(taskLink))) {
             return false;
           }
@@ -326,7 +328,19 @@ export function TranscriptMessageRow({
           {failed ? (
             <>
               {shouldRenderFailedContent(content, error) ? message : null}
-              <AgentTurnNotice status="failed" message={error || content} action={setupAction} />
+              <AgentTurnNotice status="failed" message={error || content} action={setupAction}>
+                {checkTask && (
+                  <a
+                    className="btn btn-ghost"
+                    href={taskLink.href}
+                    onClick={taskLink.onClick}
+                    title={taskLink.title}
+                    style={{ color: "var(--teal)", marginTop: 4 }}
+                  >
+                    Open task
+                  </a>
+                )}
+              </AgentTurnNotice>
             </>
           ) : cancelled ? (
             <>
@@ -390,6 +404,7 @@ export function TranscriptMessageRow({
             <TranscriptActivityTimeline
               activities={timelineActivities}
               awaitingApproval={awaitingApproval}
+              snapshot={failed && Boolean(taskLink)}
               renderAdvancedActivity={renderActivityAdvanced}
               onCancelActivity={onCancelActivity}
             />
@@ -407,7 +422,7 @@ export function TranscriptMessageRow({
                 }}
               >
                 {completedReply && status}
-                {taskLink && <MessageMetaLink {...taskLink} />}
+                {taskLink && !checkTask && <MessageMetaLink {...taskLink} />}
                 {traceLink && <MessageMetaButton {...traceLink} />}
                 {runtimeMeta && (
                   <span
@@ -1310,6 +1325,17 @@ function isStaleTerminalPlaceholder(activity: ChatActivityRecord): boolean {
   );
 }
 
+function isUnfinishedTaskActivity(activity: ChatActivityRecord): boolean {
+  if (activity.type !== "approval" && activity.type !== "task_run") return false;
+  return (
+    activity.status === "awaiting_approval" ||
+    activity.status === "pending" ||
+    activity.status === "queued" ||
+    isActiveAgentActivity(activity) ||
+    (!activity.status && Boolean(activity.needs_action))
+  );
+}
+
 function isTerminalSessionMetadata(activity: ChatActivityRecord): boolean {
   return (
     activity.type === "resumed" || activity.type === "started" || activity.type === "recovered"
@@ -1355,10 +1381,12 @@ function AgentTurnNotice({
   status,
   message,
   action,
+  children,
 }: {
   status: "failed" | "cancelled";
   message: string;
   action?: { label: string; title?: string; onClick: () => void };
+  children?: ReactNode;
 }) {
   const color = status === "failed" ? "var(--red)" : "var(--amber)";
   // Older transcripts contain a trailing marker. Hide it for display only.
@@ -1381,6 +1409,7 @@ function AgentTurnNotice({
           {visible}
         </div>
       )}
+      {children}
       {action && (
         <div style={{ marginTop: 8 }}>
           <button

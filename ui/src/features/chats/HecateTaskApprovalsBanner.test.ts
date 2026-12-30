@@ -19,6 +19,31 @@ function session(overrides: Partial<ChatSessionRecord> = {}): ChatSessionRecord 
 }
 
 describe("pendingHecateTaskApprovals", () => {
+  it("keeps live approvals separate from a failed reply's last snapshot", () => {
+    const message = (id: string, status: string) => ({
+      id,
+      role: "assistant" as const,
+      content: "",
+      status,
+      activities: [
+        {
+          type: "approval",
+          title: "Post to Slack",
+          status: "pending",
+          approval_id: id,
+          needs_action: true,
+        },
+      ],
+    });
+    const failed = message("old", "failed");
+    const active = message("current", "awaiting_approval");
+    expect(pendingHecateTaskApprovals(session({ status: "failed", messages: [failed] }))).toEqual(
+      [],
+    );
+    const current = pendingHecateTaskApprovals(session({ messages: [failed, active] }));
+    expect(current.map((item) => item.approvalID)).toEqual(["current"]);
+  });
+
   it("classifies native terminal tool approval reasons as terminal tools", () => {
     const approvals = pendingHecateTaskApprovals(
       session({

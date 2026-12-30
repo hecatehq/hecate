@@ -287,12 +287,36 @@ func TestDetachedTeammateTimeoutKeepsTaskApproval(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := h.finishHecateAgentMessage(t.Context(), s, "answer", "failed", "Timed out.", "deadline exceeded",
+	watcher, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	_, waitErr := h.waitForHecateAgentRun(watcher, run.TaskID, run.ID, s.ID, "answer")
+	if !errors.Is(waitErr, context.DeadlineExceeded) {
+		t.Fatalf("expected the watcher to time out, got %v", waitErr)
+	}
+	errorText := hecateTaskWatchErrorText(watcher, waitErr)
+	output := hecateAgentFallbackOutput("failed", run.TaskID, run.ID, errorText)
+	got, err := h.finishHecateAgentMessage(t.Context(), s, "answer", "failed", output, errorText,
 		s.Messages[1].StartedAt, time.Now(), &run, chat.Timing{})
 	if err != nil || !slices.ContainsFunc(got.Messages[1].Activities, func(a chat.Activity) bool {
 		return a.ApprovalID == "still-open" && a.Status == "pending" && a.NeedsAction
 	}) {
 		t.Fatalf("watcher timeout hid the active Task approval, err=%v", err)
+	}
+	reply := got.Messages[1]
+	if reply.Status != "failed" || reply.Content != reply.Error || !strings.Contains(reply.Error, "Check Tasks before trying again") {
+		t.Fatalf("missing retry guidance on timed-out reply: status=%q content=%q error=%q", reply.Status, reply.Content, reply.Error)
+	}
+}
+
+func TestHecateTaskWatchKeepsOtherErrors(t *testing.T) {
+	if got := hecateTaskWatchErrorText(t.Context(), context.DeadlineExceeded); got != context.DeadlineExceeded.Error() {
+		t.Fatalf("a store timeout while the watcher was active changed to %q", got)
+	}
+	watcher, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	err := errors.New("task unavailable")
+	if got := hecateTaskWatchErrorText(watcher, err); got != err.Error() {
+		t.Fatalf("a concurrent failure changed to %q", got)
 	}
 }
 
