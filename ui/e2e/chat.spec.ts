@@ -4995,10 +4995,11 @@ test("ACP v2 keeps background activity live and stops only the selected terminal
   });
   const stops: unknown[] = [];
   let broadStops = 0;
+  const dispatch = "Dispatch approved tools from model call 1";
   const activity = {
     id: "terminal:term",
     type: "terminal",
-    title: "Build",
+    title: "Build_release_preview_for_the_application_workspace",
     status: "running",
     live: true,
     cancel_token: "opaque",
@@ -5033,7 +5034,11 @@ test("ACP v2 keeps background activity live and stops only the selected terminal
         agent_name: "Claude Code",
         status: "completed",
         content: "Build started.",
-        activities: [activity, { type: "completed", title: "Done", status: "completed" }],
+        activities: [
+          { type: "control", title: dispatch, status: "completed" },
+          activity,
+          { type: "completed", title: "Done", status: "completed" },
+        ],
         created_at: "2026-10-19T13:00:02Z",
       },
     ],
@@ -5072,9 +5077,32 @@ test("ACP v2 keeps background activity live and stops only the selected terminal
     return route.fulfill({ status: 202, json: { accepted: true } });
   });
   await page.goto("/");
-  const button = page.getByRole("button", { name: "Stop terminal Build" });
+  const button = page.getByRole("button", { name: `Stop terminal ${activity.title}` });
   await expect(button).toBeVisible();
   await expect(page.locator("textarea").first()).toBeEnabled();
+  await page.setViewportSize({ width: 320, height: 600 });
+  const timeline = page.locator("details").filter({ has: button });
+  await expect(timeline).toBeVisible();
+  for (const label of [dispatch, activity.title]) {
+    const text = timeline.getByText(label, { exact: true });
+    await expect(text).toBeVisible();
+    expect(
+      await text.evaluate((element) => {
+        const bounds = element.closest("details")!.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+        return (
+          rect.left >= bounds.left &&
+          rect.right <= bounds.right &&
+          element.scrollWidth <= element.clientWidth + 1
+        );
+      }),
+      label,
+    ).toBe(true);
+  }
+  await expect(button).toBeInViewport();
+  const stop = await button.boundingBox();
+  const title = await timeline.getByText(activity.title, { exact: true }).boundingBox();
+  expect(title!.x + title!.width).toBeLessThanOrEqual(stop!.x);
   await button.click();
   await expect(page.getByText("Build stopped")).toBeVisible();
   await expect(button).toHaveCount(0);

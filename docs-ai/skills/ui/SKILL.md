@@ -553,6 +553,8 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   and Details grouping instead of growing separate task/activity renderers.
   Task Detail may add Task-specific advanced disclosures, but keep that debug
   layer out of Teammates unless the operator explicitly asks for it.
+  At 320 CSS pixels, long activity names must wrap within the timeline
+  and leave the scoped Stop button readable and tappable.
 - Lead Teammates replies with the recorded teammate name when available.
   Group routine diagnostics and exact run and trace links under **Message
   details** for completed answers. Preserve keyboard focus and expanded
