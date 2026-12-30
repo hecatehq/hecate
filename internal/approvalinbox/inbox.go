@@ -22,6 +22,7 @@ type Agents interface {
 
 type Entry struct {
 	ID, Source, Kind, TaskID, RunID, SessionID, AdapterID string
+	AppAction                                             string
 	CreatedAt                                             time.Time
 }
 
@@ -32,7 +33,7 @@ func List(ctx context.Context, tasks Tasks, agents Agents) ([]Entry, bool, error
 	}
 	var entries []Entry
 	for _, a := range native {
-		entries = append(entries, Entry{ID: a.ID, Source: "task", Kind: a.Kind, TaskID: a.TaskID, RunID: a.RunID, CreatedAt: a.CreatedAt})
+		entries = append(entries, Entry{ID: a.ID, Source: "task", Kind: a.Kind, TaskID: a.TaskID, RunID: a.RunID, CreatedAt: a.CreatedAt, AppAction: a.AppAction})
 	}
 	for _, a := range agents.WaitingApprovals(ctx, limit+1) {
 		entries = append(entries, Entry{ID: a.ID, Source: "external_agent", Kind: a.Kind, SessionID: a.SessionID, AdapterID: a.AdapterID, CreatedAt: a.CreatedAt})
