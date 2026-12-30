@@ -264,6 +264,7 @@ func NewHandler(cfg config.Config, logger *slog.Logger, service *gateway.Service
 	browserRuntime, browserInspector, browserFlowRunner := browserRuntimeFromConfig(cfg, runtimeHost.ID)
 	apps := &appRuntime{}
 	runner := orchestrator.NewRunner(logger, taskStore, tracer, orchestrator.Config{
+		ConnectedApps:          apps,
 		DefaultModel:           cfg.Router.DefaultModel,
 		ManagedRoot:            managedRoot,
 		ApprovalPolicies:       cfg.Server.TaskApprovalPolicies,

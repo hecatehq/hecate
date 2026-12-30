@@ -247,7 +247,7 @@ func (s *Service) handleChatWithTrace(ctx context.Context, req types.ChatRequest
 		return nil, err
 	}
 
-	captureBodies := s.traceBodyCapture && !providerdispatch.HasTeammateRecall(ctx)
+	captureBodies := s.traceBodyCapture && !providerdispatch.HasPrivateInput(ctx)
 	if captureBodies {
 		s.captureRequestBody(trace, req)
 	}
@@ -640,7 +640,7 @@ func (s *Service) HandleChatStreamCapture(ctx context.Context, req types.ChatReq
 	model := captured.Model
 	finishReason := captured.FinishReason
 	id := captured.ID
-	if providerdispatch.HasTeammateRecall(ctx) {
+	if providerdispatch.HasPrivateInput(ctx) {
 		model, id = handle.Metadata.Model, ""
 		finishReason = privateFinishReason(finishReason)
 		if finishReason == "" && captured.Content == "" && len(captured.ToolCalls) == 0 {
@@ -801,7 +801,7 @@ func (s *Service) RouteForStream(ctx context.Context, req types.ChatRequest) (*S
 
 			attempted.Store(true)
 			err = dispatchStreamer.ChatStream(ctx, wireReq, w)
-			if providerdispatch.HasTeammateRecall(ctx) {
+			if providerdispatch.HasPrivateInput(ctx) {
 				return providers.PrivateInputError(err)
 			}
 			return err

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hecatehq/hecate/internal/providerdispatch"
 	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/internal/telemetry"
 	"github.com/hecatehq/hecate/internal/workspaceskills"
@@ -38,6 +39,11 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	// that exact route with metadata from an earlier response.
 	if !spec.Run.DelegationProviderInstance.Valid() && !spec.Run.GoalProviderInstance.Valid() {
 		runState.fenceProviderBoundRequest(&req)
+	}
+	var appRoute types.AppReadRoute
+	if err := bindAppModelCall(&spec, &req, conversation.privateAppRoute, &appRoute); err != nil {
+		failed, failureErr := e.failedFromError(spec, runState.Steps(), runState.Artifacts(), runState.NextStepIndex(), startedAt, err.Error())
+		return agentLoopModelCall{}, runState.attachAccounting(failed), failureErr
 	}
 	// Reserve the logical call before entering either streaming or unary
 	// dispatch. A partial response, error, or failed write cannot release it.
@@ -88,6 +94,10 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 	assistantMsg = sanitizeBrowserInspectionToolCalls(assistantMsg)
 	assistantMsg = sanitizeBrowserFlowToolCalls(assistantMsg)
 	toolCallValidationErr := validateRunToolCallBatch(spec, assistantMsg.ToolCalls)
+	appRead := connectedAppReadRequested(assistantMsg.ToolCalls, spec.connectedAppGrants)
+	if appRead && !appRoute.Valid() && toolCallValidationErr == nil {
+		toolCallValidationErr = errors.New("cannot read an app without a verified model connection")
+	}
 	if toolCallValidationErr == nil {
 		emitAssistantMessageEvents(spec, modelCall, assistantMsg)
 	}
@@ -110,6 +120,9 @@ func (e *AgentLoopExecutor) runModelCall(ctx context.Context, spec ExecutionSpec
 
 	modelCallCost := runState.AccumulateCost(resp)
 	thinkingStep := buildThinkingStep(spec, runState.NextStepIndex(), modelCall, startedAt, thinkingMessage, resp, runState.CostSpent())
+	if appRead && toolCallValidationErr == nil {
+		thinkingStep.AppReadRoute = appRoute
+	}
 	if spec.Run.TeammateAttempt == types.TeammateAttemptFirst && resp.Usage.TotalTokens > 0 {
 		thinkingStep.TeammateTokens = int64(resp.Usage.TotalTokens)
 	}
@@ -209,7 +222,7 @@ func (e *AgentLoopExecutor) performModelCall(ctx context.Context, spec Execution
 	}
 	// A failed private stream may include provider diagnostics in its partial
 	// output. Only checkpoint an accepted, complete assistant response.
-	if spec.Task.TeammateRecall != nil {
+	if providerdispatch.HasPrivateInput(ctx) {
 		return streamer.ChatStream(ctx, req, func(string) {})
 	}
 	var streamed strings.Builder

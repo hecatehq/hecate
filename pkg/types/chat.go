@@ -247,6 +247,9 @@ type Message struct {
 	// report failure; without it, the model has to guess from the
 	// content text.
 	ToolError bool `json:"tool_error,omitempty"`
+	// Internal live input. The agent loop replaces the body before writing
+	// a checkpoint, independent of any provider-supplied role or call ID.
+	PrivateAppResult bool `json:"-"`
 }
 
 type ChatResponse struct {

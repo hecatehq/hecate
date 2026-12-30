@@ -51,6 +51,8 @@ var knownStepKinds = map[string]struct{}{
 
 var knownApprovalKinds = map[string]struct{}{
 	"agent_loop_tool_call": {},
+	"connected_app_write":  {},
+	"connected_app_read":   {},
 	"file_write":           {},
 	"git_exec":             {},
 	"network_egress":       {},

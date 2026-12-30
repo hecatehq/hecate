@@ -37,6 +37,8 @@ func TestMetricClosedSetNormalizersCollapseUnknownValues(t *testing.T) {
 		{"step kind known", "tool", NormalizeStepKind, "tool"},
 		{"step kind unknown", "browser", NormalizeStepKind, MetricLabelOther},
 		{"approval kind known", "network_egress", NormalizeApprovalKind, "network_egress"},
+		{"app write", "connected_app_write", NormalizeApprovalKind, "connected_app_write"},
+		{"app read", "connected_app_read", NormalizeApprovalKind, "connected_app_read"},
 		{"approval kind unknown", "danger", NormalizeApprovalKind, MetricLabelOther},
 		{"approval decision cancelled", "cancelled", NormalizeApprovalDecision, "cancelled"},
 		{"queue backend sqlite", "sqlite", NormalizeQueueBackend, "sqlite"},

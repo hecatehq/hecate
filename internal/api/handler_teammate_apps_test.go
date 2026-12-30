@@ -1,18 +1,23 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hecatehq/hecate/internal/config"
 	"github.com/hecatehq/hecate/internal/connectedapps"
 	"github.com/hecatehq/hecate/internal/providers"
 	"github.com/hecatehq/hecate/internal/secrets"
 	"github.com/hecatehq/hecate/internal/storage"
+	"github.com/hecatehq/hecate/pkg/types"
 )
 
 const userAccountsPath = "/hecate/v1/settings/app-accounts/me"
@@ -166,6 +171,111 @@ func TestTeammateApps_SettingsNeverEchoSecrets(t *testing.T) {
 	} {
 		if strings.Contains(rec.Body.String(), "synthetic-secret") || strings.Contains(rec.Body.String(), "access_token") || !strings.Contains(rec.Header().Get("Cache-Control"), "no-store") {
 			t.Fatal("sensitive settings response")
+		}
+	}
+}
+
+func TestTeammateApps_PersonalSlackReadRequiresExactReview(t *testing.T) {
+	const args = `{"channel":"D123456"}`
+	provider := &fakeProvider{name: "openai", capabilities: providers.Capabilities{Name: "openai", Kind: providers.KindCloud, DefaultModel: "gpt-4o-mini", Models: []string{"gpt-4o-mini"}},
+		response: &types.ChatResponse{Model: "gpt-4o-mini", Choices: []types.ChatChoice{{FinishReason: "tool_calls", Message: types.Message{Role: "assistant", ToolCalls: []types.ToolCall{{ID: "read-one", Type: "function", Function: types.ToolCallFunction{Name: "slack_user_history", Arguments: args}}}}}}}}
+	c, _ := appTestClient(t, provider, nil)
+	c.mustRequest("PUT", userAccountsPath+"/slack", `{"revision":"","credentials":{"access_token":"xoxp-synthetic-secret"}}`)
+	apps := mustRequestJSON[teammateEnvelope[teammateAppsData]](c, "GET", personalAppsPath, "").Data.Apps
+	var rev string
+	for _, app := range apps {
+		if app.ID == "slack" && app.PersonalConfigured && !app.Configured {
+			rev = app.Revision
+		}
+	}
+	if rev == "" {
+		t.Fatal("missing user Slack connection")
+	}
+	c.mustRequestStatus(400, "PUT", personalAppsPath+"/slack", projectJourneyJSON(t, connectedapps.Change{Revision: rev, Write: true}))
+	c.mustRequest("PUT", personalAppsPath+"/slack", projectJourneyJSON(t, connectedapps.Change{Revision: rev, ReadAsMe: true}))
+	session := mustRequestJSON[ChatSessionResponse](c, "POST", teammateChatsPath, `{"teammate_id":"personal","provider":"openai","model":"gpt-4o-mini"}`).Data
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	reqSend := httptest.NewRequestWithContext(ctx, "POST", teammateChatsPath+"/"+session.ID+"/messages", strings.NewReader(`{"content":"Summarize D123456"}`))
+	reqSend.Header.Set("Content-Type", "application/json")
+	settled := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		recorder := httptest.NewRecorder()
+		c.handler.ServeHTTP(recorder, reqSend)
+		settled <- recorder
+	}()
+	var first ChatSessionItem
+	var approvals []TaskApprovalItem
+	var path string
+	for len(approvals) == 0 {
+		select {
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for personal Slack approval")
+		case rec := <-settled:
+			t.Fatalf("send ended before decision: %d %s", rec.Code, rec.Body)
+		case <-time.After(25 * time.Millisecond):
+		}
+		first = mustRequestJSON[ChatSessionResponse](c, "GET", teammateChatsPath+"/"+session.ID, "").Data
+		if first.TaskID != "" {
+			path = "/hecate/v1/tasks/" + first.TaskID + "/approvals"
+			approvals = mustRequestJSON[TaskApprovalsResponse](c, "GET", path, "").Data
+		}
+	}
+	req := provider.LastRequest()
+	payload, err := json.Marshal(req)
+	if err != nil || strings.Contains(string(payload), "synthetic-secret") {
+		t.Fatal("provider received credentials")
+	}
+	var names []string
+	for _, tool := range req.Tools {
+		if app, _ := connectedapps.AppForTool(tool.Function.Name); app != "" {
+			names = append(names, tool.Function.Name)
+		}
+	}
+	if !slices.Equal(names, []string{"slack_user_history"}) {
+		t.Fatalf("advertised apps: %v, status %s", names, first.Status)
+	}
+	if len(approvals) != 1 || approvals[0].Kind != "connected_app_read" || !slices.Equal(approvals[0].ActionSummary, []string{"slack_user_history", args}) {
+		t.Fatalf("approval mismatch: %#v", approvals)
+	}
+	decision := path + "/" + approvals[0].ID + "/resolve"
+	forwarded := httptest.NewRequest("POST", decision, strings.NewReader(projectJourneyJSON(t, ResolveTaskApprovalRequest{Decision: "approve", ReviewedAction: approvals[0].ActionSummary})))
+	forwarded.Header.Set("Content-Type", "application/json")
+	forwarded.Header.Set("X-Forwarded-For", "192.0.2.1")
+	out := httptest.NewRecorder()
+	c.handler.ServeHTTP(out, forwarded)
+	if out.Code != http.StatusForbidden {
+		t.Fatalf("forwarded review status %d", out.Code)
+	}
+	c.mustRequestStatus(409, "POST", decision, `{"decision":"approve"}`)
+	c.mustRequestStatus(409, "POST", decision, `{"decision":"approve","reviewed_action":["slack_user_history","{}"]}`)
+	c.mustRequest("POST", decision, `{"decision":"reject"}`)
+	select {
+	case <-settled:
+	case <-ctx.Done():
+		t.Fatal("send did not return after rejection")
+	}
+}
+
+func TestTeammateApps_ModelIdentityIsPrivate(t *testing.T) {
+	step := types.TaskStep{Kind: "model", AppReadRoute: types.AppReadRoute{
+		Provider: "hidden-provider", Model: "hidden-model",
+		Instance: types.ProviderInstanceIdentity{ID: "hidden-instance", Kind: types.ProviderInstanceIdentityConfiguration},
+	}}
+	if body := projectJourneyJSON(t, renderTaskStep(step)); strings.Contains(body, "hidden-") {
+		t.Fatal("exposed private app route in task step")
+	}
+}
+
+func TestTeammateApps_ChatActivityKeepsReviewKind(t *testing.T) {
+	for _, kind := range []string{"connected_app_read", "connected_app_write"} {
+		items := buildTaskActivityItems([]TaskStepItem{{ID: "step", Kind: "approval", Status: "awaiting_approval", ApprovalID: "a"}}, nil,
+			[]TaskApprovalItem{{ID: "a", Kind: kind, Status: "pending", ActionSummary: []string{"example", "{}"}}}, types.TaskRun{Status: "awaiting_approval"})
+		for _, id := range []string{"step:step", "approval:a"} {
+			activity := agentChatActivityFromTaskActivity(taskActivityByID(items, id))
+			if activity.Kind != kind || !activity.NeedsAction || len(activity.ActionSummary) != 2 {
+				t.Fatalf("missing approval kind or preview for %s: %+v", id, activity)
+			}
 		}
 	}
 }

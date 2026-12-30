@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hecatehq/hecate/internal/browserrunner"
+	"github.com/hecatehq/hecate/internal/connectedapps"
 	mcpclient "github.com/hecatehq/hecate/internal/mcp/client"
 	"github.com/hecatehq/hecate/internal/taskworkflow"
 	"github.com/hecatehq/hecate/pkg/types"
@@ -68,12 +69,20 @@ func (g agentLoopApprovalGate) evaluateForModelCallRef(spec ExecutionSpec, model
 	if effectiveAgentPresetApprovalPolicy(spec) == types.AgentPresetApprovalRequire {
 		approval.Reason += ". The Task's frozen Agent Preset requires approval for every otherwise-permitted tool call"
 	}
-	approval.ActionSummary, approval.ActionSummaryIncomplete = buildApprovalActionSummary(calls)
+	if summary := connectedAppReview(calls); summary != nil {
+		approval.Kind = connectedAppReviewKind(summary[0])
+		approval.ActionSummary = summary
+	} else {
+		approval.ActionSummary, approval.ActionSummaryIncomplete = buildApprovalActionSummary(calls)
+	}
 	if detail := browserApprovalDetail(calls, spec.Task); detail != "" {
 		approval.Reason += ". " + detail
 	}
 	step := buildAwaitingApprovalStepForModelCallRef(spec, stepIndex, modelCallRef, when, approval)
 	step.Input[toolCallBundleDigestKey] = agentToolCallBundleDigest(calls)
+	if digest := connectedAppGrantDigest(calls, spec.connectedAppGrants); digest != "" {
+		step.Input[connectedAppGrantDigestKey] = digest
+	}
 	approval.StepID = step.ID
 	return agentLoopApprovalPause{
 		Approval: approval,
@@ -125,7 +134,12 @@ func (g agentLoopApprovalGate) approvalDisposition(call types.ToolCall, spec Exe
 	}
 
 	requiresApproval := false
-	if toolName == AgentToolBrowserInspect {
+	if app, _ := connectedapps.AppForTool(toolName); app != "" {
+		if !connectedAppScope(spec) || spec.connectedAppGrants[toolName] == "" || !toolWasAdvertised(toolName, advertisedTools) {
+			return agentLoopApprovalNone
+		}
+		requiresApproval = g.requiresAppApproval(toolName)
+	} else if toolName == AgentToolBrowserInspect {
 		requiresApproval = g.browserInspectionAvailable && browserInspectionCallAllowed(task, call)
 	} else if toolName == AgentToolBrowserFlow {
 		requiresApproval = g.browserFlowAvailable && browserFlowCallAllowed(task, call)

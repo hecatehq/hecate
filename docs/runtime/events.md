@@ -242,14 +242,14 @@ Two emit sites:
 
 Both shapes share these fields.
 
-| Extra key       | Type     | Notes                                                                                                                                                                                                                     |
-| --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `approval_id`   | `string` | The new approval record id                                                                                                                                                                                                |
-| `kind`          | `string` | Approval type. One of `shell_command`, `git_exec`, `file_write`, `network_egress` (pre-execution gates), or `agent_loop_tool_call` (mid-loop gate). See [`runtime-api.md#approval-kinds`](runtime-api.md#approval-kinds). |
-| `status`        | `string` | `pending` at creation                                                                                                                                                                                                     |
-| `policy_reason` | `string` | Human-readable policy reason that caused the gate                                                                                                                                                                         |
-| `requested_by`  | `string` | Principal that created the approval, when known                                                                                                                                                                           |
-| `step_id`       | `string` | Present for step-scoped approvals                                                                                                                                                                                         |
+| Extra key       | Type     | Notes                                                                                                                                                                                                                                                                   |
+| --------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approval_id`   | `string` | The new approval record id                                                                                                                                                                                                                                              |
+| `kind`          | `string` | Approval type. One of `shell_command`, `git_exec`, `file_write`, `network_egress` (pre-execution gates), or `agent_loop_tool_call`, `connected_app_read`, `connected_app_write` (mid-loop gates). See [`runtime-api.md#approval-kinds`](runtime-api.md#approval-kinds). |
+| `status`        | `string` | `pending` at creation                                                                                                                                                                                                                                                   |
+| `policy_reason` | `string` | Human-readable policy reason that caused the gate                                                                                                                                                                                                                       |
+| `requested_by`  | `string` | Principal that created the approval, when known                                                                                                                                                                                                                         |
+| `step_id`       | `string` | Present for step-scoped approvals                                                                                                                                                                                                                                       |
 
 ### `approval.resolved`
 
@@ -322,6 +322,11 @@ did with that proposal.
 | `tool_call_id`     | `string` | Provider tool-call id                                               |
 | `tool_name`        | `string` | Requested tool name                                                 |
 | `input`            | `object` | Parsed tool arguments when valid JSON, otherwise `{ "raw": "..." }` |
+
+For [connected apps](agent-runtime.md#connected-apps), `input` contains
+only the app identifier, for example `{"app":"slack_user"}`. Use the
+approval resource for the full review. The event cannot authorize an
+action.
 
 ### `assistant.final_answer`
 

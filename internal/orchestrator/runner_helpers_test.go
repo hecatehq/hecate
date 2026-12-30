@@ -276,7 +276,7 @@ func TestAgentLoopGatedTools(t *testing.T) {
 		{
 			name:     "all_tools short-circuits to full set",
 			policies: []string{"all_tools"},
-			want:     []string{"apply_patch", "artifact_read", AgentToolCodeIntelligence, AgentToolDelegateToTeammate, "draft_project_proposal", "file_edit", "file_write", "git_diff", "git_exec", "git_status", "glob", "grep", "http_request", "list_dir", AgentToolReadAttachment, "read_file", AgentToolReportGoalProgress, AgentToolSearchAttachment, "shell_exec", "terminal_kill", "terminal_open", "terminal_read", "terminal_wait", "terminal_write", AgentToolWebSearch},
+			want:     []string{"apply_patch", "artifact_read", AgentToolCodeIntelligence, AgentToolDelegateToTeammate, "draft_project_proposal", "file_edit", "file_write", "git_diff", "git_exec", "git_status", "glob", "grep", "http_request", "list_dir", AgentToolReadAttachment, "read_file", AgentToolReportGoalProgress, AgentToolSearchAttachment, "shell_exec", "terminal_kill", "terminal_open", "terminal_read", "terminal_wait", "terminal_write", AgentToolWebSearch, "gmail_search", "gmail_user_search", "gmail_send", "slack_history", "slack_user_history", "slack_post", "calendar_list", "calendar_user_list", "calendar_create"},
 		},
 		{
 			name:     "file_write gates write and exact edit tools",
@@ -289,9 +289,9 @@ func TestAgentLoopGatedTools(t *testing.T) {
 			want:     []string{"artifact_read", AgentToolCodeIntelligence, "glob", "grep", AgentToolReadAttachment, "read_file", AgentToolSearchAttachment},
 		},
 		{
-			name:     "network_egress maps to HTTP and web search",
+			name:     "network_egress maps to HTTP, web search and connected apps",
 			policies: []string{"network_egress"},
-			want:     []string{"http_request", AgentToolWebSearch},
+			want:     []string{"http_request", AgentToolWebSearch, "gmail_search", "gmail_user_search", "gmail_send", "slack_history", "slack_user_history", "slack_post", "calendar_list", "calendar_user_list", "calendar_create"},
 		},
 		{
 			name:     "shell_exec and git_exec pass through",

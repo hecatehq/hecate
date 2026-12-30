@@ -100,6 +100,7 @@ type ExecutionSpec struct {
 	teammateRecall          func(context.Context) (string, error)
 	observePackage          func(projectlearning.Observation)
 	recordTeammateDelivery  func(context.Context, taskstate.TeammateDeliveryAction) error
+	connectedAppGrants      map[string]string
 }
 
 type ResumeCheckpoint struct {
@@ -149,7 +150,9 @@ type ResumeCheckpoint struct {
 	// assistant tool calls are covered by a durable approved mid-loop approval
 	// whose approval Step is still the latest Step. Cross-Run checkpoints never
 	// inherit this authority.
-	PendingToolCallsApproved bool
+	PendingToolCallsApproved   bool
+	connectedAppApprovalDigest string
+	connectedAppReadRoute      types.AppReadRoute
 	// PendingToolCallsOriginRunID and PendingToolCallsOriginModelCallIndex
 	// identify the Run-local, 1-based model call that produced the unresolved
 	// assistant tool-call batch. A cross-Run resume preserves this source

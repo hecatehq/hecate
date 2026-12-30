@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/hecatehq/hecate/internal/connectedapps"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
@@ -255,6 +256,9 @@ func summarizeApprovalToolCall(call types.ToolCall) (string, bool) {
 		}
 		return fmt.Sprintf("draft_project_proposal request_bytes=%d work_item=%s role=%s driver=%s", len(args.Request), approvalTokenOrNone(args.WorkItemID), approvalTokenOrNone(args.RoleID), approvalTokenOrNone(args.DriverKind)), false
 	default:
+		if app, _ := connectedapps.AppForTool(call.Function.Name); app != "" {
+			return call.Function.Name + " (private arguments withheld)", false
+		}
 		if safeApprovalMCPName(call.Function.Name) {
 			return fmt.Sprintf("%s arguments withheld (argument_bytes=%d)", call.Function.Name, len(raw)), false
 		}

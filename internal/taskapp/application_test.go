@@ -1375,11 +1375,12 @@ func TestTaskApplication_ResolveApprovalEnrichesRequest(t *testing.T) {
 	task := types.Task{ID: "task_approval"}
 
 	_, err := app.ResolveTaskApproval(ctx, ResolveApprovalCommand{
-		Task:       task,
-		ApprovalID: "approval_1",
-		Decision:   "approve",
-		Note:       "looks good",
-		RequestID:  "req_1",
+		ReviewedAction: []string{"slack_user_history", `{"channel":"D123456"}`},
+		Task:           task,
+		ApprovalID:     "approval_1",
+		Decision:       "approve",
+		Note:           "looks good",
+		RequestID:      "req_1",
 	})
 	if err != nil {
 		t.Fatalf("ResolveTaskApproval() error = %v", err)
@@ -1392,6 +1393,9 @@ func TestTaskApplication_ResolveApprovalEnrichesRequest(t *testing.T) {
 	}
 	if runner.resolveReq.ResolvedBy != "operator" {
 		t.Fatalf("resolved_by = %q, want operator", runner.resolveReq.ResolvedBy)
+	}
+	if got := runner.resolveReq.ReviewedAction; len(got) != 2 || got[0] != "slack_user_history" || got[1] != `{"channel":"D123456"}` {
+		t.Fatalf("reviewed action changed in transit: %q", got)
 	}
 	if runner.resolveReq.RequestID != "req_1" {
 		t.Fatalf("request_id = %q, want req_1", runner.resolveReq.RequestID)
