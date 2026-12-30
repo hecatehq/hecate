@@ -975,6 +975,7 @@ function describeChatSegment(segment: ChatSegmentRecord): {
   const model = segment.model || "selected model";
   const provider = segment.provider && segment.provider !== "auto" ? segment.provider : "";
   const turn = toChatSegmentViewModel(segment);
+  const status = turn.status === "awaiting_approval" ? "Waiting for approval" : turn.status;
   switch (turn.turnKind) {
     case "direct_model": {
       const meta = [provider, "direct model chat"].filter(Boolean).join(" · ");
@@ -990,7 +991,7 @@ function describeChatSegment(segment: ChatSegmentRecord): {
       const meta =
         turn.status === "completed"
           ? provider
-          : [provider, turn.taskID ? formatTaskLinkLabel(turn.taskID) : "", turn.status]
+          : [provider, turn.taskID ? formatTaskLinkLabel(turn.taskID) : "", status]
               .filter(Boolean)
               .join(" · ");
       return {
@@ -1002,10 +1003,7 @@ function describeChatSegment(segment: ChatSegmentRecord): {
       };
     }
     case "external_agent": {
-      const meta = [
-        turn.status === "completed" ? "" : turn.status,
-        turn.workspace ? "workspace" : "",
-      ]
+      const meta = [turn.status === "completed" ? "" : status, turn.workspace ? "workspace" : ""]
         .filter(Boolean)
         .join(" · ");
       return {
@@ -1017,7 +1015,7 @@ function describeChatSegment(segment: ChatSegmentRecord): {
       };
     }
     default: {
-      const meta = [provider, segment.status].filter(Boolean).join(" · ");
+      const meta = [provider, status].filter(Boolean).join(" · ");
       return {
         kicker: "Chat",
         title: model,

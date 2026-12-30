@@ -511,13 +511,23 @@ export function ChatComposer(props: ChatComposerProps) {
   const composerNoticeVisible = Boolean(
     composerRepair || chatError || (isHecateChat && selectedModelIssue),
   );
-  const activeTurnStatusText = attachmentTurnInFlight
-    ? "Chat is processing attached files. New text stays in the composer until the response finishes."
-    : agentBusy
-      ? isExternalAgentChat
-        ? "Coding agent is working. New messages will queue."
-        : "Hecate Chat is working. New messages will queue."
-      : "";
+  const awaitingApproval =
+    isHecateChat &&
+    activeSessionID === activeChatSession?.id &&
+    activeChatSession.status === "awaiting_approval";
+  let activeTurnStatusText = "";
+  if (awaitingApproval && (agentBusy || attachmentTurnInFlight)) {
+    activeTurnStatusText = attachmentTurnInFlight
+      ? "New text stays in the composer until this turn ends."
+      : "New messages will queue.";
+  } else if (attachmentTurnInFlight) {
+    activeTurnStatusText =
+      "Chat is processing attached files. New text stays in the composer until the response finishes.";
+  } else if (agentBusy) {
+    activeTurnStatusText = isExternalAgentChat
+      ? "Coding agent is working. New messages will queue."
+      : "Hecate Chat is working. New messages will queue.";
+  }
   const baselineComposerStatus = isExternalAgentChat
     ? "Coding agents run as your OS user in the selected workspace — no sandbox"
     : hecateTaskToolsAvailable

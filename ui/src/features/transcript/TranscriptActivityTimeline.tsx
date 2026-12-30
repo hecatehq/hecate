@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { ChatActivityRecord } from "../../types/chat";
 
@@ -101,12 +101,14 @@ type CancelActivity = (id: string, token: string) => Promise<void>;
 
 export function TranscriptActivityTimeline({
   activities,
+  awaitingApproval = false,
   diffStat,
   defaultOpen = false,
   onCancelActivity,
   renderAdvancedActivity,
 }: {
   activities: ChatActivityRecord[];
+  awaitingApproval?: boolean;
   diffStat?: string;
   defaultOpen?: boolean;
   onCancelActivity?: CancelActivity;
@@ -122,14 +124,23 @@ export function TranscriptActivityTimeline({
     details.every((activity) => activity.type === "artifact" && isOutputArtifactActivity(activity));
   const terminal = terminalAgentActivity(activities);
   const hasLive = activities.some((a) => a.live);
-  const hasRunning = hasLive || (!terminal && activities.some(isActiveAgentActivity));
+  const paused = awaitingApproval && !terminal;
+  const hasRunning = hasLive || (!paused && !terminal && activities.some(isActiveAgentActivity));
+  const timeline = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(hasRunning || defaultOpen);
 
   useEffect(() => {
     if (hasRunning) {
       setOpen(true);
+    } else if (
+      paused &&
+      timeline.current &&
+      !timeline.current.contains(document.activeElement) &&
+      !timeline.current.querySelector("details[open]")
+    ) {
+      setOpen(false);
     }
-  }, [hasRunning]);
+  }, [hasRunning, paused]);
 
   if (primary.length === 0 && details.length === 0) return null;
 
@@ -141,8 +152,14 @@ export function TranscriptActivityTimeline({
     (activity) => activityEffectiveStatus(activity) === "failed",
   ).length;
   const summary = [
-    terminal ? terminalStatusLabel(terminal.status) : hasRunning ? "working" : "details",
-    terminal && hasLive ? "background work" : "",
+    terminal
+      ? terminalStatusLabel(terminal.status)
+      : paused
+        ? "Activity"
+        : hasRunning
+          ? "working"
+          : "details",
+    (terminal || paused) && hasLive ? "background work" : "",
     plan.length > 0
       ? `${plan.filter((item) => item.status === "completed").length}/${plan.length} plan`
       : "",
@@ -164,6 +181,7 @@ export function TranscriptActivityTimeline({
 
   return (
     <details
+      ref={timeline}
       onToggle={(event) => setOpen(event.currentTarget.open)}
       open={open}
       style={{ marginTop: 8 }}

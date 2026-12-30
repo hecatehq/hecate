@@ -126,6 +126,7 @@ export function TranscriptMessageRow({
 }) {
   const isAssistant = role === "assistant";
   const completedReply = isAssistant && badge === "completed" && !error && Boolean(content.trim());
+  const awaitingApproval = isAssistant && badge === "awaiting_approval";
   const failed = isAssistant && badge === "failed";
   const cancelled = isAssistant && badge === "cancelled";
   const showRawOutput =
@@ -135,7 +136,7 @@ export function TranscriptMessageRow({
     rawOutput.trim() !== content.trim() &&
     !(cancelled && isRoutineCancellationRawOutput(rawOutput));
   const waitingForAgentOutput =
-    isAssistant && !content.trim() && activities?.some(isActiveAgentActivity);
+    isAssistant && !awaitingApproval && !content.trim() && activities?.some(isActiveAgentActivity);
   const thinkingForAgent =
     isAssistant &&
     badge === "running" &&
@@ -208,8 +209,11 @@ export function TranscriptMessageRow({
         <span style={{ fontSize: 12, color: "var(--t2)", overflowWrap: "anywhere" }}>{model}</span>
       )}
       {badge && (
-        <span className="badge badge-muted" style={{ fontSize: 10 }}>
-          {badge}
+        <span
+          className={awaitingApproval ? "badge badge-amber" : "badge badge-muted"}
+          style={{ fontSize: 10 }}
+        >
+          {awaitingApproval ? "Waiting for approval" : badge}
         </span>
       )}
     </>
@@ -384,13 +388,14 @@ export function TranscriptMessageRow({
           {isAssistant && timelineActivities && timelineActivities.length > 0 && (
             <TranscriptActivityTimeline
               activities={timelineActivities}
+              awaitingApproval={awaitingApproval}
               renderAdvancedActivity={renderActivityAdvanced}
               onCancelActivity={onCancelActivity}
             />
           )}
           {showCapturedDiff && <CapturedDiffDetails diffStat={diffStat} diff={diff} />}
           {isAssistant && (
-            <MessageDetails completed={completedReply}>
+            <MessageDetails collapsible={completedReply || awaitingApproval}>
               <div
                 style={{
                   display: "flex",
@@ -474,7 +479,7 @@ export function TranscriptMessageRow({
   );
 }
 
-function MessageDetails({ completed, children }: { completed: boolean; children: ReactNode }) {
+function MessageDetails({ collapsible, children }: { collapsible: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null);
 
   // The same links and inspectors stay mounted from the first update to the
@@ -482,16 +487,16 @@ function MessageDetails({ completed, children }: { completed: boolean; children:
   useLayoutEffect(() => {
     const details = ref.current;
     if (!details) return;
-    if (!completed) details.open = true;
+    if (!collapsible) details.open = true;
     else if (!details.contains(document.activeElement) && !details.querySelector("details[open]")) {
       details.open = false;
     }
-  }, [completed]);
+  }, [collapsible]);
 
   return (
     <details ref={ref} style={{ marginTop: 6 }}>
       <summary
-        hidden={!completed}
+        hidden={!collapsible}
         style={{ cursor: "pointer", fontSize: 12, color: "var(--t2)", padding: "4px 0" }}
       >
         Message details

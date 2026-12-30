@@ -558,6 +558,9 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   details** for completed answers. Preserve keyboard focus and expanded
   inspectors when a live answer completes. Keep active work, approval and recovery
   actions, changed files, message copy and read-aloud controls outside it.
+  Apply the same grouping and focus rules during `awaiting_approval`.
+  Show that a decision is pending, suppress model progress placeholders
+  and keep Stop available for live background activity.
 - Transcript rows should have one source of truth for noisy details. Do not
   repeat captured command/read output both in the compact row and in the output
   preview card. Do not render raw captured diffs in the transcript when the

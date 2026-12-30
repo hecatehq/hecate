@@ -3799,11 +3799,19 @@ test("Hecate Chat rehydrates an awaiting-approval task and resolves it after ref
       .getByRole("button", { name: "Open task", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Send message" })).toBeDisabled();
-  await expect(page.getByText("Hecate Chat is working. New messages will queue.")).toBeVisible();
+  await expect(page.getByText("New messages will queue.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Review needed", { exact: true })).toBeVisible();
+  await expect(page.getByLabel(/segment using qwen2\.5/)).toContainText("Waiting for approval");
+  const pending = page.locator("#msg-assistant-approval");
+  await expect(pending.locator(".badge").filter({ hasText: "Waiting for approval" })).toBeVisible();
+  await expect(pending.getByText(/Waiting for agent output/)).toHaveCount(0);
+  await expect(pending.getByText("Message details")).toBeVisible();
+  await expect(pending.getByRole("button", { name: "Copy turn debug bundle" })).toHaveCount(0);
 
   await page.getByRole("button", { name: /Approve Agent tool call/i }).click();
   await expect(page.getByTestId("hecate-task-approval-banner")).toBeHidden();
   await expect(page.locator("body")).toContainText("The current diff touches ui/e2e/chat.spec.ts.");
+  await expect(page.getByText("New messages will queue.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send message" })).toBeVisible();
 });
 
