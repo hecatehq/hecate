@@ -68,6 +68,16 @@ func (r *Runner) gitSummaryArtifact(ctx context.Context, task types.Task, run ty
 }
 
 func (r *Runner) finalizeFailedRun(ctx context.Context, trace *profiler.Trace, task types.Task, run types.TaskRun, requestID, status, message string) error {
+	// A replacement worker can discover an interrupted model call before
+	// the executor gets a chance to report earlier writes from this run.
+	spec := ExecutionSpec{Task: task, Run: run}
+	if status == "failed" && connectedAppScope(spec) {
+		if steps, err := r.store.ListSteps(ctx, run.ID); err == nil {
+			message = appFailureMessage(spec, steps, message)
+		} else {
+			message = "Could not verify prior app actions. Check the destination before retrying. " + message
+		}
+	}
 	now := time.Now().UTC()
 	var failedRunDurationMS int64
 	if !run.StartedAt.IsZero() {

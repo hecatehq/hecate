@@ -73,6 +73,17 @@ func TestControlPlaneRuntimeManagerUpsertReloadsRegistryAndEncryptsSecrets(t *te
 	if groq.Kind() != KindCloud {
 		t.Fatalf("groq.Kind() = %q, want cloud", groq.Kind())
 	}
+	stored, ok := registry.GetInstance("groq")
+	if !ok || !stored.Identity.Valid() {
+		t.Fatal("expected a stored provider identity")
+	}
+	restarted := NewControlPlaneRuntimeManager(logger, nil, store, cipher)
+	if err := restarted.Reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if next, ok := restarted.Registry().GetInstance("groq"); !ok || next.Identity != stored.Identity {
+		t.Fatal("unchanged encrypted credential lost its identity on restart")
+	}
 
 	state, err := store.Snapshot(context.Background())
 	if err != nil {

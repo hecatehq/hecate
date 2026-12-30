@@ -35,6 +35,11 @@ model through both Chat and the gateway (`TestNamedPresetConnections`).
 For nonstandard OpenAI-compatible roots, assert the actual discovery and
 completion request paths, not only the configured base URL.
 
+Automatic import stores the connection settings. The environment can
+still supply its key. Use a runtime identity for that case, even for
+keyed local servers. Preserve the saved generation for encrypted
+credentials and keyless local models. Never derive identity from a key.
+
 For `meta_muse`, keep filtering specific to the official models endpoint.
 Use `IsMetaMuseChatModel` for both discovery and capability inference. Check
 [Meta's supported models](https://dev.meta.ai/docs/models) before adding a
