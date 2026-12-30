@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"encoding/json"
 	"log/slog"
 	"strconv"
 	"testing"
@@ -53,6 +54,7 @@ func TestAppModelCurrentAfterEnvironmentImport(t *testing.T) {
 				}
 				return &Service{providers: manager.Registry()}, types.AppActionRoute{
 					Provider: cfg.Name, Model: "test-model", Instance: instance.Identity,
+					EnvironmentKeyIsolated: true,
 				}
 			}
 			service, original := boot(tc.key)
@@ -73,6 +75,24 @@ func TestAppModelCurrentAfterEnvironmentImport(t *testing.T) {
 			}
 			if tc.preset == "openai" && missing.AppModelCurrent(route) {
 				t.Error("cloud provider with a missing credential accepted an action")
+			}
+			if tc.preset == "ollama" && tc.key != "" {
+				// Before environment keys were isolated, the keyed connection
+				// had the same durable identity as the imported row without a
+				// key. Recreate the saved checkpoint in its original format.
+				wire, err := json.Marshal(map[string]any{"AppReadRoute": map[string]any{
+					"Provider": route.Provider, "Model": route.Model, "Instance": route.Instance,
+				}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var step types.TaskStep
+				if err := json.Unmarshal(wire, &step); err != nil || !step.AppActionRoute.Valid() {
+					t.Fatalf("invalid pre-upgrade checkpoint: %v", err)
+				}
+				if missing.AppModelCurrent(step.AppActionRoute) {
+					t.Error("old local read is still authorized after removing the environment key")
+				}
 			}
 		})
 	}

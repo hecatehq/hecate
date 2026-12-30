@@ -1044,6 +1044,10 @@ The resolve response records a decision. Check the run and its tool step
 for the outcome. A missing, replaced or disabled model connection stops
 the app request before dispatch. A provider using an environment key
 gets a new identity on restart, including after automatic import.
+For saved local models, the gateway also rejects app requests from
+older checkpoints that cannot distinguish a keyless connection from
+one that previously used an environment key. This check affects app
+dispatch only. Existing model settings and other Tasks keep their identities.
 If a later model call fails or is interrupted after a confirmed write,
 check the tool step and the destination before requesting further action.
 
