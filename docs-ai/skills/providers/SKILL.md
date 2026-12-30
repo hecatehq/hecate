@@ -39,6 +39,9 @@ Automatic import stores the connection settings. The environment can
 still supply its key. Use a runtime identity for that case, even for
 keyed local servers. Preserve the saved generation for encrypted
 credentials and keyless local models. Never derive identity from a key.
+For older app approvals, a local generation alone cannot distinguish
+an unchanged keyless server from one whose environment key was removed.
+Keep that compatibility check in the gateway's app dispatch path.
 
 For `meta_muse`, keep filtering specific to the official models endpoint.
 Use `IsMetaMuseChatModel` for both discovery and capability inference. Check

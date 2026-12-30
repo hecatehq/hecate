@@ -549,6 +549,9 @@ type AppActionRoute struct {
 	Provider string
 	Model    string
 	Instance ProviderInstanceIdentity
+	// Older local checkpoints could carry a durable identity even when
+	// an environment key supplied access to the model.
+	EnvironmentKeyIsolated bool `json:",omitempty"`
 }
 
 func (r AppActionRoute) Valid() bool {

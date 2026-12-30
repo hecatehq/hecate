@@ -22,6 +22,13 @@ func (s *Service) AppModelCurrent(route types.AppActionRoute) bool {
 	if !ok || current.Identity != route.Instance || current.Provider == nil || current.Provider.Name() != route.Provider {
 		return false
 	}
+	// Before environment keys got runtime identities, removing a local
+	// key could leave the same durable identity. Require a new app request
+	// for those checkpoints without rotating unrelated provider identities.
+	if !route.EnvironmentKeyIsolated && current.Provider.Kind() == providers.KindLocal &&
+		current.Identity.Kind == types.ProviderInstanceIdentityConfiguration {
+		return false
+	}
 	if p, ok := current.Provider.(providers.CredentialReporter); ok {
 		if state := p.CredentialState(); state != providers.CredentialStateConfigured && state != providers.CredentialStateNotRequired {
 			return false
