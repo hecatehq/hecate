@@ -636,6 +636,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   prompt as a one-off subprocess. In Chat details, show the session's
   `agent_info.protocol_version`. In Connections, show the last check's value.
   Omit unknown protocols and never infer them from an adapter version or default.
+- A saved teammate conversation can load before the model catalog. Keep
+  the last selection and draft while discovery is pending, including for
+  teammates without a work policy. Wait only for the model request before
+  offering repairs. Keep submission blocked for a missing saved model until
+  the operator chooses a replacement. Preserve active task and coding agent controls.
 - New native conversations require a tool-capable model. Never downgrade a
   teammate message to plain chat. Existing ordinary Chat remains available when a model is
   routable; task-backed tools-on turns require `tool_calling="basic"` or

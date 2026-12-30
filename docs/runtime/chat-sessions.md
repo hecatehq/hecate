@@ -70,6 +70,12 @@ project. Reopen the original conversation to continue an unsent text draft.
   already loaded summaries. In a project it shows threads started with this
   teammate under the current membership, not every thread they joined.
 
+When you reopen a conversation, you can read the thread and draft a reply
+while **Loading models…** is visible. Hecate checks the saved selection
+before enabling **Send**. If your saved model is missing or lacks tool
+support, choose another model or open **Connections** to check it.
+Your draft stays in place.
+
 Opening a profile doesn't start work or read conversation transcripts.
 Expand work history or private memory to review experience in the selected
 scope. Saving a lesson doesn't send a message or approve its use in a turn.
