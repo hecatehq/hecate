@@ -34,7 +34,8 @@ export function pendingHecateTaskApprovals(
       }
       const pending =
         activity.needs_action || status === "pending" || status === "awaiting_approval";
-      if (!pending) {
+      // A failed reply stops receiving decisions. The Task can still run.
+      if (!pending || message.status === "failed") {
         byID.delete(approvalID);
         continue;
       }

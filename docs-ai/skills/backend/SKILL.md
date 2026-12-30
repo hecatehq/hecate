@@ -197,7 +197,9 @@ own text. Route recovery by typed failure evidence.
   The 30-minute Chat turn ceiling ends that watcher and terminalizes the Chat
   turn; it does not cancel the orchestrator-owned Task. A Task that remains
   active, including one awaiting approval, stays visible and independently
-  cancellable through the Task runtime.
+  cancellable through the Task runtime. On watcher expiry, direct users
+  to check Tasks before retrying. Preserve other failures, including a
+  store deadline while the watcher is still active.
 
   For a personal teammate without a live watcher, preserve the last active
   tools-on pair at startup only if it matches its durable chat-origin Task

@@ -177,8 +177,12 @@ including a rejection, without repeating the action.
 After **Stop**, a pending request can remain visible while Hecate checks
 the Task. Once Hecate confirms cancellation, the reply clears the request.
 
-If a turn already timed out or shows an interruption, check **Tasks**
-before trying again. A Task can outlive the 30-minute conversation limit.
+If a reply times out or shows an interruption, check **Tasks** before
+trying again. After 30 minutes the conversation stops waiting, but the
+Task can still finish. A failed reply stops receiving approval updates.
+Choose **Open task** on the reply to see whether you still need to
+review the action or it already ran. For example, approving a pending
+Slack post can still send it.
 Coding agents, direct model calls and project handoffs have separate
 recovery rules.
 

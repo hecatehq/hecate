@@ -102,6 +102,7 @@ type CancelActivity = (id: string, token: string) => Promise<void>;
 export function TranscriptActivityTimeline({
   activities,
   awaitingApproval = false,
+  snapshot = false,
   diffStat,
   defaultOpen = false,
   onCancelActivity,
@@ -109,6 +110,7 @@ export function TranscriptActivityTimeline({
 }: {
   activities: ChatActivityRecord[];
   awaitingApproval?: boolean;
+  snapshot?: boolean;
   diffStat?: string;
   defaultOpen?: boolean;
   onCancelActivity?: CancelActivity;
@@ -125,7 +127,8 @@ export function TranscriptActivityTimeline({
   const terminal = terminalAgentActivity(activities);
   const hasLive = activities.some((a) => a.live);
   const paused = awaitingApproval && !terminal;
-  const hasRunning = hasLive || (!paused && !terminal && activities.some(isActiveAgentActivity));
+  const hasRunning =
+    hasLive || (!paused && !snapshot && !terminal && activities.some(isActiveAgentActivity));
   const timeline = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(hasRunning || defaultOpen);
 
