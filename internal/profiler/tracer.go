@@ -3,6 +3,7 @@ package profiler
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -35,6 +36,7 @@ type Trace struct {
 	tracer     oteltrace.Tracer
 	rootCtx    context.Context
 	finalized  bool
+	history    *InMemoryTracer
 }
 
 type liveSpan struct {
@@ -43,27 +45,74 @@ type liveSpan struct {
 	snapshot *types.TraceSpan
 }
 
+const DefaultTraceSnapshotLimit = 2000
+
 type InMemoryTracer struct {
 	mu     sync.Mutex
 	traces []*Trace
-	tracer oteltrace.Tracer
+	// Keep membership under the history lock. Pruning must never take a
+	// trace lock while Finalize is handing a completed trace back to us.
+	active       map[*Trace]bool
+	maxCompleted int
+	tracer       oteltrace.Tracer
 }
 
 func NewInMemoryTracer(otelTracer oteltrace.Tracer) *InMemoryTracer {
+	return NewInMemoryTracerWithLimit(otelTracer, DefaultTraceSnapshotLimit)
+}
+
+// NewInMemoryTracerWithLimit bounds completed snapshots independently of
+// scheduled retention. Zero keeps all snapshots until an explicit prune.
+func NewInMemoryTracerWithLimit(otelTracer oteltrace.Tracer, maxCompleted int) *InMemoryTracer {
 	return &InMemoryTracer{
-		traces: make([]*Trace, 0, 16),
-		tracer: otelTracer,
+		traces:       make([]*Trace, 0, 16),
+		maxCompleted: maxCompleted,
+		tracer:       otelTracer,
 	}
 }
 
 func (t *InMemoryTracer) Start(requestID string) *Trace {
 	trace := NewTrace(requestID, t.tracer)
+	trace.history = t
 
 	t.mu.Lock()
+	if t.active == nil {
+		t.active = make(map[*Trace]bool)
+	}
+	t.active[trace] = true
 	t.traces = append(t.traces, trace)
 	t.mu.Unlock()
 
 	return trace
+}
+
+func (t *InMemoryTracer) complete(trace *Trace) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.active, trace)
+	t.trimCompletedLocked(t.maxCompleted)
+}
+
+// Both lookup and listing use start order. A long-running request can
+// finish after newer snapshots have filled the history.
+func (t *InMemoryTracer) trimCompletedLocked(limit int) {
+	drop := len(t.traces) - len(t.active) - limit
+	if limit <= 0 || drop <= 0 {
+		return
+	}
+	// Most completions only evict the first entry, even under load.
+	if len(t.active) == 0 || (drop == 1 && !t.active[t.traces[0]]) {
+		clear(t.traces[:drop])
+		t.traces = t.traces[drop:]
+		return
+	}
+	t.traces = slices.DeleteFunc(t.traces, func(trace *Trace) bool {
+		if drop == 0 || t.active[trace] {
+			return false
+		}
+		drop--
+		return true
+	})
 }
 
 func (t *InMemoryTracer) Get(requestID string) (*Trace, bool) {
@@ -98,23 +147,15 @@ func (t *InMemoryTracer) Prune(_ context.Context, maxAge time.Duration, maxCount
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
-	now := time.Now()
-	deleted := 0
-	kept := t.traces[:0]
-	for _, trace := range t.traces {
-		if maxAge > 0 && !trace.StartedAt.IsZero() && trace.StartedAt.Before(now.Add(-maxAge)) {
-			deleted++
-			continue
-		}
-		kept = append(kept, trace)
+	before := len(t.traces)
+	if maxAge > 0 {
+		cutoff := time.Now().Add(-maxAge)
+		t.traces = slices.DeleteFunc(t.traces, func(trace *Trace) bool {
+			return !t.active[trace] && !trace.StartedAt.IsZero() && trace.StartedAt.Before(cutoff)
+		})
 	}
-	t.traces = kept
-
-	if maxCount > 0 && len(t.traces) > maxCount {
-		deleted += len(t.traces) - maxCount
-		t.traces = append([]*Trace(nil), t.traces[len(t.traces)-maxCount:]...)
-	}
-	return deleted, nil
+	t.trimCompletedLocked(maxCount)
+	return before - len(t.traces), nil
 }
 
 func NewTrace(requestID string, otelTracer oteltrace.Tracer) *Trace {
@@ -213,6 +254,10 @@ func (t *Trace) Finalize() {
 		live.span.End(oteltrace.WithTimestamp(live.snapshot.EndTime))
 	}
 	t.finalized = true
+	if t.history != nil {
+		t.history.complete(t)
+		t.history = nil
+	}
 }
 
 func (t *Trace) Events() []types.TraceEvent {

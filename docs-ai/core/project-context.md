@@ -652,7 +652,8 @@ These earn extra scrutiny; changes here are not drive-by territory.
   taskstate transition with the awaiting run/task, mandatory lifecycle events,
   and rejection cleanup; handlers and runners must not split those writes or
   route lifecycle resolution through low-level approval updates.
-- **Retention worker** (`internal/retention`) — high-cardinality history sweep. Subsystems: `trace_snapshots`, `usage_events`, `audit_events`, `provider_history`, `model_call_events`, `chat_approvals`. Persisted things must mirror.
+- **Local trace history** (`internal/profiler`) applies `HECATE_RETENTION_TRACES_MAX_COUNT` to completed snapshots on finalization, even with the retention worker off. Keep active traces available, order by start time and preserve zero as unlimited by count. Age applies during retention passes. See [local trace history](../../docs/runtime/telemetry.md#local-trace-history).
+- **Retention worker** (`internal/retention`) sweeps `trace_snapshots`, `usage_events`, `audit_events`, `provider_history`, `model_call_events` and `chat_approvals`. Keep persistent storage backends in sync.
 - **Usage/cost fields** — money fields are `int64` micro-USD (`1_000_000` = `$1`) when present. Never `float64`; Hecate records usage events for visibility, not spend enforcement.
 - **No built-in multi-user auth layer in local mode.** Every local-mode request
   is processed as the operator. The gateway binds to `127.0.0.1` by default;

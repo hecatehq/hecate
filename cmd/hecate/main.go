@@ -220,7 +220,7 @@ func runServe() {
 			logger.Warn("otel tracer provider shutdown failed", slog.Any("error", err))
 		}
 	}()
-	tracer := profiler.NewInMemoryTracer(profiler.NewOTelTracer(otelProvider))
+	tracer := profiler.NewInMemoryTracerWithLimit(profiler.NewOTelTracer(otelProvider), cfg.Retention.TraceSnapshots.MaxCount)
 	usageStore := buildUsageStore(cfg, logger, sqliteClient, postgresClient)
 	agentChatStore := buildAgentChatStore(cfg, logger, sqliteClient, postgresClient)
 	chatAttachmentStore := buildChatAttachmentStore(cfg, logger, sqliteClient, postgresClient)
