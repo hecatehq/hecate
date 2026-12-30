@@ -838,9 +838,10 @@ An approval-blocking policy prevents these tools from being advertised.
 Reads through the teammate account follow normal tool approval policy.
 
 The approval binds the pending call and the account and permission
-revisions to the same run. The runtime persists intent before dispatch
-and rechecks access before every outbound request, including requests
-after a token refresh or a Gmail search. The app client uses fixed HTTPS
+revisions to the same run. Before persisting dispatch intent, the runtime
+checks the requesting model connection against the live provider registry.
+It rechecks that connection and app access before every outbound request,
+including requests after a token refresh or a Gmail search. The app client uses fixed HTTPS
 destinations, rejects redirects and never retries a write. If the result
 is uncertain, check the external service before trying again.
 
