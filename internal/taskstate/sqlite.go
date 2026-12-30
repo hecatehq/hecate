@@ -191,6 +191,14 @@ func (s *SQLiteStore) UpdateTask(ctx context.Context, task types.Task) (types.Ta
 }
 
 func (s *SQLiteStore) DeleteTask(ctx context.Context, id string) error {
+	return s.deleteTask(ctx, id, nil)
+}
+
+func (s *SQLiteStore) DeleteTaskIfLatestRun(ctx context.Context, id, latestRunID string) error {
+	return s.deleteTask(ctx, id, &latestRunID)
+}
+
+func (s *SQLiteStore) deleteTask(ctx context.Context, id string, latestRunID *string) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return fmt.Errorf("task id is required")
@@ -200,8 +208,12 @@ func (s *SQLiteStore) DeleteTask(ctx context.Context, id string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := s.getTaskForRunStartTx(ctx, tx, id); err != nil {
+	task, err := s.getTaskForRunStartTx(ctx, tx, id)
+	if err != nil {
 		return err
+	}
+	if latestRunID != nil && task.LatestRunID != *latestRunID {
+		return ErrLatestRunChanged
 	}
 	runs, err := s.listTaskRunsForStartTx(ctx, tx, id)
 	if err != nil {

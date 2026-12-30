@@ -167,6 +167,12 @@ own text. Route recovery by typed failure evidence.
   tools-on pair at startup only if it matches its durable chat-origin Task
   and Run. Recheck the session, teammate, turn and both message links under
   the transcript lock before settling the reply and counter together.
+  Recover the snapshot returned by a message request claim, including on
+  replay. Preserve silent turns and current progress. Keep the Task until
+  the reply is saved. Check for an active turn before its Task link commits
+  and compare the latest Run under the deletion lock. A cancelled Run
+  cannot offer an approval. A watcher
+  timeout alone leaves a pending Task actionable.
   Read the saved outcome without relaunching a model or replaying a tool.
   Keep terminal turns, direct calls, project handoffs and goals out of this
   path. Exercise both approval decisions across real process restarts.

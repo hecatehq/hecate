@@ -1225,7 +1225,7 @@ func (h *Handler) hecateChatReply(ctx context.Context, session chat.Session, tas
 }
 
 func hecateReplyFromArtifacts(session chat.Session, artifacts []types.TaskArtifact) string {
-	answer := hecateConversationAnswer(artifacts)
+	answer, _ := hecateConversationAnswer(artifacts)
 	if answer == "" {
 		answer = hecateAgentSummary(artifacts)
 	}
@@ -1242,7 +1242,7 @@ func (h *Handler) finalHecateAgentAnswer(ctx context.Context, taskID, runID stri
 	if err != nil {
 		return ""
 	}
-	if answer := hecateConversationAnswer(artifacts); answer != "" {
+	if answer, _ := hecateConversationAnswer(artifacts); answer != "" {
 		return answer
 	}
 	artifacts, err = h.taskStore.ListArtifacts(ctx, taskstate.ArtifactFilter{TaskID: taskID, RunID: runID})
@@ -1252,7 +1252,9 @@ func (h *Handler) finalHecateAgentAnswer(ctx context.Context, taskID, runID stri
 	return hecateAgentSummary(artifacts)
 }
 
-func hecateConversationAnswer(artifacts []types.TaskArtifact) string {
+// A user boundary with no following answer is evidence of a silent turn.
+// A missing or unreadable conversation gives us no reason to clear progress.
+func hecateConversationAnswer(artifacts []types.TaskArtifact) (string, bool) {
 	for _, artifact := range artifacts {
 		if artifact.Kind != "agent_conversation" || strings.TrimSpace(artifact.ContentText) == "" {
 			continue
@@ -1265,14 +1267,14 @@ func hecateConversationAnswer(artifacts []types.TaskArtifact) string {
 			// Continuations retain earlier turns. A tool call can be
 			// waiting for approval before this turn has any reply text.
 			if messages[i].Role == "user" {
-				return ""
+				return "", true
 			}
 			if messages[i].Role == "assistant" && strings.TrimSpace(messages[i].Content) != "" {
-				return strings.TrimSpace(messages[i].Content)
+				return strings.TrimSpace(messages[i].Content), true
 			}
 		}
 	}
-	return ""
+	return "", false
 }
 
 func hecateAgentSummary(artifacts []types.TaskArtifact) string {
@@ -1381,6 +1383,20 @@ func (h *Handler) finishHecateAgentMessage(ctx context.Context, session chat.Ses
 func applyHecateAgentResult(message *chat.Message, settled []chat.Activity, status, output, errorText string, startedAt, completedAt time.Time, run *types.TaskRun, timing chat.Timing) {
 	for _, activity := range settled {
 		message.Activities = mergeChatActivity(message.Activities, activity)
+	}
+	if run != nil && run.Status == "cancelled" {
+		// The runner records cancellation before draining its executor.
+		// A late approval can still be pending in storage during that gap.
+		for i := range message.Activities {
+			a := &message.Activities[i]
+			if a.ApprovalID == "" {
+				continue
+			}
+			a.NeedsAction = false
+			if a.Status == "pending" || a.Status == "awaiting_approval" {
+				a.Status = "cancelled"
+			}
+		}
 	}
 	message.Status = agentChatStatusFromTaskRun(status)
 	message.Content = output
