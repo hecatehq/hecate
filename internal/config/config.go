@@ -14,6 +14,7 @@ import (
 
 	"github.com/hecatehq/hecate/internal/browserrunner"
 	"github.com/hecatehq/hecate/internal/githubapp"
+	"github.com/hecatehq/hecate/internal/profiler"
 	"github.com/hecatehq/hecate/internal/runtimehost"
 	"github.com/hecatehq/hecate/internal/telemetry"
 )
@@ -626,7 +627,7 @@ func LoadFromEnv() Config {
 			Enabled:         getEnvBool("HECATE_RETENTION_ENABLED", false),
 			HistoryBackend:  storageBackend,
 			Interval:        getEnvDuration("HECATE_RETENTION_INTERVAL", 15*time.Minute),
-			TraceSnapshots:  loadRetentionPolicyFromEnv("HECATE_RETENTION_TRACES_", 24*time.Hour, 2000),
+			TraceSnapshots:  loadRetentionPolicyFromEnv("HECATE_RETENTION_TRACES_", 24*time.Hour, profiler.DefaultTraceSnapshotLimit),
 			UsageEvents:     loadRetentionPolicyFromEnv("HECATE_RETENTION_USAGE_EVENTS_", 30*24*time.Hour, 200),
 			AuditEvents:     loadRetentionPolicyFromEnv("HECATE_RETENTION_AUDIT_EVENTS_", 30*24*time.Hour, 500),
 			ProviderHistory: loadRetentionPolicyFromEnv("HECATE_RETENTION_PROVIDER_HISTORY_", 7*24*time.Hour, 10_000),

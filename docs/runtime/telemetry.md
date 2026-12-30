@@ -302,6 +302,26 @@ Normalized results are:
 
 ## Traces
 
+### Local trace history
+
+By default the local inspector keeps up to 2,000 completed traces in
+memory. Active traces stay available until they finish. When the list
+fills, Hecate drops the oldest completed entry in the inspector.
+A long request can therefore leave the list as soon as it finishes.
+Restarting the runtime clears the inspector.
+
+`HECATE_RETENTION_TRACES_MAX_COUNT` applies as each trace finishes,
+even with `HECATE_RETENTION_ENABLED=false`. Set the count to `0` for
+unlimited history by count. Memory use can then grow with every request.
+The count limits snapshots, so their total size depends on the events
+in each one.
+
+The age limit applies to completed traces during a manual or scheduled
+retention pass. A pass reports only the snapshots it removes. Earlier
+evictions leave the saved Task, conversation, run events and approvals
+intact. OTLP export is independent of local history. Use a collector for
+longer investigations.
+
 ### Project learning
 
 `teammates.inbox` marks a read-only snapshot of current goal and recurring
@@ -566,7 +586,9 @@ The retention worker handles the following subsystems. The **subsystem name** is
 | `provider_history`  | `HECATE_RETENTION_PROVIDER_HISTORY_`  | Persisted provider health and failover history rows exposed by `GET /hecate/v1/providers/history`                                                                                             |
 | `model_call_events` | `HECATE_RETENTION_MODEL_CALL_EVENTS_` | `model.call.completed` rows in the run-events table — high-cardinality bulk telemetry from agent_loop runs. Other event types (`run.started`, `run.finished`, `approval.*`) are never touched |
 
-Each prefix has a `_MAX_AGE` and `_MAX_COUNT` suffix (e.g. `HECATE_RETENTION_TRACES_MAX_AGE=24h`). See `.env.example` for the defaults.
+Append `MAX_AGE` or `MAX_COUNT` to each prefix, as in
+`HECATE_RETENTION_TRACES_MAX_AGE=24h`. The [local trace count](#local-trace-history)
+also applies when the worker is off. See `.env.example` for the defaults.
 
 ## Metrics
 

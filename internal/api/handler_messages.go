@@ -48,14 +48,14 @@ func (h *Handler) HandleMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.service.HandleChat(ctx, internalReq)
+	result, details, err := h.dispatchGatewayChat(ctx, internalReq)
 	if err != nil {
 		telemetry.Error(h.logger, ctx, "gen_ai.gateway.request.failed",
 			slog.String("event.name", "gen_ai.gateway.request.failed"),
 			slog.String(telemetry.AttrGenAIRequestModel, internalReq.Model),
 			slog.Any("error", err),
 		)
-		writeMessagesError(w, err, h.gatewayErrorDetails(ctx, internalReq.RequestID))
+		writeMessagesError(w, err, details)
 		return
 	}
 
@@ -79,12 +79,12 @@ func (h *Handler) handleMessagesStream(w http.ResponseWriter, r *http.Request, c
 
 	handle, streamCtx, err := h.service.RouteForStream(ctx, req)
 	if err != nil {
-		telemetry.Error(h.logger, ctx, "gen_ai.gateway.stream.route_failed",
+		telemetry.Error(h.logger, streamCtx, "gen_ai.gateway.stream.route_failed",
 			slog.String("event.name", "gen_ai.gateway.stream.route_failed"),
 			slog.String(telemetry.AttrGenAIRequestModel, req.Model),
 			slog.Any("error", err),
 		)
-		writeMessagesError(w, err, h.gatewayErrorDetails(ctx, req.RequestID))
+		writeMessagesError(w, err, streamErrorDetails(streamCtx, req.RequestID))
 		return
 	}
 

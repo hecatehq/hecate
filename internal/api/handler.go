@@ -185,16 +185,17 @@ func (h *Handler) OrchestratorMetrics() *telemetry.OrchestratorMetrics {
 	return h.orchestratorMetrics
 }
 
-func (h *Handler) gatewayErrorDetails(ctx context.Context, requestID string) ErrorDetails {
-	details := ErrorDetails{RequestID: requestID}
-	if h == nil || h.service == nil || requestID == "" {
-		return details
-	}
-	trace, err := h.service.Trace(ctx, requestID)
-	if err == nil && trace != nil {
-		details.TraceID = trace.TraceID
-	}
-	return details
+// Keep the request's own IDs for error responses. A newer request can
+// displace its snapshot from local history as soon as the trace finishes.
+func (h *Handler) dispatchGatewayChat(ctx context.Context, req types.ChatRequest) (*gateway.ChatResult, ErrorDetails, error) {
+	trace := h.service.Tracer().Start(req.RequestID)
+	defer trace.Finalize()
+	result, err := h.service.HandleChatWithTrace(ctx, req, trace)
+	return result, ErrorDetails{RequestID: req.RequestID, TraceID: trace.TraceID}, err
+}
+
+func streamErrorDetails(ctx context.Context, requestID string) ErrorDetails {
+	return ErrorDetails{RequestID: requestID, TraceID: telemetry.TraceIDsFromContext(ctx).TraceID}
 }
 
 type ProviderRuntime interface {
@@ -254,7 +255,7 @@ func NewHandler(cfg config.Config, logger *slog.Logger, service *gateway.Service
 		tracer = service.Tracer()
 	}
 	if tracer == nil {
-		tracer = profiler.NewInMemoryTracer(nil)
+		tracer = profiler.NewInMemoryTracerWithLimit(nil, cfg.Retention.TraceSnapshots.MaxCount)
 	}
 
 	taskOriginRunGate := taskruncoord.NewOriginGate()

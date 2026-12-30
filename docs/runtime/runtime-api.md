@@ -25,6 +25,14 @@ OTLP collector/export endpoints keep their standard protocol paths
 an OpenTelemetry collector. Those are not Hecate product resources. Hecate's
 local trace lookup for the operator UI is `GET /hecate/v1/traces`.
 
+The list includes active traces and recent completed traces, newest
+start first. The `limit` query parameter controls page size. The
+[local history limit](telemetry.md#local-trace-history) separately
+controls how many completed traces remain available. A lookup by
+`?request_id=...` returns HTTP 404 when the snapshot has expired,
+been evicted or disappeared on restart. A saved Task Run can still
+carry its original trace ID.
+
 Set `HECATE_RUNTIME_TOKEN` to require Hecate-aware clients to send
 `X-Hecate-Runtime-Token` on `/hecate/v1/*`. This protects the Hecate-native
 control plane, including Hecate-native chat and task routes that can spend
@@ -213,8 +221,9 @@ Hecate-native JSON errors use one stable envelope:
 - `user_message` is the short operator-facing summary.
 - `operator_action` is the recommended next step.
 - `request_id` and `trace_id` are included when the runtime has already created
-  trace state. They mirror `X-Request-Id` / `X-Trace-Id` and let clients open
-  `GET /hecate/v1/traces?request_id=...` directly from an error surface.
+  trace state. They mirror `X-Request-Id` / `X-Trace-Id` even if newer
+  requests have already filled the inspector. Use
+  `GET /hecate/v1/traces?request_id=...` while the snapshot is available.
 - Runtime-specific fields may be attached when they help repair the failure.
   Examples: `task_id`, `latest_run_id`, and `run_status` for a busy Hecate Chat
   task; `provider`, `model`, and `capabilities` for tool-capability failures;

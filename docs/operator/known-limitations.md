@@ -437,8 +437,9 @@ storage, and operational behavior can still evolve across stable `v0.x.y` releas
 ## Observability
 
 - Hecate is OpenTelemetry-first for traces, metrics, and logs.
-- The local UI trace inspector is an operator workbench, not a replacement for
-  a long-term telemetry backend.
+- The [local trace inspector](../runtime/telemetry.md#local-trace-history)
+  keeps up to 2,000 completed traces by default. A runtime restart clears
+  the list. Use an OpenTelemetry collector for longer history.
 - OTLP exporter failures should be treated like deployment misconfiguration;
   Hecate keeps structured stdout logs as the local fallback.
 
