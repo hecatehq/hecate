@@ -15,6 +15,7 @@ import { projectFolderRepair } from "../../lib/chat-setup-readiness";
 import { projectDefaultWorkspace } from "../../lib/project-workspace";
 import { chatTeammateLabeler } from "../../lib/teammate-labels";
 import { isHecateChatPreset, teammatePermissions } from "../../lib/teammate-profile";
+import { localAppHostID } from "../../lib/runtime-utils";
 import { matchesPersonalPolicy } from "../../lib/teammate-conversation";
 import { getAgentPresets } from "../../lib/api";
 import type { AgentAdapterRecord } from "../../types/agent-adapter";
@@ -729,6 +730,7 @@ export function ChatSidebar({
               <TeammateProfiles
                 key={`directory:${projects.activeProjectID}`}
                 projectID={projects.activeProjectID}
+                localHostID={localAppHostID(runtime.state.sessionInfo)}
                 projectName={activeProject?.name}
                 workspace={selectedProjectWorkspace}
                 personalPolicy={selectedHecatePreset}
