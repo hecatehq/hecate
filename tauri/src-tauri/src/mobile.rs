@@ -214,7 +214,7 @@ impl Default for MobileSession {
             authorization_deadline: None,
             authorization_wake: None,
             account_email: None,
-            message: "Sign in to see the Hecate runtimes available to you.".to_string(),
+            message: "Continue a conversation or review work. Your teammates run on your computer or in the cloud.".to_string(),
             last_error: None,
         }
     }
@@ -2814,6 +2814,16 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn signed_out_intro_explains_where_teammates_run() {
+        let session = MobileSession::default();
+        let status = status_from_session(&session, DEFAULT_CLOUD_URL);
+        assert_eq!(status.phase, "signed_out");
+        assert!(!status.approval_page_available);
+        assert!(status.message.contains("your computer"));
+        assert!(status.message.contains("cloud"));
+    }
 
     async fn retry_test_cloud(
         replies: Vec<(u16, &'static str, &'static str)>,

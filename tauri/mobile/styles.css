@@ -89,7 +89,6 @@ button {
 .brand,
 .app-bar-actions,
 .network-state,
-.status-chip,
 .connection-health,
 .back-button {
   display: inline-flex;
@@ -135,7 +134,6 @@ button {
 }
 
 .network-dot,
-.status-dot,
 .connection-health-dot,
 .notification-dot,
 .loading-dot {
@@ -154,15 +152,11 @@ main {
 }
 
 .auth-view {
-  max-width: 520px;
+  max-width: 440px;
   margin: 0 auto;
+  padding: clamp(8px, 30dvh - 100px, 180px) 6px 0;
 }
 
-.view-heading {
-  padding: 10px 2px 24px;
-}
-
-.eyebrow,
 .kicker {
   margin: 0;
   color: var(--forest);
@@ -174,7 +168,6 @@ main {
 
 h1,
 h2,
-h3,
 p {
   margin-top: 0;
 }
@@ -187,29 +180,16 @@ h1 {
   line-height: 1.05;
 }
 
-.view-heading > p:last-child {
-  max-width: 540px;
-  margin-bottom: 0;
+.status-message,
+.connections-detail {
+  margin-bottom: 24px;
   color: var(--ink-soft);
   font-size: 16px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
-.auth-panel {
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--surface);
-}
-
-.section-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.section-heading h2,
 .settings-group h2 {
   margin: 4px 0 0;
   font-size: 20px;
@@ -217,76 +197,12 @@ h1 {
   letter-spacing: -0.025em;
 }
 
-.status-chip,
-.notification-chip {
-  min-height: 29px;
-  flex: 0 0 auto;
-  gap: 7px;
-  padding: 0 9px;
-  border-radius: 999px;
-  background: var(--sage);
-  color: var(--forest);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.035em;
-  text-transform: uppercase;
-}
-
-.status-chip[data-phase="authorizing"] .status-dot,
-.status-chip[data-phase="loading"] .status-dot {
-  animation: breathe 1.7s ease-in-out infinite;
-  color: var(--amber);
-}
-
-.status-chip[data-phase="signed_out"] .status-dot,
-.status-chip[data-phase="error"] .status-dot {
-  color: var(--ink-faint);
-}
-
-.status-panel {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  gap: 13px;
-  align-items: center;
-  margin: 20px 0;
-  padding: 14px;
-  border-radius: 14px;
-  background: var(--sage);
-}
-
-.status-symbol {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  border-radius: 12px;
-  background: var(--forest);
-  color: white;
-  font-size: 15px;
-  font-weight: 750;
-}
-
-.status-message,
-.status-detail,
 .notice p,
 .connection-meta,
 .notification-message,
 .notification-error,
 .security-note p {
   margin-bottom: 0;
-}
-
-.status-message {
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.status-detail {
-  margin-top: 4px;
-  color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.4;
 }
 
 .notice {
@@ -311,12 +227,6 @@ h1 {
   border: 1px solid currentColor;
   border-radius: 50%;
   font-weight: 800;
-}
-
-.button-row,
-.notification-actions {
-  display: flex;
-  gap: 10px;
 }
 
 .button,
@@ -364,16 +274,19 @@ h1 {
   font-size: 18px;
 }
 
-.authorization-actions {
+.auth-actions {
   display: grid;
-  gap: 10px;
-  margin: -8px 0 18px;
+  gap: 12px;
+}
+
+.auth-actions .button {
+  min-height: 50px;
 }
 
 .auth-security {
-  margin: 16px 12px 0;
-  color: var(--ink-faint);
-  font-size: 12px;
+  margin: 14px 0 0;
+  color: var(--ink-soft);
+  font-size: 13px;
   line-height: 1.5;
   text-align: center;
 }
@@ -408,24 +321,16 @@ h1 {
   animation: spin 800ms linear infinite;
 }
 
-.home-view .view-heading {
-  padding-bottom: 30px;
-}
-
 .connections-heading {
+  display: flex;
   align-items: center;
-  padding: 0 2px 12px;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
-.connections-heading h2 {
-  margin: 0 0 3px;
-  font-size: 17px;
-}
-
-.connections-heading p {
+.connections-heading h1 {
   margin: 0;
-  color: var(--ink-soft);
-  font-size: 13px;
 }
 
 .home-status {
@@ -583,7 +488,7 @@ h1 {
   text-align: center;
 }
 
-.empty-state h3 {
+.empty-state h2 {
   margin-bottom: 7px;
   font-size: 16px;
 }
@@ -660,7 +565,18 @@ h1 {
 
 .notification-chip {
   display: inline-flex;
+  align-items: center;
+  min-height: 29px;
+  flex: 0 0 auto;
+  gap: 7px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--sage);
   color: var(--ink-faint);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
 }
 
 .notification-chip[data-state="on"] {
@@ -688,7 +604,9 @@ h1 {
 }
 
 .notification-actions {
+  display: flex;
   flex-wrap: wrap;
+  gap: 10px;
   margin-top: 14px;
 }
 
@@ -758,6 +676,24 @@ h1 {
   }
 }
 
+@media (max-height: 480px) {
+  main {
+    padding-top: 16px;
+  }
+
+  .auth-view {
+    padding-top: 0;
+  }
+
+  .auth-view h1 {
+    font-size: 30px;
+  }
+
+  .status-message {
+    margin-bottom: 16px;
+  }
+}
+
 @media (max-width: 380px) {
   main {
     padding-right: max(14px, env(safe-area-inset-right, 0px));
@@ -773,14 +709,6 @@ h1 {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .button-row {
-    flex-direction: column;
-  }
-
-  .button-row .button {
-    width: 100%;
   }
 }
 

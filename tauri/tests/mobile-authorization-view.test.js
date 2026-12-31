@@ -3,32 +3,33 @@ import { describe, expect, it } from "bun:test";
 import { authorizationView } from "../mobile/authorization-view.js";
 
 describe("mobile browser authorization view", () => {
-  it("uses one browser action and no code UI for a complete handoff", () => {
-    expect(
-      authorizationView({
-        authorizing: true,
-        approval_page_available: true,
-      }),
-    ).toEqual({
-      showActions: true,
-      openDisabled: false,
-      openLabel: "Open sign-in again",
-      openAriaLabel: "Open browser sign-in again",
-      openDescribedBy: "statusDetail",
-      statusDetail: "Approve in Safari. Hecate will return here automatically.",
+  it("only offers sign-in when signed out, including after an expired session", () => {
+    expect(authorizationView({ signed_in: false, approval_page_available: true })).toEqual({
+      showSignIn: true,
+      showCancel: false,
+      canReopen: false,
     });
   });
 
-  it("does not offer recovery until the native layer has a validated page", () => {
-    expect(
-      authorizationView({
-        authorizing: true,
-        approval_page_available: false,
-      }),
-    ).toMatchObject({
-      showActions: false,
-      openDisabled: true,
-      statusDetail: "Preparing a secure browser confirmation…",
+  it("allows cancellation while the validated browser page is still pending", () => {
+    expect(authorizationView({ authorizing: true })).toEqual({
+      showSignIn: false,
+      showCancel: true,
+      canReopen: false,
+    });
+  });
+
+  it("offers a second browser handoff only for a pending, validated page", () => {
+    const pending = { authorizing: true, approval_page_available: true };
+    expect(authorizationView(pending)).toEqual({
+      showSignIn: false,
+      showCancel: true,
+      canReopen: true,
+    });
+    expect(authorizationView({ ...pending, signed_in: true })).toEqual({
+      showSignIn: false,
+      showCancel: false,
+      canReopen: false,
     });
   });
 });
