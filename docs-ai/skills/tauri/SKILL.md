@@ -30,6 +30,19 @@ Most Tauri apps point `tauri.conf.json` → `frontendDist: "../ui/dist"` and let
 
 If the gateway and UI ever decouple (gateway as pure API + separate static-server for UI), revisit this. Until then, keep the embed.
 
+## Mobile companion
+
+The [mobile app](../../../docs/operator/mobile-app.md) bundles `tauri/mobile`
+for iOS and Android. The sign-in screen introduces teammates. The native
+layer owns the session and validates browser approval links. Show the
+reopen action only while it reports a pending authorization with a validated
+page. Keep cancellation available while waiting. The instance chooser opens
+the selected runtime's UI, where **Instances** returns to the chooser.
+
+For shell changes, run `bun run test:mobile-shell` in `tauri/` and
+`bun run test:e2e -- e2e/mobile-shell.spec.ts` in `ui/`. Use an isolated
+simulator for native browser handoff, sign-out and process restart checks.
+
 ## Directory layout
 
 ```
@@ -212,7 +225,9 @@ The `externalBin: ["binaries/hecate"]` entry in `tauri.conf.json` tells Tauri's 
   Keep pending-authorization cancellation and the original deadline authoritative.
   Expose only safe fixed copy and optional `retry_after_seconds` through native
   status IPC; JS may use that hint to schedule checks but Rust remains the gate.
-  Do not automatically replay runtime starts, host registration, or one-time
+  Schedule a visible chooser's next read at cooldown expiry, including when a
+  local status poll observes expiry first. Resume the normal interval after
+  the read. Do not automatically replay runtime starts, host registration, or one-time
   browser-session exchanges. Mobile notification status may inspect local OS
   state during cooldown, but must defer background Cloud reconciliation.
 - Turning Remote access off cancels the relay and disables reconnect without

@@ -9,7 +9,19 @@ in the system tray. The phone selects one of those Hecate instances and opens
 its Teammates workspace, projects, tasks, approvals, and live activity.
 The selected runtime stores conversation history and manages the workspace.
 
-## Current slice
+## Open your teammates
+
+1. Tap **Sign in with Hecate Cloud** and approve the request in your
+   browser. If you return before approving, use **Open sign-in again**
+   to resume or **Cancel** to start over.
+2. Under **Your instances**, choose the computer or hosted runtime that
+   has your teammates. Each instance keeps its own conversations and projects.
+3. Use **Instances** to switch. Open **Settings** from the chooser to
+   manage notifications or sign out.
+
+If the app process restarts, sign in again. Your work stays on the instance.
+
+## What the app can do
 
 The native shell can:
 
@@ -116,9 +128,9 @@ browser and local HTML/JavaScript shell never receive that token.
 
 If Cloud returns temporary unavailability (`503`) or rate limiting (`429`),
 the native client honors `Retry-After` before further authenticated reads.
-The chooser shows the temporary condition, retains its last connection list
-and the in-memory sign-in, and resumes automatic checks after the waiting
-period. Manual refresh, returning to the foreground, and the browser-approval
+The chooser keeps the last connection list and your sign-in. While it is
+visible, it shows a countdown and checks again when the wait ends. Manual
+refresh, returning to the foreground, and the browser-approval
 callback cannot bypass that pause. Pending sign-in remains cancellable and
 keeps its original expiry. An actual expired-session response (`401`) still
 clears sign-in. Retry guidance accepts seconds and HTTP dates, bounded to

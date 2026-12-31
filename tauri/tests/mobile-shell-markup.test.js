@@ -2,11 +2,30 @@ import { describe, expect, it } from "bun:test";
 
 const html = await Bun.file(new URL("../mobile/index.html", import.meta.url)).text();
 
-describe("mobile chat-first shell markup", () => {
+describe("mobile teammate shell markup", () => {
+  it("introduces teammates and keeps sign-in and recovery distinct", async () => {
+    const buttons = [];
+    const result = new HTMLRewriter()
+      .on("#authView button", {
+        element(element) {
+          if (!element.hasAttribute("hidden") && !element.hasAttribute("disabled")) {
+            buttons.push(element.getAttribute("id"));
+          }
+        },
+      })
+      .transform(new Response(html));
+    await result.text();
+    expect(buttons).toEqual(["signInButton"]);
+    expect(html).toContain('id="auth-title">Your AI teammates</h1>');
+    expect(html).toContain("Sign in with Hecate Cloud");
+    expect(html).not.toMatch(/\bchats\b/i);
+  });
+
   it("puts instance selection before secondary account settings", () => {
-    expect(html).toContain('id="home-title">Choose Hecate</h1>');
+    expect(html).toContain('id="home-title">Your instances</h1>');
     expect(html).not.toContain("Cloud companion");
-    expect(html.indexOf('id="connectionsSection"')).toBeLessThan(html.indexOf('id="settingsView"'));
+    expect(html).toContain('id="connectionList"');
+    expect(html.indexOf('id="connectionList"')).toBeLessThan(html.indexOf('id="settingsView"'));
   });
 
   it("makes each instance one semantic row action", async () => {

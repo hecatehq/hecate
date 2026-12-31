@@ -119,6 +119,62 @@ describe("mobile auto refresh loop", () => {
     expect(timers.scheduled[0].delay).toBe(10_000);
   });
 
+  it("uses the remaining cooldown instead of adding another polling interval", async () => {
+    const timers = createTimerHarness();
+    let now = 0;
+    let refreshCount = 0;
+    const loop = createAutoRefreshLoop({
+      refresh: async () => { refreshCount += 1; },
+      intervalMs: 10_000,
+      nowFn: () => now,
+      ...timers,
+    });
+
+    loop.setEnabled(true);
+    loop.setRetryAfterSeconds(9);
+    expect(timers.scheduled[0].delay).toBe(9_000);
+    now = 8_000;
+    loop.setRetryAfterSeconds(1);
+    expect(timers.scheduled[0].delay).toBe(1_000);
+    now = 8_998.5;
+    timers.runNext();
+    expect(refreshCount).toBe(0);
+    expect(timers.scheduled[0].delay).toBe(2);
+    now = 9_000;
+    timers.runNext();
+    await Promise.resolve();
+    expect(refreshCount).toBe(1);
+    expect(timers.scheduled).toHaveLength(1);
+    expect(timers.scheduled[0].delay).toBe(10_000);
+  });
+
+  it("retries once when a local status poll observes expiry before the timer fires", async () => {
+    const timers = createTimerHarness();
+    let now = 0;
+    let refreshCount = 0;
+    const loop = createAutoRefreshLoop({
+      refresh: async () => {
+        refreshCount += 1;
+        loop.setRetryAfterSeconds(0);
+      },
+      intervalMs: 10_000,
+      nowFn: () => now,
+      ...timers,
+    });
+
+    loop.setEnabled(true);
+    loop.setRetryAfterSeconds(4);
+    now = 4_000;
+    loop.setRetryAfterSeconds(0);
+    loop.setRetryAfterSeconds(0);
+    expect(timers.scheduled).toHaveLength(1);
+    expect(timers.scheduled[0].delay).toBe(0);
+    timers.runNext();
+    await Promise.resolve();
+    expect(refreshCount).toBe(1);
+    expect(timers.scheduled[0].delay).toBe(10_000);
+  });
+
   it("clears a prior account cooldown and cancels a backgrounded retry", async () => {
     const timers = createTimerHarness();
     let refreshCount = 0;

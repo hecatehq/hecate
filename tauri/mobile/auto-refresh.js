@@ -49,12 +49,15 @@ export function createAutoRefreshLoop({
     timer = null;
   }
 
-  function schedule() {
+  function schedule(delay = intervalMs) {
     if (!enabled || running || timer !== null) return;
+    // The native cooldown replaces the normal poll interval, including its
+    // last few seconds. A timer may wake just before the deadline.
+    if (retryNotBefore > 0) delay = Math.max(0, Math.ceil(retryNotBefore - nowFn()));
     timer = setTimeoutFn(() => {
       timer = null;
       void run().catch(() => {});
-    }, Math.max(intervalMs, retryNotBefore - nowFn()));
+    }, delay);
   }
 
   async function run() {
@@ -64,6 +67,7 @@ export function createAutoRefreshLoop({
       schedule();
       return false;
     }
+    retryNotBefore = 0;
     running = true;
     try {
       await refresh();
@@ -93,9 +97,11 @@ export function createAutoRefreshLoop({
     setEnabled,
     setRetryAfterSeconds(seconds) {
       const delay = cloudRetryView({ retry_after_seconds: seconds }).retryAfterSeconds;
+      if (delay === 0 && retryNotBefore === 0) return;
       retryNotBefore = delay > 0 ? nowFn() + delay * 1_000 : 0;
       clearScheduledRefresh();
-      schedule();
+      // Local status can report expiry before the retry timer fires.
+      schedule(0);
     },
   };
 }

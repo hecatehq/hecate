@@ -17,12 +17,7 @@ import { notificationView } from "./notification-state.js";
     settingsBackButton: document.querySelector("#settingsBackButton"),
     networkState: document.querySelector("#networkState"),
     networkLabel: document.querySelector("#networkLabel"),
-    statusChip: document.querySelector("#statusChip"),
-    statusChipLabel: document.querySelector("#statusChipLabel"),
-    statusSymbol: document.querySelector("#statusSymbol"),
     statusMessage: document.querySelector("#statusMessage"),
-    statusDetail: document.querySelector("#statusDetail"),
-    authorizationActions: document.querySelector("#authorizationActions"),
     openApprovalButton: document.querySelector("#openApprovalButton"),
     errorNotice: document.querySelector("#errorNotice"),
     errorMessage: document.querySelector("#errorMessage"),
@@ -39,7 +34,6 @@ import { notificationView } from "./notification-state.js";
     notificationSettingsButton: document.querySelector("#notificationSettingsButton"),
     disableNotificationsButton: document.querySelector("#disableNotificationsButton"),
     homeStatus: document.querySelector("#homeStatus"),
-    connectionsSection: document.querySelector("#connectionsSection"),
     connectionList: document.querySelector("#connectionList"),
     connectionTemplate: document.querySelector("#connectionTemplate"),
     connectionLoading: document.querySelector("#connectionLoading"),
@@ -50,7 +44,7 @@ import { notificationView } from "./notification-state.js";
   let currentStatus = null;
   let currentNotificationStatus = null;
   let statusTimer = null;
-  let statusRequestActive = false;
+  let statusRequest = null;
   let notificationRequestActive = false;
   let connectionsRequestEpoch = 0;
   let activeConnectionsRequestEpoch = 0;
@@ -62,14 +56,6 @@ import { notificationView } from "./notification-state.js";
     refresh: refreshSignedInData,
     intervalMs: 10_000,
   });
-
-  const phaseLabels = {
-    signed_out: "Signed out",
-    authorizing: "Authorizing",
-    signed_in: "Connected",
-    error: "Needs attention",
-    loading: "Checking",
-  };
 
   function command(name, args) {
     if (typeof invoke !== "function") {
@@ -150,33 +136,27 @@ import { notificationView } from "./notification-state.js";
     applyScreen(true, elements.settingsButton);
   }
 
+  function updateAuthorizationActions() {
+    const { showSignIn, showCancel, canReopen } = authorizationView(currentStatus);
+    elements.signInButton.hidden = !showSignIn;
+    elements.cancelSignInButton.hidden = !showCancel;
+    elements.openApprovalButton.hidden = !canReopen;
+    elements.openApprovalButton.disabled =
+      !canReopen || elements.openApprovalButton.hasAttribute("aria-busy");
+  }
+
   function applyStatus(status) {
     const wasSignedIn = currentStatus?.signed_in === true;
     currentStatus = status;
-    const phase = status?.phase ?? "error";
     const signedIn = status?.signed_in === true;
     const authorizing = status?.authorizing === true;
-    const authorization = authorizationView(status);
     const retry = cloudRetryView(status);
     if (signedIn && !wasSignedIn) activeScreen = "home";
 
-    elements.statusChip.dataset.phase = phase;
-    elements.statusChipLabel.textContent = phaseLabels[phase] ?? "Unavailable";
     elements.statusMessage.textContent = status?.message || "Hecate Cloud is unavailable.";
-    elements.authorizationActions.hidden = !authorization.showActions;
-    elements.openApprovalButton.disabled = authorization.openDisabled;
-    elements.openApprovalButton.querySelector("[data-button-label]").textContent =
-      authorization.openLabel;
-    elements.openApprovalButton.setAttribute("aria-label", authorization.openAriaLabel);
-    elements.openApprovalButton.setAttribute("aria-describedby", authorization.openDescribedBy);
-    elements.statusDetail.textContent = authorization.statusDetail;
-    elements.statusSymbol.textContent = signedIn ? "✓" : authorizing ? "···" : "H";
-
-    elements.signInButton.hidden = signedIn || authorizing;
-    elements.cancelSignInButton.hidden = !authorizing;
+    updateAuthorizationActions();
     elements.signOutButton.hidden = !signedIn;
     elements.accountEmail.textContent = status?.account_email || "Signed in";
-    elements.connectionsSection.hidden = !signedIn;
     if (!signedIn) {
       connectionStartState.reset();
       announcedConnectionStarts.clear();
@@ -296,17 +276,22 @@ import { notificationView } from "./notification-state.js";
     }, 2_000);
   }
 
-  async function refreshStatus() {
-    if (statusRequestActive) return;
-    statusRequestActive = true;
+  function refreshStatus() {
+    // The local poll and connection retry can wake together. Both need the
+    // same updated status before deciding whether Cloud reads can resume.
+    statusRequest ??= readStatus().finally(() => {
+      statusRequest = null;
+    });
+    return statusRequest;
+  }
+
+  async function readStatus() {
     try {
       const status = await command("mobile_status");
       applyStatus(status);
     } catch (error) {
       showError(error);
       scheduleStatusPoll(currentStatus?.authorizing === true || cloudRetryView(currentStatus).retryAfterSeconds > 0);
-    } finally {
-      statusRequestActive = false;
     }
   }
 
@@ -343,12 +328,10 @@ import { notificationView } from "./notification-state.js";
   }
 
   async function continueAuthorization() {
-    const approvalPageAvailable =
-      currentStatus?.authorizing === true && currentStatus?.approval_page_available === true;
-    if (!approvalPageAvailable || elements.openApprovalButton.disabled) return;
+    if (!authorizationView(currentStatus).canReopen || elements.openApprovalButton.disabled) return;
 
     clearError();
-    setButtonBusy(elements.openApprovalButton, true, "Opening Safari…");
+    setButtonBusy(elements.openApprovalButton, true, "Opening browser…");
     try {
       const status = await command("mobile_reopen_authorization");
       applyStatus(status);
@@ -357,6 +340,7 @@ import { notificationView } from "./notification-state.js";
       await refreshStatus();
     } finally {
       setButtonBusy(elements.openApprovalButton, false);
+      updateAuthorizationActions();
     }
   }
 
