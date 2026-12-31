@@ -279,6 +279,8 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   conversation rows under the controls and keep Send beside long drafts.
   Keep the phone status bar above the conversation. Check full-width text
   against the iOS clock and the keyboard toolbar after rotating.
+  When a keyboard shrinks the viewport, keep Message and Send visible
+  and allow scrolling back to the phone status bar.
   Keep file previews and dictation controls reachable when expanded.
   Dismiss the native phone keyboard on device rotation only. Preserve the
   draft and let regular window resizes keep focus.
