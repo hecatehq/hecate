@@ -1445,7 +1445,11 @@ textarea {
 
   .chat-composer-message {
     display: block;
-    max-height: 4.5em;
+    /* Two scrollable lines. Keep the top inset in place as the text scrolls. */
+    max-height: calc(2.5em + 12px);
+    border-top: 12px solid transparent !important;
+    line-height: 1.25 !important;
+    padding-block: 0 !important;
     overflow-y: auto !important;
   }
 

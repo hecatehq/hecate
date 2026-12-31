@@ -45,8 +45,9 @@ The native shell can:
 The phone app and narrow browser windows share four tabs. Use **Teammates**
 for conversations, **Projects** for shared work and **Tasks** for runs.
 **More** opens Connections, Observability, Usage and Settings. **Inbox**
-stays at the top for approvals. Wider browser windows show the full navigation
-on the left. **Instances** belongs to the mobile app only.
+stays at the top for approvals, including in landscape. Wider browser
+windows show the full navigation on the left. **Instances** belongs to
+the mobile app only.
 
 When **Inbox** says **Waiting for you**, tap it and select a request.
 Hecate brings the matching task action or coding agent permission into

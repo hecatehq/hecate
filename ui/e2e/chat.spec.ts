@@ -1464,8 +1464,22 @@ test.describe("phone in landscape", () => {
     });
     await openExistingChat(page);
     const message = page.getByRole("textbox", { name: "Message", exact: true });
+    const instances = page.getByRole("link", { name: "Switch Hecate instance" });
+    const header = page.getByRole("button", { name: "Open teammates sidebar" });
+    await expect(instances).toBeInViewport({ ratio: 1 });
+    // Keep instance navigation above the conversation and clear of the keyboard.
+    const bar = await instances.boundingBox();
+    const back = await header.boundingBox();
+    expect(bar!.height).toBeGreaterThanOrEqual(44);
+    expect(bar!.y + bar!.height).toBeLessThanOrEqual(back!.y + 1);
+    await expect(page.locator(".hecate-statusbar__brand")).toBeHidden();
     await message.fill("Keep editing");
     await expect(message).toBeFocused();
+    // In landscape, iOS can overlay the return link and clock just above the field.
+    const controls = page.getByRole("group", { name: "Hecate message controls" });
+    const row = await controls.boundingBox();
+    const composer = await message.boundingBox();
+    expect(composer!.y - row!.y - row!.height).toBeGreaterThanOrEqual(44);
     await page.evaluate(() => screen.orientation.dispatchEvent(new Event("change")));
     await expect(message).not.toBeFocused();
     await expect(message).toHaveValue("Keep editing");
@@ -1537,7 +1551,12 @@ test.describe("phone in landscape", () => {
       const button = await send.boundingBox();
       expect(field).not.toBeNull();
       expect(button).not.toBeNull();
-      expect(field!.height).toBeLessThanOrEqual(80);
+      // iOS landscape can leave less than 60 points between system controls.
+      expect(field!.height).toBeLessThanOrEqual(56);
+      const visibleLines = await message.evaluate(
+        (el) => el.clientHeight / Number.parseFloat(getComputedStyle(el).lineHeight),
+      );
+      expect(visibleLines).toBeCloseTo(2, 1);
       expect(button!.x).toBeGreaterThanOrEqual(field!.x + field!.width);
       expect(button!.y + button!.height).toBeLessThanOrEqual(field!.y + field!.height + 1);
       expect(button!.height).toBeGreaterThanOrEqual(44);

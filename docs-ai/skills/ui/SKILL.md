@@ -277,6 +277,8 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   combobox can hide that field from iOS accessibility.
   Test landscape touch layouts with the keyboard open. Leave room for
   conversation rows under the controls and keep Send beside long drafts.
+  Keep the phone status bar above the conversation. Check full-width text
+  against the iOS clock and the keyboard toolbar after rotating.
   Keep file previews and dictation controls reachable when expanded.
   Dismiss the native phone keyboard on device rotation only. Preserve the
   draft and let regular window resizes keep focus.
