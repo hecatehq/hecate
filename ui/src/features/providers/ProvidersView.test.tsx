@@ -518,13 +518,21 @@ describe("ProvidersView add provider modal", () => {
     );
   });
 
-  it("custom flow leaves the Name input editable", async () => {
+  it("selects the default custom provider name once so typing replaces it", async () => {
     openAddModal();
     const user = userEvent.setup();
     await user.click(screen.getAllByText("Add provider")[0]);
     await user.click(screen.getByText("Custom"));
-    const nameInput = screen.getByPlaceholderText("My Provider") as HTMLInputElement;
-    expect(nameInput.readOnly).toBe(false);
+    const name = screen.getByLabelText<HTMLInputElement>("Name");
+    expect(name).toHaveValue("Custom");
+    expect(name).toHaveFocus();
+    await user.keyboard("Demo");
+    expect(name).toHaveValue("Demo");
+    await user.click(screen.getByLabelText("Endpoint URL"));
+    name.focus();
+    expect(name.selectionStart).toBe(name.selectionEnd);
+    await user.keyboard(" Local");
+    expect(name).toHaveValue("Demo Local");
   });
 
   it("server error renders inline inside the modal", async () => {

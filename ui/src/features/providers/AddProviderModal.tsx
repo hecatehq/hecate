@@ -86,6 +86,14 @@ export function AddProviderModal({ open, initialTab = "local", onClose }: Props)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localProvidersAllowed, open, step, pickTab]);
 
+  // Replace the suggested name on first input. Preserve the caret on later edits.
+  useEffect(() => {
+    const name = nameInputRef.current;
+    if (open && step === "form" && !preset && name && name === document.activeElement) {
+      name.select();
+    }
+  }, [open, step, preset]);
+
   // Restore focus as the picker mounts, before the user can choose another control.
   useLayoutEffect(() => {
     if (open && step === "pick" && returnToCard.current) {
