@@ -170,6 +170,13 @@ the current instance list without another approval.
 
 ## iPhone run notifications
 
+In Hecate, open **Settings** and choose **Turn on notifications**.
+If access is blocked, tap **Open iPhone Settings**. If the main Settings
+screen opens, go to **Apps → Hecate → Notifications** and turn on
+**Allow Notifications**. On older iOS versions, search Settings for Hecate.
+Return to Hecate to check the status and finish turning notifications on.
+See [Apple’s notification settings guide](https://support.apple.com/en-us/120681).
+
 Run notifications are opt-in and iOS-only in this slice. The native bridge asks
 for alert, sound, and badge permission, obtains the APNs device token, and hands
 it directly to Rust. Rust posts the lowercase token, the signed build's APNs

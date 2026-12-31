@@ -559,6 +559,10 @@ impl MobileCloud {
             };
         }
 
+        self.ios_notification_status()
+    }
+
+    fn ios_notification_status(&self) -> MobileNotificationStatus {
         let signed_in_generation = self.inner.session.lock().ok().and_then(|session| {
             (session.phase == MobilePhase::SignedIn && session.token.is_some())
                 .then_some(session.generation)
@@ -588,6 +592,8 @@ impl MobileCloud {
             "Notifications are off on this iPhone. Sign in to finish Cloud cleanup."
         } else if signed_in_generation.is_none() {
             "Sign in before turning on run notifications."
+        } else if push.authorization == MobileNotificationAuthorization::Denied {
+            "In Settings, open Apps → Hecate → Notifications and turn on Allow Notifications. If you don’t see Apps, search for Hecate."
         } else if !push.requested_enabled {
             "Get an alert when a run needs approval or finishes."
         } else {
@@ -597,9 +603,6 @@ impl MobileCloud {
                 }
                 MobileNotificationAuthorization::NotDetermined => {
                     "Allow notifications to receive run updates."
-                }
-                MobileNotificationAuthorization::Denied => {
-                    "Notifications are blocked in iPhone Settings."
                 }
                 authorization if authorization.allows_notifications() => match push.registration {
                     MobileNotificationRegistration::Registered if enabled => {
@@ -3644,6 +3647,27 @@ mod tests {
     }
 
     #[test]
+    fn blocked_notifications_explain_the_settings_path_even_after_reopening() {
+        let cloud = MobileCloud::with_cloud_url(DEFAULT_CLOUD_URL).unwrap();
+        let (generation, _) = cloud.begin_sign_in().unwrap();
+        cloud.complete_authorization(generation, "test@example.invalid".to_string());
+        for requested in [true, false] {
+            {
+                let mut push = cloud.inner.notifications.lock().unwrap();
+                push.authorization = MobileNotificationAuthorization::Denied;
+                push.requested_enabled = requested;
+            }
+            let status = cloud.ios_notification_status();
+            assert!(!status.enabled);
+            assert_eq!(status.requested_enabled, requested);
+            assert!(status.message.contains("Apps → Hecate → Notifications"));
+            assert!(status.message.contains("Allow Notifications"));
+        }
+        cloud.clear_for_sign_out().unwrap();
+        assert!(cloud.ios_notification_status().message.contains("Sign in"));
+    }
+
+    #[test]
     fn notification_status_never_serializes_native_registration_material() {
         let cloud = MobileCloud::with_cloud_url(DEFAULT_CLOUD_URL).unwrap();
         let apns_token = "ab".repeat(32);
@@ -3657,7 +3681,7 @@ mod tests {
             push.environment = Some("sandbox".to_string());
             push.device_id = Some(device_id.to_string());
         }
-        let serialized = serde_json::to_string(&cloud.notification_status()).unwrap();
+        let serialized = serde_json::to_string(&cloud.ios_notification_status()).unwrap();
         assert!(!serialized.contains(&apns_token));
         assert!(!serialized.contains(device_id));
         assert!(!serialized.contains("device_token"));
@@ -3852,6 +3876,9 @@ mod tests {
         assert!(bridge.contains("kSecAttrAccessibleWhenUnlockedThisDeviceOnly"));
         assert!(bridge.contains("hecate_mobile_push_install_bridge"));
         assert!(bridge.contains("HecatePushRegisteredDeviceIdentifier"));
+        assert!(bridge.contains("UIApplicationOpenNotificationSettingsURLString"));
+        assert!(bridge.contains("UIApplicationOpenSettingsURLString"));
+        assert!(bridge.contains("@available(iOS 15.4, *)"));
         assert!(!bridge.contains("NSLog"));
         assert!(project.contains("UserNotifications.framework in Frameworks"));
         assert!(project.contains("com.apple.Push"));
