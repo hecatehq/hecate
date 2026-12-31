@@ -271,6 +271,15 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   named launches. **New conversation** and implicit first send use Hecate
   unless the operator has selected a coding agent.
   Keep a fresh phone on setup or the composer, with the sidebar accessible.
+  When opening a saved conversation from the phone list, focus the header
+  navigation so the keyboard stays closed until the user taps **Message**.
+  Keep command suggestions linked to the native textarea. A surrounding
+  combobox can hide that field from iOS accessibility.
+  Test landscape touch layouts with the keyboard open. Leave room for
+  conversation rows under the controls and keep Send beside long drafts.
+  Keep file previews and dictation controls reachable when expanded.
+  Dismiss the native phone keyboard on device rotation only. Preserve the
+  draft and let regular window resizes keep focus.
   Only add the selected local app. Do not select an unconfigured provider
   from runtime status on an empty draft. Use the guarded model catalog loader
   for **Refresh models** and reserve forced discovery for explicit requests.

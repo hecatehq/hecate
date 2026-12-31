@@ -686,6 +686,7 @@ function DraftAttachmentPreview({
       style={{
         position: "relative",
         width: previewable ? 88 : 188,
+        maxWidth: "100%",
         height: 70,
         border: "1px solid var(--border)",
         borderRadius: "var(--radius-sm)",
@@ -711,7 +712,7 @@ function DraftAttachmentPreview({
             display: "grid",
             alignContent: "center",
             gap: 3,
-            padding: "8px 34px 8px 9px",
+            padding: "8px var(--chat-file-remove-gap, 34px) 8px 9px",
             boxSizing: "border-box",
           }}
         >
@@ -728,6 +729,7 @@ function DraftAttachmentPreview({
       )}
       <button
         ref={removeButtonRef}
+        className="chat-composer-touch-action"
         type="button"
         aria-label={`Remove ${filename}`}
         title={`Remove ${filename}`}

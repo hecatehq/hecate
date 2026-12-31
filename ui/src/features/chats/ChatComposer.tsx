@@ -1547,14 +1547,8 @@ export function ChatComposer(props: ChatComposerProps) {
               }
             }}
           >
-            <div
-              role="combobox"
-              aria-controls={commandPickerVisible ? commandListboxID : undefined}
-              aria-expanded={commandPickerVisible}
-              aria-haspopup="listbox"
-              aria-label="Message command picker"
-              style={{ position: "relative" }}
-            >
+            {/* A combobox wrapper hides the nested textarea from iOS accessibility. */}
+            <div style={{ position: "relative" }}>
               {commandPickerVisible && (
                 <div
                   id={commandListboxID}
@@ -1665,6 +1659,7 @@ export function ChatComposer(props: ChatComposerProps) {
                 aria-label="Message"
                 autoComplete={teammate ? "off" : undefined}
                 spellCheck={teammate ? false : undefined}
+                aria-autocomplete="list"
                 aria-activedescendant={activeCommandOptionID}
                 aria-controls={commandPickerVisible ? commandListboxID : undefined}
                 aria-haspopup="listbox"

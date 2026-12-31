@@ -1279,7 +1279,7 @@ test("sidebar rename works for agent-chat sessions", async ({ page }) => {
   await expect(page.getByText("Release notes review").first()).toBeVisible();
 });
 
-async function openExistingChat(page: Page, existingChat = legacyChat()) {
+async function openSavedConversationList(page: Page, existingChat = legacyChat()) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockGatewayAPIs(page, {
     settingsConfig: MOCK_SETTINGS_CONFIG_WITH_PROVIDERS,
@@ -1287,6 +1287,10 @@ async function openExistingChat(page: Page, existingChat = legacyChat()) {
     existingChat,
   });
   await page.goto("/");
+}
+
+async function openExistingChat(page: Page, existingChat = legacyChat()) {
+  await openSavedConversationList(page, existingChat);
   await page.getByRole("link", { name: /Chat Existing Hecate chat/ }).click();
   await expect(page.getByRole("button", { name: "Chat settings" })).toBeVisible();
 }
@@ -1386,6 +1390,169 @@ test("removes desktop workspace launchers on phones and restores the preferred a
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(launcher).toHaveAccessibleName("Open workspace in Zed");
   await expect(chooser).toHaveAttribute("aria-expanded", "false");
+});
+
+test("opens a saved phone conversation for reading until the user taps Message", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openExistingChat(page);
+  const back = page.getByRole("button", { name: "Open teammates sidebar" });
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(back).toBeFocused();
+  await expect(message).not.toBeFocused();
+  await message.click();
+  await expect(message).toBeFocused();
+  await message.fill("Keep my draft");
+  await back.click();
+  await page.getByRole("link", { name: /Chat Existing Hecate chat/ }).click();
+  await expect(back).toBeFocused();
+  await expect(message).toHaveValue("Keep my draft");
+});
+
+for (const toPhone of [true, false]) {
+  test(`uses the current layout when a saved phone conversation finishes loading on ${toPhone ? "mobile" : "desktop"}`, async ({
+    page,
+  }) => {
+    const phone = { width: 375, height: 667 };
+    const desktop = { width: 1280, height: 720 };
+    await page.setViewportSize(toPhone ? desktop : phone);
+    await openSavedConversationList(page);
+    await page.route(
+      /\/chat\/sessions\/legacy-chat(?:\?.*)?$/,
+      async (route) => {
+        await page.setViewportSize(toPhone ? phone : desktop);
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    await page.getByRole("link", { name: /Chat Existing Hecate chat/ }).click();
+    await expect(page.getByRole("button", { name: "Chat settings" })).toBeVisible();
+    if (toPhone) {
+      await expect(page.getByRole("button", { name: "Open teammates sidebar" })).toBeFocused();
+    } else {
+      await expect(page.getByRole("complementary", { name: "Teammates" })).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
+    }
+  });
+}
+
+test.describe("phone in landscape", () => {
+  test.use({ hasTouch: true, viewport: { width: 667, height: 375 } });
+
+  test("leaves room to tap a saved conversation below the controls", async ({ page }) => {
+    // The iPhone 17 Pro left 262 points for Teammates between the system bars.
+    await page.setViewportSize({ width: 874, height: 300 });
+    await openSavedConversationList(page);
+    const sidebar = page.getByRole("complementary", { name: "Teammates" });
+    const saved = sidebar.getByRole("link", { name: /Chat Existing Hecate chat/ });
+    await expect(saved).toBeVisible();
+    const list = sidebar.locator(".entity-index-list");
+    expect(await list.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(88);
+    await saved.scrollIntoViewIfNeeded();
+    await expect(saved).toBeInViewport({ ratio: 0.9 });
+    await saved.tap();
+    await expect(page.getByRole("button", { name: "Open teammates sidebar" })).toBeFocused();
+  });
+
+  test("rotating the mobile app dismisses the keyboard without sending the draft", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Reflect.set(window, "__TAURI_INTERNALS__", {});
+      Object.defineProperty(navigator, "userAgent", { value: "HecateMobile" });
+    });
+    await openExistingChat(page);
+    const message = page.getByRole("textbox", { name: "Message", exact: true });
+    await message.fill("Keep editing");
+    await expect(message).toBeFocused();
+    await page.evaluate(() => screen.orientation.dispatchEvent(new Event("change")));
+    await expect(message).not.toBeFocused();
+    await expect(message).toHaveValue("Keep editing");
+    await message.tap();
+    await expect(message).toBeFocused();
+  });
+
+  test("keeps all four attached files, dictation and Send reachable", async ({ page }) => {
+    await openPersonalDraft(page);
+    const composer = page.getByRole("group", { name: "Message composer" });
+    const message = composer.getByRole("textbox", { name: "Message", exact: true });
+    const send = composer.getByRole("button", { name: "Send message" });
+    const draft = "Use these notes\n".repeat(12);
+    await message.fill(draft);
+    const files = [1, 2, 3, 4].map((n) => ({
+      name: `notes-${n}.txt`,
+      mimeType: "text/plain",
+      buffer: Buffer.from("sample"),
+    }));
+    await page.getByLabel("Choose files").setInputFiles(files);
+    const remove = composer.getByRole("button", { name: /^Remove notes-/ });
+    await expect(remove).toHaveCount(4);
+    await expect(remove.first()).toBeInViewport({ ratio: 1 });
+    expect((await remove.first().boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    await expect(composer).toBeInViewport({ ratio: 0.98 });
+    await expect(send).toBeInViewport({ ratio: 1 });
+    const options = composer.getByRole("button", { name: "Dictation options" });
+    await options.tap();
+    const route = composer.getByRole("combobox", { name: "Dictation route" });
+    for (const viewport of [
+      { width: 667, height: 375 },
+      { width: 375, height: 667 },
+      { width: 320, height: 568 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await expect(composer).toBeInViewport({ ratio: 0.98 });
+      for (const control of [route, send, message, remove.first(), remove.last()]) {
+        await control.scrollIntoViewIfNeeded();
+        await expect(control).toBeInViewport({ ratio: 0.95 });
+      }
+      await send.tap({ trial: true });
+      await expect(message).toHaveValue(draft);
+    }
+    await page.setViewportSize({ width: 667, height: 375 });
+    for (let count = 4; count > 0; count--) {
+      await remove.last().tap();
+      await expect(remove).toHaveCount(count - 1);
+    }
+    await options.tap();
+    await expect(send).toBeInViewport();
+  });
+
+  test("keeps Send alongside a multiline draft and scrolls long messages", async ({ page }) => {
+    await openExistingChat(page);
+    const composer = page.getByRole("group", { name: "Message composer" });
+    const message = composer.getByRole("textbox", { name: "Message", exact: true });
+    const send = composer.getByRole("button", { name: "Send message" });
+    await message.tap();
+    await message.fill("First line");
+    await message.press("Enter");
+    await message.pressSequentially("Second line");
+    await expect(message).toHaveValue("First line\nSecond line");
+    await expect(send).toBeEnabled();
+    const longDraft = "A longer draft that can scroll.\n".repeat(12);
+    for (const width of [667, 874]) {
+      await page.setViewportSize({ width, height: 375 });
+      await message.fill(longDraft);
+      const field = await message.boundingBox();
+      const button = await send.boundingBox();
+      expect(field).not.toBeNull();
+      expect(button).not.toBeNull();
+      expect(field!.height).toBeLessThanOrEqual(80);
+      expect(button!.x).toBeGreaterThanOrEqual(field!.x + field!.width);
+      expect(button!.y + button!.height).toBeLessThanOrEqual(field!.y + field!.height + 1);
+      expect(button!.height).toBeGreaterThanOrEqual(44);
+      expect(await message.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+      expect(await composer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(message).toHaveValue(longDraft);
+    // On the SE, the keyboard and tab bar leave about 215 points above Send.
+    const portrait = await message.boundingBox();
+    expect(portrait).not.toBeNull();
+    expect(portrait!.height).toBeLessThanOrEqual(180);
+    await expect(message).toHaveCSS("overflow-y", "auto");
+    await expect(send).toBeInViewport();
+  });
 });
 
 test("uses a full-width replacement panel and phone-sized chat controls", async ({ page }) => {

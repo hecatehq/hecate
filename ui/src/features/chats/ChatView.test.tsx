@@ -6999,11 +6999,11 @@ describe("ChatView input", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const textarea = screen.getByRole("textbox", { name: "Message" });
-    const picker = screen.getByRole("combobox", { name: "Message command picker" });
     const commands = screen.getByRole("listbox", { name: "Message commands" });
-    expect(picker).toHaveAttribute("aria-expanded", "true");
+    expect(textarea.closest('[role="combobox"]')).toBeNull();
+    expect(textarea).toHaveAttribute("aria-autocomplete", "list");
+    expect(textarea).toHaveAttribute("aria-haspopup", "listbox");
     expect(textarea).toHaveAttribute("aria-controls", commands.id);
-    expect(picker).toHaveAttribute("aria-controls", commands.id);
     expect(within(commands).getByRole("option", { name: "Insert /web command" })).toHaveTextContent(
       "/web",
     );
@@ -7198,13 +7198,13 @@ describe("ChatView input", () => {
     render(withRuntimeConsole(<ChatView />, { state, actions }));
 
     const textarea = screen.getByRole("textbox", { name: "Message" });
-    const picker = screen.getByRole("combobox", { name: "Message command picker" });
     expect(screen.getByRole("listbox", { name: "Message commands" })).toBeTruthy();
 
     fireEvent.keyDown(textarea, { key: "Escape" });
 
     expect(screen.queryByRole("listbox", { name: "Message commands" })).toBeNull();
-    expect(picker).toHaveAttribute("aria-expanded", "false");
+    expect(textarea).not.toHaveAttribute("aria-controls");
+    expect(textarea).not.toHaveAttribute("aria-activedescendant");
   });
 
   it("selects external-agent slash commands with Enter without sending", () => {

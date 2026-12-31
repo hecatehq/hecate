@@ -263,7 +263,10 @@ export function ProjectScopePanel({
       <div aria-atomic="true" aria-live="polite" role="status" style={visuallyHiddenStatusStyle}>
         <span key={catalogRetryAnnouncement.key}>{catalogRetryAnnouncement.message}</span>
       </div>
-      <div style={{ padding: "8px 8px 6px", borderBottom: "1px solid var(--border)" }}>
+      <div
+        className="project-scope-panel"
+        style={{ padding: "8px 8px 6px", borderBottom: "1px solid var(--border)" }}
+      >
         <SidebarSectionHeader
           actionLabel="Add project"
           expanded={projectsExpanded}

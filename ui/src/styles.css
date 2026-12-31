@@ -1108,6 +1108,7 @@ textarea {
 
 .chat-composer-attachments {
   flex: 1 1 220px;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 
@@ -1262,6 +1263,10 @@ textarea {
     font-size: 16px !important;
   }
 
+  .chat-composer-attachments {
+    --chat-file-remove-gap: 54px;
+  }
+
   .chat-right-panel button,
   .chat-right-panel select,
   .chat-right-panel textarea,
@@ -1407,13 +1412,72 @@ textarea {
 }
 
 @media (max-width: 520px) {
+  .chat-composer-message {
+    max-height: 25vh;
+    overflow-y: auto !important;
+  }
+}
+
+@media (min-width: 521px) and (max-width: 960px) and (max-height: 520px) and (hover: none) and (pointer: coarse) {
+  /* Stacking projects and controls can leave no height for the conversation list. */
+  .chat-view--sidebar-open > .chat-sidebar {
+    display: grid !important;
+    grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
+    grid-template-rows: fit-content(45%) minmax(0, 1fr);
+  }
+
+  .chat-sidebar > .project-scope-panel {
+    grid-area: 1 / 1 / -1 / 2;
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+  }
+
+  .chat-sidebar > .entity-index-header {
+    max-height: none !important;
+  }
+
+  /* The software keyboard can leave room for only one row. */
+  .chat-composer-surface {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(48%);
+    align-items: center;
+  }
+
+  .chat-composer-message {
+    display: block;
+    max-height: 4.5em;
+    overflow-y: auto !important;
+  }
+
+  .chat-composer-actions {
+    padding-block: 4px;
+  }
+
+  .chat-composer-actions .chat-composer-attachments[data-has-attachments] {
+    flex: 1 1 100px;
+  }
+}
+
+@media (max-width: 520px),
+  (max-width: 960px) and (max-height: 520px) and (hover: none) and (pointer: coarse) {
   .chat-composer {
     padding: 8px !important;
+  }
+
+  .chat-composer-actions {
+    /* Scroll expanded actions independently so suggestions can open above the field. */
+    max-height: clamp(96px, 28vh, 240px);
+    overflow-y: auto;
   }
 
   .chat-composer-attachments {
     flex: 1 1 auto;
     max-width: 100%;
+  }
+
+  .chat-composer-attachments[data-has-attachments] {
+    max-height: clamp(84px, 20vh, 156px);
+    overflow-y: auto;
   }
 
   .chat-composer-attachments[data-has-attachments="true"],
