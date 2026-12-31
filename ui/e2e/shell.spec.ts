@@ -194,25 +194,19 @@ test.describe("coarse-pointer landscape shell", () => {
     expect(chatsButtonBox!.height).toBeGreaterThanOrEqual(44);
     await expect(chatsButton).toHaveCSS("touch-action", "manipulation");
 
-    const safeAreaPaddingRule = await page.evaluate(() => {
-      for (const sheet of Array.from(document.styleSheets)) {
-        for (const rule of Array.from(sheet.cssRules)) {
-          if (!(rule instanceof CSSMediaRule) || !rule.conditionText.includes("pointer: coarse")) {
-            continue;
-          }
-          for (const nestedRule of Array.from(rule.cssRules)) {
-            if (
-              nestedRule instanceof CSSStyleRule &&
-              nestedRule.selectorText === ".hecate-workarea"
-            ) {
-              return nestedRule.style.paddingTop;
-            }
-          }
-        }
-      }
-      return "";
+    const protocol = await page.context().newCDPSession(page);
+    await protocol.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { top: 24, bottom: 16 },
     });
-    expect(safeAreaPaddingRule).toContain("safe-area-inset-top");
+    const statusbar = page.locator(".hecate-statusbar");
+    const workarea = page.locator(".hecate-workarea");
+    await expect(statusbar).toHaveCSS("padding-top", "24px");
+    await expect(workarea).toHaveCSS("padding-top", "0px");
+    await expect(workarea).toHaveCSS("padding-bottom", "16px");
+    const bar = await statusbar.boundingBox();
+    const area = await workarea.boundingBox();
+    expect(bar!.y + bar!.height).toBeLessThanOrEqual(area!.y + 1);
+    await protocol.detach();
 
     const renameButton = page.getByRole("button", { name: "Rename chat Codex chat" });
     await expect(renameButton).toBeVisible();

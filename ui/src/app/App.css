@@ -640,7 +640,46 @@ html[data-tauri-os="macos"] .hecate-shell {
     min-height: 44px;
     min-width: 44px;
   }
+}
 
+@media (min-width: 641px) and (hover: none) and (pointer: coarse) {
+  .hecate-workarea {
+    grid-template-columns: calc(48px + env(safe-area-inset-left, 0px)) minmax(0, 1fr);
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .hecate-activitybar {
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-left: env(safe-area-inset-left, 0px);
+    scrollbar-width: none;
+  }
+
+  .hecate-activitybtn {
+    flex: 0 0 44px;
+    height: 44px;
+    min-width: 44px;
+    width: 44px;
+    touch-action: manipulation;
+  }
+
+  .hecate-activitybar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hecate-content {
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  .hecate-statusbar {
+    min-height: calc(22px + env(safe-area-inset-bottom, 0px));
+    padding: 0 max(10px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px)
+      max(10px, env(safe-area-inset-left, 0px));
+  }
+}
+
+@media (max-width: 640px),
+  (max-width: 960px) and (max-height: 520px) and (hover: none) and (pointer: coarse) {
   .hecate-statusbar {
     order: -1;
     background: var(--bg1);
@@ -703,39 +742,21 @@ html[data-tauri-os="macos"] .hecate-shell {
   }
 }
 
-@media (min-width: 641px) and (hover: none) and (pointer: coarse) {
+@media (min-width: 641px) and (max-width: 960px) and (max-height: 520px) and (hover: none) and (pointer: coarse) {
   .hecate-workarea {
-    grid-template-columns: calc(48px + env(safe-area-inset-left, 0px)) minmax(0, 1fr);
-    padding-top: env(safe-area-inset-top, 0px);
+    padding-top: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
-  .hecate-activitybar {
-    overflow-x: hidden;
-    overflow-y: auto;
-    padding-left: env(safe-area-inset-left, 0px);
-    scrollbar-width: none;
+  /* On phones the keyboard replaces the home indicator while writing. */
+  .hecate-workarea:has(.chat-composer-message:focus):has(~ .hecate-statusbar[data-mobile-runtime]) {
+    padding-bottom: 0;
   }
 
-  .hecate-activitybtn {
-    flex: 0 0 44px;
-    height: 44px;
-    min-width: 44px;
-    width: 44px;
-    touch-action: manipulation;
-  }
-
-  .hecate-activitybar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .hecate-content {
-    padding-right: env(safe-area-inset-right, 0px);
-  }
-
-  .hecate-statusbar {
-    min-height: calc(22px + env(safe-area-inset-bottom, 0px));
-    padding: 0 max(10px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px)
-      max(10px, env(safe-area-inset-left, 0px));
+  /* Leave the iOS clock and return link clear of the row of model controls. */
+  .hecate-workarea:has(~ .hecate-statusbar[data-mobile-runtime])
+    .chat-composer-surface:has(.chat-composer-message:focus) {
+    margin-top: 52px !important;
   }
 }
 
