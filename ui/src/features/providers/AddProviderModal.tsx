@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   useEnsureProviderPresetsLoaded,
   useProvidersAndModels,
@@ -61,11 +61,12 @@ export function AddProviderModal({ open, initialTab = "local", onClose }: Props)
   const nameInputRef = useRef<HTMLInputElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
   const apiKeyInputRef = useRef<HTMLInputElement>(null);
+  const returnToCard = useRef<string | null>(null);
   const localDiscoveryRequestRef = useRef(0);
 
   useEffect(() => {
     localDiscoveryRequestRef.current++;
-    if (!open) return;
+    // Drop the previous fields on close so they never remount when reopening.
     const nextTab = localProvidersAllowed ? initialTab : "cloud";
     setStep("pick");
     setPickTab(nextTab);
@@ -85,19 +86,13 @@ export function AddProviderModal({ open, initialTab = "local", onClose }: Props)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localProvidersAllowed, open, step, pickTab]);
 
-  useEffect(() => {
-    if (!open || step !== "form") return;
-    const target =
-      preset === null
-        ? nameInputRef.current
-        : form.kind === "local" || preset.id === "alibaba"
-          ? urlInputRef.current
-          : apiKeyInputRef.current;
-    requestAnimationFrame(() => target?.focus());
-    // Focus only when the operator enters the form; per-keystroke form updates
-    // must not steal focus back to the preset's first editable field.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, step, preset?.id]);
+  // Restore focus as the picker mounts, before the user can choose another control.
+  useLayoutEffect(() => {
+    if (open && step === "pick" && returnToCard.current) {
+      document.getElementById(returnToCard.current)?.focus();
+    }
+    returnToCard.current = null;
+  }, [open, step]);
 
   if (!open) return null;
 
@@ -373,11 +368,9 @@ export function AddProviderModal({ open, initialTab = "local", onClose }: Props)
           type="button"
           className="btn btn-ghost btn-sm"
           onClick={() => {
+            returnToCard.current = `${fieldIDPrefix}-pick-${preset?.id ?? "custom"}`;
             setStep("pick");
             setError("");
-            requestAnimationFrame(() =>
-              document.getElementById(`${fieldIDPrefix}-pick-${preset?.id ?? "custom"}`)?.focus(),
-            );
           }}
           disabled={loading}
           style={{
@@ -601,9 +594,17 @@ export function AddProviderModal({ open, initialTab = "local", onClose }: Props)
     );
   }
 
+  const firstInput =
+    preset === null
+      ? nameInputRef
+      : form.kind === "local" || preset.id === "alibaba"
+        ? urlInputRef
+        : apiKeyInputRef;
+
   return (
     <Modal
       title={step === "pick" ? "Add provider" : preset ? preset.name : "Custom provider"}
+      initialFocusRef={step === "form" ? firstInput : undefined}
       onClose={close}
       footer={null}
       width={680}

@@ -435,10 +435,59 @@ describe("ProvidersView add provider modal", () => {
 
     const apiKeyInput = screen.getByLabelText(/^API Key/i) as HTMLInputElement;
 
+    expect(apiKeyInput).toHaveFocus();
     expect(apiKeyInput.name).toBe("hecate-provider-api-key");
     expect(apiKeyInput.autocomplete).toBe("new-password");
     expect(apiKeyInput).toHaveAttribute("data-1p-ignore", "true");
     expect(apiKeyInput).toHaveAttribute("data-lpignore", "true");
+  });
+
+  it("reopens the picker without focusing the previous provider form", async () => {
+    openAddModal();
+    const user = userEvent.setup();
+    const add = screen.getAllByText("Add provider")[0];
+    await user.click(add);
+    await user.click(screen.getByText("Cloud"));
+    await user.click(screen.getByText("Anthropic"));
+    await user.type(screen.getByLabelText(/^API Key/i), "sample");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const focusedInputs: string[] = [];
+    function recordFocus(event: FocusEvent) {
+      if (event.target instanceof HTMLInputElement) focusedInputs.push(event.target.type);
+    }
+    document.addEventListener("focusin", recordFocus);
+    try {
+      await user.click(add);
+      expect(screen.getByText("Custom")).toBeVisible();
+      expect(focusedInputs).toEqual([]);
+    } finally {
+      document.removeEventListener("focusin", recordFocus);
+    }
+  });
+
+  it("keeps a custom endpoint in its own field when typing before the next frame", async () => {
+    openAddModal();
+    const user = userEvent.setup();
+    await user.click(screen.getAllByText("Add provider")[0]);
+    const frames: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => frames.push(callback);
+    await user.click(screen.getByText("Custom"));
+    const name = screen.getByLabelText("Name");
+    const url = screen.getByLabelText("Endpoint URL");
+    await user.clear(name);
+    await user.type(name, "My Local");
+    await user.click(url);
+    for (const frame of frames.splice(0)) frame(0);
+    await user.keyboard("http://127.0.0.1:9000/v1");
+
+    expect(name).toHaveValue("My Local");
+    expect(url).toHaveValue("http://127.0.0.1:9000/v1");
+    expect(url).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "All providers" }));
+    expect(screen.getByText("Custom").closest("button")).toHaveFocus();
   });
 
   it("requires a key for a custom cloud endpoint and resets it when switching to local", async () => {
@@ -448,6 +497,7 @@ describe("ProvidersView add provider modal", () => {
     const dialog = within(screen.getByRole("dialog"));
     await user.click(dialog.getByRole("button", { name: "Cloud" }));
     await user.click(dialog.getByText("Custom"));
+    expect(dialog.getByLabelText("Name")).toHaveFocus();
     fireEvent.change(dialog.getByLabelText("Endpoint URL"), {
       target: { value: "https://api.example/v1" },
     });
@@ -1568,16 +1618,7 @@ describe("ProvidersView table renders", () => {
     expect(screen.getByText(/Add a custom name/)).toBeTruthy();
     expect(screen.getAllByText("Add provider").pop()).toBeDisabled();
 
-    // The form's mount-time effect in `AddProviderModal` schedules
-    // `requestAnimationFrame(() => target?.focus())` to move focus to
-    // the URL input. Under full-suite parallel load that rAF can fire
-    // mid-`user.type` and redirect some keystrokes away from the
-    // custom-name field, leaving form.custom_name shorter than "Dev"
-    // — the duplicate check still matches and the warning persists.
-    // Awaiting one rAF tick proves the effect has already run, so the
-    // upcoming typing reaches the right input.
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-
+    expect(screen.getByLabelText("Endpoint URL")).toHaveFocus();
     await user.type(screen.getByPlaceholderText(/Prod, Dev, Staging/i), "Dev");
 
     expect(screen.queryByText(/llama\.cpp is already configured/)).toBeNull();
@@ -1741,10 +1782,6 @@ describe("ProvidersView table renders", () => {
   });
 
   it("does not steal focus back to Endpoint URL after typing in Custom name", async () => {
-    window.requestAnimationFrame = (callback) => {
-      callback(0);
-      return 0;
-    };
     const state = createRuntimeConsoleFixture({
       session: localSession,
       providerPresets: presets,
