@@ -454,6 +454,13 @@ it from a PR branch when a reviewer needs a pre-merge bundle to test-launch.
 `tauri-mobile-build.yml` is the equivalent mobile workflow and preserves the
 iOS app in a `ditto` archive so its executable modes survive artifact download.
 
+For `just tauri-ios-build-debug`, check the [mobile prerequisites](../../../docs/operator/mobile-app.md#build-prerequisites).
+The Tauri CLI checks for the simulator runtime matching the active SDK.
+With Xcode 27, install `rustup component add llvm-tools` before compiling
+the Swift plugins. The pinned `swift-rs` looks for `llvm-objcopy` in the
+active Rust toolchain. A missing tool can leave the plugins' entry points
+local to their archives and cause undefined symbols at link time.
+
 **Release-run behaviour:** `concurrency: cancel-in-progress: false` — a
 half-cancelled release is worse than waiting. Release ref validation runs first,
 then the unsigned mobile matrix. `goreleaser` cannot publish until both mobile
