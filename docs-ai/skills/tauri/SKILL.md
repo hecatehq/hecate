@@ -230,6 +230,11 @@ The `externalBin: ["binaries/hecate"]` entry in `tauri.conf.json` tells Tauri's 
   the read. Do not automatically replay runtime starts, host registration, or one-time
   browser-session exchanges. Mobile notification status may inspect local OS
   state during cooldown, but must defer background Cloud reconciliation.
+- When notification permission is denied, keep the iPhone Settings action
+  explicit. Use the notification settings URL on iOS 15.4 and later, with
+  the app settings URL on older versions. Keep the manual path visible
+  because Settings can open at its root. Opening Settings never grants
+  permission or opts the user in.
 - Turning Remote access off cancels the relay and disables reconnect without
   signing the account out. Signing out revokes the registered host and app
   session where possible, removes both keychain entries, and clears local Cloud

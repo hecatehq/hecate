@@ -363,7 +363,11 @@ void HecatePushRegister(void) {
 
 void HecatePushOpenSettings(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        NSURL *settingsURL = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
+        NSString *destination = UIApplicationOpenSettingsURLString;
+        if (@available(iOS 15.4, *)) {
+            destination = UIApplicationOpenNotificationSettingsURLString;
+        }
+        NSURL *settingsURL = [NSURL URLWithString:destination];
         if (settingsURL != nil) {
             [UIApplication.sharedApplication openURL:settingsURL options:@{} completionHandler:nil];
         }
