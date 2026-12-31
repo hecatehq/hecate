@@ -7,6 +7,18 @@ const pbxProject = await Bun.file(
 ).text();
 
 describe("iOS packaging", () => {
+  it("installs the LLVM tools needed by the Swift plugins before the simulator build", async () => {
+    const file = new URL("../../.github/workflows/_tauri-mobile-shared.yml", import.meta.url);
+    const { steps } = Bun.YAML.parse(await Bun.file(file).text()).jobs.ios;
+    const build = steps.findIndex((step) => step.run === "just tauri-ios-build-debug");
+    expect(build).toBeGreaterThan(0);
+    const rust = steps
+      .slice(0, build)
+      .find((step) => step.uses?.startsWith("dtolnay/rust-toolchain@"));
+    expect(rust?.with?.targets).toContain("aarch64-apple-ios-sim");
+    expect((rust?.with?.components ?? "").split(/[\s,]+/)).toContain("llvm-tools");
+  });
+
   it("links the Rust archive without copying it into the app bundle", () => {
     expect(projectSpec).toMatch(
       /- path: Externals[\s\S]*?excludes:\s*\n\s*- "\*\*\/\*\.a"/,

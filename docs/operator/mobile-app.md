@@ -207,9 +207,10 @@ links are intentionally not part of this version.
 Install the normal Tauri/Rust dependencies, Node.js 20 or newer for the
 checked-in Xcode and Gradle build hooks, plus the mobile toolchains:
 
-- iOS: full Xcode, an installed iOS Simulator runtime, CocoaPods, XcodeGen,
-  `libimobiledevice`, and Rust targets `aarch64-apple-ios` and
-  `aarch64-apple-ios-sim`;
+- iOS: full Xcode, an iOS Simulator runtime matching the selected SDK,
+  CocoaPods, XcodeGen, `libimobiledevice`, and Rust targets
+  `aarch64-apple-ios` and `aarch64-apple-ios-sim`. With Xcode 27, install
+  Rust's LLVM tools before building so Swift plugins link correctly.
 - Android: Android SDK Platform 36, Build Tools 35/36, NDK
   `29.0.14206865`, the four Android Rust targets, and Java 21. Java 26 is too
   new for the generated Gradle 8 build.
@@ -219,6 +220,16 @@ The generated Xcode and Gradle projects are checked in under
 `tauri ios init` or `tauri android init` casually: regeneration overwrites
 project-level fixes, including the explicit repository-local Tauri CLI paths
 used by Xcode and Gradle.
+
+Compare the SDK version with the installed runtimes. If the matching
+runtime is missing, install it in Xcode → Settings → Components.
+An older runtime can still run the app after the build.
+
+```bash
+xcrun --sdk iphonesimulator --show-sdk-version
+xcrun simctl list runtimes
+rustup component add llvm-tools
+```
 
 Build the unsigned iOS Simulator app:
 
