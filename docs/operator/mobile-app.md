@@ -85,6 +85,11 @@ Open **Teammates** and choose what powers Hecate on the connected instance.
 **Back to teammates** returns to the list. Tap a name to resume work.
 Use **…** for that teammate’s profile, conversation history and **New
 conversation**. Search finds both teammates and conversations in this scope.
+On a phone, open a saved conversation to read the latest replies. Tap
+**Message** when you want to bring up the keyboard and reply.
+Press Return for a new line and tap **Send** to send the message.
+In the mobile app, turning the phone closes the keyboard and keeps your
+draft. Tap **Message** again to continue writing.
 
 - **Coding agent** uses an app installed on the selected Mac or hosted runtime.
   It uses its own credentials and needs no separate model provider. Review the

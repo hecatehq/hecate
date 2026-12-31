@@ -1282,6 +1282,18 @@ function ChatWorkspace({
     }
   }, [composerShellVisible, phoneMasterDetailLayout, sidebarOpen]);
 
+  useEffect(() => {
+    if (!phoneMasterDetailLayout || !isMobileTauriRuntime()) return;
+    // WebKit can leave the keyboard over the composer after a rotation.
+    // Listen for the physical turn, not viewport resizes as the user types.
+    const orientation = window.screen.orientation;
+    const target = orientation ?? window;
+    const event = orientation ? "change" : "orientationchange";
+    const dismissKeyboard = () => textareaRef.current?.blur();
+    target.addEventListener(event, dismissKeyboard);
+    return () => target.removeEventListener(event, dismissKeyboard);
+  }, [phoneMasterDetailLayout]);
+
   useLayoutEffect(() => {
     if (rightPanelOpen && phoneMasterDetailLayout && !sidebarOpen) {
       if (!rightPanelReturnFocusRef.current) {
@@ -1786,7 +1798,15 @@ function ChatWorkspace({
             else onSelectChat?.(sessionID);
             setApprovalModal(null);
             setDraftChatStarted(!sessionID);
-            if (phoneMasterDetailLayout && sessionID) closeChatSidebar(false);
+            // The layout can change while the session loads. On a phone,
+            // focus the header so the keyboard stays closed while reading.
+            const phone =
+              window.matchMedia?.(PHONE_MASTER_DETAIL_QUERY)?.matches ?? phoneMasterDetailLayout;
+            if (phone && sessionID) {
+              sidebarReturnFocusRef.current = null;
+              closeChatSidebar(true);
+              return true;
+            }
             focusComposerWhenReady();
             textareaRef.current?.focus();
             return true;
