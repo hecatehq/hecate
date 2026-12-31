@@ -1480,6 +1480,17 @@ test.describe("phone in landscape", () => {
     const row = await controls.boundingBox();
     const composer = await message.boundingBox();
     expect(composer!.y - row!.y - row!.height).toBeGreaterThanOrEqual(44);
+    // Some mobile WebViews shrink the layout viewport for the keyboard.
+    for (const width of [740, 640]) {
+      await page.setViewportSize({ width, height: 178 });
+      await expect(message).toBeFocused();
+      await expect(message).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("button", { name: "Send message" })).toBeInViewport({ ratio: 1 });
+      await instances.scrollIntoViewIfNeeded();
+      await expect(instances).toBeInViewport({ ratio: 1 });
+      await page.setViewportSize({ width, height: 375 });
+      await expect(message).toBeInViewport({ ratio: 1 });
+    }
     await page.evaluate(() => screen.orientation.dispatchEvent(new Event("change")));
     await expect(message).not.toBeFocused();
     await expect(message).toHaveValue("Keep editing");
