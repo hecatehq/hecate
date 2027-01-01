@@ -36,6 +36,10 @@ ui-test: _ui-deps
 ui-test-e2e: _ui-deps
 	cd ui && bun run test:e2e
 
+# Test the embedded UI against fresh Hecate runtimes with a scripted local model.
+ui-test-journeys: build
+	cd ui && bun run test:journeys
+
 # The full gate reaches UI tests after race and Docker work. Cap its adaptive
 # worker counts and allow a modest local timing budget so host-wide pressure
 # cannot turn unchanged assertions into timeouts; direct runs and CI retain

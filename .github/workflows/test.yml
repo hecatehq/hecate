@@ -345,7 +345,8 @@ jobs:
     # embeds the built UI via //go:embed — a typescript-only change must
     # produce a rebuilt binary so any embed regression is caught here.
     if: needs.changes.outputs.go == 'true' || needs.changes.outputs.typescript == 'true' || needs.changes.outputs.workflow == 'true'
-    runs-on: ubuntu-latest
+    # This binary also runs on the Playwright runner below.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
 
@@ -558,12 +559,13 @@ jobs:
 
   typescript-e2e:
     name: TypeScript E2E tests
-    # Gate on the main TypeScript job so we don't burn ~2 minutes of
-    # Playwright browser-install + e2e on a build that already failed
-    # typecheck / unit tests. `changes` is in `needs` for the same
-    # filter we use everywhere else; the `if` matches the unit job.
-    needs: [changes, typescript]
-    if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.workflow == 'true'
+    # Go-only changes still exercise the embedded app. The status function
+    # prevents a skipped TypeScript job from skipping that coverage.
+    needs: [build-hecate, typescript]
+    if: >-
+      !cancelled() &&
+      needs.build-hecate.result == 'success' &&
+      (needs.typescript.result == 'success' || needs.typescript.result == 'skipped')
     # Playwright 1.59 does not publish Chromium for Ubuntu 26.04. Keep this
     # explicit until the UI Playwright dependency supports the newer runner.
     runs-on: ubuntu-24.04
@@ -600,7 +602,19 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: bunx playwright install chromium
 
+      - name: Download the embedded app
+        uses: actions/download-artifact@v8
+        with:
+          name: hecate-binary
+          path: ${{ github.workspace }}
+
+      - name: Teammate and project journeys
+        run: |
+          chmod +x ../hecate
+          bun run test:journeys
+
       - name: E2E tests
+        if: needs.typescript.result == 'success'
         run: bun run test:e2e
 
   tauri-mobile:
