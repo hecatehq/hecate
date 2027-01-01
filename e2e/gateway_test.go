@@ -129,6 +129,11 @@ func moduleRootDir() string {
 // URL once /healthz responds 200.  The process is killed when the test ends.
 func gatewayServer(t *testing.T, extraEnv ...string) string {
 	t.Helper()
+	return gatewayServerWithEnv(t, os.Environ(), extraEnv...)
+}
+
+func gatewayServerWithEnv(t *testing.T, parentEnv []string, extraEnv ...string) string {
+	t.Helper()
 
 	bin := hecateBinary(t)
 	var lastErr error
@@ -142,7 +147,7 @@ func gatewayServer(t *testing.T, extraEnv ...string) string {
 		// filesystem and gets cleaned up automatically. HECATE_DATA_DIR alone
 		// does not imply the sqlite path.
 		dataDir := t.TempDir()
-		env := append(os.Environ(),
+		env := append(parentEnv,
 			"HECATE_ADDRESS="+addr,
 			"HECATE_DATA_DIR="+dataDir,
 			"HECATE_SQLITE_PATH="+filepath.Join(dataDir, "hecate.db"),
