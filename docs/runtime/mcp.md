@@ -11,6 +11,7 @@ Both sides speak [MCP spec](https://modelcontextprotocol.io/) `2025-11-25`.
 
 - [Hecate as MCP server](#hecate-as-mcp-server) — expose Hecate to Claude Desktop / Grok Build / Zed
   - [Read-only bot guide](#read-only-bot-guide)
+  - [Project worker](#project-worker)
   - [Operator tools](#operator-tools)
   - [Resources](#resources)
   - [Prompts](#prompts)
@@ -115,6 +116,45 @@ configuration and remote services. The tool restriction applies only to
 this stdio connection. A local host with access to the token can still call
 the runtime directly. This command does not create a remote connector or
 a per-bot credential.
+
+### Project worker
+
+Run a dedicated local stdio process to take one external assignment at a
+time. Use the same loopback `HECATE_BASE_URL` and optional
+`HECATE_RUNTIME_TOKEN` as the gateway. The host starts the process and keeps
+these settings private.
+
+```sh
+hecate mcp worker --project proj_example --worker reviewer_1
+```
+
+This command requires embedded Cairnline assignment authority. The bot
+command remains read-only. The worker bridge sends each request through the
+local project mutation gate. It never opens the embedded SQLite file.
+Use distinct stable worker IDs and grant clients access only to their own
+stdio connection. Worker IDs and claim IDs do not authenticate a principal.
+A client with the gateway token, local host access or unrestricted process
+execution may have broader authority.
+
+1. Call `assignments.claim_next` with `{}` or compatibility filters. An empty
+   `structuredContent.items` means no work is available. Save the single
+   result's `id` and `claim.id` as `assignment_id` and `claim_id`.
+2. Read `assignments.context` with those two IDs. Use `assignments.renew_claim`
+   before expiry, or `assignments.release` if the work cannot start.
+3. Send both IDs and `status: "running"` to `assignments.update_status`.
+   The pre-start lease ends and the generation continues to fence writes.
+4. Send both IDs, `work_item_id`, `title` and `body` to `evidence.record`.
+   The gateway records worker evidence as `agent_reported`. Use
+   `awaiting_review` for a review pause and `assignments.complete` for
+   the final outcome.
+5. The operator checks evidence and closes the work item separately.
+   A stale worker must stop on conflict. Never automatically recover a claim
+   or retry a lost reservation by launching another execution.
+
+The restricted catalog also offers `assignments.next`, `assignments.claim`
+and `assignments.prepare`. Omit `project_id` and `claimed_by`. The host fixes
+both outside tool arguments. No general resource reader, destructive tools,
+project mutations, approvals or memory decisions are exposed to the worker.
 
 ### Operator tools
 
@@ -395,6 +435,12 @@ sandboxed iframe. The chat host injects a restrictive CSP from
 and sends the captured tool arguments plus `CallToolResult` via
 `ui/notifications/tool-input` and `ui/notifications/tool-result`.
 
+The saved activity retains the server's original tool name and
+`tool_input_schema`. Chat sends the descriptor in `hostContext.toolInfo`
+only when the saved schema describes an object. Older messages omit
+`toolInfo` entirely. On capture failure or a ten-second initialization
+timeout, Chat shows the tool's saved text when available.
+
 The first renderer is intentionally read-mostly: apps can `ping`, read the
 embedded resource, report their preferred size, and receive the initial
 tool-input/tool-result payloads. Follow-up `tools/call` requests from historical
@@ -440,6 +486,18 @@ is still useful audit metadata (`completed · 1 tool`), but the app itself shoul
 not require expanding a disclosure.
 
 #### Test MCP Apps support
+
+To replay a real Project Status result across both checkouts, start from
+their common parent with Go, Bun, the UI dependencies and Playwright's
+Chromium installed. The SDK creates a disposable in-memory project. The
+test reopens the chat with and without the stored input schema.
+
+```sh
+replay="$(mktemp -d)"
+(cd cairnline && make views && go build -o "$replay/cairnline" ./cmd/cairnline &&
+  bun internal/app/views/verify/stdio.ts "$replay/cairnline" "$replay/result.json")
+(cd hecate/ui && CAIRNLINE_APP_FIXTURE="$replay/result.json" bun run test:e2e chat-browser-results.spec.ts -g Cairnline)
+```
 
 Useful focused checks while developing MCP Apps support:
 

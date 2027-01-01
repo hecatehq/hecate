@@ -268,6 +268,7 @@ export type ChatMCPAppRecord = {
   tool_result?: unknown;
   resource_meta?: unknown;
   tool_meta?: unknown;
+  tool_input_schema?: unknown;
   error?: string;
 };
 

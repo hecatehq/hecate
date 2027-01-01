@@ -5428,14 +5428,49 @@ For a `manual` assignment, terminal status changes use Cairnline's completion
 transition so authoritative start/completion timestamps remain portable. A
 queued-to-running PATCH returns `409 conflict`; the dedicated `/start` action is
 the sole queued-start path and claims the assignment before recording progress.
-Running Human work can move to `awaiting_approval` and resume to `running`
+Running Human work can move to `awaiting_review` and resume to `running`
 through status-only PATCH requests. Human assignment details are editable only
 while the portable row remains queued, unclaimed, and free of execution links.
 The UI saves a queued Human progress change separately from destination edits;
 selecting cancellation resets and locks unsaved responsibility, destination,
 and workspace changes before confirmation.
-`failed` and `cancelled` are terminal Cairnline outcomes and currently remain
-closeout blockers; this API does not invent a local retry or supersession state.
+
+An assignment with no destination on either the role or the assignment
+defaults to `hecate_task`. Set `driver_kind: "mcp_pull"` on the assignment
+or `default_driver_kind: "mcp_pull"` on its role to opt into the worker queue.
+Create worker assignments queued without
+execution links. Edit its destination only before reservation. Progress is
+owned by the worker connection. Local start and lifecycle PATCH requests
+return a conflict. The projection preserves `claimed`, `running`,
+`awaiting_review` and `awaiting_approval`. It can include `claimed_by` and
+`claim_expires_at`. Worker execution IDs never resolve to native tasks or chats.
+
+#### `POST /hecate/v1/projects/{id}/workers/{worker_id}/mcp`
+
+Local-only bridge for [the stdio worker](mcp.md#project-worker). Accepts a
+single JSON-RPC request with an ID, up to 1 MiB. Returns a
+`project_worker_mcp` envelope whose `data` is the JSON-RPC response.
+The project must already exist. Forwarded or non-loopback clients are
+rejected. The configured runtime-token check and project mutation gate apply.
+
+#### `POST /hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/replace`
+
+Send `{"reason":"Run the corrected check","expected_updated_at":"2026-07-01T10:00:00Z"}`
+using the exact timestamp from a failed or cancelled assignment. Returns
+a `project_assignment` with `replaces_assignment_id` and `replacement_reason`.
+The same request retrieves the existing successor. A different reason or
+stale revision conflicts. Both attempts remain in history. Closeout checks
+the latest attempt and requires evidence linked to it. Cairnline rechecks
+portable conditions under the same lock as the write to `done`. An
+unverified runtime projection alone cannot authorize closure.
+
+#### `POST /hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/recover-claim`
+
+Local operator only. Confirm that execution did not start, then send
+`expected_updated_at` from the latest assignment read. The server checks
+the revision and current generation before recovering an expired pre-start
+reservation. Active leases and running work conflict. The response is a
+queued `project_assignment`. The worker profile cannot call this operation.
 
 #### `DELETE /hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}`
 

@@ -378,16 +378,17 @@ type Activity struct {
 }
 
 type MCPApp struct {
-	ResourceURI   string          `json:"resource_uri,omitempty"`
-	MIMEType      string          `json:"mime_type,omitempty"`
-	HTML          string          `json:"html,omitempty"`
-	HTMLTruncated bool            `json:"html_truncated,omitempty"`
-	ToolName      string          `json:"tool_name,omitempty"`
-	ToolInput     json.RawMessage `json:"tool_input,omitempty"`
-	ToolResult    json.RawMessage `json:"tool_result,omitempty"`
-	ResourceMeta  json.RawMessage `json:"resource_meta,omitempty"`
-	ToolMeta      json.RawMessage `json:"tool_meta,omitempty"`
-	Error         string          `json:"error,omitempty"`
+	ResourceURI     string          `json:"resource_uri,omitempty"`
+	MIMEType        string          `json:"mime_type,omitempty"`
+	HTML            string          `json:"html,omitempty"`
+	HTMLTruncated   bool            `json:"html_truncated,omitempty"`
+	ToolName        string          `json:"tool_name,omitempty"`
+	ToolInput       json.RawMessage `json:"tool_input,omitempty"`
+	ToolResult      json.RawMessage `json:"tool_result,omitempty"`
+	ResourceMeta    json.RawMessage `json:"resource_meta,omitempty"`
+	ToolMeta        json.RawMessage `json:"tool_meta,omitempty"`
+	ToolInputSchema json.RawMessage `json:"tool_input_schema,omitempty"`
+	Error           string          `json:"error,omitempty"`
 }
 
 // GoalOutcomeDelegated records a settled handoff request, not permission to
@@ -1149,6 +1150,7 @@ func cloneMCPApp(app *MCPApp) *MCPApp {
 	clone.ToolResult = append(json.RawMessage(nil), app.ToolResult...)
 	clone.ResourceMeta = append(json.RawMessage(nil), app.ResourceMeta...)
 	clone.ToolMeta = append(json.RawMessage(nil), app.ToolMeta...)
+	clone.ToolInputSchema = append(json.RawMessage(nil), app.ToolInputSchema...)
 	return &clone
 }
 

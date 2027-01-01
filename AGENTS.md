@@ -126,7 +126,7 @@ internal/
                           and approved click/wait flows with bounded evidence
   storage/              SQLite/Postgres SQL clients + dialect helpers
   retention/            retention worker (subsystems: traces, usage_events, audit, provider_history, model_call_events, chat_approvals)
-  mcp/                  stdio MCP server (operator tools or a read-only project bot)
+  mcp/                  stdio MCP servers (operator tools, read-only project bot or scoped project worker)
   controlplane/         providers, secrets, settings state
   ratelimit/            per-key request limits
   requestscope/         per-request principal + tracing context

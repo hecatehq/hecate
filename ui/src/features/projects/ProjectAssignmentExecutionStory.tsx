@@ -104,7 +104,10 @@ export function ProjectAssignmentExecutionStory({
   const externalPrepared = execution.externalAgentPhase === "prepared";
   const manual = assignment.driver_kind === "manual";
   const manualMissingStart = Boolean(
-    manual && status === "running" && !assignment.started_at && !assignment.execution?.started_at,
+    manual &&
+    (status === "running" || status === "claimed") &&
+    !assignment.started_at &&
+    !assignment.execution?.started_at,
   );
   const manualStartClaimBlocked = manualMissingStart && execution.hasAnyLink;
   const manualStartInterrupted = manualMissingStart && !execution.hasAnyLink;
@@ -118,7 +121,7 @@ export function ProjectAssignmentExecutionStory({
   const canOpenTask = Boolean(execution.taskID && onOpenTask);
   const canOpenChat = Boolean(onOpenChat && execution.chatSessionID && !runtimeMissing);
   const canStartRelatedChat = Boolean(
-    onOpenChat && !external && !manual && !execution.chatSessionID && chatModel,
+    onOpenChat && assignment.driver_kind === "hecate_task" && !execution.chatSessionID && chatModel,
   );
   const milestones = projectAssignmentExecutionMilestones(assignment);
   const primaryAction = projectAssignmentPrimaryAction({
@@ -161,7 +164,7 @@ export function ProjectAssignmentExecutionStory({
       : projectAssignmentStatusSummary(assignment, destination, execution.pendingApprovalCount);
   const primaryKey = primaryAction?.key;
   const followThroughActions: ProjectAssignmentFollowThroughAction[] = [];
-  const canFollowThrough = manual || execution.hasAnyLink;
+  const canFollowThrough = manual || assignment.driver_kind === "mcp_pull" || execution.hasAnyLink;
   if (canFollowThrough) {
     followThroughActions.push({
       ariaLabel: `Create handoff from assignment ${assignment.id}`,
@@ -191,7 +194,11 @@ export function ProjectAssignmentExecutionStory({
       onClick: onCreateReviewArtifact,
     });
   }
-  if (manual && status === "awaiting_approval" && primaryKey === "record-review") {
+  if (
+    manual &&
+    (status === "awaiting_approval" || status === "awaiting_review") &&
+    primaryKey === "record-review"
+  ) {
     followThroughActions.unshift({
       ariaLabel: `Resume work on assignment ${assignment.id}`,
       disabled: starting,
@@ -233,6 +240,24 @@ export function ProjectAssignmentExecutionStory({
           <p aria-busy={starting} aria-live="polite" role="status" style={storySummaryStyle}>
             {statusSummary}
           </p>
+          {status === "claimed" && assignment.claim_expires_at && (
+            <p style={storySummaryStyle}>
+              Reservation expires{" "}
+              <time dateTime={assignment.claim_expires_at}>
+                {formatAbsoluteTime(assignment.claim_expires_at)}
+              </time>
+            </p>
+          )}
+          {assignment.replaces_assignment_id && (
+            <p style={storySummaryStyle}>
+              Replaces {assignment.replaces_assignment_id} · {assignment.replacement_reason}
+            </p>
+          )}
+          {assignment.driver_kind === "mcp_pull" &&
+            status !== "claimed" &&
+            assignment.claimed_by && (
+              <p style={storySummaryStyle}>Worker {assignment.claimed_by}</p>
+            )}
         </div>
         {!readOnly && primaryAction && (
           <button
@@ -337,31 +362,35 @@ export function ProjectAssignmentExecutionStory({
               </button>
             )}
             {contextControl}
-            {!readOnly && !manualTerminal && (
-              <button
-                className="btn btn-ghost btn-sm"
-                type="button"
-                aria-label={`Edit assignment ${assignment.id}`}
-                disabled={starting || manualStartClaimBlocked}
-                onClick={onEdit}
-              >
-                <Icon d={Icons.edit} size={12} />
-                Edit
-              </button>
-            )}
-            {!readOnly && (
-              <button
-                className="btn btn-ghost btn-sm"
-                type="button"
-                aria-label={`Delete assignment ${assignment.id}`}
-                disabled={starting}
-                onClick={onDelete}
-                style={{ color: "var(--red)" }}
-              >
-                <Icon d={Icons.trash} size={12} />
-                Delete
-              </button>
-            )}
+            {!readOnly &&
+              !manualTerminal &&
+              (assignment.driver_kind !== "mcp_pull" || status === "queued") && (
+                <button
+                  className="btn btn-ghost btn-sm"
+                  type="button"
+                  aria-label={`Edit assignment ${assignment.id}`}
+                  disabled={starting || manualStartClaimBlocked}
+                  onClick={onEdit}
+                >
+                  <Icon d={Icons.edit} size={12} />
+                  Edit
+                </button>
+              )}
+            {!readOnly &&
+              !assignment.replaces_assignment_id &&
+              (assignment.driver_kind !== "mcp_pull" || status === "queued") && (
+                <button
+                  className="btn btn-ghost btn-sm"
+                  type="button"
+                  aria-label={`Delete assignment ${assignment.id}`}
+                  disabled={starting}
+                  onClick={onDelete}
+                  style={{ color: "var(--red)" }}
+                >
+                  <Icon d={Icons.trash} size={12} />
+                  Delete
+                </button>
+              )}
           </div>
           <div style={detailsMetadataStyle}>
             {execution.taskID && <CopyableID text={execution.taskID} compact />}
@@ -430,7 +459,9 @@ export function projectAssignmentExecutionMilestones(
   const externalPrepared = execution.externalAgentPhase === "prepared";
   const startedAt = assignment.execution?.started_at || assignment.started_at;
   const finishedAt = assignment.execution?.finished_at || assignment.completed_at;
-  const manualMissingStart = Boolean(manual && status === "running" && !startedAt);
+  const manualMissingStart = Boolean(
+    manual && (status === "running" || status === "claimed") && !startedAt,
+  );
   const manualStartClaimBlocked = manualMissingStart && execution.hasAnyLink;
   const manualStartInterrupted = manualMissingStart && !execution.hasAnyLink;
   const terminal = status === "completed" || status === "failed" || status === "cancelled";
@@ -442,7 +473,9 @@ export function projectAssignmentExecutionMilestones(
         status === "queued"
           ? manual
             ? "Ready for a person to begin."
-            : "Waiting for launch review."
+            : assignment.driver_kind === "mcp_pull"
+              ? "Waiting for an MCP worker."
+              : "Waiting for launch review."
           : "Assignment recorded.",
       key: "assigned",
       label: "Assigned",
@@ -562,7 +595,7 @@ function projectAssignmentPrimaryAction({
       onClick: onStartWork,
     };
   }
-  if (manual && status === "running") {
+  if (manual && (status === "running" || status === "claimed")) {
     if (manualStartClaimBlocked) return null;
     if (manualStartInterrupted) {
       return {
@@ -581,7 +614,7 @@ function projectAssignmentPrimaryAction({
       onClick: onCompleteWork,
     };
   }
-  if (manual && status === "awaiting_approval") {
+  if ((manual && status === "awaiting_approval") || status === "awaiting_review") {
     if (onCreateReviewArtifact) {
       return {
         ariaLabel: `Record review for assignment ${assignmentID}`,
@@ -592,6 +625,7 @@ function projectAssignmentPrimaryAction({
         onClick: onCreateReviewArtifact,
       };
     }
+    if (!manual) return null;
     return {
       disabled: starting,
       icon: Icons.refresh,
@@ -689,7 +723,12 @@ function projectAssignmentStatusSummary(
   const status = execution.status || assignment.status;
   switch (status) {
     case "queued":
+      if (assignment.driver_kind === "mcp_pull") return "Waiting for an MCP worker.";
       return `Review launch context before starting this ${destination}.`;
+    case "claimed":
+      return "Reserved by " + (assignment.claimed_by || "a worker") + ". Work has not started.";
+    case "awaiting_review":
+      return "Result ready for review. Check the evidence and record a decision.";
     case "running":
       return `${destination} is running.`;
     case "awaiting_approval":
@@ -697,7 +736,9 @@ function projectAssignmentStatusSummary(
         ? `${pendingApprovalCount} approval${pendingApprovalCount === 1 ? "" : "s"} ${pendingApprovalCount === 1 ? "needs" : "need"} operator review.`
         : "Assignment needs operator review.";
     case "failed":
-      return "Execution failed. Inspect the linked runtime.";
+      return assignment.driver_kind === "mcp_pull"
+        ? "The worker reported a failure. Review the evidence."
+        : "Execution failed. Inspect the linked runtime.";
     case "cancelled":
       return "Execution was cancelled.";
     case "completed":
@@ -745,6 +786,7 @@ function projectManualAssignmentStatusSummary(
   switch (status) {
     case "queued":
       return "Ready for a person to begin.";
+    case "claimed":
     case "running":
       if (startClaimBlocked) {
         return "This start was prepared elsewhere. Resolve it with the owning operator or system.";
@@ -753,6 +795,7 @@ function projectManualAssignmentStatusSummary(
         return "Starting was interrupted before work began. Finish starting to continue.";
       }
       return "Human work is in progress.";
+    case "awaiting_review":
     case "awaiting_approval":
       return pendingApprovalCount > 0
         ? "Human work needs review."
@@ -775,6 +818,7 @@ function projectManualAssignmentCurrentMilestoneDetail(
   switch (status) {
     case "running":
       return "Human work is in progress.";
+    case "awaiting_review":
     case "awaiting_approval":
       return pendingApprovalCount > 0
         ? "Work is paused for operator review."
@@ -809,6 +853,7 @@ function projectManualAssignmentStateLabel(status: string): string {
       return "Ready";
     case "running":
       return "In progress";
+    case "awaiting_review":
     case "awaiting_approval":
       return "Needs review";
     case "completed":
@@ -823,6 +868,10 @@ function projectAssignmentCurrentMilestoneDetail(
   pendingApprovalCount: number,
 ): string {
   switch (status) {
+    case "claimed":
+      return "Reserved, awaiting start.";
+    case "awaiting_review":
+      return "The result is awaiting review.";
     case "running":
       return "Execution is in progress.";
     case "awaiting_approval":
@@ -897,6 +946,8 @@ function projectAssignmentTerminalDetail(status: string): string {
 }
 
 function projectAssignmentStateLabel(status: string, pendingApprovalCount: number): string {
+  if (status === "awaiting_review") return "Needs review";
+  if (status === "claimed") return "Reserved";
   if (status === "awaiting_approval") {
     return pendingApprovalCount > 0 ? "approval" : "review";
   }

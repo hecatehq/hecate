@@ -590,8 +590,8 @@ func TestProjectAssistantAPI_ContextAndDraftStrictEmbeddedReadModelReadWithoutHe
 	if contextResp.Data.ReadBackend != "cairnline" || contextResp.Data.Project.ID != projectID {
 		t.Fatalf("embedded assistant context backend/project = %q/%+v, want Cairnline embedded project", contextResp.Data.ReadBackend, contextResp.Data.Project)
 	}
-	if contextResp.Data.SelectedWork == nil || contextResp.Data.SelectedWork.ID != "work_embedded_assistant" || contextResp.Data.Selection.RoleID != "role_embedded_assistant" || contextResp.Data.Selection.DriverKind != projectwork.AssignmentDriverHecateTask {
-		t.Fatalf("embedded assistant selected work/selection = %+v/%+v, want selected work owner and Hecate task driver", contextResp.Data.SelectedWork, contextResp.Data.Selection)
+	if contextResp.Data.SelectedWork == nil || contextResp.Data.SelectedWork.ID != "work_embedded_assistant" || contextResp.Data.Selection.RoleID != "role_embedded_assistant" || contextResp.Data.Selection.DriverKind != projectwork.AssignmentDriverMCPPull {
+		t.Fatalf("embedded assistant selected work/selection = %+v/%+v, want selected work owner and MCP pull driver", contextResp.Data.SelectedWork, contextResp.Data.Selection)
 	}
 	if !projectAssistantContextHasRole(contextResp.Data.Roles, "role_embedded_assistant") {
 		t.Fatalf("embedded assistant roles = %+v, want role from Cairnline", contextResp.Data.Roles)

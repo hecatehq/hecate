@@ -11,6 +11,8 @@ type remoteRuntimeRoutePattern struct {
 }
 
 var remoteRuntimeLocalOnlyRoutes = []remoteRuntimeRoutePattern{
+	{method: http.MethodPost, path: "/hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/recover-claim"},
+	{method: http.MethodPost, path: "/hecate/v1/projects/{id}/workers/{worker_id}/mcp"},
 	{method: http.MethodGet, path: "/hecate/v1/settings/app-accounts/{owner_id}"},
 	{method: http.MethodPut, path: "/hecate/v1/settings/app-accounts/{owner_id}/{app}"},
 	{method: http.MethodGet, path: "/hecate/v1/teammates/{teammate_id}/apps"},
@@ -129,6 +131,7 @@ var remoteRuntimeAllowedRoutes = []remoteRuntimeRoutePattern{
 	{method: http.MethodGet, path: "/hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/launch-readiness"},
 	{method: http.MethodGet, path: "/hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/preflight"},
 	{method: http.MethodPost, path: "/hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/start"},
+	{method: http.MethodPost, path: "/hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/replace"},
 	{method: http.MethodGet, path: "/hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/context"},
 	{method: http.MethodGet, path: "/hecate/v1/projects/{id}/work-items/{work_item_id}/artifacts"},
 	{method: http.MethodPost, path: "/hecate/v1/projects/{id}/work-items/{work_item_id}/artifacts"},

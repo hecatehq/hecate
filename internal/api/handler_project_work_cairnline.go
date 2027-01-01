@@ -451,7 +451,24 @@ func (h *Handler) cairnlineProjectWorkItemReadiness(ctx context.Context, service
 	if err != nil {
 		return projectwork.WorkItemReadiness{}, err
 	}
-	return projectwork.EvaluateWorkItemReadiness(projectWorkItemFromCairnline(workItem), assignments, artifacts, handoffs), nil
+	local := projectwork.EvaluateWorkItemReadiness(projectWorkItemFromCairnline(workItem), assignments, artifacts, handoffs)
+	// A runtime projection alone cannot finish portable work. Only a verified
+	// owned run, reconciled above, can advance the stored assignment.
+	if local.Ready {
+		portable, err := service.WorkItemCloseoutReadiness(ctx, snapshot.Project.ID, workItemID)
+		if err != nil {
+			return projectwork.WorkItemReadiness{}, err
+		}
+		if !portable.Ready {
+			local.Ready = false
+			local.Status, local.Title, local.Detail = portable.Status, portable.Title, portable.Detail
+			local.Blockers = renderCairnlineProjectWorkItemReadinessBlockers(portable.Blockers)
+			local.CompletedAssignments = portable.CompletedAssignments
+			local.MissingEvidenceAssignmentIDs = portable.MissingEvidenceAssignmentIDs
+			local.OpenHandoffIDs = portable.OpenHandoffIDs
+		}
+	}
+	return local, nil
 }
 
 func (h *Handler) applyRuntimeForCairnlineReadiness(ctx context.Context, assignments []projectwork.Assignment) ([]projectwork.Assignment, error) {
@@ -668,31 +685,40 @@ func projectWorkRoleFromCairnline(item cairnline.Role, native projectwork.AgentR
 }
 
 func projectWorkAssignmentFromCairnline(item cairnline.Assignment) projectwork.Assignment {
-	return projectwork.Assignment{
-		ID:           item.ID,
-		ProjectID:    item.ProjectID,
-		WorkItemID:   item.WorkItemID,
-		RoleID:       item.RoleID,
-		RootID:       item.RootID,
-		DriverKind:   projectWorkAssignmentDriverFromCairnline(item.ExecutionMode),
-		Status:       projectWorkAssignmentStatusFromCairnline(item.Status),
-		ExecutionRef: cairnlinebridge.AssignmentExecutionRefFromCairnline(item.ExecutionRef, item.ContextSnapshotID),
-		CreatedAt:    item.CreatedAt,
-		UpdatedAt:    item.UpdatedAt,
-		StartedAt:    item.StartedAt,
-		CompletedAt:  item.CompletedAt,
+	out := projectwork.Assignment{
+		ReplacesAssignmentID: item.ReplacesAssignmentID,
+		ReplacementReason:    item.ReplacementReason,
+		ClaimedBy:            item.ClaimedBy,
+		ID:                   item.ID,
+		ProjectID:            item.ProjectID,
+		WorkItemID:           item.WorkItemID,
+		RoleID:               item.RoleID,
+		RootID:               item.RootID,
+		DriverKind:           projectWorkAssignmentDriverFromCairnline(item.ExecutionMode),
+		Status:               projectWorkAssignmentStatusFromCairnline(item.Status),
+		ExecutionRef:         cairnlinebridge.AssignmentExecutionRefFromCairnline(item.ExecutionRef, item.ContextSnapshotID),
+		CreatedAt:            item.CreatedAt,
+		UpdatedAt:            item.UpdatedAt,
+		StartedAt:            item.StartedAt,
+		CompletedAt:          item.CompletedAt,
 	}
+	if item.Claim != nil {
+		out.ClaimExpiresAt = item.Claim.ExpiresAt
+	}
+	// External execution references are opaque to this runtime. Never resolve
+	// worker-provided identifiers against local tasks, chats or approvals.
+	if item.ExecutionMode == cairnline.ExecutionMCPPull {
+		out.ExecutionRef = projectwork.AssignmentExecutionRef{}
+	}
+	return out
 }
 
 func projectWorkAssignmentDriverFromCairnline(mode string) string {
-	switch strings.TrimSpace(mode) {
-	case cairnline.ExecutionExternalAdapter:
-		return projectwork.AssignmentDriverExternalAgent
-	case cairnline.ExecutionManual:
-		return projectwork.AssignmentDriverManual
-	default:
-		return projectwork.AssignmentDriverHecateTask
+	driver := cairnlinebridge.DriverKind(mode)
+	if driver == "" {
+		return "unsupported"
 	}
+	return driver
 }
 
 func projectWorkAssignmentStatusFromCairnline(status string) string {

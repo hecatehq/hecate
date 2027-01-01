@@ -51,8 +51,28 @@ func (e WorkItemCloseoutBlockedError) Unwrap() error {
 }
 
 func EvaluateWorkItemReadiness(workItem WorkItem, assignments []Assignment, artifacts []CollaborationArtifact, handoffs []Handoff) WorkItemReadiness {
+	replaced := map[string]bool{}
+	for _, a := range assignments {
+		if a.ReplacesAssignmentID != "" {
+			replaced[a.ReplacesAssignmentID] = true
+		}
+	}
 	statuses := make([]string, 0, len(assignments))
 	assignmentsByID := AssignmentsByID(assignments)
+	// Resolve a handoff's original target to the last attempt in the chain.
+	for _, a := range assignments {
+		if replaced[a.ID] {
+			continue
+		}
+		for prev := a.ReplacesAssignmentID; prev != ""; {
+			parent, ok := assignmentsByID[prev]
+			if !ok || parent.ID == a.ID {
+				break
+			}
+			assignmentsByID[prev] = a
+			prev = parent.ReplacesAssignmentID
+		}
+	}
 	closed := WorkItemClosed(workItem.Status)
 	readiness := WorkItemReadiness{
 		ProjectID:            workItem.ProjectID,
@@ -65,6 +85,9 @@ func EvaluateWorkItemReadiness(workItem WorkItem, assignments []Assignment, arti
 	}
 
 	for _, assignment := range assignments {
+		if replaced[assignment.ID] {
+			continue
+		}
 		status := AssignmentReadinessStatus(assignment)
 		statuses = append(statuses, status)
 		if status != AssignmentStatusCompleted {
@@ -209,7 +232,7 @@ func AssignmentReadinessStatus(assignment Assignment) string {
 }
 
 func IsActiveAssignmentStatus(status string) bool {
-	return status == AssignmentStatusQueued || status == AssignmentStatusRunning || status == AssignmentStatusAwaitingApproval
+	return status == AssignmentStatusClaimed || status == AssignmentStatusAwaitingReview || status == AssignmentStatusQueued || status == AssignmentStatusRunning || status == AssignmentStatusAwaitingApproval
 }
 
 func IsUnresolvedAssignmentStatus(status string) bool {
@@ -224,7 +247,7 @@ func AssignmentHasCloseoutEvidence(assignment Assignment, artifacts []Collaborat
 		if artifact.Kind != ArtifactKindEvidenceLink {
 			continue
 		}
-		if artifact.AssignmentID == "" || artifact.AssignmentID == assignment.ID {
+		if (artifact.AssignmentID == "" && assignment.ReplacesAssignmentID == "") || artifact.AssignmentID == assignment.ID {
 			return true
 		}
 	}

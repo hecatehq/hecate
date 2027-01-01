@@ -1642,10 +1642,10 @@ test("Projects selected-work kickoff: add responsibility and assign rootless Hum
         "/hecate/v1/projects/proj_human/work-items/work_human/assignments/assign_human"
     );
   });
-  await editDialog.getByLabel("Status").selectOption("awaiting_approval");
+  await editDialog.getByLabel("Status").selectOption({ label: "Needs review" });
   await editDialog.getByRole("button", { name: "Save assignment" }).click();
   const reviewRequest = await reviewRequestPromise;
-  expect(reviewRequest.postDataJSON()).toEqual({ status: "awaiting_approval" });
+  expect(reviewRequest.postDataJSON()).toEqual({ status: "awaiting_review" });
   await expect(executionStory.getByText("This work is waiting for review.")).toBeVisible();
   await expect(executionStory.getByRole("button", { name: "Resume work" })).toBeVisible();
   expect(
@@ -4791,7 +4791,7 @@ function projectWorkItemReadiness(state: ProjectJourneyState, workItem: ProjectW
   }
 
   const activeAssignments = assignments.filter((assignment) =>
-    ["queued", "running", "awaiting_approval"].includes(
+    ["queued", "claimed", "running", "awaiting_review", "awaiting_approval"].includes(
       assignment.execution_ref?.status || assignment.status,
     ),
   ).length;

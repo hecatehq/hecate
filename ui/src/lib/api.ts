@@ -1214,6 +1214,18 @@ export async function updateProjectAssignment(
   );
 }
 
+export async function replaceProjectAssignment(
+  projectID: string,
+  workItemID: string,
+  assignmentID: string,
+  payload: { reason: string; expected_updated_at: string },
+): Promise<ProjectAssignmentResponse> {
+  return fetchJSON<ProjectAssignmentResponse>(
+    `${HECATE_API}/projects/${encodeURIComponent(projectID)}/work-items/${encodeURIComponent(workItemID)}/assignments/${encodeURIComponent(assignmentID)}/replace`,
+    { method: "POST", body: payload },
+  );
+}
+
 export async function deleteProjectAssignment(
   projectID: string,
   workItemID: string,

@@ -1981,7 +1981,9 @@ func TestExecutionModeMapsHecateDrivers(t *testing.T) {
 		{name: "hecate task", driver: projectwork.AssignmentDriverHecateTask, want: cairnline.ExecutionOrchestrated},
 		{name: "external agent", driver: projectwork.AssignmentDriverExternalAgent, want: cairnline.ExecutionExternalAdapter},
 		{name: "manual", driver: projectwork.AssignmentDriverManual, want: cairnline.ExecutionManual},
-		{name: "unspecified", driver: "", want: cairnline.ExecutionMCPPull},
+		{name: "unspecified stays native", driver: "", want: cairnline.ExecutionOrchestrated},
+		{name: "worker", driver: projectwork.AssignmentDriverMCPPull, want: cairnline.ExecutionMCPPull},
+		{name: "unknown", driver: "other", want: "unsupported"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2687,5 +2689,16 @@ func TestCairnlinebridge_UpsertAssignmentAwaitingApprovalPersistsPortableStatus(
 	}
 	if resumed.Status != cairnline.AssignmentRunning {
 		t.Fatalf("resumed portable status = %q, want running", resumed.Status)
+	}
+}
+
+func TestPortableWorkerRoundTrip(t *testing.T) {
+	if DriverKind(cairnline.ExecutionMCPPull) != projectwork.AssignmentDriverMCPPull || DriverKind("new-mode") != "unsupported" {
+		t.Fatal("unsafe execution mode mapping")
+	}
+	for _, status := range []string{cairnline.AssignmentClaimed, cairnline.AssignmentRunning, cairnline.AssignmentReview, cairnline.AssignmentAwaitingApproval} {
+		if got := AssignmentStatus(AssignmentStatusFromCairnline(status)); got != status {
+			t.Errorf("%s changed to %s", status, got)
+		}
 	}
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -1610,6 +1610,8 @@ describe("TranscriptMessageRow", () => {
           structuredContent: { temperature: "72F", conditions: "Sunny" },
         },
         tool_meta: { title: "Weather" },
+        tool_name: "get_weather",
+        tool_input_schema: { type: "object", required: ["city"] },
       }),
     ];
 
@@ -1657,7 +1659,8 @@ describe("TranscriptMessageRow", () => {
             toolInfo: {
               tool: expect.objectContaining({
                 _meta: { title: "Weather" },
-                name: "mcp__weather__get_weather",
+                name: "get_weather",
+                inputSchema: { type: "object", required: ["city"] },
               }),
             },
           }),
@@ -1685,6 +1688,46 @@ describe("TranscriptMessageRow", () => {
       "*",
     );
     expect(frame).toHaveStyle({ height: "244px" });
+  });
+
+  it("omits toolInfo when reopening a transcript without an input schema", () => {
+    render(<TranscriptMessageRow {...baseProps} activities={[weatherMCPAppActivity({})]} />);
+    const frame = screen.getByTestId("mcp-app-frame") as HTMLIFrameElement;
+    const source = frame.contentWindow;
+    if (!source) throw new Error("iframe contentWindow is missing");
+    const post = vi.spyOn(source, "postMessage").mockImplementation(() => {});
+    fireEvent(
+      window,
+      new MessageEvent("message", {
+        source,
+        data: { jsonrpc: "2.0", id: 1, method: "ui/initialize", params: {} },
+      }),
+    );
+    expect(post.mock.calls[0]?.[0]).toHaveProperty("result.hostContext");
+    expect(post.mock.calls[0]?.[0]).not.toHaveProperty("result.hostContext.toolInfo");
+  });
+
+  it("shows a saved text result when the app never initializes", async () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <TranscriptMessageRow
+          {...baseProps}
+          activities={[
+            weatherMCPAppActivity({
+              tool_result: { content: [{ type: "text", text: "Saved result" }] },
+            }),
+          ]}
+        />,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10001);
+      });
+      expect(screen.getByText("Saved result")).toBeVisible();
+      expect(screen.getByTestId("mcp-app-frame")).not.toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders MCP App capture errors without an empty iframe", () => {

@@ -1,16 +1,5 @@
-// Package cairnlinebridge maps Hecate Projects records into Cairnline's
-// portable coordination model.
-//
-// The mapping now backs live behavior, not just an integration proof: the
-// configured Cairnline read routes serve project reads, opt-in write-authority
-// switchpoints commit portable coordination state to Cairnline first, live
-// mirrors shadow the remaining families into the embedded Cairnline database,
-// and an armed embedded replacement mode can report Cairnline as authoritative
-// for portable coordination state. Hecate stays the execution/orchestration
-// authority: task/chat/External Agent dispatch, approvals, traces, root
-// discovery, Git worktree creation, and assignment-start remain Hecate-owned
-// runtime/workspace side effects, and migration cutover is still a rehearsal
-// rather than a one-way storage switch.
+// Package cairnlinebridge translates the embedded portable Projects graph into
+// Hecate views. Launch, policy, approvals and local execution stay with Hecate.
 package cairnlinebridge
 
 import (
@@ -227,13 +216,15 @@ func WorkItem(item projectwork.WorkItem) cairnline.WorkItem {
 
 func Assignment(assignment projectwork.Assignment, role projectwork.AgentRoleProfile) cairnline.Assignment {
 	return cairnline.Assignment{
-		ID:            strings.TrimSpace(assignment.ID),
-		ProjectID:     strings.TrimSpace(assignment.ProjectID),
-		WorkItemID:    strings.TrimSpace(assignment.WorkItemID),
-		RoleID:        strings.TrimSpace(assignment.RoleID),
-		RootID:        strings.TrimSpace(assignment.RootID),
-		ExecutionMode: ExecutionMode(assignment.DriverKind),
-		Status:        AssignmentStatus(assignment.Status),
+		ReplacesAssignmentID: assignment.ReplacesAssignmentID,
+		ReplacementReason:    assignment.ReplacementReason,
+		ID:                   strings.TrimSpace(assignment.ID),
+		ProjectID:            strings.TrimSpace(assignment.ProjectID),
+		WorkItemID:           strings.TrimSpace(assignment.WorkItemID),
+		RoleID:               strings.TrimSpace(assignment.RoleID),
+		RootID:               strings.TrimSpace(assignment.RootID),
+		ExecutionMode:        ExecutionMode(assignment.DriverKind),
+		Status:               AssignmentStatus(assignment.Status),
 		DesiredAgent: cairnline.DesiredAgent{
 			Kind:     DesiredAgentKind(assignment.DriverKind),
 			SkillIDs: compactStrings(role.SkillIDs),
@@ -395,19 +386,28 @@ func MemoryCandidateSourceRefs(refs []memory.CandidateSourceRef) []cairnline.Mem
 
 func ExecutionMode(driverKind string) string {
 	switch strings.TrimSpace(driverKind) {
-	case projectwork.AssignmentDriverHecateTask:
+	case "", projectwork.AssignmentDriverHecateTask:
+		// Hecate defaults to a native task. Only an explicit MCP destination
+		// on a role or assignment may put work in a worker's queue.
 		return cairnline.ExecutionOrchestrated
 	case projectwork.AssignmentDriverExternalAgent:
 		return cairnline.ExecutionExternalAdapter
 	case projectwork.AssignmentDriverManual:
 		return cairnline.ExecutionManual
-	default:
+	case projectwork.AssignmentDriverMCPPull:
 		return cairnline.ExecutionMCPPull
+	default:
+		// An unknown destination must fail portable validation, never join a worker queue.
+		return "unsupported"
 	}
 }
 
 func AssignmentStatus(status string) string {
 	switch strings.TrimSpace(status) {
+	case projectwork.AssignmentStatusClaimed:
+		return cairnline.AssignmentClaimed
+	case projectwork.AssignmentStatusAwaitingReview:
+		return cairnline.AssignmentReview
 	case projectwork.AssignmentStatusRunning:
 		return cairnline.AssignmentRunning
 	case projectwork.AssignmentStatusAwaitingApproval:
@@ -423,16 +423,16 @@ func AssignmentStatus(status string) string {
 	}
 }
 
-// AssignmentStatusFromCairnline maps a portable Cairnline assignment status
-// back into Hecate's assignment vocabulary. Hecate has no separate
-// awaiting_review assignment state, so Cairnline's review status also lands on
-// awaiting_approval: both are operator-gated pauses and collapsing them keeps
-// the Hecate side conservative (blocked) rather than optimistic (running).
+// AssignmentStatusFromCairnline preserves pre-start claims and review pauses.
 func AssignmentStatusFromCairnline(status string) string {
 	switch strings.TrimSpace(status) {
-	case cairnline.AssignmentRunning, cairnline.AssignmentClaimed:
+	case cairnline.AssignmentClaimed:
+		return projectwork.AssignmentStatusClaimed
+	case cairnline.AssignmentReview:
+		return projectwork.AssignmentStatusAwaitingReview
+	case cairnline.AssignmentRunning:
 		return projectwork.AssignmentStatusRunning
-	case cairnline.AssignmentAwaitingApproval, cairnline.AssignmentReview:
+	case cairnline.AssignmentAwaitingApproval:
 		return projectwork.AssignmentStatusAwaitingApproval
 	case cairnline.AssignmentCompleted:
 		return projectwork.AssignmentStatusCompleted
@@ -452,6 +452,8 @@ func AssignmentStatusFromCairnline(status string) string {
 // instead of silently mislabelling operator-gated assignments as running.
 func AssignmentStatusVocabularyGap() error {
 	statuses := []string{
+		projectwork.AssignmentStatusClaimed,
+		projectwork.AssignmentStatusAwaitingReview,
 		projectwork.AssignmentStatusQueued,
 		projectwork.AssignmentStatusRunning,
 		projectwork.AssignmentStatusAwaitingApproval,

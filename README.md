@@ -137,6 +137,11 @@ Want a local bot to check for pending handoffs or reviews? Preview the
 with the project ID from the URL. Hecate generates the guide from the
 tools the bot can call.
 
+To delegate a work item, choose **External MCP worker** and connect a
+[project worker](docs/runtime/mcp.md#project-worker) using
+`hecate mcp worker --project proj_example --worker worker_1`. The worker
+claims queued assignments and reports evidence through the local gateway.
+
 ![Project overview with a pending review and a link to the work item](docs/screenshots/projects.png)
 
 ### Where work runs

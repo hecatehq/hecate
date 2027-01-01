@@ -1977,3 +1977,20 @@ describe("ProjectWorkItemDetail", () => {
     ).toBeDisabled();
   });
 });
+
+it("requires a reason to queue a replacement for a failed assignment", async () => {
+  const failed = assignment({
+    status: "failed",
+    driver_kind: "mcp_pull",
+    execution_ref: undefined,
+  });
+  const onReplaceAssignment = vi.fn();
+  renderDetail({ assignments: [failed], onReplaceAssignment });
+  const user = userEvent.setup();
+  await user.click(screen.getByText("Replace assignment"));
+  const button = screen.getByRole("button", { name: "Queue replacement" });
+  expect(button).toBeDisabled();
+  await user.type(screen.getByLabelText(/Reason for replacing/), "  Retry with new evidence  ");
+  await user.click(button);
+  expect(onReplaceAssignment).toHaveBeenCalledWith(failed, "Retry with new evidence");
+});

@@ -542,3 +542,18 @@ Optional inputs:
 - **A PNG optimizer on `PATH`** — the script auto-detects in preference order `pngquant` > `oxipng` > `magick`. Without one, captures are 3× larger. Recommended: `brew install pngquant` — lossy palette quantization with Floyd-Steinberg dithering, perceptually indistinguishable from the source on UI screenshots. `HECATE_SKIP_OPTIMIZE=1` skips the optimize pass entirely.
 
 Outputs land in `docs/screenshots/`.
+
+### Testing paired Cairnline and Hecate changes
+
+For unpublished coordination changes, use sibling checkouts and a local
+Go workspace. From their parent directory create one with
+`go work init ./cairnline ./hecate`, or add both modules to your existing
+workspace with `go work use ./cairnline ./hecate`. Run `make views` in
+Cairnline before the Go tests. In Hecate, check `go env GOWORK` and run
+`go test -race -timeout 10m ./...`. The [browser replay](../runtime/mcp.md#test-mcp-apps-support)
+also checks the saved MCP App against a real Cairnline build.
+
+Before releasing Hecate, publish the corresponding Cairnline revision and
+pin it with `GOWORK=off go get github.com/hecatehq/cairnline@REVISION`.
+Verify `GOWORK=off go test ./...` in Hecate. Keep machine-specific paths
+out of the module manifest.

@@ -829,6 +829,9 @@ func (app *Application) StartExternalAgentAssignment(ctx context.Context, cmd St
 }
 
 func (app *Application) ApplyAssignmentRuntime(ctx context.Context, assignment projectwork.Assignment) (projectwork.Assignment, error) {
+	if assignment.DriverKind == projectwork.AssignmentDriverMCPPull {
+		return assignment, nil
+	}
 	if app == nil || app.runtimeStore == nil || strings.TrimSpace(assignment.ProjectID) == "" || strings.TrimSpace(assignment.ID) == "" || strings.TrimSpace(assignment.DriverKind) == projectwork.AssignmentDriverManual {
 		return assignment, nil
 	}

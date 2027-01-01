@@ -256,21 +256,25 @@ type ProjectWorkAssignmentEnvelope struct {
 }
 
 type ProjectWorkAssignmentResponse struct {
-	Teammate     *TaskTeammateResponse                      `json:"teammate,omitempty"`
-	ID           string                                     `json:"id"`
-	ProjectID    string                                     `json:"project_id"`
-	WorkItemID   string                                     `json:"work_item_id"`
-	ReadBackend  string                                     `json:"read_backend,omitempty"`
-	RoleID       string                                     `json:"role_id"`
-	RootID       string                                     `json:"root_id,omitempty"`
-	DriverKind   string                                     `json:"driver_kind"`
-	Status       string                                     `json:"status"`
-	CreatedAt    string                                     `json:"created_at"`
-	UpdatedAt    string                                     `json:"updated_at"`
-	StartedAt    string                                     `json:"started_at,omitempty"`
-	CompletedAt  string                                     `json:"completed_at,omitempty"`
-	ExecutionRef *ProjectWorkAssignmentExecutionRefResponse `json:"execution_ref,omitempty"`
-	Execution    *ProjectWorkAssignmentExecutionResponse    `json:"execution,omitempty"`
+	ReplacesAssignmentID string                                     `json:"replaces_assignment_id,omitempty"`
+	ReplacementReason    string                                     `json:"replacement_reason,omitempty"`
+	ClaimedBy            string                                     `json:"claimed_by,omitempty"`
+	ClaimExpiresAt       string                                     `json:"claim_expires_at,omitempty"`
+	Teammate             *TaskTeammateResponse                      `json:"teammate,omitempty"`
+	ID                   string                                     `json:"id"`
+	ProjectID            string                                     `json:"project_id"`
+	WorkItemID           string                                     `json:"work_item_id"`
+	ReadBackend          string                                     `json:"read_backend,omitempty"`
+	RoleID               string                                     `json:"role_id"`
+	RootID               string                                     `json:"root_id,omitempty"`
+	DriverKind           string                                     `json:"driver_kind"`
+	Status               string                                     `json:"status"`
+	CreatedAt            string                                     `json:"created_at"`
+	UpdatedAt            string                                     `json:"updated_at"`
+	StartedAt            string                                     `json:"started_at,omitempty"`
+	CompletedAt          string                                     `json:"completed_at,omitempty"`
+	ExecutionRef         *ProjectWorkAssignmentExecutionRefResponse `json:"execution_ref,omitempty"`
+	Execution            *ProjectWorkAssignmentExecutionResponse    `json:"execution,omitempty"`
 }
 
 type ProjectWorkArtifactsResponse struct {
@@ -1466,8 +1470,19 @@ func projectWorkItemStatusFromAssignments(storedStatus string, assignments []Pro
 		return storedStatus
 	}
 	hasFailedOrCancelled := false
+	replaced := map[string]bool{}
+	for _, a := range assignments {
+		if a.ReplacesAssignmentID != "" {
+			replaced[a.ReplacesAssignmentID] = true
+		}
+	}
 	for _, assignment := range assignments {
+		if replaced[assignment.ID] {
+			continue
+		}
 		switch assignment.Status {
+		case projectwork.AssignmentStatusAwaitingReview:
+			return projectwork.WorkItemStatusReview
 		case projectwork.AssignmentStatusRunning, projectwork.AssignmentStatusAwaitingApproval:
 			return projectwork.WorkItemStatusRunning
 		case projectwork.AssignmentStatusQueued:
@@ -1520,17 +1535,21 @@ func renderProjectWorkItem(item projectwork.WorkItem) ProjectWorkItemResponse {
 
 func renderProjectWorkAssignment(item projectwork.Assignment) ProjectWorkAssignmentResponse {
 	response := ProjectWorkAssignmentResponse{
-		ID:          item.ID,
-		ProjectID:   item.ProjectID,
-		WorkItemID:  item.WorkItemID,
-		RoleID:      item.RoleID,
-		RootID:      item.RootID,
-		DriverKind:  item.DriverKind,
-		Status:      item.Status,
-		CreatedAt:   formatOptionalTime(item.CreatedAt),
-		UpdatedAt:   formatOptionalTime(item.UpdatedAt),
-		StartedAt:   formatOptionalTime(item.StartedAt),
-		CompletedAt: formatOptionalTime(item.CompletedAt),
+		ReplacesAssignmentID: item.ReplacesAssignmentID,
+		ReplacementReason:    item.ReplacementReason,
+		ClaimedBy:            item.ClaimedBy,
+		ClaimExpiresAt:       formatOptionalTime(item.ClaimExpiresAt),
+		ID:                   item.ID,
+		ProjectID:            item.ProjectID,
+		WorkItemID:           item.WorkItemID,
+		RoleID:               item.RoleID,
+		RootID:               item.RootID,
+		DriverKind:           item.DriverKind,
+		Status:               item.Status,
+		CreatedAt:            formatOptionalTime(item.CreatedAt),
+		UpdatedAt:            formatOptionalTime(item.UpdatedAt),
+		StartedAt:            formatOptionalTime(item.StartedAt),
+		CompletedAt:          formatOptionalTime(item.CompletedAt),
 	}
 	response.ExecutionRef = renderProjectWorkAssignmentExecutionRef(projectworkapp.AssignmentExecutionRefFor(item, nil, response.Status))
 	return response

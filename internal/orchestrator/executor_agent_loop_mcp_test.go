@@ -97,6 +97,7 @@ func TestAgentLoop_MCPAppTool_CapturesAppSummary(t *testing.T) {
 					},
 					Tool: mcpclient.NamespacedTool{
 						Name:          "mcp__weather__get_weather",
+						Schema:        json.RawMessage(`{"type":"object","required":["city"]}`),
 						UIResourceURI: "ui://weather/dashboard",
 						Meta:          json.RawMessage(`{"ui":{"resourceUri":"ui://weather/dashboard"}}`),
 					},
@@ -157,6 +158,10 @@ func TestAgentLoop_MCPAppTool_CapturesAppSummary(t *testing.T) {
 	}
 	if html, _ := app["html"].(string); !strings.Contains(html, "weather app") {
 		t.Fatalf("html = %q, want weather app", html)
+	}
+	schema, _ := app["tool_input_schema"].(map[string]any)
+	if app["tool_name"] != "get_weather" || schema["type"] != "object" {
+		t.Fatalf("incomplete tool descriptor: %v", app)
 	}
 	toolInput, _ := app["tool_input"].(map[string]any)
 	if toolInput["city"] != "Lisbon" {

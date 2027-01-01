@@ -336,7 +336,7 @@ func TestProjectOperationsBrief_StrictEmbeddedReadModelReadsWithoutHecateProject
 			WorkItemID:    "work_embedded_operations",
 			RoleID:        "role_embedded_operations",
 			RootID:        "root_embedded_operations",
-			ExecutionMode: cairnline.ExecutionMCPPull,
+			ExecutionMode: cairnline.ExecutionOrchestrated,
 		}); err != nil {
 			return err
 		}
@@ -511,7 +511,7 @@ func TestProjectOperationItemFromActivity_StartQueuedUsesPreflightAction(t *test
 		StatusSummary:   "queued",
 		UpdatedAt:       "2026-06-20T12:00:00Z",
 		WorkItem:        ProjectActivityWorkItemResponse{ID: "work_ops", Title: "Prepare release"},
-		Assignment:      ProjectWorkAssignmentResponse{ID: "asgn_ops", ProjectID: "proj_ops", WorkItemID: "work_ops"},
+		Assignment:      ProjectWorkAssignmentResponse{ID: "asgn_ops", ProjectID: "proj_ops", WorkItemID: "work_ops", DriverKind: projectwork.AssignmentDriverHecateTask},
 		ArtifactSummary: ProjectActivityArtifactSummaryResponse{},
 	}, "start_queued_assignment", projectOperationsPriorityHigh, "Review queued assignment", "Review launch details before starting this assignment.", "Review start")
 

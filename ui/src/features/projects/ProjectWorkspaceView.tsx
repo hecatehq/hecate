@@ -116,6 +116,7 @@ export type ProjectWorkspaceViewProps = {
   onCreateAssignmentFromHandoff: (handoff: ProjectHandoffRecord) => void;
   onCreateWork: () => void;
   onCloseWorkItem: (item: ProjectWorkItemRecord) => void;
+  onReplaceAssignment?: (assignment: ProjectAssignmentRecord, reason: string) => void;
   onSetAssignmentStatus: (assignment: ProjectAssignmentRecord, status: string) => void;
   onDeleteAssignment: (assignment: ProjectAssignmentRecord) => void;
   onDeleteHandoff: (handoff: ProjectHandoffRecord) => void;
@@ -227,6 +228,7 @@ export function ProjectWorkspaceView({
   onCreateWork,
   onCloseWorkItem,
   onSetAssignmentStatus,
+  onReplaceAssignment,
   onDeleteAssignment,
   onDeleteHandoff,
   onDeleteMemory,
@@ -752,6 +754,7 @@ export function ProjectWorkspaceView({
                             onDeleteHandoff={onDeleteHandoff}
                             onDeleteWorkItem={onDeleteWorkItem}
                             onCloseWorkItem={onCloseWorkItem}
+                            onReplaceAssignment={onReplaceAssignment}
                             onSetAssignmentStatus={onSetAssignmentStatus}
                             onEditHandoff={onEditHandoff}
                             onEditAssignment={onEditAssignment}
@@ -1893,11 +1896,15 @@ export function ProjectEmptyBlock({ title, detail }: { title: string; detail: st
 }
 
 export function summarizeAssignments(assignments: ProjectAssignmentRecord[]): WorkItemSummary {
+  const replaced = new Set(assignments.map((item) => item.replaces_assignment_id).filter(Boolean));
   return assignments.reduce<WorkItemSummary>(
     (summary, assignment) => {
       const status = toProjectAssignmentExecutionViewModel(assignment).status;
       summary.assignmentCount += 1;
-      if (status === "running" || status === "queued" || status === "awaiting_approval") {
+      if (replaced.has(assignment.id)) return summary;
+      if (
+        ["running", "queued", "awaiting_approval", "claimed", "awaiting_review"].includes(status)
+      ) {
         summary.activeCount += 1;
       }
       if (status === "failed") summary.failedCount += 1;

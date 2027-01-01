@@ -2260,6 +2260,21 @@ describe("ProjectWorkspaceView", () => {
     expect(screen.getByText("Choose a project from the list.")).toBeTruthy();
   });
 
+  it("keeps replaced failures in history while counting live reservations and reviews", () => {
+    expect(
+      summarizeAssignments([
+        assignment({ id: "old", status: "failed", execution_ref: undefined }),
+        assignment({
+          id: "new",
+          replaces_assignment_id: "old",
+          status: "claimed",
+          execution_ref: undefined,
+        }),
+        assignment({ id: "other", status: "awaiting_review", execution_ref: undefined }),
+      ]),
+    ).toEqual({ assignmentCount: 3, activeCount: 2, failedCount: 0, completedCount: 0 });
+  });
+
   it("summarizes assignment statuses for work item rows", () => {
     expect(
       summarizeAssignments([

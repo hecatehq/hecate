@@ -63,7 +63,7 @@ func TestProjectWorkAPI_TaskReconciliationFollowsLatestOwnedRun(t *testing.T) {
 			ID:                   "role_reconcile",
 			ProjectID:            projectID,
 			Name:                 "Task operator",
-			DefaultExecutionMode: cairnline.ExecutionMCPPull,
+			DefaultExecutionMode: cairnline.ExecutionOrchestrated,
 		}); err != nil {
 			return err
 		}
@@ -86,7 +86,7 @@ func TestProjectWorkAPI_TaskReconciliationFollowsLatestOwnedRun(t *testing.T) {
 				ProjectID:     projectID,
 				WorkItemID:    workItemID,
 				RoleID:        "role_reconcile",
-				ExecutionMode: cairnline.ExecutionMCPPull,
+				ExecutionMode: cairnline.ExecutionOrchestrated,
 				DesiredAgent:  cairnline.DesiredAgent{Kind: "hecate"},
 			}); err != nil {
 				return err

@@ -6366,8 +6366,8 @@ describe("ProjectsView cockpit", () => {
     };
     const manualReview: ProjectAssignmentRecord = {
       ...manualRunning,
-      status: "awaiting_approval",
-      execution_ref: { kind: "none", status: "awaiting_approval" },
+      status: "awaiting_review",
+      execution_ref: { kind: "none", status: "awaiting_review" },
     };
     let authoritativeAssignment = manualQueued;
     vi.mocked(getProjectWorkItems).mockImplementation(async () => ({
@@ -6385,7 +6385,7 @@ describe("ProjectsView cockpit", () => {
     vi.mocked(updateProjectAssignment).mockImplementation(
       async (_projectID, _workItemID, _id, patch) => {
         authoritativeAssignment =
-          patch.status === "awaiting_approval"
+          patch.status === "awaiting_review"
             ? manualReview
             : patch.status === "running"
               ? manualRunning
@@ -6430,13 +6430,13 @@ describe("ProjectsView cockpit", () => {
 
     await userEvent.click(within(detail).getByRole("button", { name: "Edit assignment asgn_1" }));
     const editDialog = screen.getByRole("dialog", { name: "Edit assignment" });
-    await userEvent.selectOptions(within(editDialog).getByLabelText("Status"), "awaiting_approval");
+    await userEvent.selectOptions(within(editDialog).getByLabelText("Status"), "awaiting_review");
     await userEvent.click(within(editDialog).getByRole("button", { name: "Save assignment" }));
     expect(updateProjectAssignment).toHaveBeenLastCalledWith(
       project.id,
       workItem.id,
       manualQueued.id,
-      { status: "awaiting_approval" },
+      { status: "awaiting_review" },
     );
     await waitFor(() =>
       expect(within(detail).getByRole("button", { name: "Resume work" })).toBeTruthy(),

@@ -112,6 +112,17 @@ func newMCPCommand() *cobra.Command {
 	bot.Flags().StringVar(&projectID, "project", "", "project ID from the Hecate project URL (required)")
 	bot.Flags().BoolVar(&preview, "preview", false, "print the guide the bot would receive and exit")
 	mcp.AddCommand(bot)
+	var workerProject, workerID string
+	worker := &cobra.Command{
+		Use: "worker --project ID --worker ID", Args: cobra.NoArgs,
+		Short: "Work on one project's MCP pull queue over stdio",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runProjectWorker(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), workerProject, workerID)
+		},
+	}
+	worker.Flags().StringVar(&workerProject, "project", "", "project ID (required)")
+	worker.Flags().StringVar(&workerID, "worker", "", "worker identity (required)")
+	mcp.AddCommand(worker)
 	return mcp
 }
 
