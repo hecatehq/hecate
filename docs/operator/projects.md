@@ -353,14 +353,17 @@ sees the other's edits. They don't create Cairnline assignments.
    routing for both or keep the policy defaults. Chat profiles, private
    lessons and conversation history don't carry over.
 3. Choose **Review both Tasks**. Check the commit, prompts, access and
-   budgets before **Start both Tasks**. With the default single worker,
-   Runs queue in sequence. For overlap, start Hecate with
+   budgets before **Start both Tasks**. Each review can create one pair
+   and expires after 15 minutes. Hecate saves both Tasks together, then
+   starts each separately. With the default single worker, Runs queue in
+   sequence. For overlap, start Hecate with
    `HECATE_TASK_QUEUE_WORKERS=2`. Capacity and approvals still apply.
-4. Open either Task for progress, approvals and cancellation. If a start
-   isn't confirmed, inspect **Tasks** before retrying: one teammate may
-   already be working. Approving a tool keeps that Run's checkout. A new
-   Run always gets a fresh checkout of the original commit. If HEAD moved,
-   review a new pair instead. Copies may remain on disk.
+4. Open either Task for progress, approvals and cancellation. If you lose
+   the response or a start isn't confirmed, check **Tasks** first. A new
+   review can create another pair even with identical instructions.
+   Approving a tool keeps that Run's checkout. A new Run gets a fresh
+   checkout of the original commit. If HEAD moved, review a new pair
+   instead. Copies may remain on disk.
 5. In a completed Run, choose **Review Git patch**. Apply or Revert on a
    proposed edit affects only that private checkout. The download contains
    the reviewed net changes to tracked files, including staged additions,

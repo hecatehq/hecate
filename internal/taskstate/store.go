@@ -452,6 +452,10 @@ type TerminalRunTransitionResult struct {
 type Store interface {
 	Backend() string
 	CreateTask(ctx context.Context, task types.Task) (types.Task, error)
+	// Parallel reviews are single-use: consume the exact pending fingerprint
+	// and insert both Tasks atomically, before either Run is started.
+	SaveParallelReview(ctx context.Context, fingerprint string, now time.Time) error
+	CreateParallelTasks(ctx context.Context, fingerprint string, now time.Time, tasks [2]types.Task) error
 	CreateTeammateReview(ctx context.Context, task types.Task) error
 	ListTeammateReviews(ctx context.Context, limit int) ([]TeammateReviewStatus, error)
 	GetTask(ctx context.Context, id string) (types.Task, bool, error)

@@ -37,6 +37,7 @@ type SQLiteStore struct {
 	eventsTable      string
 	schedulesTable   string
 	occurrencesTable string
+	pairReviewsTable string
 }
 
 func NewSQLiteStore(ctx context.Context, client *storage.SQLiteClient) (*SQLiteStore, error) {
@@ -63,6 +64,7 @@ func newSQLStore(ctx context.Context, client storage.SQLClient) (*SQLiteStore, e
 		eventsTable:      client.QualifiedTable("task_state_run_events"),
 		schedulesTable:   client.QualifiedTable("task_state_schedules"),
 		occurrencesTable: client.QualifiedTable("task_state_schedule_occurrences"),
+		pairReviewsTable: client.QualifiedTable("task_state_parallel_reviews"),
 	}
 	if err := store.migrate(ctx); err != nil {
 		return nil, err
@@ -1526,10 +1528,13 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 	eventsUnquoted := strings.Trim(s.eventsTable, `"`)
 	schedulesUnquoted := strings.Trim(s.schedulesTable, `"`)
 	occurrencesUnquoted := strings.Trim(s.occurrencesTable, `"`)
+	parallelExpiryIndex := storage.BoundedIdentifier(s.client.TableName("task_state_parallel_reviews") + "_expiry_idx")
 	timestampColumn := storage.TimestampColumnDefaultZero(s.client)
 	nullableTimestampColumn := storage.TimestampColumn(s.client)
 
 	statements := []string{
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (fingerprint TEXT PRIMARY KEY, expires_ms BIGINT NOT NULL)`, s.pairReviewsTable),
+		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS "%s" ON %s (expires_ms)`, parallelExpiryIndex, s.pairReviewsTable),
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT '', updated_at %s, payload TEXT NOT NULL)`, s.tasksTable, timestampColumn),
 		fmt.Sprintf(`CREATE INDEX IF NOT EXISTS "%s_status_updated_idx" ON %s (status, updated_at DESC)`, tasksUnquoted, s.tasksTable),
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, number INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT '', started_at %s, workspace_path TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL)`, s.runsTable, timestampColumn),

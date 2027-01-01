@@ -67,6 +67,10 @@ func RunConformanceTests(t *testing.T, name string, factory StoreFactory) {
 		t.Parallel()
 		runStoreListTasksFilterAndLimit(t, factory(t))
 	})
+	t.Run(name+"/ParallelReview", func(t *testing.T) {
+		t.Parallel()
+		runParallelReviewConformance(t, factory(t))
+	})
 	t.Run(name+"/TeammateReview", func(t *testing.T) {
 		t.Parallel()
 		store := factory(t)

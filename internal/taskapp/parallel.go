@@ -2,6 +2,7 @@ package taskapp
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -11,10 +12,11 @@ import (
 	"time"
 
 	"github.com/hecatehq/hecate/internal/gitrunner"
+	"github.com/hecatehq/hecate/internal/taskstate"
 	"github.com/hecatehq/hecate/pkg/types"
 )
 
-var ErrParallelReview = errors.New("parallel work changed; review the current teammates, base and policies again")
+var ErrParallelReview = errors.New("parallel review changed, expired or already used; check Tasks before reviewing again")
 
 type ParallelCommand struct {
 	ProjectID, SourceRoot, RequestedProvider, RequestedModel string
@@ -32,10 +34,35 @@ type ParallelPlan struct {
 	ReviewDigest string
 }
 
-// Resolve both members before saving either. The digest covers effective
-// policy, attribution, route, canonical source, base and both work orders.
-// IDs and timestamps are assigned only to the confirmed pair.
 func (app *Application) PrepareParallel(ctx context.Context, cmd ParallelCommand) (ParallelPlan, error) {
+	plan, err := app.resolveParallel(ctx, cmd)
+	if err != nil {
+		return ParallelPlan{}, err
+	}
+	// Identical work may be intentional. Bind each review to a fresh token
+	// and store only a fingerprint of that token and the resolved pair.
+	plan.ReviewDigest = rand.Text()
+	key, err := plan.fingerprint()
+	if err != nil {
+		return ParallelPlan{}, err
+	}
+	if err := app.store.SaveParallelReview(ctx, key, app.now().UTC()); err != nil {
+		return ParallelPlan{}, err
+	}
+	return plan, nil
+}
+
+func (plan ParallelPlan) fingerprint() (string, error) {
+	body, err := json.Marshal(plan)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(body)), nil
+}
+
+// Resolve both members before saving either. IDs and timestamps are
+// assigned only after fingerprinting the reviewed work.
+func (app *Application) resolveParallel(ctx context.Context, cmd ParallelCommand) (ParallelPlan, error) {
 	var plan ParallelPlan
 	a, b := cmd.Members[0], cmd.Members[1]
 	if a.Owner.TeammateID == b.Owner.TeammateID || strings.TrimSpace(a.Prompt) == strings.TrimSpace(b.Prompt) {
@@ -72,38 +99,37 @@ func (app *Application) PrepareParallel(ctx context.Context, cmd ParallelCommand
 	for i := range plan.Tasks {
 		plan.Tasks[i].ParallelBaseCommit = base
 	}
-	body, err := json.Marshal(plan.Tasks)
-	if err != nil {
-		return ParallelPlan{}, err
-	}
-	plan.ReviewDigest = fmt.Sprintf("sha256:%x", sha256.Sum256(body))
 	return plan, nil
 }
 
-// Hold the project/roster admission through creation. Do not start a
-// single Task when creation of its peer failed. A partial write remains
-// visible in Tasks; an ambiguous commit must not be replayed or deleted.
+// The caller pins the roster through the store commit. Never dispatch a
+// Run on a duplicate review or an ambiguous commit.
 func (app *Application) CreateParallel(ctx context.Context, cmd ParallelCommand, digest string) ([2]types.Task, error) {
 	var tasks [2]types.Task
 	if app.runner == nil {
 		return tasks, ErrRunnerNotConfigured
 	}
-	plan, err := app.PrepareParallel(ctx, cmd)
+	plan, err := app.resolveParallel(ctx, cmd)
 	if err != nil {
 		return tasks, err
 	}
-	if digest != plan.ReviewDigest {
-		return tasks, ErrParallelReview
+	plan.ReviewDigest = digest
+	key, err := plan.fingerprint()
+	if err != nil {
+		return tasks, err
 	}
 	group := app.idgen("parallel")
+	now := app.now().UTC()
 	for i, task := range plan.Tasks {
 		task.ID, task.OriginID = app.idgen("task"), group
-		task.CreatedAt = app.now().UTC()
-		task.UpdatedAt = task.CreatedAt
-		tasks[i], err = app.store.CreateTask(ctx, task)
-		if err != nil {
-			return tasks, err
+		task.CreatedAt, task.UpdatedAt = now, now
+		tasks[i] = task
+	}
+	if err := app.store.CreateParallelTasks(ctx, key, now, tasks); err != nil {
+		if errors.Is(err, taskstate.ErrParallelReviewUnavailable) {
+			return [2]types.Task{}, ErrParallelReview
 		}
+		return [2]types.Task{}, err
 	}
 	return tasks, nil
 }

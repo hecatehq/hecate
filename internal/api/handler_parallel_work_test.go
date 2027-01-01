@@ -59,6 +59,13 @@ func TestParallelWorkAdmission(t *testing.T) {
 	}
 	preview = mustRequestJSON[teammateEnvelope[parallelWorkPreview]](c, "POST", preflight, body).Data
 	pair := mustRequestJSONStatus[teammateEnvelope[parallelWorkResult]](c, 201, "POST", launch, confirm(preview.ReviewDigest)).Data
+	repeated := c.mustRequestStatus(409, "POST", launch, confirm(preview.ReviewDigest))
+	if message := repeated.Body.String(); !strings.Contains(message, "check Tasks") || strings.Contains(message, preview.ReviewDigest) {
+		t.Fatalf("expected safe duplicate guidance, got %s", message)
+	}
+	if tasks, err := h.taskStore.ListTasks(t.Context(), taskstate.TaskFilter{}); err != nil || len(tasks) != 2 {
+		t.Fatalf("repeated confirmation left %d Tasks: %v", len(tasks), err)
+	}
 	if pair.GroupID == "" || pair.Tasks[0].TaskID == pair.Tasks[1].TaskID {
 		t.Fatalf("missing paired Tasks: %+v", pair)
 	}
