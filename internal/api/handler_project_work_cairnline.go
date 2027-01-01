@@ -673,7 +673,7 @@ func projectWorkRoleFromCairnline(item cairnline.Role, native projectwork.AgentR
 		Name:                item.Name,
 		Description:         item.Description,
 		Instructions:        item.Instructions,
-		DefaultDriverKind:   projectWorkAssignmentDriverFromCairnline(item.DefaultExecutionMode),
+		DefaultDriverKind:   cairnlinebridge.DriverKind(item.DefaultExecutionMode),
 		DefaultProvider:     native.DefaultProvider,
 		DefaultModel:        native.DefaultModel,
 		DefaultAgentProfile: native.DefaultAgentProfile,

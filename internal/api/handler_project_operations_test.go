@@ -594,6 +594,32 @@ func TestAssignmentOperationItems_InterruptedManualStartIsHighPriority(t *testin
 	}
 }
 
+func TestProjectWorkerActivityAndLaunchPrerequisites(t *testing.T) {
+	roles := []projectwork.AgentRoleProfile{{ID: "worker", DefaultDriverKind: projectwork.AssignmentDriverMCPPull}}
+	for _, assignments := range [][]projectwork.Assignment{nil, {{ID: "a", DriverKind: projectwork.AssignmentDriverMCPPull}}} {
+		if projectAgentLaunchPrerequisitesRequired(assignments, roles) || len(projectDefaultOperationItems(projects.Project{}, assignments, roles)) != 0 {
+			t.Fatal("worker-only project requested local launch configuration")
+		}
+	}
+	a := ProjectWorkAssignmentResponse{ID: "a", ProjectID: "p", WorkItemID: "w", DriverKind: projectwork.AssignmentDriverMCPPull, Status: projectwork.AssignmentStatusClaimed}
+	render := func(delta time.Duration) ProjectActivityItemResponse {
+		a.ClaimExpiresAt = time.Now().Add(delta).Format(time.RFC3339Nano)
+		return renderProjectActivityItem(ProjectWorkItemResponse{ID: "w"}, a, projectwork.AgentRoleProfile{}, nil, nil, nil)
+	}
+	if active := render(time.Hour); projectActivityBucket(active) != "active" {
+		t.Fatal(active)
+	}
+	expired := render(-time.Hour)
+	if projectActivityBucket(expired) != "blocked" || expired.BlockingSignal != "claim_expired" {
+		t.Fatal(expired)
+	}
+	var data ProjectActivityDataResponse
+	data.Buckets.Blocked = []ProjectActivityItemResponse{expired}
+	if items := assignmentOperationItems(data); len(items) != 1 || items[0].Kind != "inspect_worker_assignment" || items[0].Priority != projectOperationsPriorityHigh {
+		t.Fatal(items)
+	}
+}
+
 func TestProjectAgentLaunchPrerequisitesRequiredForMixedCoordination(t *testing.T) {
 	t.Parallel()
 	manualRole := projectwork.AgentRoleProfile{ID: "human", DefaultDriverKind: projectwork.AssignmentDriverManual}

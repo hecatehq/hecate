@@ -580,11 +580,13 @@ those records to **Hecate Task** if they should run locally.
 The worker reserves the assignment, reads its context and reports progress.
 A reservation does not mean execution has started. The operator can inspect
 the worker label and review evidence. Only the external host can launch this
-work. Before recovering an expired reservation, verify that the host has
-not started execution.
-Human-only projects do not report a missing workspace as a Health setup gap;
-workspace guidance remains relevant only when an agent-backed assignment needs
-launch prerequisites.
+work. Resolve worker approval requests on the external host. Operations
+flags expired reservations for attention. Before recovering one, verify that
+the host has not started execution.
+
+Projects using only Human or external MCP work can run without local model,
+provider or workspace settings. Health checks launch prerequisites when work
+needs a local launch.
 
 The project header's **Needs Attention** panel is server-derived from
 `GET /hecate/v1/projects/{id}/health`. It surfaces compact setup and operations

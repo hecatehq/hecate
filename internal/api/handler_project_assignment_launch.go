@@ -1194,8 +1194,18 @@ func (h *Handler) claimStrictEmbeddedCairnlineAssignment(
 	assignment projectwork.Assignment,
 	expectedCoordination *cairnline.AssignmentCoordination,
 ) (projectwork.Assignment, error) {
+	lock := h.projectMutationGate.assignmentLock(assignment.ProjectID)
+	lock.Lock()
+	defer lock.Unlock()
 	var claimed cairnline.Assignment
 	err := h.withCairnlineEmbeddedService(ctx, func(service *cairnline.Service) error {
+		current, err := service.GetAssignment(ctx, assignment.ProjectID, assignment.ID)
+		if err != nil {
+			return err
+		}
+		if current.ExecutionMode == cairnline.ExecutionMCPPull {
+			return projectworkapp.ErrAssignmentStartConflict
+		}
 		claimedBy := projectAssignmentStartClaimedBy(assignment)
 		item, err := service.ClaimAssignment(ctx, assignment.ProjectID, assignment.ID, claimedBy)
 		if err != nil {

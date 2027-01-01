@@ -187,6 +187,16 @@ func (h *Handler) seedCairnlineProjectAssistantWork(ctx context.Context, store *
 			return err
 		}
 		for _, artifact := range artifacts {
+			// This temporary read model expects both text and an identifier.
+			// Portable evidence may contain just one. Keep the original in Cairnline.
+			if artifact.Kind == projectwork.ArtifactKindEvidenceLink {
+				if strings.TrimSpace(artifact.Body) == "" {
+					artifact.Body = firstNonEmptyString(artifact.Title, artifact.EvidenceURL, artifact.EvidenceExternalID)
+				}
+				if strings.TrimSpace(artifact.EvidenceURL) == "" && strings.TrimSpace(artifact.EvidenceExternalID) == "" {
+					artifact.EvidenceExternalID = "cairnline:" + artifact.ID
+				}
+			}
 			if _, err := store.CreateArtifact(ctx, artifact); err != nil {
 				return err
 			}

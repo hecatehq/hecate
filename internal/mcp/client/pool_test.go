@@ -434,14 +434,14 @@ func TestPool_CallDetailedReadsMCPAppResource(t *testing.T) {
 	t.Parallel()
 	h := newPoolHarnessWithResources(t,
 		map[string][]mcp.Tool{
-			"weather": {{
+			"team__east": {{
 				Name:        "get_weather",
 				InputSchema: json.RawMessage(`{"type":"object"}`),
 				Meta:        json.RawMessage(`{"ui":{"resourceUri":"ui://weather/dashboard","visibility":["model","app"]}}`),
 			}},
 		},
 		map[string]map[string]func(json.RawMessage) (mcp.CallToolResult, *mcp.RPCError){
-			"weather": {
+			"team__east": {
 				"get_weather": func(json.RawMessage) (mcp.CallToolResult, *mcp.RPCError) {
 					return mcp.CallToolResult{
 						Content:           mcp.TextContent("72F and clear"),
@@ -452,7 +452,7 @@ func TestPool_CallDetailedReadsMCPAppResource(t *testing.T) {
 			},
 		},
 		map[string]map[string]mcp.ResourceContents{
-			"weather": {
+			"team__east": {
 				"ui://weather/dashboard": {
 					URI:      "ui://weather/dashboard",
 					MIMEType: mcp.AppsResourceMIMEType,
@@ -463,12 +463,15 @@ func TestPool_CallDetailedReadsMCPAppResource(t *testing.T) {
 		},
 	)
 
-	result, err := h.pool.CallDetailed(context.Background(), "mcp__weather__get_weather", json.RawMessage(`{"city":"Lisbon"}`))
+	result, err := h.pool.CallDetailed(context.Background(), "mcp__team__east__get_weather", json.RawMessage(`{"city":"Lisbon"}`))
 	if err != nil {
 		t.Fatalf("CallDetailed: %v", err)
 	}
 	if result.Text != "72F and clear" || result.IsError {
 		t.Fatalf("result text/isError = %q/%v", result.Text, result.IsError)
+	}
+	if result.UpstreamName != "get_weather" {
+		t.Fatalf("lost upstream name: %q", result.UpstreamName)
 	}
 	if result.Tool.UIResourceURI != "ui://weather/dashboard" {
 		t.Fatalf("tool UIResourceURI = %q", result.Tool.UIResourceURI)

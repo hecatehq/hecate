@@ -1130,6 +1130,23 @@ func TestProjectChatWorkflowSystemPromptUsesStrictEmbeddedCairnlineProject(t *te
 		}); err != nil {
 			return err
 		}
+		if _, err := service.ClaimAssignmentWithLease(t.Context(), projectID, "asgn_chat_embedded", "worker"); err != nil {
+			return err
+		}
+		if _, err := service.CreateAssignment(t.Context(), cairnline.Assignment{
+			ID: "asgn_chat_review", ProjectID: projectID, WorkItemID: "work_chat_embedded", RoleID: "role_chat_planner",
+			ExecutionMode: cairnline.ExecutionManual,
+		}); err != nil {
+			return err
+		}
+		if _, err := service.ClaimAssignment(t.Context(), projectID, "asgn_chat_review", "operator"); err != nil {
+			return err
+		}
+		for _, status := range []string{cairnline.AssignmentRunning, cairnline.AssignmentReview} {
+			if _, err := service.UpdateAssignmentStatus(t.Context(), projectID, "asgn_chat_review", status, cairnline.ExecutionRef{}); err != nil {
+				return err
+			}
+		}
 		_, err := service.CreateMemoryEntry(t.Context(), cairnline.MemoryEntry{
 			ID:         "mem_chat_embedded",
 			ProjectID:  projectID,
@@ -1158,7 +1175,8 @@ func TestProjectChatWorkflowSystemPromptUsesStrictEmbeddedCairnlineProject(t *te
 		"Planning (planning): Plan reviewable chat work. Path: .agents/skills/planning/SKILL.md",
 		"Active project work snapshot:",
 		"- Work item Plan embedded chat context (work_chat_embedded): status=ready, priority=high, owner_role=role_chat_planner",
-		"- Assignment asgn_chat_embedded: work_item=work_chat_embedded, role=role_chat_planner, status=queued, driver=mcp_pull",
+		"- Assignment asgn_chat_embedded: work_item=work_chat_embedded, role=role_chat_planner, status=claimed, driver=mcp_pull",
+		"- Assignment asgn_chat_review: work_item=work_chat_embedded, role=role_chat_planner, status=awaiting_review, driver=manual",
 		"Project memory: Embedded chat memory\nID: mem_chat_embedded\nTrust: operator_memory",
 		"Hecate Chat should use embedded Cairnline project context.",
 	} {

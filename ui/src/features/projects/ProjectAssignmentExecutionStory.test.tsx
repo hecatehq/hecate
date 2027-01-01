@@ -731,6 +731,7 @@ it.each([
   ["queued", /Waiting for an MCP worker/],
   ["claimed", /Reserved by ada/],
   ["awaiting_review", /Result ready for review/],
+  ["awaiting_approval", /The worker needs approval. Check the external host./],
 ] as const)("distinguishes MCP pull %s from locally starting an assignment", (status, summary) => {
   renderStory(
     assignment({
@@ -747,6 +748,14 @@ it.each([
     }),
   ).not.toBeInTheDocument();
   expect(screen.getAllByText(summary).length).toBeGreaterThan(0);
+});
+
+it("directs worker approvals to the external host", () => {
+  renderStory(
+    assignment({ driver_kind: "mcp_pull", status: "awaiting_approval", execution_ref: undefined }),
+  );
+  expect(screen.getAllByText("External approval").length).toBeGreaterThan(0);
+  expect(screen.queryByText("Assignment is waiting for review.")).not.toBeInTheDocument();
 });
 
 it("opens review for a worker result", async () => {

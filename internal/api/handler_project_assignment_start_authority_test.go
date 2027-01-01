@@ -44,7 +44,7 @@ func TestProjectWorkAPI_AssignmentStartUsesPortableSkillSnapshot(t *testing.T) {
 			ProjectID:     projectID,
 			WorkItemID:    "work_snapshot",
 			RoleID:        "operator",
-			ExecutionMode: cairnline.ExecutionMCPPull,
+			ExecutionMode: cairnline.ExecutionOrchestrated,
 			DesiredAgent: cairnline.DesiredAgent{
 				Kind:     "hecate",
 				SkillIDs: []string{"assignment-snapshot-skill"},

@@ -309,7 +309,9 @@ func renderProjectActivityItem(workItem ProjectWorkItemResponse, assignment Proj
 }
 
 func projectActivityAssignmentInput(assignment ProjectWorkAssignmentResponse, linkedChat *ProjectActivityLinkedChatResponse, artifactCount int) projectworkapp.ActivityAssignmentInput {
+	expires := parseProjectActivityTime(assignment.ClaimExpiresAt)
 	return projectworkapp.ActivityAssignmentInput{
+		ClaimExpired:  assignment.DriverKind == projectwork.AssignmentDriverMCPPull && !expires.IsZero() && !expires.After(time.Now()),
 		Status:        assignment.Status,
 		DriverKind:    assignment.DriverKind,
 		Started:       assignment.StartedAt != "",

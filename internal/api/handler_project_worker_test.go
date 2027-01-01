@@ -1,15 +1,19 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/hecatehq/cairnline"
 	mcpserver "github.com/hecatehq/hecate/internal/mcp/server"
+	"github.com/hecatehq/hecate/internal/projectruntime"
 	"github.com/hecatehq/hecate/internal/projectwork"
+	"github.com/hecatehq/hecate/internal/projectworkapp"
 )
 
 // Use the same stdio bridge as hecate mcp worker against a real gateway and
@@ -109,6 +113,8 @@ func TestProjectWorkerRoundTrip(t *testing.T) {
 	args["claim_id"] = attempt.Claim.ID
 	invoke("assignments.update_status", args, true)
 	invoke("evidence.record", map[string]string{"assignment_id": attempt.ID, "claim_id": attempt.Claim.ID, "work_item_id": "work_pull", "title": "Check", "body": "All passed"}, true)
+	invoke("evidence.record", map[string]string{"assignment_id": attempt.ID, "claim_id": attempt.Claim.ID, "work_item_id": "work_pull", "title": "Location", "locator": "https://example.org/report"}, true)
+	mustRequestJSONStatus[projectAssistantContextResponse](client, 200, "POST", "/hecate/v1/project-assistant/context", projectJourneyJSON(t, map[string]string{"project_id": project}))
 	args["status"] = "awaiting_review"
 	invoke("assignments.update_status", args, true)
 	list := mustRequestJSONStatus[ProjectWorkAssignmentsResponse](client, 200, "GET", path, "").Data
@@ -121,7 +127,7 @@ func TestProjectWorkerRoundTrip(t *testing.T) {
 }
 
 func TestProjectWorkerRequiresExplicitPullDestination(t *testing.T) {
-	_, handler := newProjectsCairnlineReplacementIdentityAuthorityTestServer(t)
+	h, handler := newProjectsCairnlineReplacementIdentityAuthorityTestServer(t)
 	client := newAPITestClient(t, handler)
 	project := mustRequestJSONStatus[ProjectResponse](client, 201, "POST", "/hecate/v1/projects", `{"name":"Defaults"}`).Data.ID
 	base := "/hecate/v1/projects/" + project
@@ -129,6 +135,17 @@ func TestProjectWorkerRequiresExplicitPullDestination(t *testing.T) {
 	mustRequestJSONStatus[ProjectWorkRoleEnvelope](client, 201, "POST", base+"/roles", `{"id":"external","name":"External","default_driver_kind":"mcp_pull"}`)
 	mustRequestJSONStatus[ProjectWorkItemEnvelope](client, 201, "POST", base+"/work-items", `{"id":"work","title":"Check defaults"}`)
 	path := base + "/work-items/work/assignments"
+	if err := h.withCairnlineEmbeddedService(t.Context(), func(s *cairnline.Service) error {
+		_, err := s.CreateRole(t.Context(), cairnline.Role{ProjectID: project, ID: "portable", Name: "Portable"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	portable := mustRequestJSONStatus[ProjectWorkAssignmentEnvelope](client, 201, "POST", path, `{"role_id":"portable"}`).Data
+	if portable.DriverKind != projectwork.AssignmentDriverHecateTask {
+		t.Fatal(portable)
+	}
+	mustRequestJSONStatus[ProjectWorkRoleEnvelope](client, 200, "PATCH", base+"/roles/portable", `{"description":"Edited"}`)
 	local := mustRequestJSONStatus[ProjectWorkAssignmentEnvelope](client, 201, "POST", path, `{"role_id":"local"}`).Data
 	external := mustRequestJSONStatus[ProjectWorkAssignmentEnvelope](client, 201, "POST", path, `{"role_id":"external"}`).Data
 	if local.DriverKind != projectwork.AssignmentDriverHecateTask || external.DriverKind != projectwork.AssignmentDriverMCPPull {
@@ -167,4 +184,56 @@ func TestProjectWorkerLocalOnly(t *testing.T) {
 			t.Fatalf("worker admitted %s: %d", remote, rec.Code)
 		}
 	}
+}
+
+// Hold the first PATCH at the runtime lookup just after it read the portable
+// destination. A competing destination edit must not enter that window.
+type pausedAssignmentRuntime struct {
+	projectruntime.Store
+	once            sync.Once
+	entered, resume chan struct{}
+}
+
+func (s *pausedAssignmentRuntime) Get(ctx context.Context, project, assignment string) (projectruntime.AssignmentRuntime, bool, error) {
+	s.once.Do(func() { close(s.entered); <-s.resume })
+	return s.Store.Get(ctx, project, assignment)
+}
+
+func TestProjectWorkerDestinationAndLifecycleAreSerialized(t *testing.T) {
+	h, server := newProjectsCairnlineReplacementIdentityAuthorityTestServer(t)
+	client := newAPITestClient(t, server)
+	project := mustRequestJSONStatus[ProjectResponse](client, 201, "POST", "/hecate/v1/projects", `{"name":"Concurrency"}`).Data.ID
+	base := "/hecate/v1/projects/" + project
+	mustRequestJSONStatus[ProjectWorkRoleEnvelope](client, 201, "POST", base+"/roles", `{"id":"local","name":"Local"}`)
+	mustRequestJSONStatus[ProjectWorkItemEnvelope](client, 201, "POST", base+"/work-items", `{"id":"work","title":"Race"}`)
+	path := base + "/work-items/work/assignments"
+	mustRequestJSONStatus[ProjectWorkAssignmentEnvelope](client, 201, "POST", path, `{"id":"a","role_id":"local"}`)
+	ctx, release, err := h.projectMutationGate.begin(t.Context(), project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	pause := &pausedAssignmentRuntime{Store: h.projectRuntime, entered: make(chan struct{}), resume: make(chan struct{})}
+	h.projectRuntime = pause
+	running := projectwork.AssignmentStatusRunning
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.updateProjectWorkAssignmentWithCairnlineAuthority(ctx, project, "work", "a", projectworkapp.UpdateAssignmentCommand{Status: &running})
+		done <- err
+	}()
+	select {
+	case <-pause.entered:
+	case err := <-done:
+		t.Fatalf("PATCH skipped lookup: %v", err)
+	}
+	lock := h.projectMutationGate.assignmentLock(project)
+	if lock.TryLock() {
+		lock.Unlock()
+		t.Error("destination not protected during host lifecycle change")
+	}
+	close(pause.resume)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	mustRequestJSONStatus[projectWorkErrorResponse](client, 409, "PATCH", path+"/a", `{"driver_kind":"mcp_pull"}`)
 }

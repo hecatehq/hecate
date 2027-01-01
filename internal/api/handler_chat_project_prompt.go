@@ -36,7 +36,9 @@ var (
 	}
 	projectChatPromptAssignmentStatuses = []string{
 		projectwork.AssignmentStatusQueued,
+		projectwork.AssignmentStatusClaimed,
 		projectwork.AssignmentStatusRunning,
+		projectwork.AssignmentStatusAwaitingReview,
 		projectwork.AssignmentStatusAwaitingApproval,
 	}
 )

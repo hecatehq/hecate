@@ -19,9 +19,20 @@ type projectMutationLeaseContextKey struct{}
 
 type projectMutationState struct {
 	roster      sync.RWMutex
+	assignments sync.Mutex
 	active      int
 	destructive bool
 	changed     chan struct{}
+}
+
+// assignmentLock protects host read/decide/write sequences inside a project
+// mutation lease. A PATCH must not change a destination between the host's
+// mode check and its unleased lifecycle write. Release before dispatching work.
+// Worker transitions use Cairnline's transactional mode and claim checks.
+func (g *projectMutationGate) assignmentLock(projectID string) *sync.Mutex {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return &g.stateLocked(strings.TrimSpace(projectID)).assignments
 }
 
 // rosterLock is used inside a projectMutationHandler lease. The lease pins

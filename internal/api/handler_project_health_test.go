@@ -340,7 +340,7 @@ func TestProjectHealth_StrictEmbeddedReadModelReadsWithoutHecateProject(t *testi
 			WorkItemID:    "work_embedded_health",
 			RoleID:        "role_embedded_health",
 			RootID:        "root_embedded_health",
-			ExecutionMode: cairnline.ExecutionMCPPull,
+			ExecutionMode: cairnline.ExecutionOrchestrated,
 		}); err != nil {
 			return err
 		}

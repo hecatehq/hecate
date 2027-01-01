@@ -230,7 +230,11 @@ export function ProjectAssignmentExecutionStory({
                       : projectManualAssignmentStateLabel(status)
                   : externalPrepared
                     ? "Chat ready"
-                    : projectAssignmentStateLabel(status, execution.pendingApprovalCount)
+                    : projectAssignmentStateLabel(
+                        status,
+                        execution.pendingApprovalCount,
+                        assignment.driver_kind === "mcp_pull",
+                      )
               }
             />
             <span className="badge badge-muted">{destination}</span>
@@ -519,7 +523,11 @@ export function projectAssignmentExecutionMilestones(
               execution.externalAgentPhase,
               execution.pendingApprovalCount,
             )
-          : projectAssignmentCurrentMilestoneDetail(status, execution.pendingApprovalCount),
+          : projectAssignmentCurrentMilestoneDetail(
+              status,
+              execution.pendingApprovalCount,
+              assignment.driver_kind === "mcp_pull",
+            ),
       key: "current",
       label: manual
         ? manualStartClaimBlocked
@@ -533,7 +541,11 @@ export function projectAssignmentExecutionMilestones(
               execution.pendingApprovalCount,
               status,
             )
-          : projectAssignmentStateLabel(status, execution.pendingApprovalCount),
+          : projectAssignmentStateLabel(
+              status,
+              execution.pendingApprovalCount,
+              assignment.driver_kind === "mcp_pull",
+            ),
     });
   }
   return milestones;
@@ -732,6 +744,8 @@ function projectAssignmentStatusSummary(
     case "running":
       return `${destination} is running.`;
     case "awaiting_approval":
+      if (assignment.driver_kind === "mcp_pull")
+        return "The worker needs approval. Check the external host.";
       return pendingApprovalCount > 0
         ? `${pendingApprovalCount} approval${pendingApprovalCount === 1 ? "" : "s"} ${pendingApprovalCount === 1 ? "needs" : "need"} operator review.`
         : "Assignment needs operator review.";
@@ -866,7 +880,9 @@ function projectManualAssignmentStateLabel(status: string): string {
 function projectAssignmentCurrentMilestoneDetail(
   status: string,
   pendingApprovalCount: number,
+  worker: boolean,
 ): string {
+  if (worker && status === "awaiting_approval") return "Waiting for approval on the external host.";
   switch (status) {
     case "claimed":
       return "Reserved, awaiting start.";
@@ -945,11 +961,15 @@ function projectAssignmentTerminalDetail(status: string): string {
   }
 }
 
-function projectAssignmentStateLabel(status: string, pendingApprovalCount: number): string {
+function projectAssignmentStateLabel(
+  status: string,
+  pendingApprovalCount: number,
+  worker = false,
+): string {
   if (status === "awaiting_review") return "Needs review";
   if (status === "claimed") return "Reserved";
   if (status === "awaiting_approval") {
-    return pendingApprovalCount > 0 ? "approval" : "review";
+    return worker ? "External approval" : pendingApprovalCount > 0 ? "approval" : "review";
   }
   return assignmentStatusLabel(status);
 }
