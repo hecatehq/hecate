@@ -219,6 +219,7 @@ function activityBucket(signal: string): ProjectActivityItemViewModel["bucket"] 
     case "awaiting_approval":
     case "failed":
     case "cancelled":
+    case "claim_expired":
     case "not_started":
     case "stale_unknown":
       return "blocked";

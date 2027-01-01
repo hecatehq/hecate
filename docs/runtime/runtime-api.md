@@ -5480,9 +5480,11 @@ queued `project_assignment`. The worker profile cannot call this operation.
 
 #### `DELETE /hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}`
 
-Deletes the assignment metadata record and collaboration artifacts attached to
-that assignment. It does not delete or cancel a linked Task, Run, Chat session,
-or external-agent execution.
+Cairnline rejects deletion while an assignment is reserved, after an MCP
+worker starts it, or when the assignment belongs to a replacement chain.
+An accepted request removes the assignment metadata and attached collaboration
+artifacts. Linked Tasks, Runs, Chat sessions and external executions remain
+independent. Late results cannot attach to a new assignment that reused the ID.
 
 #### `GET /hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/context`
 

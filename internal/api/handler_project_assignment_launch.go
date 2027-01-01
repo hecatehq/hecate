@@ -1040,7 +1040,7 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 	releaseRoster()
 	if err != nil && cairnlineStartClaimed {
 		if result == nil || result.Task.ID == "" {
-			h.releaseProjectAssignmentStartInCairnlineAuthority(ctx, assignment, startClaimedBy)
+			h.releaseProjectAssignmentStartInCairnlineAuthority(ctx, claimedAssignment, startClaimedBy)
 		}
 	}
 	h.writeProjectTaskAssignmentStartResult(w, ctx, assignment, result, err, true)
@@ -1238,9 +1238,22 @@ func (h *Handler) claimStrictEmbeddedCairnlineAssignment(
 }
 
 func (h *Handler) releaseStrictEmbeddedCairnlineAssignmentClaim(ctx context.Context, assignment projectwork.Assignment) error {
+	lock := h.projectMutationGate.assignmentLock(assignment.ProjectID)
+	lock.Lock()
+	defer lock.Unlock()
 	claimedBy := projectAssignmentStartClaimedBy(assignment)
 	return h.withCairnlineEmbeddedService(ctx, func(service *cairnline.Service) error {
-		_, err := service.ReleaseAssignment(ctx, assignment.ProjectID, assignment.ID, claimedBy)
+		current, err := service.GetAssignment(ctx, assignment.ProjectID, assignment.ID)
+		if errors.Is(err, cairnline.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if current.Status != cairnline.AssignmentClaimed || !matchesHostAssignment(current, assignment) {
+			return nil
+		}
+		_, err = service.ReleaseAssignment(ctx, assignment.ProjectID, assignment.ID, claimedBy)
 		if errors.Is(err, cairnline.ErrConflict) || errors.Is(err, cairnline.ErrNotFound) {
 			return nil
 		}
@@ -1266,15 +1279,21 @@ func (h *Handler) persistStrictEmbeddedCairnlineAssignmentRuntime(ctx context.Co
 }
 
 func (h *Handler) writeStrictEmbeddedCairnlineAssignmentRuntime(ctx context.Context, service *cairnline.Service, assignment projectwork.Assignment) (projectwork.Assignment, error) {
+	lock := h.projectMutationGate.assignmentLock(assignment.ProjectID)
+	lock.Lock()
+	defer lock.Unlock()
 	existing, err := service.GetAssignment(ctx, assignment.ProjectID, assignment.ID)
 	if err != nil {
 		return assignment, err
+	}
+	if !matchesHostAssignment(existing, assignment) {
+		return assignment, cairnline.ErrConflict
 	}
 	executionRef := cairnlinebridge.ExecutionRef(assignment.ExecutionRef)
 	contextSnapshotID := strings.TrimSpace(assignment.ExecutionRef.ContextSnapshotID)
 	if existing.Status == cairnline.AssignmentClaimed && (!executionRef.Empty() || contextSnapshotID != "") {
 		existing, err = service.PrepareAssignment(ctx, assignment.ProjectID, assignment.ID, cairnline.AssignmentPreparation{
-			ClaimedBy:         existing.ClaimedBy,
+			ClaimedBy:         projectAssignmentStartClaimedBy(assignment),
 			ExecutionRef:      executionRef,
 			ContextSnapshotID: contextSnapshotID,
 		})
@@ -1546,7 +1565,7 @@ func (h *Handler) startProjectExternalAgentAssignment(w http.ResponseWriter, r *
 			linkedSessionID = strings.TrimSpace(projectwork.NormalizeAssignmentExecutionRef(result.Assignment.ExecutionRef).ChatSessionID)
 		}
 		if linkedSessionID != strings.TrimSpace(session.ID) {
-			h.releaseProjectAssignmentStartInCairnlineAuthority(ctx, assignment, startClaimedBy)
+			h.releaseProjectAssignmentStartInCairnlineAuthority(ctx, claimedAssignment, startClaimedBy)
 		}
 	}
 	h.writeProjectExternalAgentAssignmentStartResult(w, ctx, assignment, plan.Adapter.Name, result, err, true)

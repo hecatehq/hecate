@@ -387,6 +387,9 @@ func (h *Handler) deleteProjectWorkAssignmentWithCairnlineAuthority(ctx context.
 		if strings.TrimSpace(existing.WorkItemID) != strings.TrimSpace(workItemID) {
 			return cairnline.ErrNotFound
 		}
+		if existing.Status == cairnline.AssignmentClaimed {
+			return errors.Join(cairnline.ErrConflict, errors.New("cannot delete a reserved assignment"))
+		}
 		if existing.ExecutionMode == cairnline.ExecutionMCPPull && existing.Status != cairnline.AssignmentQueued {
 			return errors.Join(cairnline.ErrConflict, errors.New("Cannot delete reserved or started worker assignments"))
 		}

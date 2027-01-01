@@ -89,5 +89,18 @@ func runProjectWorker(parent context.Context, in io.Reader, out io.Writer, proje
 	}
 	ctx, stop := signal.NotifyContext(parent, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	return worker.Serve(ctx, in, out)
+	// Inherited stdin can be a blocking OS pipe. Closing it from another
+	// goroutine may not interrupt an outstanding read. The CLI must be able
+	// to exit on a signal even when the parent keeps its end of stdin open.
+	done := make(chan error, 1)
+	go func() { done <- worker.Serve(ctx, in, out) }()
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-done:
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
 }

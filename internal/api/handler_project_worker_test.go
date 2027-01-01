@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -236,4 +237,56 @@ func TestProjectWorkerDestinationAndLifecycleAreSerialized(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustRequestJSONStatus[projectWorkErrorResponse](client, 409, "PATCH", path+"/a", `{"driver_kind":"mcp_pull"}`)
+}
+
+func TestProjectWorkerReusedIDRejectsLateHostWriteAndRelease(t *testing.T) {
+	h, server := newProjectsCairnlineReplacementIdentityAuthorityTestServer(t)
+	client := newAPITestClient(t, server)
+	project := mustRequestJSONStatus[ProjectResponse](client, 201, "POST", "/hecate/v1/projects", `{"name":"Reused assignment"}`).Data.ID
+	base := "/hecate/v1/projects/" + project
+	mustRequestJSONStatus[ProjectWorkRoleEnvelope](client, 201, "POST", base+"/roles", `{"id":"local","name":"Local"}`)
+	mustRequestJSONStatus[ProjectWorkItemEnvelope](client, 201, "POST", base+"/work-items", `{"id":"work","title":"Dispatch"}`)
+	path := base + "/work-items/work/assignments"
+	mustRequestJSONStatus[ProjectWorkAssignmentEnvelope](client, 201, "POST", path, `{"id":"a","role_id":"local"}`)
+	ctx := t.Context()
+	var stale projectwork.Assignment
+	var leased cairnline.Assignment
+	if err := h.withCairnlineEmbeddedService(ctx, func(s *cairnline.Service) error {
+		a, err := s.ClaimAssignment(ctx, project, "a", "hecate")
+		if err != nil {
+			return err
+		}
+		stale = projectWorkAssignmentFromCairnline(a)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mustRequestJSONStatus[projectWorkErrorResponse](client, 409, "DELETE", path+"/a", "")
+	// Simulate a different embedding reusing the ID while dispatch is in flight.
+	if err := h.withCairnlineEmbeddedService(ctx, func(s *cairnline.Service) error {
+		if err := s.DeleteAssignment(ctx, project, "a"); err != nil {
+			return err
+		}
+		if _, err := s.CreateAssignment(ctx, cairnline.Assignment{ID: "a", ProjectID: project, WorkItemID: "work", RoleID: "local", ExecutionMode: cairnline.ExecutionMCPPull}); err != nil {
+			return err
+		}
+		var err error
+		leased, err = s.ClaimAssignmentWithLease(ctx, project, "a", "hecate")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stale.Status = projectwork.AssignmentStatusRunning
+	stale.ExecutionRef = projectwork.AssignmentExecutionRef{Kind: projectwork.AssignmentExecutionKindTaskRun, TaskID: "old-task"}
+	if _, err := h.persistStrictEmbeddedCairnlineAssignmentRuntime(ctx, stale); !errors.Is(err, cairnline.ErrConflict) {
+		t.Fatalf("late dispatch: %v", err)
+	}
+	if err := h.releaseStrictEmbeddedCairnlineAssignmentClaim(ctx, stale); err != nil {
+		t.Fatal(err)
+	}
+	h.releaseProjectAssignmentStartInCairnlineAuthority(ctx, stale, "hecate")
+	got := getMirroredCairnlineAssignmentForTest(t, h, project, "a")
+	if got.Status != cairnline.AssignmentClaimed || got.Claim == nil || got.Claim.ID != leased.Claim.ID || !got.ExecutionRef.Empty() || !got.UpdatedAt.Equal(leased.UpdatedAt) {
+		t.Fatalf("late host write affected new worker: %+v", got)
+	}
 }
