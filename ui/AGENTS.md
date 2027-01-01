@@ -31,13 +31,14 @@ ui/src/
 
 ## Build / test
 
-| Command              | Use for                                                                           |
-| -------------------- | --------------------------------------------------------------------------------- |
-| `bun run typecheck`  | Fast type check after any edit (`tsc -b` under the hood)                          |
-| `bun run test`       | Vitest run before committing — never `bun test` (skips testing-library DOM setup) |
-| `bun run test:watch` | Iteration                                                                         |
-| `bun run dev`        | Vite dev server on `:5173` proxying API to `:8765`                                |
-| `bun run test:e2e`   | Playwright with Vite's API proxy disabled; mock each API route explicitly         |
+| Command                 | Use for                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `bun run typecheck`     | Fast type check after any edit (`tsc -b` under the hood)                             |
+| `bun run test`          | Vitest run before committing — never `bun test` (skips testing-library DOM setup)    |
+| `bun run test:watch`    | Iteration                                                                            |
+| `bun run dev`           | Vite dev server on `:5173` proxying API to `:8765`                                   |
+| `bun run test:e2e`      | Playwright with Vite's API proxy disabled; mock each API route explicitly            |
+| `bun run test:journeys` | Embedded UI and real API; run `just ui-test-journeys` at repo root for a fresh build |
 
 Canonical verification rules live in
 [`../docs-ai/core/verification.md`](../docs-ai/core/verification.md). For UI
