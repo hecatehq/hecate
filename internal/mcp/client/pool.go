@@ -64,12 +64,14 @@ type NamespacedTool struct {
 }
 
 type ToolCallResult struct {
-	Text     string
-	IsError  bool
-	Result   mcp.CallToolResult
-	Tool     NamespacedTool
-	App      *ToolCallAppResource
-	AppError string
+	// UpstreamName retains the server's original name even when its namespace contains "__".
+	UpstreamName string
+	Text         string
+	IsError      bool
+	Result       mcp.CallToolResult
+	Tool         NamespacedTool
+	App          *ToolCallAppResource
+	AppError     string
 }
 
 type ToolCallAppResource struct {
@@ -587,10 +589,11 @@ func (p *Pool) CallDetailed(ctx context.Context, name string, args json.RawMessa
 		return ToolCallResult{}, err
 	}
 	result := ToolCallResult{
-		Text:    flattenContent(res.Content),
-		IsError: res.IsError,
-		Result:  res,
-		Tool:    bind.tool,
+		UpstreamName: bind.toolName,
+		Text:         flattenContent(res.Content),
+		IsError:      res.IsError,
+		Result:       res,
+		Tool:         bind.tool,
 	}
 	if bind.tool.UIResourceURI != "" {
 		app, readErr := pc.client.ReadAppResource(ctx, bind.tool.UIResourceURI)

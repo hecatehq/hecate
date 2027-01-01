@@ -21,6 +21,7 @@ type ActivityAssignmentInput struct {
 	Status        string
 	DriverKind    string
 	Started       bool
+	ClaimExpired  bool
 	Execution     *AssignmentExecutionSummary
 	ExecutionRef  *AssignmentExecutionRef
 	LinkedChat    *ActivityLinkedChat
@@ -56,7 +57,7 @@ func ProjectActivityAssignmentState(input ActivityAssignmentInput) ActivityAssig
 
 func ProjectActivityBucket(signal string) string {
 	switch strings.TrimSpace(signal) {
-	case "awaiting_review", "awaiting_approval", "failed", "cancelled", "not_started", "stale_unknown":
+	case "claim_expired", "awaiting_review", "awaiting_approval", "failed", "cancelled", "not_started", "stale_unknown":
 		return "blocked"
 	case "completed":
 		return "completed"
@@ -74,6 +75,9 @@ func ProjectActivityBlockingSignal(input ActivityAssignmentInput) string {
 	status := strings.TrimSpace(ProjectActivityProjectedStatus(input))
 	switch status {
 	case projectwork.AssignmentStatusClaimed:
+		if input.ClaimExpired {
+			return "claim_expired"
+		}
 		return "claimed"
 	case projectwork.AssignmentStatusAwaitingReview:
 		return "awaiting_review"
@@ -115,6 +119,8 @@ func ProjectActivityStatusSummary(input ActivityAssignmentInput, signal string) 
 	switch strings.TrimSpace(signal) {
 	case "waiting_for_worker":
 		return "Waiting for an MCP worker"
+	case "claim_expired":
+		return "Confirm no work started before recovering the expired worker reservation"
 	case "claimed":
 		return "Reserved, awaiting start"
 	case "awaiting_review":

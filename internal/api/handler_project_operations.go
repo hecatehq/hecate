@@ -221,7 +221,7 @@ func (h *Handler) pendingProjectMemoryCandidateCount(ctx context.Context, projec
 }
 
 func projectDefaultOperationItems(project projects.Project, assignments []projectwork.Assignment, roles []projectwork.AgentRoleProfile) []ProjectOperationsBriefItemResponse {
-	if projectAssignmentsAreHumanOnly(assignments) || (len(assignments) == 0 && projectRolesAreHumanOnly(roles)) {
+	if !projectAgentLaunchPrerequisitesRequired(assignments, roles) {
 		return nil
 	}
 	missing := make([]string, 0, 3)
@@ -256,35 +256,12 @@ func projectDefaultOperationItems(project projects.Project, assignments []projec
 	}}
 }
 
-func projectRolesAreHumanOnly(roles []projectwork.AgentRoleProfile) bool {
-	roles = projectSetupCustomRoles(roles)
-	if len(roles) == 0 {
-		return false
-	}
-	for _, role := range roles {
-		if strings.TrimSpace(role.DefaultDriverKind) != projectwork.AssignmentDriverManual {
-			return false
-		}
-	}
-	return true
-}
-
-func projectAssignmentsAreHumanOnly(assignments []projectwork.Assignment) bool {
-	if len(assignments) == 0 {
-		return false
-	}
-	for _, assignment := range assignments {
-		if strings.TrimSpace(assignment.DriverKind) != projectwork.AssignmentDriverManual {
-			return false
-		}
-	}
-	return true
-}
-
 func assignmentOperationItems(activity ProjectActivityDataResponse) []ProjectOperationsBriefItemResponse {
 	items := make([]ProjectOperationsBriefItemResponse, 0, len(activity.Buckets.Blocked)+len(activity.Buckets.Active))
 	for _, item := range activity.Buckets.Blocked {
 		switch item.BlockingSignal {
+		case "claim_expired":
+			items = append(items, projectOperationItemFromActivity(item, "inspect_worker_assignment", projectOperationsPriorityHigh, "Worker reservation expired", item.StatusSummary, "Open work"))
 		case "awaiting_review":
 			items = append(items, projectOperationItemFromActivity(item, "review_assignment_result", projectOperationsPriorityHigh, "Review assignment result", item.StatusSummary, "Open work"))
 		case "awaiting_approval":

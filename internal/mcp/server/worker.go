@@ -32,6 +32,12 @@ func NewProjectWorker(baseURL, token, projectID, workerID string) (*ProjectWorke
 }
 
 func (p *ProjectWorker) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	// A stdio client may stay idle indefinitely. Interrupt a blocked read
+	// when the host cancels the worker, even if the client keeps stdin open.
+	if closer, ok := in.(io.Closer); ok {
+		stop := context.AfterFunc(ctx, func() { _ = closer.Close() })
+		defer stop()
+	}
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 4096), 1<<20)
 	enc := json.NewEncoder(out)
@@ -64,6 +70,9 @@ func (p *ProjectWorker) Serve(ctx context.Context, in io.Reader, out io.Writer) 
 		if err := enc.Encode(response); err != nil {
 			return err
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	return scanner.Err()
 }

@@ -1,9 +1,13 @@
 package server
 
 import (
+	"context"
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestProjectWorkerFixedScopeAndSafeErrors(t *testing.T) {
@@ -32,5 +36,26 @@ func TestProjectWorkerFixedScopeAndSafeErrors(t *testing.T) {
 	}
 	if calls != 1 || strings.Contains(out.String(), "secret") || !strings.Contains(out.String(), `"id":"i"`) || !strings.Contains(out.String(), "-32603") {
 		t.Fatal(calls, out.String())
+	}
+}
+
+func TestProjectWorkerCancellationInterruptsIdleInput(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	r, w := io.Pipe()
+	defer w.Close()
+	done := make(chan error, 1)
+	go func() { done <- (&ProjectWorker{}).Serve(ctx, r, io.Discard) }()
+	if _, err := io.WriteString(w, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n"); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker still waiting on stdin")
 	}
 }

@@ -4497,9 +4497,9 @@ built-in role ids and default preset mappings are:
 
 Supported work-item statuses are `backlog`, `ready`, `running`, `review`,
 `blocked`, `done`, and `cancelled`. Supported assignment statuses are `queued`,
-`running`, `awaiting_approval`, `completed`, `failed`, and `cancelled`.
-Supported assignment driver kinds are `manual`, `hecate_task`, and
-`external_agent`. The facade exposes `manual` as Human work and maps it to
+`claimed`, `running`, `awaiting_review`, `awaiting_approval`, `completed`,
+`failed`, and `cancelled`. Supported assignment driver kinds are `manual`,
+`hecate_task`, `external_agent`, and `mcp_pull`. The facade exposes `manual` as Human work and maps it to
 Cairnline's portable manual execution mode. Assignment start claims Human work
 without creating a runtime, dispatches `hecate_task` assignments through the
 native task runtime, and prepares `external_agent` assignments as supervised
@@ -4580,7 +4580,9 @@ or `context_snapshot`. The richer `execution` summary remains for detail views;
 raw top-level assignment link fields are not part of the alpha contract.
 
 Work-item list and detail responses apply a conservative operational projection
-over assignment statuses without fabricating work-item closure. A `running` or
+over assignment statuses without fabricating work-item closure. A `claimed`
+assignment reserves work without starting it. An `awaiting_review` result
+can move open work to `review`. A `running` or
 `awaiting_approval` assignment, or a queued assignment with a present linked
 execution, makes open work appear `running`. A failed or cancelled assignment
 makes open work appear `blocked`. Completed assignments leave the stored
@@ -4757,8 +4759,12 @@ The top-level envelope follows the Hecate-native convention:
 ```
 
 `blocking_signal` is the compact V1 operator signal. Known values are
+`waiting_for_worker`, `claimed`, `claim_expired`, `awaiting_review`,
 `awaiting_approval`, `failed`, `cancelled`, `not_started`, `running`,
-`completed`, and `stale_unknown`. `not_started` means a queued assignment has
+`completed`, and `stale_unknown`. An external worker can reserve queued
+`mcp_pull` work. When its reservation expires, `claim_expired` appears in
+the blocked bucket until the operator recovers it. `not_started` means a
+queued non-worker assignment has
 no linked task, run, or chat identifiers. `stale_unknown` covers missing linked
 task/run/chat records, run-only links without enough task context, unknown
 status values, wrong-project linked chats, and transient linked-chat lookup
@@ -5369,8 +5375,8 @@ Deletes the work item and its assignments and collaboration artifacts.
 
 #### `POST /hecate/v1/projects/{id}/work-items/{work_item_id}/assignments`
 
-Creates an assignment metadata record. `role_id` is required. `driver_kind`
-defaults to `hecate_task`. Optional execution links are stored under
+Creates an assignment metadata record. `role_id` is required. If `driver_kind`
+is omitted, the role's default applies, falling back to `hecate_task`. Optional execution links are stored under
 `execution_ref` only.
 
 ```json

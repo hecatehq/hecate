@@ -45,6 +45,9 @@ func (h *Handler) validateProjectHumanAssignmentAuthority(ctx context.Context, p
 }
 
 func (h *Handler) createProjectWorkAssignmentWithCairnlineAuthority(ctx context.Context, projectID, workItemID string, cmd projectworkapp.CreateAssignmentCommand) (projectwork.Assignment, error) {
+	lock := h.projectMutationGate.assignmentLock(projectID)
+	lock.Lock()
+	defer lock.Unlock()
 	project, err := h.projectForCairnlineWriteAuthority(ctx, projectID)
 	if err != nil {
 		return projectwork.Assignment{}, err
@@ -106,6 +109,9 @@ func (h *Handler) createProjectWorkAssignmentWithCairnlineAuthority(ctx context.
 }
 
 func (h *Handler) updateProjectWorkAssignmentWithCairnlineAuthority(ctx context.Context, projectID, workItemID, assignmentID string, cmd projectworkapp.UpdateAssignmentCommand) (projectwork.Assignment, error) {
+	lock := h.projectMutationGate.assignmentLock(projectID)
+	lock.Lock()
+	defer lock.Unlock()
 	project, err := h.projectForCairnlineWriteAuthority(ctx, projectID)
 	if err != nil {
 		return projectwork.Assignment{}, err
@@ -369,6 +375,9 @@ func updateManualProjectAssignmentStatusWithCairnlineAuthority(
 }
 
 func (h *Handler) deleteProjectWorkAssignmentWithCairnlineAuthority(ctx context.Context, projectID, workItemID, assignmentID string) error {
+	lock := h.projectMutationGate.assignmentLock(projectID)
+	lock.Lock()
+	defer lock.Unlock()
 	var deleted projectwork.Assignment
 	err := h.withCairnlineEmbeddedService(ctx, func(service *cairnline.Service) error {
 		existing, err := service.GetAssignment(ctx, projectID, assignmentID)

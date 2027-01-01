@@ -34,6 +34,9 @@ func (h *Handler) claimProjectAssignmentStartInCairnlineAuthority(
 	if !h.projectAssignmentStartUsesCairnlineAuthority() {
 		return projectwork.Assignment{}, false, nil
 	}
+	lock := h.projectMutationGate.assignmentLock(assignment.ProjectID)
+	lock.Lock()
+	defer lock.Unlock()
 	claimedBy = strings.TrimSpace(claimedBy)
 	if claimedBy == "" {
 		claimedBy = projectAssignmentStartClaimedBy(assignment)
@@ -75,6 +78,10 @@ func (h *Handler) claimProjectAssignmentStartInCairnlineAuthority(
 				recorded = projectWorkAssignmentFromCairnlineAuthority(existing, assignment)
 				return nil
 			}
+		}
+		if existing.ExecutionMode == cairnline.ExecutionMCPPull {
+			recorded = projectWorkAssignmentFromCairnlineAuthority(existing, assignment)
+			return projectworkapp.ErrAssignmentStartConflict
 		}
 		expected = projectAssignmentExpectedStartCoordination(assignment, existing, expectedCoordination)
 

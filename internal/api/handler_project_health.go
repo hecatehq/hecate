@@ -320,8 +320,29 @@ func projectHealthAttentionItems(project projects.Project, activity ProjectActiv
 }
 
 func projectAgentLaunchPrerequisitesRequired(assignments []projectwork.Assignment, roles []projectwork.AgentRoleProfile) bool {
-	return !projectAssignmentsAreHumanOnly(assignments) &&
-		!(len(assignments) == 0 && projectRolesAreHumanOnly(roles))
+	needsLaunch := func(driver string) bool {
+		switch strings.TrimSpace(driver) {
+		case projectwork.AssignmentDriverManual, projectwork.AssignmentDriverMCPPull:
+			return false
+		default:
+			return true
+		}
+	}
+	if len(assignments) > 0 {
+		for _, assignment := range assignments {
+			if needsLaunch(assignment.DriverKind) {
+				return true
+			}
+		}
+		return false
+	}
+	roles = projectSetupCustomRoles(roles)
+	for _, role := range roles {
+		if needsLaunch(role.DefaultDriverKind) {
+			return true
+		}
+	}
+	return len(roles) == 0
 }
 
 func projectHealthProfileAttentionItems(project projects.Project, roles []projectwork.AgentRoleProfile, profiles []agentprofiles.Profile) []ProjectHealthAttentionItem {

@@ -86,17 +86,18 @@ func mcpTool(name, description string) types.Tool {
 func TestAgentLoop_MCPAppTool_CapturesAppSummary(t *testing.T) {
 	t.Parallel()
 	host := &fakeMCPHost{
-		tools: []types.Tool{mcpTool("mcp__weather__get_weather", "Get weather")},
+		tools: []types.Tool{mcpTool("mcp__team__east__get_weather", "Get weather")},
 		detailed: map[string]func(json.RawMessage) (mcpclient.ToolCallResult, error){
-			"mcp__weather__get_weather": func(args json.RawMessage) (mcpclient.ToolCallResult, error) {
+			"mcp__team__east__get_weather": func(args json.RawMessage) (mcpclient.ToolCallResult, error) {
 				return mcpclient.ToolCallResult{
-					Text: "72F and clear",
+					UpstreamName: "get_weather",
+					Text:         "72F and clear",
 					Result: mcp.CallToolResult{
 						Content:           mcp.TextContent("72F and clear"),
 						StructuredContent: json.RawMessage(`{"temperature":72}`),
 					},
 					Tool: mcpclient.NamespacedTool{
-						Name:          "mcp__weather__get_weather",
+						Name:          "mcp__team__east__get_weather",
 						Schema:        json.RawMessage(`{"type":"object","required":["city"]}`),
 						UIResourceURI: "ui://weather/dashboard",
 						Meta:          json.RawMessage(`{"ui":{"resourceUri":"ui://weather/dashboard"}}`),
@@ -118,7 +119,7 @@ func TestAgentLoop_MCPAppTool_CapturesAppSummary(t *testing.T) {
 					ID:   "call-1",
 					Type: "function",
 					Function: types.ToolCallFunction{
-						Name:      "mcp__weather__get_weather",
+						Name:      "mcp__team__east__get_weather",
 						Arguments: `{"city":"Lisbon"}`,
 					},
 				},
@@ -132,7 +133,7 @@ func TestAgentLoop_MCPAppTool_CapturesAppSummary(t *testing.T) {
 	})
 
 	spec := newAgentLoopSpec(t)
-	spec.Task.MCPServers = []types.MCPServerConfig{{Name: "weather", Command: "fake"}}
+	spec.Task.MCPServers = []types.MCPServerConfig{{Name: "team__east", Command: "fake"}}
 
 	result, err := executor.Execute(context.Background(), spec)
 	if err != nil {
@@ -144,7 +145,7 @@ func TestAgentLoop_MCPAppTool_CapturesAppSummary(t *testing.T) {
 
 	var app map[string]any
 	for _, step := range result.Steps {
-		if step.ToolName != "mcp__weather__get_weather" {
+		if step.ToolName != "mcp__team__east__get_weather" {
 			continue
 		}
 		app, _ = step.OutputSummary["mcp_app"].(map[string]any)
