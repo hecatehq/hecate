@@ -286,7 +286,11 @@ func approveExternalAgentExecutable(t *testing.T, baseURL, adapterID string) {
 	if token == "" {
 		t.Fatalf("%s executable identity token is empty", adapterID)
 	}
+	approveExternalAgentIdentity(t, baseURL, adapterID, token)
+}
 
+func approveExternalAgentIdentity(t *testing.T, baseURL, adapterID, token string) {
+	t.Helper()
 	url := baseURL + "/hecate/v1/agent-adapters/" + adapterID + "/executable-trust"
 	body := fmt.Sprintf(`{"expected_identity":%q}`, token)
 	request, err := http.NewRequestWithContext(context.Background(), http.MethodPut, url, strings.NewReader(body))
