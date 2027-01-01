@@ -69,6 +69,7 @@ import {
   updateProjectContextSource,
   updateProjectRoot,
   updateProjectAssignment,
+  replaceProjectAssignment,
   updateProjectHandoff,
   updateProjectHandoffStatus,
   updateProjectMemory,
@@ -3367,9 +3368,9 @@ export function ProjectsView({
     return pendingStart;
   }
 
-  async function handleSetAssignmentStatus(
+  async function handleAssignmentAction(
     assignment: ProjectAssignmentRecord,
-    status: EditAssignmentForm["status"],
+    action: { status: EditAssignmentForm["status"] } | { reason: string },
     workItemID = selectedWorkItemID,
   ): Promise<boolean> {
     if (!selectedProjectID || !workItemID) return false;
@@ -3388,9 +3389,13 @@ export function ProjectsView({
     setAssignmentErrors((current) => ({ ...current, [assignment.id]: "" }));
     const pendingCompletion = (async () => {
       try {
-        const res = await updateProjectAssignment(projectID, workItemID, assignment.id, {
-          status,
-        });
+        const res =
+          "reason" in action
+            ? await replaceProjectAssignment(projectID, workItemID, assignment.id, {
+                reason: action.reason,
+                expected_updated_at: assignment.updated_at,
+              })
+            : await updateProjectAssignment(projectID, workItemID, assignment.id, action);
         if (isCurrent()) {
           setAssignments((current) => upsertAssignment(current, res.data));
           await loadWorkForProject(projectID, workItemID);
@@ -3402,7 +3407,12 @@ export function ProjectsView({
         if (isCurrent()) {
           setAssignmentErrors((current) => ({
             ...current,
-            [assignment.id]: errorMessage(error, "Failed to update Human work progress."),
+            [assignment.id]: errorMessage(
+              error,
+              "reason" in action
+                ? "Failed to replace the assignment."
+                : "Failed to update Human work progress.",
+            ),
           }));
           if (error instanceof ApiError && error.status === 409) {
             await loadWorkForProject(projectID, workItemID);
@@ -4101,8 +4111,13 @@ export function ProjectsView({
             onRejectCandidate={handleRejectCandidate}
             onSelectWorkItem={handleSelectWorkItem}
             onSetHandoffStatus={(handoff, status) => void handleSetHandoffStatus(handoff, status)}
+            onReplaceAssignment={(assignment, reason) =>
+              void handleAssignmentAction(assignment, { reason })
+            }
             onSetAssignmentStatus={(assignment, status) =>
-              void handleSetAssignmentStatus(assignment, status as EditAssignmentForm["status"])
+              void handleAssignmentAction(assignment, {
+                status: status as EditAssignmentForm["status"],
+              })
             }
             onStartAssignment={handleStartAssignment}
             onSetupReadinessAction={handleSetupReadinessAction}

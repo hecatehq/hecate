@@ -114,6 +114,7 @@ function projectExternalAgentPhase(
   switch (status) {
     case "queued":
       return "queued";
+    case "awaiting_review":
     case "awaiting_approval":
       return "needs_review";
     case "completed":
@@ -214,6 +215,7 @@ export function toProjectAssignmentEvidenceViewModel(
 
 function activityBucket(signal: string): ProjectActivityItemViewModel["bucket"] {
   switch (signal) {
+    case "awaiting_review":
     case "awaiting_approval":
     case "failed":
     case "cancelled":

@@ -618,7 +618,7 @@ func TestProjectJourneyAPI_CairnlineReplacementModeStartsExternalAgentWithoutAdv
 	assertNoNativeProjectWorkAssignmentForJourney(t, handler, projectID, "work_replacement_external", "asgn_replacement_external")
 }
 
-func TestProjectJourneyAPI_CairnlineReplacementCloseoutReadinessUsesRuntimeOverlay(t *testing.T) {
+func TestProjectJourneyAPI_CairnlineCloseoutRejectsUnverifiedRuntimeOverlay(t *testing.T) {
 	t.Parallel()
 	handler, server := newProjectsCairnlineReplacementIdentityAuthorityTestServer(t)
 	client := newAPITestClient(t, server)
@@ -681,15 +681,10 @@ func TestProjectJourneyAPI_CairnlineReplacementCloseoutReadinessUsesRuntimeOverl
 	}))
 
 	readiness := mustRequestJSONStatus[ProjectWorkItemReadinessEnvelope](client, http.StatusOK, http.MethodGet, "/hecate/v1/projects/"+projectID+"/work-items/work_overlay/readiness", "")
-	if !readiness.Data.Ready || readiness.Data.Status != "ready" || readiness.Data.ReadBackend != "cairnline" || readiness.Data.CompletedAssignments != 1 {
-		t.Fatalf("readiness = %+v, want runtime-overlay completed Cairnline closeout", readiness.Data)
+	if readiness.Data.Ready || len(readiness.Data.Blockers) == 0 || readiness.Data.CompletedAssignments != 0 {
+		t.Fatalf("unverified overlay must not bypass queued assignment: %+v", readiness.Data)
 	}
-	closed := mustRequestJSONStatus[ProjectWorkItemEnvelope](client, http.StatusOK, http.MethodPatch, "/hecate/v1/projects/"+projectID+"/work-items/work_overlay", projectJourneyJSON(t, map[string]any{
-		"status": projectwork.WorkItemStatusDone,
-	}))
-	if closed.Data.Status != projectwork.WorkItemStatusDone || closed.Data.ReadBackend != "cairnline" {
-		t.Fatalf("closed work item = %+v, want Cairnline-backed closeout", closed.Data)
-	}
+	mustRequestJSONStatus[projectWorkErrorResponse](client, http.StatusConflict, http.MethodPatch, "/hecate/v1/projects/"+projectID+"/work-items/work_overlay", projectJourneyJSON(t, map[string]any{"status": projectwork.WorkItemStatusDone}))
 }
 
 func projectJourneyJSON(t *testing.T, payload any) string {

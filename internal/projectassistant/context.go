@@ -411,6 +411,8 @@ func selectDraftDriver(driverKind string, role *projectwork.AgentRoleProfile) (s
 
 func draftDriverLabel(driverKind string) string {
 	switch strings.TrimSpace(driverKind) {
+	case projectwork.AssignmentDriverMCPPull:
+		return "an MCP worker"
 	case projectwork.AssignmentDriverManual:
 		return "Human"
 	case projectwork.AssignmentDriverExternalAgent:

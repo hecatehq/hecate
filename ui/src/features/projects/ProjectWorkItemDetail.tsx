@@ -136,6 +136,7 @@ export type ProjectWorkItemDetailProps = {
   onDeleteHandoff: (handoff: ProjectHandoffRecord) => void;
   onDeleteWorkItem: (item: ProjectWorkItemRecord) => void;
   onCloseWorkItem: (item: ProjectWorkItemRecord) => void;
+  onReplaceAssignment?: (assignment: ProjectAssignmentRecord, reason: string) => void;
   onSetAssignmentStatus: (assignment: ProjectAssignmentRecord, status: string) => void;
   onEditAssignment: (assignment: ProjectAssignmentRecord) => void;
   onEditHandoff: (handoff: ProjectHandoffRecord) => void;
@@ -196,6 +197,7 @@ export function ProjectWorkItemDetail({
   onDeleteWorkItem,
   onCloseWorkItem,
   onSetAssignmentStatus,
+  onReplaceAssignment,
   onEditAssignment,
   onEditHandoff,
   onEditWorkItem,
@@ -577,6 +579,9 @@ export function ProjectWorkItemDetail({
             ) : (
               <div style={{ display: "grid", gap: 10 }}>
                 {safeAssignments.map((assignment) => {
+                  const successor = safeAssignments.find(
+                    (item) => item.replaces_assignment_id === assignment.id,
+                  );
                   const activityItem = activityByAssignmentID.get(assignment.id);
                   const reviewRole = reviewerRoleForAssignment(workItem, assignment, roleByID);
                   const reviewAuthorRole = reviewAuthorRoleForAssignment(
@@ -603,6 +608,8 @@ export function ProjectWorkItemDetail({
                       }
                       error={assignmentErrors[assignment.id] ?? ""}
                       handoffPending={Boolean(handoffActionID)}
+                      successor={successor}
+                      onReplace={onReplaceAssignment}
                       onDelete={() => onDeleteAssignment(assignment)}
                       onEdit={() => onEditAssignment(assignment)}
                       onOpenChat={
@@ -1420,6 +1427,8 @@ function ReviewerSetupNotice({
 
 function AssignmentRow({
   assignment,
+  successor,
+  onReplace,
   autoOpenPreflight,
   chatModel,
   elementID,
@@ -1448,6 +1457,8 @@ function AssignmentRow({
   starting,
 }: {
   assignment: ProjectAssignmentRecord;
+  successor?: ProjectAssignmentRecord;
+  onReplace?: (assignment: ProjectAssignmentRecord, reason: string) => void;
   autoOpenPreflight?: boolean;
   chatModel: string;
   elementID?: string;
@@ -1475,6 +1486,7 @@ function AssignmentRow({
   role?: ProjectWorkRoleRecord;
   starting: boolean;
 }) {
+  const [reason, setReason] = useState("");
   const [preflightOpen, setPreflightOpen] = useState(false);
   const preflightGeneration = useRef(0);
   const [preflightState, setPreflightState] = useState<AssignmentPreflightState>({
@@ -1575,7 +1587,7 @@ function AssignmentRow({
         project={project}
         primaryEmphasis={primaryEmphasis}
         promoteCompletionAction={promoteCompletionAction}
-        readOnly={readOnly}
+        readOnly={readOnly || Boolean(successor)}
         readinessControl={
           startable && loadReadiness ? (
             <AssignmentLaunchReadinessPreview
@@ -1587,6 +1599,47 @@ function AssignmentRow({
         role={role}
         starting={starting}
       />
+      {successor ? (
+        <p style={subtleTextStyle}>
+          Replaced by {successor.id} · {successor.replacement_reason}
+        </p>
+      ) : (
+        !readOnly &&
+        onReplace &&
+        (assignment.status === "failed" || assignment.status === "cancelled") && (
+          <details style={manualAddDetailsStyle}>
+            <summary style={manualAddSummaryStyle}>Replace assignment</summary>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (reason.trim() && !starting) onReplace(assignment, reason.trim());
+              }}
+            >
+              <label>
+                Reason for replacing {assignment.id}
+                <input
+                  className="input"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  required
+                  disabled={starting}
+                />
+              </label>
+              <p style={subtleTextStyle}>
+                This queues a new attempt with the same destination. The original assignment and its
+                evidence stay in the history.
+              </p>
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={starting || !reason.trim()}
+              >
+                Queue replacement
+              </button>
+            </form>
+          </details>
+        )
+      )}
       {preflightOpen && startable && !readOnly && (
         <AssignmentLaunchPreflightModal
           assignment={assignment}

@@ -451,9 +451,9 @@ describe("ProjectAssignmentModals", () => {
     expect(status).toHaveValue("running");
     expect(within(status).queryByRole("option", { name: "queued" })).toBeNull();
 
-    await userEvent.selectOptions(status, "awaiting_approval");
+    await userEvent.selectOptions(status, "awaiting_review");
     await userEvent.click(screen.getByRole("button", { name: "Save assignment" }));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ status: "awaiting_approval" }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ status: "awaiting_review" }));
   });
 
   it.each([

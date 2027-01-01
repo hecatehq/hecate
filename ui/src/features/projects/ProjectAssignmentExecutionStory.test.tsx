@@ -726,3 +726,33 @@ describe("ProjectAssignmentExecutionStory", () => {
     expect(milestones[1].at).toBeUndefined();
   });
 });
+
+it.each([
+  ["queued", /Waiting for an MCP worker/],
+  ["claimed", /Reserved by ada/],
+  ["awaiting_review", /Result ready for review/],
+] as const)("distinguishes MCP pull %s from locally starting an assignment", (status, summary) => {
+  renderStory(
+    assignment({
+      driver_kind: "mcp_pull",
+      status,
+      execution_ref: undefined,
+      claimed_by: status === "queued" ? undefined : "ada",
+    }),
+  );
+  expect(screen.getByText("External MCP worker")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", {
+      name: /Review start|Start related chat|Start assignment|Resume work|Open approval/i,
+    }),
+  ).not.toBeInTheDocument();
+  expect(screen.getAllByText(summary).length).toBeGreaterThan(0);
+});
+
+it("opens review for a worker result", async () => {
+  const { handlers } = renderStory(
+    assignment({ driver_kind: "mcp_pull", status: "awaiting_review", execution_ref: undefined }),
+  );
+  await userEvent.click(screen.getByRole("button", { name: /Record review for assignment/ }));
+  expect(handlers.onCreateReviewArtifact).toHaveBeenCalledOnce();
+});

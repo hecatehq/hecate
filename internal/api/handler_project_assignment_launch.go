@@ -327,6 +327,8 @@ func (h *Handler) renderProjectAssignmentLaunchReadiness(ctx context.Context, pr
 	}
 
 	switch driverKind {
+	case projectwork.AssignmentDriverMCPPull:
+		readiness.Blockers = append(readiness.Blockers, "Only an MCP worker can claim and start this assignment.")
 	case projectwork.AssignmentDriverHecateTask:
 		if h.taskStore == nil {
 			readiness.Blockers = append(readiness.Blockers, "Task store is not configured.")
@@ -826,6 +828,12 @@ func (h *Handler) HandleStartProjectWorkAssignment(w http.ResponseWriter, r *htt
 	}
 	project, workItem, assignment, role := inputs.Project, inputs.WorkItem, inputs.Assignment, inputs.Role
 	strictEmbeddedRuntime := h.projectAssignmentStartUsesStrictEmbeddedCairnlineRuntime(strictEmbeddedRead)
+	switch assignment.DriverKind {
+	case projectwork.AssignmentDriverHecateTask, projectwork.AssignmentDriverExternalAgent, projectwork.AssignmentDriverManual:
+	default:
+		WriteError(w, http.StatusConflict, errCodeConflict, "This assignment cannot be started by Hecate")
+		return
+	}
 	if driver := strings.TrimSpace(req.DriverKind); driver != "" && driver != assignment.DriverKind {
 		WriteError(w, http.StatusBadRequest, errCodeInvalidRequest, fmt.Sprintf("assignment driver_kind is %q, not %q", assignment.DriverKind, driver))
 		return

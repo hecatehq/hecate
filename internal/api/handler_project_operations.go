@@ -285,7 +285,13 @@ func assignmentOperationItems(activity ProjectActivityDataResponse) []ProjectOpe
 	items := make([]ProjectOperationsBriefItemResponse, 0, len(activity.Buckets.Blocked)+len(activity.Buckets.Active))
 	for _, item := range activity.Buckets.Blocked {
 		switch item.BlockingSignal {
+		case "awaiting_review":
+			items = append(items, projectOperationItemFromActivity(item, "review_assignment_result", projectOperationsPriorityHigh, "Review assignment result", item.StatusSummary, "Open work"))
 		case "awaiting_approval":
+			if item.Assignment.DriverKind == projectwork.AssignmentDriverMCPPull {
+				items = append(items, projectOperationItemFromActivity(item, "inspect_worker_assignment", projectOperationsPriorityHigh, "Check the external worker", item.StatusSummary, "Open work"))
+				continue
+			}
 			if item.Assignment.DriverKind == projectwork.AssignmentDriverManual {
 				items = append(items, projectOperationItemFromActivity(item, "review_human_assignment", projectOperationsPriorityHigh, "Human work needs review", "Review the work and record the outcome.", "Open work"))
 				continue
@@ -311,7 +317,7 @@ func assignmentOperationItems(activity ProjectActivityDataResponse) []ProjectOpe
 	}
 	for _, item := range activity.Buckets.Active {
 		if item.Assignment.DriverKind == projectwork.AssignmentDriverManual &&
-			item.Status == projectwork.AssignmentStatusRunning && item.Assignment.StartedAt == "" {
+			(item.Status == projectwork.AssignmentStatusClaimed || item.Status == projectwork.AssignmentStatusRunning) && item.Assignment.StartedAt == "" {
 			items = append(items, projectOperationItemFromActivity(item, "finish_human_start", projectOperationsPriorityHigh, "Finish starting Human work", "The start was saved before work began. Finish starting to continue.", "Open work"))
 			continue
 		}
@@ -331,7 +337,7 @@ func projectOperationItemFromActivity(activity ProjectActivityItemResponse, kind
 		ActivityBucket: projectActivityBucket(activity),
 	}
 	action := projectOperationsOpenWorkItemAction(target.ProjectID, target.WorkItemID, target.AssignmentID, "", target.ActivityBucket)
-	if kind == "start_queued_assignment" && assignment.DriverKind != projectwork.AssignmentDriverManual {
+	if kind == "start_queued_assignment" && (assignment.DriverKind == projectwork.AssignmentDriverHecateTask || assignment.DriverKind == projectwork.AssignmentDriverExternalAgent) {
 		action = projectOperationsOpenAssignmentPreflightAction(target.ProjectID, target.WorkItemID, target.AssignmentID, target.ActivityBucket)
 	}
 	return ProjectOperationsBriefItemResponse{

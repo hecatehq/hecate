@@ -652,6 +652,20 @@ function MCPAppFrame({ activity, app }: { activity: ChatActivityRecord; app: Cha
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const appRef = useRef(app);
   const [height, setHeight] = useState(360);
+  const [timedOut, setTimedOut] = useState(false);
+  const resultContent = objectRecord(app.tool_result).content;
+  const text = Array.isArray(resultContent)
+    ? resultContent
+        .map((part) => {
+          const block = objectRecord(part);
+          return block.type === "text" && typeof block.text === "string" ? block.text : "";
+        })
+        .filter(Boolean)
+        .join("\n")
+    : "";
+  const fallback = text ? (
+    <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{text}</div>
+  ) : null;
   const srcDoc = useMemo(
     () => htmlWithMCPAppCSP(app.html ?? "", app.resource_meta),
     [app.html, app.resource_meta],
@@ -663,6 +677,8 @@ function MCPAppFrame({ activity, app }: { activity: ChatActivityRecord; app: Cha
   }, [app]);
 
   useEffect(() => {
+    if (!srcDoc) return;
+    const timeout = window.setTimeout(() => setTimedOut(true), 10000);
     function postToApp(message: Record<string, unknown>) {
       iframeRef.current?.contentWindow?.postMessage(message, "*");
     }
@@ -696,6 +712,8 @@ function MCPAppFrame({ activity, app }: { activity: ChatActivityRecord; app: Cha
 
       const message = event.data;
       if (message.method === "ui/notifications/initialized") {
+        window.clearTimeout(timeout);
+        setTimedOut(false);
         sendToolPayloads();
         return;
       }
@@ -723,12 +741,19 @@ function MCPAppFrame({ activity, app }: { activity: ChatActivityRecord; app: Cha
               },
               hostInfo: { name: "Hecate", version: "0.0.0" },
               hostContext: {
-                toolInfo: {
-                  tool: {
-                    name: appRef.current.tool_name || activity.title,
-                    _meta: appRef.current.tool_meta,
-                  },
-                },
+                // Old transcripts have no schema. SDKs reject a partial tool definition.
+                ...(appRef.current.tool_name &&
+                objectRecord(appRef.current.tool_input_schema).type === "object"
+                  ? {
+                      toolInfo: {
+                        tool: {
+                          name: appRef.current.tool_name,
+                          inputSchema: appRef.current.tool_input_schema,
+                          _meta: appRef.current.tool_meta,
+                        },
+                      },
+                    }
+                  : {}),
                 theme: document.documentElement.dataset.theme === "light" ? "light" : "dark",
                 displayMode: "inline",
                 availableDisplayModes: ["inline"],
@@ -768,13 +793,17 @@ function MCPAppFrame({ activity, app }: { activity: ChatActivityRecord; app: Cha
     }
 
     window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
-  }, [activity.title]);
+    return () => {
+      window.clearTimeout(timeout);
+      window.removeEventListener("message", handleMessage);
+    };
+  }, [activity.title, srcDoc]);
 
   if (app.error && !app.html) {
     return (
       <div style={{ color: "var(--red)", fontSize: 11, lineHeight: 1.5 }}>
         Could not render MCP App: {app.error}
+        {fallback}
       </div>
     );
   }
@@ -782,12 +811,14 @@ function MCPAppFrame({ activity, app }: { activity: ChatActivityRecord; app: Cha
     return (
       <div style={{ color: "var(--t3)", fontSize: 11, lineHeight: 1.5 }}>
         This MCP tool advertised an app, but no HTML resource was captured.
+        {fallback}
       </div>
     );
   }
 
   return (
     <div style={{ display: "grid", gap: 5, minWidth: 0 }}>
+      {timedOut && <div role="status">The MCP App did not finish connecting.{fallback}</div>}
       {app.error && (
         <div style={{ color: "var(--amber)", fontSize: 11, lineHeight: 1.5 }}>{app.error}</div>
       )}
@@ -803,7 +834,7 @@ function MCPAppFrame({ activity, app }: { activity: ChatActivityRecord; app: Cha
           background: "var(--bg0)",
           border: prefersBorder ? "1px solid var(--border)" : "none",
           borderRadius: prefersBorder ? "var(--radius-sm)" : 0,
-          display: "block",
+          display: timedOut ? "none" : "block",
           height,
           maxHeight: 760,
           minHeight: 180,

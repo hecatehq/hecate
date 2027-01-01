@@ -56,7 +56,7 @@ func ProjectActivityAssignmentState(input ActivityAssignmentInput) ActivityAssig
 
 func ProjectActivityBucket(signal string) string {
 	switch strings.TrimSpace(signal) {
-	case "awaiting_approval", "failed", "cancelled", "not_started", "stale_unknown":
+	case "awaiting_review", "awaiting_approval", "failed", "cancelled", "not_started", "stale_unknown":
 		return "blocked"
 	case "completed":
 		return "completed"
@@ -73,6 +73,10 @@ func ProjectActivityBlockingSignal(input ActivityAssignmentInput) string {
 	}
 	status := strings.TrimSpace(ProjectActivityProjectedStatus(input))
 	switch status {
+	case projectwork.AssignmentStatusClaimed:
+		return "claimed"
+	case projectwork.AssignmentStatusAwaitingReview:
+		return "awaiting_review"
 	case projectwork.AssignmentStatusAwaitingApproval:
 		return "awaiting_approval"
 	case projectwork.AssignmentStatusFailed:
@@ -92,6 +96,9 @@ func ProjectActivityBlockingSignal(input ActivityAssignmentInput) string {
 			activityExecutionTaskID(input) == "" &&
 			activityExecutionRunID(input) == "" &&
 			activityExecutionChatID(input) == "" {
+			if input.DriverKind == projectwork.AssignmentDriverMCPPull {
+				return "waiting_for_worker"
+			}
 			return "not_started"
 		}
 		return "running"
@@ -106,6 +113,15 @@ func ProjectActivityBlockingSignal(input ActivityAssignmentInput) string {
 func ProjectActivityStatusSummary(input ActivityAssignmentInput, signal string) string {
 	manual := strings.TrimSpace(input.DriverKind) == projectwork.AssignmentDriverManual
 	switch strings.TrimSpace(signal) {
+	case "waiting_for_worker":
+		return "Waiting for an MCP worker"
+	case "claimed":
+		return "Reserved, awaiting start"
+	case "awaiting_review":
+		if manual {
+			return "Human work needs review"
+		}
+		return "Result needs review"
 	case "awaiting_approval":
 		if manual {
 			return "Human work needs review"

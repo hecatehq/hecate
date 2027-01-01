@@ -45,16 +45,17 @@ func renderChatMCPApp(app *chat.MCPApp) *ChatMCPAppItem {
 		return nil
 	}
 	return &ChatMCPAppItem{
-		ResourceURI:   app.ResourceURI,
-		MIMEType:      app.MIMEType,
-		HTML:          app.HTML,
-		HTMLTruncated: app.HTMLTruncated,
-		ToolName:      app.ToolName,
-		ToolInput:     cloneRawJSON(app.ToolInput),
-		ToolResult:    cloneRawJSON(app.ToolResult),
-		ResourceMeta:  cloneRawJSON(app.ResourceMeta),
-		ToolMeta:      cloneRawJSON(app.ToolMeta),
-		Error:         app.Error,
+		ResourceURI:     app.ResourceURI,
+		MIMEType:        app.MIMEType,
+		HTML:            app.HTML,
+		HTMLTruncated:   app.HTMLTruncated,
+		ToolName:        app.ToolName,
+		ToolInput:       cloneRawJSON(app.ToolInput),
+		ToolResult:      cloneRawJSON(app.ToolResult),
+		ResourceMeta:    cloneRawJSON(app.ResourceMeta),
+		ToolMeta:        cloneRawJSON(app.ToolMeta),
+		ToolInputSchema: cloneRawJSON(app.ToolInputSchema),
+		Error:           app.Error,
 	}
 }
 
@@ -149,16 +150,17 @@ func agentChatTaskMCPApp(item TaskActivityItem) *chat.MCPApp {
 		return nil
 	}
 	app := &chat.MCPApp{
-		ResourceURI:   strings.TrimSpace(stringFromMap(appMap, "resource_uri")),
-		MIMEType:      strings.TrimSpace(stringFromMap(appMap, "mime_type")),
-		HTML:          stringFromMap(appMap, "html"),
-		HTMLTruncated: boolFromMap(appMap, "html_truncated"),
-		ToolName:      strings.TrimSpace(stringFromMap(appMap, "tool_name")),
-		ToolInput:     rawJSONFromMap(appMap, "tool_input"),
-		ToolResult:    rawJSONFromMap(appMap, "tool_result"),
-		ResourceMeta:  rawJSONFromMap(appMap, "resource_meta"),
-		ToolMeta:      rawJSONFromMap(appMap, "tool_meta"),
-		Error:         strings.TrimSpace(stringFromMap(appMap, "error")),
+		ResourceURI:     strings.TrimSpace(stringFromMap(appMap, "resource_uri")),
+		MIMEType:        strings.TrimSpace(stringFromMap(appMap, "mime_type")),
+		HTML:            stringFromMap(appMap, "html"),
+		HTMLTruncated:   boolFromMap(appMap, "html_truncated"),
+		ToolName:        strings.TrimSpace(stringFromMap(appMap, "tool_name")),
+		ToolInput:       rawJSONFromMap(appMap, "tool_input"),
+		ToolResult:      rawJSONFromMap(appMap, "tool_result"),
+		ResourceMeta:    rawJSONFromMap(appMap, "resource_meta"),
+		ToolMeta:        rawJSONFromMap(appMap, "tool_meta"),
+		ToolInputSchema: rawJSONFromMap(appMap, "tool_input_schema"),
+		Error:           strings.TrimSpace(stringFromMap(appMap, "error")),
 	}
 	if app.ResourceURI == "" && app.HTML == "" && app.Error == "" {
 		return nil
@@ -476,6 +478,7 @@ func cloneChatMCPApp(app *chat.MCPApp) *chat.MCPApp {
 	clone.ToolResult = cloneRawJSON(app.ToolResult)
 	clone.ResourceMeta = cloneRawJSON(app.ResourceMeta)
 	clone.ToolMeta = cloneRawJSON(app.ToolMeta)
+	clone.ToolInputSchema = cloneRawJSON(app.ToolInputSchema)
 	return &clone
 }
 

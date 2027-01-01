@@ -692,6 +692,8 @@ export type ProjectAssignmentLaunchProfilePostureRecord = {
 };
 
 export type ProjectAssignmentStatus =
+  | "claimed"
+  | "awaiting_review"
   | "queued"
   | "running"
   | "awaiting_approval"
@@ -699,7 +701,7 @@ export type ProjectAssignmentStatus =
   | "failed"
   | "cancelled";
 
-export type ProjectAssignmentDriverKind = "manual" | "hecate_task" | "external_agent";
+export type ProjectAssignmentDriverKind = "mcp_pull" | "manual" | "hecate_task" | "external_agent";
 
 export type ProjectAssignmentExecutionSummary = {
   task_id?: string;
@@ -734,6 +736,10 @@ export type ProjectAssignmentExecutionRefRecord = {
 };
 
 export type ProjectAssignmentRecord = {
+  replaces_assignment_id?: string;
+  replacement_reason?: string;
+  claimed_by?: string;
+  claim_expires_at?: string;
   teammate?: AssignmentTeammateRecord;
   id: string;
   project_id: string;

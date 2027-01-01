@@ -11,9 +11,12 @@ import (
 )
 
 const (
-	AssignmentDriverHecateTask    = "hecate_task"
-	AssignmentDriverExternalAgent = "external_agent"
-	AssignmentDriverManual        = "manual"
+	AssignmentDriverHecateTask     = "hecate_task"
+	AssignmentDriverExternalAgent  = "external_agent"
+	AssignmentDriverManual         = "manual"
+	AssignmentDriverMCPPull        = "mcp_pull"
+	AssignmentStatusClaimed        = "claimed"
+	AssignmentStatusAwaitingReview = "awaiting_review"
 
 	AssignmentExecutionKindTaskRun         = "task_run"
 	AssignmentExecutionKindChatSession     = "chat_session"
@@ -100,10 +103,14 @@ type WorkItem struct {
 }
 
 type Assignment struct {
-	ID         string
-	ProjectID  string
-	WorkItemID string
-	RoleID     string
+	ReplacesAssignmentID string
+	ReplacementReason    string
+	ClaimedBy            string
+	ClaimExpiresAt       time.Time
+	ID                   string
+	ProjectID            string
+	WorkItemID           string
+	RoleID               string
 	// RootID references a projects.Root. The projectwork store treats it as an
 	// opaque project-scoped ref; caller boundaries validate membership because
 	// project roots live in the projects store.
@@ -1055,7 +1062,7 @@ func validateAssignment(item Assignment) error {
 
 func validAssignmentDriverKind(kind string) bool {
 	switch kind {
-	case AssignmentDriverHecateTask, AssignmentDriverExternalAgent, AssignmentDriverManual:
+	case AssignmentDriverHecateTask, AssignmentDriverExternalAgent, AssignmentDriverManual, AssignmentDriverMCPPull:
 		return true
 	default:
 		return false
@@ -1144,7 +1151,7 @@ func validWorkItemStatus(status string) bool {
 
 func validAssignmentStatus(status string) bool {
 	switch status {
-	case AssignmentStatusQueued, AssignmentStatusRunning, AssignmentStatusAwaitingApproval, AssignmentStatusCompleted, AssignmentStatusFailed, AssignmentStatusCancelled:
+	case AssignmentStatusClaimed, AssignmentStatusAwaitingReview, AssignmentStatusQueued, AssignmentStatusRunning, AssignmentStatusAwaitingApproval, AssignmentStatusCompleted, AssignmentStatusFailed, AssignmentStatusCancelled:
 		return true
 	default:
 		return false

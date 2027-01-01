@@ -35,6 +35,8 @@ export type WorkItemPriority = (typeof WORK_ITEM_PRIORITIES)[number];
 
 export const ASSIGNMENT_STATUSES = [
   "queued",
+  "claimed",
+  "awaiting_review",
   "running",
   "awaiting_approval",
   "completed",

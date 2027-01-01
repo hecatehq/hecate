@@ -11,8 +11,8 @@ func TestProjectWorkManualDriverCairnlineMapping(t *testing.T) {
 	if got := projectWorkAssignmentDriverFromCairnline(cairnline.ExecutionManual); got != projectwork.AssignmentDriverManual {
 		t.Fatalf("projectWorkAssignmentDriverFromCairnline(manual) = %q, want %q", got, projectwork.AssignmentDriverManual)
 	}
-	if got := projectWorkAssignmentDriverFromCairnline(cairnline.ExecutionMCPPull); got != projectwork.AssignmentDriverHecateTask {
-		t.Fatalf("projectWorkAssignmentDriverFromCairnline(mcp_pull) = %q, want existing %q fallback", got, projectwork.AssignmentDriverHecateTask)
+	if got := projectWorkAssignmentDriverFromCairnline(cairnline.ExecutionMCPPull); got != projectwork.AssignmentDriverMCPPull {
+		t.Fatalf("projectWorkAssignmentDriverFromCairnline(mcp_pull) = %q, want %q", got, projectwork.AssignmentDriverMCPPull)
 	}
 
 	role := projectWorkRoleFromCairnline(cairnline.Role{

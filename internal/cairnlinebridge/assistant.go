@@ -746,14 +746,18 @@ func WorkItemStatus(status string) string {
 
 func DriverKind(mode string) string {
 	switch strings.TrimSpace(mode) {
+	case cairnline.ExecutionMCPPull:
+		return projectwork.AssignmentDriverMCPPull
 	case cairnline.ExecutionOrchestrated:
 		return projectwork.AssignmentDriverHecateTask
 	case cairnline.ExecutionExternalAdapter:
 		return projectwork.AssignmentDriverExternalAgent
 	case cairnline.ExecutionManual:
 		return projectwork.AssignmentDriverManual
-	default:
+	case "":
 		return ""
+	default:
+		return "unsupported"
 	}
 }
 

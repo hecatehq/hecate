@@ -35,6 +35,9 @@ func (h *Handler) validateProjectHumanAssignmentAuthority(ctx context.Context, p
 			resolvedDriver = strings.TrimSpace(role.DefaultDriverKind)
 		}
 	}
+	if resolvedDriver == projectwork.AssignmentDriverMCPPull {
+		return errors.Join(cairnline.ErrConflict, errors.New("MCP workers require Cairnline assignment authority"))
+	}
 	if resolvedDriver == projectwork.AssignmentDriverManual {
 		return errors.Join(cairnline.ErrConflict, errors.New("Human assignments require Cairnline assignment authority"))
 	}
@@ -73,6 +76,9 @@ func (h *Handler) createProjectWorkAssignmentWithCairnlineAuthority(ctx context.
 			return err
 		}
 		assignment.DriverKind = resolvedProjectAssignmentDriverKind(assignment.DriverKind, role.DefaultDriverKind)
+		if assignment.DriverKind == projectwork.AssignmentDriverMCPPull && ((assignment.Status != "" && assignment.Status != projectwork.AssignmentStatusQueued) || !projectAssignmentExecutionRefEmpty(assignment.ExecutionRef) || !assignment.StartedAt.IsZero() || !assignment.CompletedAt.IsZero()) {
+			return errors.Join(projectwork.ErrInvalid, errors.New("MCP pull assignments start in the queue without execution details"))
+		}
 		if assignment.DriverKind == projectwork.AssignmentDriverManual {
 			if status := strings.TrimSpace(assignment.Status); status != "" && status != projectwork.AssignmentStatusQueued {
 				return errors.Join(projectwork.ErrInvalid, errors.New("Human assignments must be created ready to start"))
@@ -151,6 +157,9 @@ func (h *Handler) updateProjectWorkAssignmentWithCairnlineAuthority(ctx context.
 		coordinationUpdate := coordinationRequested &&
 			projectAssignmentCoordinationChanged(portableAssignment, desiredCoordination)
 		lifecycleUpdate := projectAssignmentUpdateIncludesLifecycle(cmd)
+		if (existing.ExecutionMode == cairnline.ExecutionMCPPull || desiredCoordination.DriverKind == projectwork.AssignmentDriverMCPPull) && (lifecycleUpdate || requestedStatus != "" && requestedStatus != existingStatus) {
+			return errors.Join(cairnline.ErrConflict, errors.New("MCP pull lifecycle requires the current worker claim"))
+		}
 		if coordinationUpdate && (lifecycleUpdate || (requestedStatus != "" && requestedStatus != existingStatus)) {
 			return errors.Join(cairnline.ErrConflict, errors.New("change the assignment destination separately from its progress"))
 		}
@@ -338,17 +347,17 @@ func updateManualProjectAssignmentStatusWithCairnlineAuthority(
 	}
 	switch requestedStatus {
 	case projectwork.AssignmentStatusRunning:
-		if currentStatus != projectwork.AssignmentStatusAwaitingApproval {
+		if currentStatus != projectwork.AssignmentStatusAwaitingReview && currentStatus != projectwork.AssignmentStatusAwaitingApproval {
 			return cairnline.Assignment{}, errors.Join(cairnline.ErrConflict, errors.New("start Human assignments through the assignment start action"))
 		}
 		return service.UpdateAssignmentStatus(ctx, existing.ProjectID, existing.ID, cairnline.AssignmentRunning, cairnline.ExecutionRef{})
-	case projectwork.AssignmentStatusAwaitingApproval:
+	case projectwork.AssignmentStatusAwaitingReview, projectwork.AssignmentStatusAwaitingApproval:
 		if currentStatus != projectwork.AssignmentStatusRunning {
 			return cairnline.Assignment{}, errors.Join(cairnline.ErrConflict, errors.New("only active Human work can be sent for review"))
 		}
 		return service.UpdateAssignmentStatus(ctx, existing.ProjectID, existing.ID, cairnline.AssignmentReview, cairnline.ExecutionRef{})
 	case projectwork.AssignmentStatusCompleted, projectwork.AssignmentStatusFailed:
-		if currentStatus != projectwork.AssignmentStatusRunning && currentStatus != projectwork.AssignmentStatusAwaitingApproval {
+		if currentStatus != projectwork.AssignmentStatusRunning && currentStatus != projectwork.AssignmentStatusAwaitingReview && currentStatus != projectwork.AssignmentStatusAwaitingApproval {
 			return cairnline.Assignment{}, errors.Join(cairnline.ErrConflict, errors.New("start Human work before finishing it"))
 		}
 		return service.CompleteAssignment(ctx, existing.ProjectID, existing.ID, cairnlinebridge.AssignmentStatus(requestedStatus), cairnline.ExecutionRef{})
@@ -368,6 +377,9 @@ func (h *Handler) deleteProjectWorkAssignmentWithCairnlineAuthority(ctx context.
 		}
 		if strings.TrimSpace(existing.WorkItemID) != strings.TrimSpace(workItemID) {
 			return cairnline.ErrNotFound
+		}
+		if existing.ExecutionMode == cairnline.ExecutionMCPPull && existing.Status != cairnline.AssignmentQueued {
+			return errors.Join(cairnline.ErrConflict, errors.New("Cannot delete reserved or started worker assignments"))
 		}
 		deleted = projectWorkAssignmentFromCairnline(existing)
 		return cairnlinebridge.DeleteAssignment(ctx, service, projectID, assignmentID)
@@ -506,14 +518,14 @@ func applyProjectAssignmentUpdate(item *projectwork.Assignment, cmd projectworka
 func projectWorkAssignmentFromCairnlineAuthority(item cairnline.Assignment, native projectwork.Assignment) projectwork.Assignment {
 	out := projectWorkAssignmentFromCairnline(item)
 	overlayProjectAssignmentRuntimeShadow(&out, native)
-	if out.ExecutionRef.ContextSnapshotID == "" {
+	if out.DriverKind != projectwork.AssignmentDriverMCPPull && out.ExecutionRef.ContextSnapshotID == "" {
 		out.ExecutionRef.ContextSnapshotID = strings.TrimSpace(item.ContextSnapshotID)
 	}
 	return out
 }
 
 func overlayProjectAssignmentRuntimeShadow(item *projectwork.Assignment, shadow projectwork.Assignment) {
-	if item == nil || strings.TrimSpace(item.DriverKind) == projectwork.AssignmentDriverManual {
+	if item == nil || item.DriverKind == projectwork.AssignmentDriverMCPPull || strings.TrimSpace(item.DriverKind) == projectwork.AssignmentDriverManual {
 		return
 	}
 	if ref := projectwork.NormalizeAssignmentExecutionRef(shadow.ExecutionRef); !projectAssignmentExecutionRefEmpty(ref) {
@@ -631,7 +643,7 @@ func validateProjectAssignmentForCairnlineAuthority(assignment projectwork.Assig
 
 func validProjectAssignmentDriverKindForCairnlineAuthority(kind string) bool {
 	switch kind {
-	case projectwork.AssignmentDriverHecateTask, projectwork.AssignmentDriverExternalAgent, projectwork.AssignmentDriverManual:
+	case projectwork.AssignmentDriverHecateTask, projectwork.AssignmentDriverExternalAgent, projectwork.AssignmentDriverManual, projectwork.AssignmentDriverMCPPull:
 		return true
 	default:
 		return false
@@ -640,7 +652,7 @@ func validProjectAssignmentDriverKindForCairnlineAuthority(kind string) bool {
 
 func validProjectAssignmentStatusForCairnlineAuthority(status string) bool {
 	switch status {
-	case projectwork.AssignmentStatusQueued, projectwork.AssignmentStatusRunning, projectwork.AssignmentStatusAwaitingApproval, projectwork.AssignmentStatusCompleted, projectwork.AssignmentStatusFailed, projectwork.AssignmentStatusCancelled:
+	case projectwork.AssignmentStatusAwaitingReview, projectwork.AssignmentStatusQueued, projectwork.AssignmentStatusRunning, projectwork.AssignmentStatusAwaitingApproval, projectwork.AssignmentStatusCompleted, projectwork.AssignmentStatusFailed, projectwork.AssignmentStatusCancelled:
 		return true
 	default:
 		return false

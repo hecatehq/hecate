@@ -81,3 +81,13 @@ func runProjectBot(parent context.Context, in io.Reader, out io.Writer, projectI
 	}
 	return bot.Serve(ctx, in, out)
 }
+
+func runProjectWorker(parent context.Context, in io.Reader, out io.Writer, projectID, workerID string) error {
+	worker, err := server.NewProjectWorker(mcpBaseURL(), os.Getenv("HECATE_RUNTIME_TOKEN"), projectID, workerID)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(parent, syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	return worker.Serve(ctx, in, out)
+}

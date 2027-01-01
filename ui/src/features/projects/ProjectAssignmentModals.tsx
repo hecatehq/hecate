@@ -344,7 +344,9 @@ export function EditAssignmentModal({
     );
   const statusOptions = manualAssignment
     ? manualAssignmentStatusOptions(originalStatus)
-    : ASSIGNMENT_STATUSES;
+    : ASSIGNMENT_STATUSES.filter(
+        (value) => value === originalStatus || (value !== "claimed" && value !== "awaiting_review"),
+      );
   const destructiveStatusChange =
     manualAssignment &&
     form.status !== originalStatus &&
@@ -406,10 +408,12 @@ export function EditAssignmentModal({
             <select
               className="input"
               disabled={
-                manualAssignment &&
-                (originalStatus === "completed" ||
-                  originalStatus === "failed" ||
-                  originalStatus === "cancelled")
+                assignment.driver_kind === "mcp_pull" ||
+                form.driverKind === "mcp_pull" ||
+                (manualAssignment &&
+                  (originalStatus === "completed" ||
+                    originalStatus === "failed" ||
+                    originalStatus === "cancelled"))
               }
               value={form.status}
               onChange={(event) => {
@@ -576,6 +580,7 @@ function manualAssignmentStatusLabel(status: string): string {
       return "Ready";
     case "running":
       return "In progress";
+    case "awaiting_review":
     case "awaiting_approval":
       return "Needs review";
     case "completed":
@@ -596,9 +601,10 @@ function manualAssignmentStatusOptions(
     case "queued":
       return ["queued", "cancelled"];
     case "running":
-      return ["running", "awaiting_approval", "completed", "failed", "cancelled"];
+      return ["running", "awaiting_review", "completed", "failed", "cancelled"];
+    case "awaiting_review":
     case "awaiting_approval":
-      return ["awaiting_approval", "running", "completed", "failed", "cancelled"];
+      return [status, "running", "completed", "failed", "cancelled"];
     default:
       return [status];
   }

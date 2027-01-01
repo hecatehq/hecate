@@ -637,6 +637,12 @@ func mcpAppOutputSummary(toolName string, args json.RawMessage, result mcpclient
 		"tool_input":  rawJSONSummaryValue(args),
 		"tool_result": result.Result,
 	}
+	if _, original, ok := mcpclient.SplitNamespacedToolName(toolName); ok {
+		out["tool_name"] = original
+	}
+	if len(result.Tool.Schema) > 0 {
+		out["tool_input_schema"] = rawJSONSummaryValue(result.Tool.Schema)
+	}
 	if result.Tool.UIResourceURI != "" {
 		out["resource_uri"] = result.Tool.UIResourceURI
 	}

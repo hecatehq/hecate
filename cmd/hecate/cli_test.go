@@ -114,7 +114,7 @@ func TestCLI_BareCommandRunsInteractiveShellUntilQuit(t *testing.T) {
 	}
 }
 
-func TestCLI_MCPHelpListsOperatorAndBot(t *testing.T) {
+func TestCLI_MCPHelpListsOperatorBotAndWorker(t *testing.T) {
 	t.Parallel()
 
 	var stdout bytes.Buffer
@@ -127,13 +127,25 @@ func TestCLI_MCPHelpListsOperatorAndBot(t *testing.T) {
 	}
 
 	help := stdout.String()
-	for _, want := range []string{"serve", "bot", "read-only", "write tools"} {
+	for _, want := range []string{"serve", "bot", "worker", "read-only", "write tools"} {
 		if !strings.Contains(help, want) {
 			t.Fatalf("mcp help output does not contain %q:\n%s", want, help)
 		}
 	}
 	if strings.Contains(help, "acp") {
 		t.Fatalf("mcp help output contains acp:\n%s", help)
+	}
+}
+
+func TestCLI_ProjectWorkerRequiresBoundIDs(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{"--project", "p"}, {"--worker", "w"}, {"--project", "p", "--worker", "../other"}} {
+		cmd := newRootCommand()
+		cmd.SetArgs(append([]string{"mcp", "worker"}, args...))
+		cmd.SetIn(strings.NewReader(""))
+		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "--worker") {
+			t.Fatalf("worker %v: expected invalid scope, got %v", args, err)
+		}
 	}
 }
 

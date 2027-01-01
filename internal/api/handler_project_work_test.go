@@ -1383,7 +1383,7 @@ func TestProjectWorkAPI_CairnlineAssignmentAuthorityWritesCairnlineAndShadowsHec
 	invalidDriver := mustRequestJSONStatus[projectWorkErrorResponse](client, http.StatusBadRequest, http.MethodPost, "/hecate/v1/projects/"+projectID+"/work-items/work_authority/assignments", projectJourneyJSON(t, map[string]any{
 		"id":          "asgn_bad_driver",
 		"role_id":     "role_authority",
-		"driver_kind": "mcp_pull",
+		"driver_kind": "unsupported_driver",
 	}))
 	if invalidDriver.Error.Type != errCodeInvalidRequest || !strings.Contains(invalidDriver.Error.Message, "unsupported assignment driver_kind") {
 		t.Fatalf("invalid driver response = %+v, want Hecate validation error", invalidDriver.Error)
@@ -2010,8 +2010,8 @@ func TestProjectWorkAPI_ManualAssignmentLifecycleUsesCairnlineAuthority(t *testi
 	awaitingReview := mustRequestJSONStatus[ProjectWorkAssignmentEnvelope](client, http.StatusOK, http.MethodPatch, "/hecate/v1/projects/"+projectID+"/work-items/work_manual/assignments/asgn_manual", projectJourneyJSON(t, map[string]any{
 		"status": projectwork.AssignmentStatusAwaitingApproval,
 	}))
-	if awaitingReview.Data.Status != projectwork.AssignmentStatusAwaitingApproval {
-		t.Fatalf("Human review state = %+v, want awaiting approval", awaitingReview.Data)
+	if awaitingReview.Data.Status != projectwork.AssignmentStatusAwaitingReview {
+		t.Fatalf("Human review state = %+v, want awaiting review", awaitingReview.Data)
 	}
 	resumed := mustRequestJSONStatus[ProjectWorkAssignmentEnvelope](client, http.StatusOK, http.MethodPatch, "/hecate/v1/projects/"+projectID+"/work-items/work_manual/assignments/asgn_manual", projectJourneyJSON(t, map[string]any{
 		"status": projectwork.AssignmentStatusRunning,
@@ -2798,7 +2798,7 @@ func TestProjectWorkAPI_StrictEmbeddedReadModelReadsAssignmentsWithoutHecateProj
 	if assignment.ID != "asgn_embedded" || assignment.ProjectID != projectID || assignment.WorkItemID != "work_embedded" || assignment.ReadBackend != "cairnline" {
 		t.Fatalf("assignment = %+v, want embedded Cairnline assignment", assignment)
 	}
-	if assignment.RoleID != "role_implementer" || assignment.DriverKind != projectwork.AssignmentDriverHecateTask || assignment.Status != projectwork.AssignmentStatusQueued {
+	if assignment.RoleID != "role_implementer" || assignment.DriverKind != projectwork.AssignmentDriverMCPPull || assignment.Status != projectwork.AssignmentStatusQueued {
 		t.Fatalf("assignment defaults = %+v, want embedded Cairnline assignment metadata", assignment)
 	}
 
@@ -3834,7 +3834,7 @@ func TestProjectWorkAPI_PreflightAssignmentStrictEmbeddedReadModelReadsWithoutHe
 			ID:                   "role_embedded_launch_preflight",
 			ProjectID:            projectID,
 			Name:                 "Launch Reviewer",
-			DefaultExecutionMode: cairnline.ExecutionMCPPull,
+			DefaultExecutionMode: cairnline.ExecutionOrchestrated,
 		}); err != nil {
 			return err
 		}
@@ -3856,7 +3856,7 @@ func TestProjectWorkAPI_PreflightAssignmentStrictEmbeddedReadModelReadsWithoutHe
 			WorkItemID:    "work_embedded_launch_preflight",
 			RoleID:        "role_embedded_launch_preflight",
 			RootID:        "root_embedded_launch_preflight",
-			ExecutionMode: cairnline.ExecutionMCPPull,
+			ExecutionMode: cairnline.ExecutionOrchestrated,
 		})
 		return err
 	}); err != nil {
@@ -7017,7 +7017,7 @@ func TestProjectWorkAPI_ProjectActivityStrictEmbeddedReadModelReadsWithoutHecate
 			WorkItemID:    "work_embedded_activity",
 			RoleID:        "role_embedded_activity",
 			RootID:        "root_embedded_activity",
-			ExecutionMode: cairnline.ExecutionMCPPull,
+			ExecutionMode: cairnline.ExecutionOrchestrated,
 		}); err != nil {
 			return err
 		}
@@ -7118,7 +7118,7 @@ func TestProjectWorkAPI_StrictEmbeddedReadsReconcileTaskRunLifecycleIntoCairnlin
 			ID:                   "role_task_reconcile",
 			ProjectID:            projectID,
 			Name:                 "Task operator",
-			DefaultExecutionMode: cairnline.ExecutionMCPPull,
+			DefaultExecutionMode: cairnline.ExecutionOrchestrated,
 		}); err != nil {
 			return err
 		}
@@ -7142,7 +7142,7 @@ func TestProjectWorkAPI_StrictEmbeddedReadsReconcileTaskRunLifecycleIntoCairnlin
 				ProjectID:     projectID,
 				WorkItemID:    workItemID,
 				RoleID:        "role_task_reconcile",
-				ExecutionMode: cairnline.ExecutionMCPPull,
+				ExecutionMode: cairnline.ExecutionOrchestrated,
 				DesiredAgent:  cairnline.DesiredAgent{Kind: "hecate"},
 			}); err != nil {
 				return err

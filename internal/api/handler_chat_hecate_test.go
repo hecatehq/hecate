@@ -1158,7 +1158,7 @@ func TestProjectChatWorkflowSystemPromptUsesStrictEmbeddedCairnlineProject(t *te
 		"Planning (planning): Plan reviewable chat work. Path: .agents/skills/planning/SKILL.md",
 		"Active project work snapshot:",
 		"- Work item Plan embedded chat context (work_chat_embedded): status=ready, priority=high, owner_role=role_chat_planner",
-		"- Assignment asgn_chat_embedded: work_item=work_chat_embedded, role=role_chat_planner, status=queued, driver=hecate_task",
+		"- Assignment asgn_chat_embedded: work_item=work_chat_embedded, role=role_chat_planner, status=queued, driver=mcp_pull",
 		"Project memory: Embedded chat memory\nID: mem_chat_embedded\nTrust: operator_memory",
 		"Hecate Chat should use embedded Cairnline project context.",
 	} {
@@ -2269,10 +2269,10 @@ func TestChatActivityFromTaskActivityCarriesMCPApp(t *testing.T) {
 		Kind:     "tool",
 		Summary: map[string]any{
 			"mcp_app": map[string]any{
-				"resource_uri":   "ui://weather/dashboard",
-				"mime_type":      "text/html;profile=mcp-app",
-				"html":           "<!doctype html><html><body>weather app</body></html>",
-				"tool_name":      "mcp__weather__get_weather",
+				"resource_uri": "ui://weather/dashboard",
+				"mime_type":    "text/html;profile=mcp-app",
+				"html":         "<!doctype html><html><body>weather app</body></html>",
+				"tool_name":    "get_weather", "tool_input_schema": map[string]any{"type": "object"},
 				"tool_input":     map[string]any{"city": "Lisbon"},
 				"tool_result":    map[string]any{"content": []any{map[string]any{"type": "text", "text": "72F"}}},
 				"resource_meta":  map[string]any{"ui": map[string]any{"prefersBorder": true}},
@@ -2293,6 +2293,9 @@ func TestChatActivityFromTaskActivityCarriesMCPApp(t *testing.T) {
 	}
 	if app.ResourceURI != "ui://weather/dashboard" || !strings.Contains(app.HTML, "weather app") {
 		t.Fatalf("app = %+v, want weather dashboard HTML", app)
+	}
+	if string(app.ToolInputSchema) != `{"type":"object"}` {
+		t.Fatalf("missing schema: %s", app.ToolInputSchema)
 	}
 	if !strings.Contains(string(app.ToolInput), `"city":"Lisbon"`) {
 		t.Fatalf("tool_input = %s, want city", app.ToolInput)

@@ -542,11 +542,11 @@ For each work item:
    and description are enough; expand **Instructions & execution defaults**
    only when needed.
 2. Choose **Assign work**, then select the responsibility and who does the work:
-   **Human**, **Hecate Task**, or **Coding agent**.
+   **Human**, **Hecate Task**, **Coding agent**, or **External MCP worker**.
 3. Optionally open **More options** to draft with Project Assistant, record
    evidence, or create a handoff.
-4. Start Human work directly, or inspect launch readiness and context before
-   starting an execution-backed assignment.
+4. Start Human work directly. For local execution, review readiness and
+   context first. External MCP work waits for a connected worker to claim it.
 5. Use the selected work item's **Next action** to record evidence, resolve a
    review, decide a handoff, or return to the assignment that needs attention.
 6. Review closeout and mark the work done only after the readiness checks are
@@ -564,9 +564,24 @@ that is waiting for review to active progress. Advanced assignment editing can
 record review, failure, or cancellation explicitly, but responsibility,
 destination, and workspace stay fixed once Human work starts. A workspace is
 optional, so the same flow works for rootless research, planning, design, and
-administrative projects. Failed and cancelled assignments currently block
-closeout; Cairnline does not yet define a retry or supersession transition, so
-Projects does not fabricate one locally.
+administrative projects. Failed and cancelled assignments block closeout.
+Open **Replace assignment**, enter a reason and select **Queue replacement**.
+The new attempt inherits the responsibility, workspace and destination. The
+old result remains visible in history. Only one successor can be created per
+attempt. Add evidence linked to the new assignment before closing work.
+
+**External MCP worker** queues work for a [project-scoped worker](../runtime/mcp.md#project-worker).
+New assignments default to Hecate Task when neither the responsibility nor
+the assignment specifies a destination. Before connecting a worker to an
+existing project, check its responsibilities and queued assignments. Earlier
+Hecate versions could store an unspecified destination as `mcp_pull`. Set
+those records to **Hecate Task** if they should run locally.
+
+The worker reserves the assignment, reads its context and reports progress.
+A reservation does not mean execution has started. The operator can inspect
+the worker label and review evidence. Only the external host can launch this
+work. Before recovering an expired reservation, verify that the host has
+not started execution.
 Human-only projects do not report a missing workspace as a Health setup gap;
 workspace guidance remains relevant only when an agent-backed assignment needs
 launch prerequisites.
@@ -754,10 +769,11 @@ or cancelled requires a second, explicit confirmation; choosing a progress
 change resets unsaved destination edits so the two changes remain reviewable.
 Cancelling work that never started keeps the start time empty.
 
-Hecate currently receives Cairnline's review-waiting and approval-waiting states
-through the same assignment status. Projects says **Review task** or **Review in
-chat** and uses neutral review copy unless the linked runtime reports at least
-one pending approval. A task/chat action means a real execution link exists;
+A reserved assignment is `claimed` until work starts. A submitted result
+awaiting review is `awaiting_review`. Review its evidence and record a
+decision. An execution paused for permission is `awaiting_approval`.
+Resolve a permission request only in the owning runtime. A task or chat
+action requires a real execution link.
 **Start related chat** is a separate supporting action that creates a new draft.
 
 Pending approvals, errors, missing runtime links, and missing prepared coding
