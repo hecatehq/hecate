@@ -28,6 +28,7 @@ type MemoryStore struct {
 	events            map[string][]types.TaskRunEvent
 	schedules         map[string]TaskSchedule
 	occurrences       map[string]TaskScheduleOccurrence
+	parallelReviews   map[string]int64
 	nextSeq           int64
 }
 
@@ -42,6 +43,7 @@ func NewMemoryStore() *MemoryStore {
 		events:          make(map[string][]types.TaskRunEvent),
 		schedules:       make(map[string]TaskSchedule),
 		occurrences:     make(map[string]TaskScheduleOccurrence),
+		parallelReviews: make(map[string]int64),
 		nextSeq:         1,
 	}
 }

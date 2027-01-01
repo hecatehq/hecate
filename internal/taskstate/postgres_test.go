@@ -199,6 +199,7 @@ func waitForPostgresTaskRowLock(ctx context.Context, client *storage.PostgresCli
 func dropPostgresTaskStateTables(client *storage.PostgresClient) {
 	for _, table := range []string{
 		"task_state_schedule_occurrences",
+		"task_state_parallel_reviews",
 		"task_state_schedules",
 		"task_state_run_events",
 		"task_state_artifacts",

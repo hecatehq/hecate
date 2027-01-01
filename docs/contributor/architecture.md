@@ -803,7 +803,8 @@ trigger attached to one Task; it creates an ordinary Run only when it fires.
 flowchart TD
     Caller["POST /hecate/v1/tasks/{id}/start"] --> TasksApi["Tasks API"]
     TasksApi --> Runner["Orchestrator runner"]
-    Pair["Project roster · Parallel work"] -->|"review commit, owners, policies and budgets"| PairPlan["Two separate Tasks<br/>same origin ID"]
+    Pair["Project roster · Parallel work"] -->|"review commit, owners, policies and budgets"| PairReview["Single-use review<br/>15 minutes"]
+    PairReview -->|"recheck, then consume and save both atomically"| PairPlan["Two separate Tasks<br/>same origin ID"]
     PairPlan -->|"independent starts"| Runner
     Workspace -->|"parallel: one private Git checkout per Run"| Private["Pinned commit · no linked metadata"]
     Private -->|"completed Run"| Export["Review and download patch<br/>manual integration only"]

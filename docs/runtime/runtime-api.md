@@ -515,15 +515,18 @@ and distinct instructions (up to 8192 bytes). Optional top-level
 1. `POST /hecate/v1/projects/{id}/parallel-work/preflight` returns
    `data.tasks` in request order, `data.queue_workers` and `data.review_digest`.
    Inspect the effective permissions, route, budgets and `parallel_base_commit`.
-   No Task is created.
+   Each preflight issues a new opaque, single-use digest valid for 15 minutes.
+   It creates no Task. Digests from older versions require a new preflight.
 2. `POST /hecate/v1/projects/{id}/parallel-work` with the same body plus
    `review_digest` rechecks both memberships and the effective plan.
-   Review again on a stale plan (`409`). A `201` response includes
+   Hecate consumes the review and saves both Tasks atomically, then starts
+   each independently. An unknown, expired, mismatched or already used
+   digest returns `409` without creating another pair. A `201` response includes
    `data.group_id` and `data.tasks` with `task_id`, optional `run_id` and
    status `admitted` or `start_unconfirmed`. Each Task has
    `origin_kind="teammate_parallel"` and the group ID as `origin_id`.
-   Creation and starts are not atomic. A digest does not deduplicate
-   requests. After an ambiguous response inspect Tasks before trying again.
+   If the response is lost, inspect Tasks. Don't automatically repeat
+   preflight: a fresh review allows a new pair for the same instructions.
    These Tasks cannot be scheduled or used as failure triggers.
 3. `GET /hecate/v1/tasks/{id}/runs/{run_id}/parallel-patch` returns
    `data.base_commit` and `data.diff` (possibly empty) for one completed

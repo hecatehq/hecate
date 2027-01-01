@@ -272,9 +272,12 @@ Do not continue the scheduled Run or inherit its workspace or permissions.
 Parallel work is a pair of local-only native Tasks, not a shared workspace,
 Chat delegation or Cairnline assignment. Freeze both roster revisions, Task
 policies, cost ceilings and the same canonical source HEAD in preflight;
-recompute before creating either. A digest is not a replay token. Inspect
-Tasks after an ambiguous launch. Admit and gate each Run separately. Keep
-the approval checkout, but provision each new attempt from that exact
+recompute before creating either. Keep only a fingerprint and a 15-minute
+expiry for each pending review in Hecate taskstate. Prune expired reviews
+on preflight. Consume the matching review and insert both Tasks atomically
+in memory, SQLite and Postgres. Never refresh a review automatically:
+inspect Tasks after an ambiguous launch. Admit and gate each Run separately.
+Keep the approval checkout, but provision each new attempt from that exact
 commit via `gitrunner.CheckoutParallel`. Never link Git metadata, inherit
 source configuration or authorize in-place edits. Only export a bounded
 tracked text diff from the exact completed Run's managed checkout. Review
