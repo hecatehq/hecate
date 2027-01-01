@@ -453,6 +453,11 @@ aligned.
 
 ### Built-in ACP adapter checks
 
+`just test-e2e` exercises both embedded adapters through the real Hecate
+binary. Only the vendor CLIs are fixtures. The test checks refusal before
+executable approval, private text-file delivery and cleanup, and a second
+turn in the same native session. No vendor login or quota is needed.
+
 The built-in Go ACP adapters can be checked against authenticated local vendor
 CLIs:
 
@@ -492,6 +497,27 @@ This smoke uses the operator's local CLI authentication and sends a minimal text
 turn followed by a privately staged text-file turn on the same native session
 for each selected adapter, so it may consume provider quota and remains outside
 the default verification ladder.
+
+### Installed agent through the Hecate API
+
+For an optional live check, review the installed app first. From your local
+`GET /hecate/v1/agent-adapters` response, copy the selected adapter's `id`,
+`path` (invocation path) and `executable_trust.current.identity_token`.
+Do not substitute a file checksum. Only use a trusted installation: launcher
+approval does not verify everything a wrapper runs.
+
+```bash
+HECATE_E2E_REAL_AGENT=1 \
+HECATE_E2E_AGENT_ID='<reviewed adapter id>' \
+HECATE_E2E_AGENT_PATH='<reviewed absolute path>' \
+HECATE_E2E_AGENT_IDENTITY='<reviewed identity token>' \
+go test -tags 'e2e real_cli' -run '^TestExternalAgentInstalledExecutionE2E$' -count=1 -timeout 10m ./e2e
+```
+
+This starts a temporary Hecate runtime and approves only the pinned identity
+there. The CLI uses your local login profile. Two prompts and a synthetic
+text file may consume quota and remain in vendor history. Hecate denies
+ACP permission requests during this check.
 
 ## Capturing documentation screenshots
 
