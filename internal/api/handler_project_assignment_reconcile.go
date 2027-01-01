@@ -91,7 +91,7 @@ func (h *Handler) cairnlineProjectAssignments(
 			continue
 		}
 
-		written, writeErr := h.writeStrictEmbeddedCairnlineAssignmentRuntime(ctx, service, assignment)
+		written, writeErr := h.writeStrictEmbeddedCairnlineAssignmentRuntime(ctx, service, "project_assignment_task_reconcile_cairnline_runtime", assignment)
 		if errors.Is(writeErr, cairnline.ErrConflict) {
 			// Another transition won after the list read. Cairnline's first
 			// terminal outcome is final; render that row and let a later read
@@ -100,14 +100,17 @@ func (h *Handler) cairnlineProjectAssignments(
 			if getErr != nil {
 				return nil, getErr
 			}
-			assignments[index] = projectWorkAssignmentFromCairnlineAuthority(latest, assignment)
+			if !latest.CreatedAt.Equal(assignment.CreatedAt) {
+				assignments[index] = projectWorkAssignmentFromCairnline(latest)
+			} else {
+				assignments[index] = projectWorkAssignmentFromCairnlineAuthority(latest, assignment)
+			}
 			continue
 		}
 		if writeErr != nil {
 			return nil, writeErr
 		}
 		assignments[index] = written
-		h.shadowProjectAssignmentRuntimeToHecate(ctx, "project_assignment_task_reconcile_cairnline_runtime", written)
 	}
 	return assignments, nil
 }

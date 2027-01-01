@@ -532,6 +532,19 @@ describe("ProjectAssignmentExecutionStory", () => {
     expect(handlers.onStartWork).not.toHaveBeenCalled();
   });
 
+  it("keeps recovery available without offering edits or deletion on a reservation", async () => {
+    const { handlers } = renderStory(
+      assignment({
+        driver_kind: "manual",
+        status: "claimed",
+        execution_ref: undefined,
+      }),
+    );
+    expect(screen.queryByRole("button", { name: /Edit assignment|Delete assignment/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Finish starting" }));
+    expect(handlers.onStartWork).toHaveBeenCalledTimes(1);
+  });
+
   it("recovers an interrupted Human start instead of offering completion", async () => {
     const { handlers } = renderStory(
       assignment({

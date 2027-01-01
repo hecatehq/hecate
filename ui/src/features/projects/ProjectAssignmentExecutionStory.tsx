@@ -103,6 +103,11 @@ export function ProjectAssignmentExecutionStory({
   const external = assignment.driver_kind === "external_agent";
   const externalPrepared = execution.externalAgentPhase === "prepared";
   const manual = assignment.driver_kind === "manual";
+  const canChangeAssignment =
+    !readOnly &&
+    assignment.status !== "claimed" &&
+    status !== "claimed" &&
+    (assignment.driver_kind !== "mcp_pull" || status === "queued");
   const manualMissingStart = Boolean(
     manual &&
     (status === "running" || status === "claimed") &&
@@ -366,35 +371,31 @@ export function ProjectAssignmentExecutionStory({
               </button>
             )}
             {contextControl}
-            {!readOnly &&
-              !manualTerminal &&
-              (assignment.driver_kind !== "mcp_pull" || status === "queued") && (
-                <button
-                  className="btn btn-ghost btn-sm"
-                  type="button"
-                  aria-label={`Edit assignment ${assignment.id}`}
-                  disabled={starting || manualStartClaimBlocked}
-                  onClick={onEdit}
-                >
-                  <Icon d={Icons.edit} size={12} />
-                  Edit
-                </button>
-              )}
-            {!readOnly &&
-              !assignment.replaces_assignment_id &&
-              (assignment.driver_kind !== "mcp_pull" || status === "queued") && (
-                <button
-                  className="btn btn-ghost btn-sm"
-                  type="button"
-                  aria-label={`Delete assignment ${assignment.id}`}
-                  disabled={starting}
-                  onClick={onDelete}
-                  style={{ color: "var(--red)" }}
-                >
-                  <Icon d={Icons.trash} size={12} />
-                  Delete
-                </button>
-              )}
+            {canChangeAssignment && !manualTerminal && (
+              <button
+                className="btn btn-ghost btn-sm"
+                type="button"
+                aria-label={`Edit assignment ${assignment.id}`}
+                disabled={starting || manualStartClaimBlocked}
+                onClick={onEdit}
+              >
+                <Icon d={Icons.edit} size={12} />
+                Edit
+              </button>
+            )}
+            {canChangeAssignment && !assignment.replaces_assignment_id && (
+              <button
+                className="btn btn-ghost btn-sm"
+                type="button"
+                aria-label={`Delete assignment ${assignment.id}`}
+                disabled={starting}
+                onClick={onDelete}
+                style={{ color: "var(--red)" }}
+              >
+                <Icon d={Icons.trash} size={12} />
+                Delete
+              </button>
+            )}
           </div>
           <div style={detailsMetadataStyle}>
             {execution.taskID && <CopyableID text={execution.taskID} compact />}

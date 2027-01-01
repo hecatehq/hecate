@@ -145,7 +145,7 @@ func TestProjectWorkerCancelledExternalStartReleasesPreparedRevision(t *testing.
 	running.Status = projectwork.AssignmentStatusRunning
 	running.ExecutionRef = projectwork.AssignmentExecutionRef{Kind: projectwork.AssignmentExecutionKindChatSession, ChatSessionID: "cancelled-session", ContextSnapshotID: "packet"}
 	h := new(Handler)
-	if _, err := h.writeStrictEmbeddedCairnlineAssignmentRuntime(start, s, running); !errors.Is(err, context.Canceled) {
+	if _, err := h.writeStrictEmbeddedCairnlineAssignmentRuntime(start, s, "test_cancel", running); !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected cancellation after preparation, got %v", err)
 	}
 	a, err := s.GetAssignment(ctx, "p", "a")

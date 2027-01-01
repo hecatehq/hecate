@@ -78,11 +78,9 @@ func (h *Handler) reconcileStrictEmbeddedCairnlineProjectAssignmentsForChat(ctx 
 				continue
 			}
 			updated := projectAssignmentWithChatProjection(assignment, projection, time.Now().UTC())
-			recorded, err := h.writeStrictEmbeddedCairnlineAssignmentRuntime(ctx, service, updated)
-			if err != nil {
+			if _, err := h.writeStrictEmbeddedCairnlineAssignmentRuntime(ctx, service, "project_assignment_chat_reconcile_cairnline_runtime", updated); err != nil {
 				return err
 			}
-			h.shadowProjectAssignmentRuntimeToHecate(ctx, "project_assignment_chat_reconcile_cairnline_runtime", recorded)
 		}
 		return nil
 	})

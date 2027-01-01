@@ -1203,7 +1203,8 @@ func (h *Handler) claimStrictEmbeddedCairnlineAssignment(
 		if err != nil {
 			return err
 		}
-		if current.ExecutionMode == cairnline.ExecutionMCPPull {
+		// External session preparation may have outlived the queued row.
+		if current.ExecutionMode == cairnline.ExecutionMCPPull || !current.CreatedAt.Equal(assignment.CreatedAt) {
 			return projectworkapp.ErrAssignmentStartConflict
 		}
 		claimedBy := projectAssignmentStartClaimedBy(assignment)
@@ -1270,20 +1271,16 @@ func (h *Handler) persistStrictEmbeddedCairnlineAssignmentRuntime(ctx context.Co
 	var recorded projectwork.Assignment
 	err := h.withCairnlineEmbeddedService(ctx, func(service *cairnline.Service) error {
 		var err error
-		recorded, err = h.writeStrictEmbeddedCairnlineAssignmentRuntime(ctx, service, assignment)
-		if err != nil {
-			return err
-		}
-		return nil
+		recorded, err = h.writeStrictEmbeddedCairnlineAssignmentRuntime(ctx, service, "project_assignment_start_cairnline_runtime", assignment)
+		return err
 	})
 	if err != nil {
 		return assignment, err
 	}
-	h.shadowProjectAssignmentRuntimeToHecate(ctx, "project_assignment_start_cairnline_runtime", recorded)
-	return h.projectWorkApplication().ApplyAssignmentRuntime(ctx, recorded)
+	return recorded, nil
 }
 
-func (h *Handler) writeStrictEmbeddedCairnlineAssignmentRuntime(ctx context.Context, service *cairnline.Service, assignment projectwork.Assignment) (projectwork.Assignment, error) {
+func (h *Handler) writeStrictEmbeddedCairnlineAssignmentRuntime(ctx context.Context, service *cairnline.Service, operation string, assignment projectwork.Assignment) (projectwork.Assignment, error) {
 	lock := h.projectMutationGate.assignmentLock(assignment.ProjectID)
 	lock.Lock()
 	defer lock.Unlock()
@@ -1337,7 +1334,11 @@ func (h *Handler) writeStrictEmbeddedCairnlineAssignmentRuntime(ctx context.Cont
 		}
 		return assignment, err
 	}
-	return projectWorkAssignmentFromCairnlineAuthority(written, assignment), nil
+	// Delete and create share this lock. The overlay is keyed by ID alone,
+	// so it must be published before another assignment can reuse that ID.
+	recorded := projectWorkAssignmentFromCairnlineAuthority(written, assignment)
+	h.shadowProjectAssignmentRuntimeToHecate(ctx, operation, recorded)
+	return recorded, nil
 }
 
 func (h *Handler) projectAssignmentStartInputs(ctx context.Context, projectID, workItemID, assignmentID string, strictEmbeddedRead bool) (projectAssignmentLaunchInputs, error) {
