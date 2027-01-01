@@ -1241,24 +1241,29 @@ func (h *Handler) releaseStrictEmbeddedCairnlineAssignmentClaim(ctx context.Cont
 	lock := h.projectMutationGate.assignmentLock(assignment.ProjectID)
 	lock.Lock()
 	defer lock.Unlock()
-	claimedBy := projectAssignmentStartClaimedBy(assignment)
 	return h.withCairnlineEmbeddedService(ctx, func(service *cairnline.Service) error {
-		current, err := service.GetAssignment(ctx, assignment.ProjectID, assignment.ID)
-		if errors.Is(err, cairnline.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if current.Status != cairnline.AssignmentClaimed || !matchesHostAssignment(current, assignment) {
-			return nil
-		}
-		_, err = service.ReleaseAssignment(ctx, assignment.ProjectID, assignment.ID, claimedBy)
-		if errors.Is(err, cairnline.ErrConflict) || errors.Is(err, cairnline.ErrNotFound) {
-			return nil
-		}
-		return err
+		return releaseHostClaimLocked(ctx, service, assignment)
 	})
+}
+
+// Caller holds the project assignment lock. The revision is the one returned
+// by the last successful claim or preparation, never a fresh claimant's.
+func releaseHostClaimLocked(ctx context.Context, service *cairnline.Service, assignment projectwork.Assignment) error {
+	current, err := service.GetAssignment(ctx, assignment.ProjectID, assignment.ID)
+	if errors.Is(err, cairnline.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if current.Status != cairnline.AssignmentClaimed || !matchesHostAssignment(current, assignment) {
+		return nil
+	}
+	_, err = service.ReleaseAssignment(ctx, assignment.ProjectID, assignment.ID, projectAssignmentStartClaimedBy(assignment))
+	if errors.Is(err, cairnline.ErrConflict) || errors.Is(err, cairnline.ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 func (h *Handler) persistStrictEmbeddedCairnlineAssignmentRuntime(ctx context.Context, assignment projectwork.Assignment) (projectwork.Assignment, error) {
@@ -1291,7 +1296,8 @@ func (h *Handler) writeStrictEmbeddedCairnlineAssignmentRuntime(ctx context.Cont
 	}
 	executionRef := cairnlinebridge.ExecutionRef(assignment.ExecutionRef)
 	contextSnapshotID := strings.TrimSpace(assignment.ExecutionRef.ContextSnapshotID)
-	if existing.Status == cairnline.AssignmentClaimed && (!executionRef.Empty() || contextSnapshotID != "") {
+	preparing := existing.Status == cairnline.AssignmentClaimed && (!executionRef.Empty() || contextSnapshotID != "")
+	if preparing {
 		existing, err = service.PrepareAssignment(ctx, assignment.ProjectID, assignment.ID, cairnline.AssignmentPreparation{
 			ClaimedBy:         projectAssignmentStartClaimedBy(assignment),
 			ExecutionRef:      executionRef,
@@ -1317,9 +1323,18 @@ func (h *Handler) writeStrictEmbeddedCairnlineAssignmentRuntime(ctx context.Cont
 	case cairnline.AssignmentCompleted, cairnline.AssignmentFailed, cairnline.AssignmentCancelled:
 		written, err = service.CompleteAssignment(ctx, assignment.ProjectID, assignment.ID, status, executionRef)
 	default:
-		return assignment, cairnline.ErrInvalid
+		err = cairnline.ErrInvalid
 	}
 	if err != nil {
+		// The external start will remove its prepared session. Preparation
+		// committed a new revision, so the caller's old claim cannot release
+		// it. Roll it back here before dropping the lock, even on cancellation.
+		if preparing && existing.ExecutionMode == cairnline.ExecutionExternalAdapter {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			assignment.UpdatedAt = existing.UpdatedAt
+			err = errors.Join(err, releaseHostClaimLocked(cleanup, service, assignment))
+		}
 		return assignment, err
 	}
 	return projectWorkAssignmentFromCairnlineAuthority(written, assignment), nil
