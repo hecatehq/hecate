@@ -171,6 +171,14 @@ function AppConsole() {
 
   const handleTaskNavigation = useCallback(
     (destination: TaskNavigationDestination, mode: "push" | "replace" = "push") => {
+      // Tasks can still be mounted while the next workspace's lazy chunk
+      // loads. A late list/detail read may only normalize a Tasks URL.
+      if (
+        mode === "replace" &&
+        parseNavigationURL(navigationURLRef.current).workspace !== "tasks"
+      ) {
+        return;
+      }
       commitNavigation(taskNavigationURL(window.location, destination), mode);
     },
     [commitNavigation],

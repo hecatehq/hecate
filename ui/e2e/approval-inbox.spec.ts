@@ -87,6 +87,45 @@ async function setupGoal(page: Page, review = false) {
   };
 }
 
+test("a late task list cannot replace the inbox goal while Teammates loads", async ({ page }) => {
+  let releaseTasks!: () => void;
+  const tasks = new Promise<void>((resolve) => {
+    releaseTasks = resolve;
+  });
+  await page.route("**/hecate/v1/tasks?*", async (route) => {
+    await tasks;
+    await route.fulfill({ json: { object: "tasks", data: [] } });
+  });
+  let releaseChat!: () => void;
+  const chat = new Promise<void>((resolve) => {
+    releaseChat = resolve;
+  });
+  const chatChunk = "**/src/features/chats/ChatView.tsx*";
+  await page.route(chatChunk, async (route) => {
+    await chat;
+    await route.continue();
+  });
+
+  const { session, trigger, openGoal, summary, writes } = await setupGoal(page);
+  try {
+    await expect(page.getByText("Checking the task runtime for recent work.")).toBeVisible();
+    await trigger.click();
+    await Promise.all([page.waitForRequest(chatChunk), openGoal.click()]);
+    await expect(page).toHaveURL("/teammates?chat=goal-chat");
+
+    // Let Tasks finish its initial selection while the old workspace is still mounted.
+    releaseTasks();
+    await expect(page.getByText("Start a task", { exact: true })).toBeVisible();
+    await expect(page).toHaveURL("/teammates?chat=goal-chat");
+  } finally {
+    releaseTasks();
+    releaseChat();
+  }
+  await expect(summary).toBeFocused();
+  await expect(page.getByText(session.goal.report)).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
 test("open a teammate request in its exact goal, keep the same chat and avoid sending a turn", async ({
   page,
 }) => {
