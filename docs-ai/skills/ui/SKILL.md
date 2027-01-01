@@ -1154,9 +1154,17 @@ control. Add them only with explicit UX and platform contracts.
 
 **Never `bun test`** — it skips testing-library DOM setup and panics with `document[isPrepared]`. Always `bun run test`.
 
-Playwright starts Vite with `VITE_DISABLE_API_PROXY=1`. E2E specs should mock
+`bun run test:e2e` starts Vite with `VITE_DISABLE_API_PROXY=1`. E2E specs should mock
 every API route they depend on; missing mocks should fail quietly as 404s, not
 fall through to the Vite dev proxy and spam `ECONNREFUSED` for `:8765`.
+
+For cross-layer behavior, run `just ui-test-journeys` at the repository root.
+It rebuilds Hecate and runs `ui/e2e/runtime/*.journey.ts` in Chromium.
+Use the isolated runtime fixture and script only upstream model replies.
+Do not intercept Hecate API routes here. Wait for persisted turn or goal
+state before restarting; a streamed response can appear before it is saved.
+For navigation races, also pin request ordering in a Vite spec: a late
+Tasks selection must not replace an Inbox destination while Teammates loads.
 
 Oxc config lives at repo root in `.oxlintrc.json` and is shared by the UI and
 website. UI and website lint scripts run `oxlint --type-aware`, backed by the

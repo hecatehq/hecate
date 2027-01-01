@@ -92,6 +92,7 @@ schema migration check proving new grants remain disabled for existing presets.
 | Repo format check | `just format-check`             | Mixed Go / UI / website / docs changes; mirrors CI format gates       |
 | Docs format check | `just docs-format-check`        | Markdown / `.mdc` changes; also covered by `just verify` and Links CI |
 | Tests             | `cd ui && bun run test`         | Before claiming done — vitest                                         |
+| Runtime journeys  | `just ui-test-journeys`         | Embedded UI, teammate execution, project scope or recovery changes    |
 | Watch mode        | `cd ui && bun run test:watch`   | During iteration                                                      |
 | Snapshot update   | `cd ui && bun run test -- -u`   | When a UI shape change is intentional                                 |
 | Format            | `cd ui && bun run format`       | Intentional formatting-only cleanup; review the diff                  |

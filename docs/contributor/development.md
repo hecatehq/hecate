@@ -179,7 +179,8 @@ just ui-lint           # UI oxlint checks
 just ui-format-check   # UI Oxfmt formatting check
 just ui-format         # format UI source with Oxfmt
 just ui-test           # UI unit tests (vitest)
-just ui-test-e2e       # UI end-to-end tests (Playwright)
+just ui-test-e2e       # Playwright against Vite with mocked API routes
+just ui-test-journeys  # rebuild Hecate, then test the embedded UI against the real API
 just website-lint      # website oxlint checks
 just website-format-check # website Oxfmt formatting check
 just website-format    # format website source with Oxfmt
@@ -199,6 +200,19 @@ just verify            # full gate: docs/env check, Go, Docker, UI, build
 just verify-desktop    # desktop-specific Rust/Tauri check
 just release vX.Y.Z --notes docs/releases/vX.Y.Z.md # verify, then release
 ```
+
+For browser tests, install Chromium once with `bunx playwright install chromium`
+from `ui/`. Run `just ui-test-journeys` from the repository root to exercise
+teammate creation, project membership, isolation between projects, conversation
+recovery, tool approval and rejection, and goal review through Inbox. Each test starts Hecate with
+a temporary home and SQLite store. It uses the real embedded Cairnline
+integration and a scripted model on loopback. No provider account is needed;
+the tests check what Hecate sends and saves, not live model quality.
+
+To repeat the journeys without rebuilding, run `bun run test:journeys --repeat-each=3`
+from `ui/` after `just build`. Failure traces and screenshots are under
+`output/playwright/runtime/`. The journeys also run in `just verify` and
+pull-request CI for Go, UI and workflow changes.
 
 Pull-request CI runs both mobile recipes on their native hosted runners after
 the cheaper checks pass. The manual `tauri-mobile-build` Actions workflow also

@@ -9,7 +9,9 @@ function workflow(name: string) {
       string,
       {
         "runs-on": string;
-        steps: { name?: string; run?: string }[];
+        if?: string;
+        needs?: string[];
+        steps: { name?: string; run?: string; if?: string; with?: { name?: string } }[];
       }
     >;
   };
@@ -22,6 +24,23 @@ test("UI browser checks use an explicit Playwright-supported runner", () => {
     expect.objectContaining({ run: "bunx playwright install-deps chromium" }),
   );
   expect(job.steps).toContainEqual(expect.objectContaining({ run: "bun run test:e2e" }));
+});
+
+test("the browser gate exercises the embedded binary even for Go-only changes", () => {
+  const { jobs } = workflow("test");
+  const job = jobs["typescript-e2e"];
+  expect(job.needs).toContain("build-hecate");
+  expect(job.if).toContain("!cancelled()");
+  expect(job.if).toContain("needs.build-hecate.result == 'success'");
+  expect(job.if).toContain("needs.typescript.result == 'skipped'");
+  const download = job.steps.findIndex((step) => step.with?.name === "hecate-binary");
+  const journey = job.steps.findIndex((step) => step.run?.includes("bun run test:journeys"));
+  expect(download).toBeGreaterThanOrEqual(0);
+  expect(journey).toBeGreaterThan(download);
+  expect(job.steps[journey].if).toBeUndefined();
+  expect(job.steps.find((step) => step.run === "bun run test:e2e")?.if).toBe(
+    "needs.typescript.result == 'success'",
+  );
 });
 
 test("nightly installs the documentation search tool before running maintenance", () => {
