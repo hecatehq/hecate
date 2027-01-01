@@ -13,6 +13,7 @@ import (
 	"github.com/hecatehq/cairnline"
 	mcpserver "github.com/hecatehq/hecate/internal/mcp/server"
 	"github.com/hecatehq/hecate/internal/projectruntime"
+	"github.com/hecatehq/hecate/internal/projects"
 	"github.com/hecatehq/hecate/internal/projectwork"
 	"github.com/hecatehq/hecate/internal/projectworkapp"
 )
@@ -288,5 +289,112 @@ func TestProjectWorkerReusedIDRejectsLateHostWriteAndRelease(t *testing.T) {
 	got := getMirroredCairnlineAssignmentForTest(t, h, project, "a")
 	if got.Status != cairnline.AssignmentClaimed || got.Claim == nil || got.Claim.ID != leased.Claim.ID || !got.ExecutionRef.Empty() || !got.UpdatedAt.Equal(leased.UpdatedAt) {
 		t.Fatalf("late host write affected new worker: %+v", got)
+	}
+}
+
+func TestProjectWorkerStaleStartCannotClaimReusedID(t *testing.T) {
+	h, _ := newProjectsCairnlineReplacementIdentityAuthorityTestServer(t)
+	const project = "p"
+	ctx := t.Context()
+	seedCairnlineOnlyProjectWorkGraphForTest(t, h, cairnline.Project{ID: project, Name: "Reuse"},
+		[]cairnline.Role{{ID: "r", ProjectID: project, Name: "Role"}},
+		[]cairnline.WorkItem{{ID: "w", ProjectID: project, Title: "Dispatch", Status: cairnline.WorkStatusReady, Priority: cairnline.PriorityNormal}},
+		nil)
+	for _, mode := range []string{cairnline.ExecutionExternalAdapter, cairnline.ExecutionManual} {
+		t.Run(mode, func(t *testing.T) {
+			input := cairnline.Assignment{ID: mode, ProjectID: project, WorkItemID: "w", RoleID: "r", ExecutionMode: mode}
+			var stale projectwork.Assignment
+			if err := h.withCairnlineEmbeddedService(ctx, func(s *cairnline.Service) error {
+				a, err := s.CreateAssignment(ctx, input)
+				if err != nil {
+					return err
+				}
+				stale = projectWorkAssignmentFromCairnline(a)
+				return s.DeleteAssignment(ctx, project, input.ID)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			claim := func() error {
+				if mode == cairnline.ExecutionManual {
+					_, err := h.startManualProjectAssignmentWithCairnlineAuthority(ctx, projects.Project{ID: project}, stale, nil)
+					return err
+				}
+				_, err := h.claimStrictEmbeddedCairnlineAssignment(ctx, stale, nil)
+				return err
+			}
+			if err := claim(); err == nil {
+				t.Fatal("deleted assignment was revived by an old start")
+			}
+			if err := h.withCairnlineEmbeddedService(ctx, func(s *cairnline.Service) error {
+				_, err := s.CreateAssignment(ctx, input)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := claim(); !errors.Is(err, projectworkapp.ErrAssignmentStartConflict) {
+				t.Fatalf("old launch claimed a new assignment: %v", err)
+			}
+			if a := getMirroredCairnlineAssignmentForTest(t, h, project, input.ID); a.Status != cairnline.AssignmentQueued || a.ClaimedBy != "" {
+				t.Fatalf("new assignment changed: %+v", a)
+			}
+		})
+	}
+}
+
+type checkedAssignmentRuntime struct {
+	projectruntime.Store
+	beforeUpsert func()
+}
+
+func (s checkedAssignmentRuntime) Upsert(ctx context.Context, runtime projectruntime.AssignmentRuntime) (projectruntime.AssignmentRuntime, error) {
+	s.beforeUpsert()
+	return s.Store.Upsert(ctx, runtime)
+}
+
+func TestProjectWorkerPublicationExcludesDeletion(t *testing.T) {
+	h, server := newProjectsCairnlineReplacementIdentityAuthorityTestServer(t)
+	client := newAPITestClient(t, server)
+	project := mustRequestJSONStatus[ProjectResponse](client, 201, "POST", "/hecate/v1/projects", `{"name":"Publication"}`).Data.ID
+	base := "/hecate/v1/projects/" + project
+	mustRequestJSONStatus[ProjectWorkRoleEnvelope](client, 201, "POST", base+"/roles", `{"id":"local","name":"Local"}`)
+	mustRequestJSONStatus[ProjectWorkItemEnvelope](client, 201, "POST", base+"/work-items", `{"id":"work","title":"Dispatch"}`)
+	path := base + "/work-items/work/assignments"
+	mustRequestJSONStatus[ProjectWorkAssignmentEnvelope](client, 201, "POST", path, `{"id":"a","role_id":"local"}`)
+	ctx, release, err := h.projectMutationGate.begin(t.Context(), project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	current := getMirroredCairnlineAssignmentForTest(t, h, project, "a")
+	claimed, err := h.claimStrictEmbeddedCairnlineAssignment(ctx, projectWorkAssignmentFromCairnline(current), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed.Status = projectwork.AssignmentStatusRunning
+	claimed.ExecutionRef = projectwork.AssignmentExecutionRef{Kind: projectwork.AssignmentExecutionKindTaskRun, TaskID: "old-task", RunID: "old-run"}
+	checked := false
+	store := h.projectRuntime
+	h.projectRuntime = checkedAssignmentRuntime{Store: store, beforeUpsert: func() {
+		checked = true
+		lock := h.projectMutationGate.assignmentLock(project)
+		if lock.TryLock() {
+			lock.Unlock()
+			t.Error("DELETE can interleave between the portable transition and runtime write")
+		}
+	}}
+	if _, err := h.persistStrictEmbeddedCairnlineAssignmentRuntime(ctx, claimed); err != nil {
+		t.Fatal(err)
+	}
+	if !checked {
+		t.Fatal("missing runtime write")
+	}
+	h.projectRuntime = store
+	client.mustRequestStatus(204, "DELETE", path+"/a", "")
+	mustRequestJSONStatus[ProjectWorkAssignmentEnvelope](client, 201, "POST", path, `{"id":"a","role_id":"local","driver_kind":"mcp_pull"}`)
+	if _, err := store.Upsert(ctx, projectruntime.AssignmentRuntime{ProjectID: project, AssignmentID: "a", ContextPacket: []byte("obsolete local payload")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := h.contextPacketForStrictEmbeddedCairnlineRuntimeAssignment(ctx, project, "work", "a"); err != nil || ok {
+		t.Fatalf("worker read local runtime context: %t %v", ok, err)
 	}
 }

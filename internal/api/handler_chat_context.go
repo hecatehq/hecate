@@ -256,10 +256,6 @@ func (h *Handler) contextPacketForStrictEmbeddedCairnlineRuntimeAssignment(ctx c
 	projectID = strings.TrimSpace(projectID)
 	workItemID = strings.TrimSpace(workItemID)
 	assignmentID = strings.TrimSpace(assignmentID)
-	runtime, ok, err := h.projectRuntime.Get(ctx, projectID, assignmentID)
-	if err != nil || !ok || len(runtime.ContextPacket) == 0 {
-		return chat.ContextPacket{}, false, err
-	}
 	view, err := h.cairnlineProjectWorkView(ctx, projectID)
 	if errors.Is(err, projects.ErrNotFound) {
 		return chat.ContextPacket{}, false, nil
@@ -275,10 +271,15 @@ func (h *Handler) contextPacketForStrictEmbeddedCairnlineRuntimeAssignment(ctx c
 	if err != nil {
 		return chat.ContextPacket{}, false, err
 	}
-	if strings.TrimSpace(assignment.ProjectID) != projectID ||
+	if assignment.ExecutionMode == cairnline.ExecutionMCPPull ||
+		strings.TrimSpace(assignment.ProjectID) != projectID ||
 		strings.TrimSpace(assignment.WorkItemID) != workItemID ||
 		strings.TrimSpace(assignment.ID) != assignmentID {
 		return chat.ContextPacket{}, false, nil
+	}
+	runtime, ok, err := h.projectRuntime.Get(ctx, projectID, assignmentID)
+	if err != nil || !ok || len(runtime.ContextPacket) == 0 {
+		return chat.ContextPacket{}, false, err
 	}
 	packet, ok, err := chatcontext.FromProjectAssignmentPayload(runtime.ContextPacket)
 	if err != nil || !ok {

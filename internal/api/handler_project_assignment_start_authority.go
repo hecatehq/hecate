@@ -45,6 +45,13 @@ func (h *Handler) claimProjectAssignmentStartInCairnlineAuthority(
 	err := h.withCairnlineEmbeddedService(ctx, func(service *cairnline.Service) error {
 		var expected cairnline.AssignmentCoordination
 		existing, err := service.GetAssignment(ctx, assignment.ProjectID, assignment.ID)
+		if h.requiresEmbeddedCairnlineProjectReads() || h.projectCairnlineEmbeddedReplacementModeArmed() {
+			// Strict starts were prepared from the portable record. Never seed
+			// a deleted record or claim its successor from the old input.
+			if errors.Is(err, cairnline.ErrNotFound) || (err == nil && !existing.CreatedAt.Equal(assignment.CreatedAt)) {
+				return projectworkapp.ErrAssignmentStartConflict
+			}
+		}
 		if err != nil {
 			if !errors.Is(err, cairnline.ErrNotFound) {
 				return err
@@ -107,7 +114,7 @@ func (h *Handler) claimProjectAssignmentStartInCairnlineAuthority(
 	})
 	if err != nil {
 		if recorded.ID == "" {
-			recorded = assignment
+			return assignment, false, err
 		}
 		if errors.Is(err, projectworkapp.ErrAssignmentStartConflict) {
 			h.shadowProjectAssignmentToHecate(ctx, "project_assignment_cairnline_authority_start_conflict", recorded)
@@ -244,6 +251,7 @@ func (h *Handler) startManualProjectAssignmentWithCairnlineAuthority(
 			return updateErr
 		}
 		recorded = projectWorkAssignmentFromCairnlineAuthority(started, claimed)
+		h.shadowProjectAssignmentToHecate(ctx, "project_assignment_cairnline_authority_manual_start", recorded)
 		return nil
 	})
 	if err != nil {
@@ -255,6 +263,5 @@ func (h *Handler) startManualProjectAssignmentWithCairnlineAuthority(
 		return assignment, err
 	}
 
-	h.shadowProjectAssignmentToHecate(ctx, "project_assignment_cairnline_authority_manual_start", recorded)
 	return recorded, nil
 }

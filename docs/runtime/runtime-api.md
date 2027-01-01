@@ -5484,7 +5484,9 @@ Cairnline rejects deletion while an assignment is reserved, after an MCP
 worker starts it, or when the assignment belongs to a replacement chain.
 An accepted request removes the assignment metadata and attached collaboration
 artifacts. Linked Tasks, Runs, Chat sessions and external executions remain
-independent. Late results cannot attach to a new assignment that reused the ID.
+independent. A start prepared before deletion cannot claim a new assignment
+with the same ID. Hecate serializes publication of the local execution record
+with deletion so late results cannot attach to the new assignment.
 
 #### `GET /hecate/v1/projects/{id}/work-items/{work_item_id}/assignments/{assignment_id}/context`
 
@@ -5493,7 +5495,9 @@ linked Task/Run packets first, then falls back to the assignment-stored packet
 created by an External Agent start, then to a linked Chat `chat_session_id` +
 `message_id` from `execution_ref` when present.
 
-The endpoint first checks Hecate's assignment runtime overlay for a persisted
+For an MCP worker, the endpoint uses the portable Cairnline context and
+ignores any local execution record left under the same assignment ID.
+For local execution, the endpoint checks Hecate's runtime overlay for a persisted
 task/chat execution context packet whose refs match the requested project, work
 item, and assignment. When that snapshot exists, it is returned so assignment
 context matches the launched execution. Before start, the endpoint returns the

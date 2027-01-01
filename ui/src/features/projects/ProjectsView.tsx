@@ -2861,6 +2861,19 @@ export function ProjectsView({
       setDeleteAssignment(null);
       await loadWorkItemDetail(projectID, workItemID);
       void refreshProjectOverview(projectID);
+    } catch (error) {
+      if (!isCurrent()) return;
+      setDeleteAssignment(null);
+      if (error instanceof ApiError && error.status === 409) {
+        await loadWorkForProject(projectID, workItemID);
+        if (isCurrent()) await loadWorkItemDetail(projectID, workItemID);
+      }
+      if (isCurrent()) {
+        setAssignmentErrors((current) => ({
+          ...current,
+          [assignmentID]: errorMessage(error, "Failed to delete assignment."),
+        }));
+      }
     } finally {
       if (isCurrent()) setDeleteAssignmentPending(false);
     }
@@ -3404,6 +3417,10 @@ export function ProjectsView({
         }
         return true;
       } catch (error) {
+        if (isCurrent() && error instanceof ApiError && error.status === 409) {
+          await loadWorkForProject(projectID, workItemID);
+          if (isCurrent()) await loadWorkItemDetail(projectID, workItemID);
+        }
         if (isCurrent()) {
           setAssignmentErrors((current) => ({
             ...current,
@@ -3414,10 +3431,6 @@ export function ProjectsView({
                 : "Failed to update Human work progress.",
             ),
           }));
-          if (error instanceof ApiError && error.status === 409) {
-            await loadWorkForProject(projectID, workItemID);
-            if (isCurrent()) await loadWorkItemDetail(projectID, workItemID);
-          }
         }
         return false;
       } finally {

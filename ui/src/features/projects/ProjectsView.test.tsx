@@ -75,6 +75,7 @@ import {
   updateAgentPreset,
   updateProjectContextSource,
   updateProjectRoot,
+  replaceProjectAssignment,
   updateProjectAssignment,
   updateProjectHandoff,
   updateProjectHandoffStatus,
@@ -714,6 +715,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
       object: "project_assignment",
       data: null,
     })),
+    replaceProjectAssignment: vi.fn(),
     deleteProjectAssignment: vi.fn(async () => undefined),
     updateProject: vi.fn(async () => ({ object: "project", data: null })),
     discoverProjectRoots: vi.fn(async () => ({
@@ -1687,6 +1689,7 @@ afterEach(() => {
   vi.mocked(deleteProjectWorkRole).mockReset();
   vi.mocked(updateProjectWorkItem).mockReset();
   vi.mocked(deleteProjectWorkItem).mockReset();
+  vi.mocked(replaceProjectAssignment).mockReset();
   vi.mocked(updateProjectAssignment).mockReset();
   vi.mocked(deleteProjectAssignment).mockReset();
   vi.mocked(updateProject).mockReset();
@@ -12213,6 +12216,89 @@ describe("ProjectsView cockpit", () => {
       workItem.id,
       hecateAssignment.id,
     );
+  });
+
+  it("keeps a replacement conflict visible after loading the winning attempt", async () => {
+    resetProjectWorkMocks();
+    const failed: ProjectAssignmentRecord = {
+      ...hecateAssignment,
+      driver_kind: "mcp_pull",
+      status: "failed",
+      execution: undefined,
+      execution_ref: undefined,
+      updated_at: "2026-07-12T10:00:00.123456789Z",
+    };
+    vi.mocked(getProjectAssignments).mockResolvedValue({
+      object: "project_assignments",
+      data: [failed],
+    });
+    const message = "Another operator already replaced this assignment.";
+    vi.mocked(replaceProjectAssignment).mockImplementationOnce(async () => {
+      vi.mocked(getProjectAssignments).mockResolvedValue({
+        object: "project_assignments",
+        data: [
+          failed,
+          {
+            ...failed,
+            id: "asgn_2",
+            status: "queued",
+            replaces_assignment_id: failed.id,
+            replacement_reason: "Another reason",
+          },
+        ],
+      });
+      throw new ApiError(message, 409, "conflict");
+    });
+    render(
+      withRuntimeConsole(<WorkProjects />, {
+        state: createRuntimeConsoleFixture({ projects: [project], activeProjectID: project.id }),
+        actions: createRuntimeConsoleActions(),
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByText("Replace assignment"));
+    await user.type(screen.getByLabelText(/Reason for replacing/), "My reason");
+    await user.click(screen.getByRole("button", { name: "Queue replacement" }));
+    expect(replaceProjectAssignment).toHaveBeenCalledWith(project.id, workItem.id, failed.id, {
+      reason: "My reason",
+      expected_updated_at: failed.updated_at,
+    });
+    expect(await screen.findByText(/Replaced by asgn_2/)).toBeVisible();
+    expect(await screen.findByText(message)).toBeVisible();
+  });
+
+  it("refreshes and reports a reservation made while Delete is open", async () => {
+    resetProjectWorkMocks();
+    const queued: ProjectAssignmentRecord = {
+      ...hecateAssignment,
+      driver_kind: "mcp_pull",
+      status: "queued",
+      execution: undefined,
+      execution_ref: undefined,
+    };
+    vi.mocked(getProjectAssignments).mockResolvedValue({
+      object: "project_assignments",
+      data: [queued],
+    });
+    const message = "Cannot delete a reserved assignment.";
+    vi.mocked(deleteProjectAssignment).mockImplementationOnce(async () => {
+      vi.mocked(getProjectAssignments).mockResolvedValue({
+        object: "project_assignments",
+        data: [{ ...queued, status: "claimed", claimed_by: "ada" }],
+      });
+      throw new ApiError(message, 409, "conflict");
+    });
+    render(
+      withRuntimeConsole(<WorkProjects />, {
+        state: createRuntimeConsoleFixture({ projects: [project], activeProjectID: project.id }),
+        actions: createRuntimeConsoleActions(),
+      }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Delete assignment asgn_1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete assignment" }));
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Delete assignment/ })).toBeNull();
+    expect(screen.getAllByText(/Reserved by ada/).length).toBeGreaterThan(0);
   });
 
   it("updates project defaults needed by native starts", async () => {

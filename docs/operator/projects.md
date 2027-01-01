@@ -568,7 +568,9 @@ administrative projects. Failed and cancelled assignments block closeout.
 Open **Replace assignment**, enter a reason and select **Queue replacement**.
 The new attempt inherits the responsibility, workspace and destination. The
 old result remains visible in history. Only one successor can be created per
-attempt. Add evidence linked to the new assignment before closing work.
+attempt. If someone else replaces it first, Hecate refreshes the assignment
+and shows the conflict. Check the recorded reason before continuing. Add
+evidence linked to the new assignment before closing work.
 
 **External MCP worker** queues work for a [project-scoped worker](../runtime/mcp.md#project-worker).
 New assignments default to Hecate Task when neither the responsibility nor
