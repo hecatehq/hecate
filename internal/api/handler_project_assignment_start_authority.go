@@ -147,6 +147,21 @@ func projectAssignmentClaimMatchesStart(claimed cairnline.Assignment, expected c
 		slices.Equal(actual.DesiredAgent.SkillIDs, expected.DesiredAgent.SkillIDs)
 }
 
+// Host dispatch runs without a lock. Before publishing its result or releasing
+// the claim, compare the portable row with the one that authorized dispatch.
+// A reused ID or a worker named "hecate" must not transfer host authority.
+func matchesHostAssignment(current cairnline.Assignment, original projectwork.Assignment) bool {
+	if current.Claim != nil || current.ExecutionMode == cairnline.ExecutionMCPPull ||
+		current.ExecutionMode != cairnlinebridge.ExecutionMode(original.DriverKind) ||
+		current.WorkItemID != original.WorkItemID || !current.CreatedAt.Equal(original.CreatedAt) {
+		return false
+	}
+	if current.Status == cairnline.AssignmentClaimed {
+		return current.ClaimedBy == projectAssignmentStartClaimedBy(original) && current.UpdatedAt.Equal(original.UpdatedAt)
+	}
+	return true
+}
+
 func (h *Handler) releaseProjectAssignmentStartInCairnlineAuthority(ctx context.Context, assignment projectwork.Assignment, claimedBy string) {
 	if !h.projectAssignmentStartUsesCairnlineAuthority() {
 		return
@@ -155,8 +170,21 @@ func (h *Handler) releaseProjectAssignmentStartInCairnlineAuthority(ctx context.
 	if claimedBy == "" {
 		claimedBy = projectAssignmentStartClaimedBy(assignment)
 	}
+	lock := h.projectMutationGate.assignmentLock(assignment.ProjectID)
+	lock.Lock()
+	defer lock.Unlock()
 	var released projectwork.Assignment
 	err := h.withCairnlineEmbeddedService(ctx, func(service *cairnline.Service) error {
+		current, err := service.GetAssignment(ctx, assignment.ProjectID, assignment.ID)
+		if errors.Is(err, cairnline.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if current.Status != cairnline.AssignmentClaimed || !matchesHostAssignment(current, assignment) {
+			return nil
+		}
 		item, err := service.ReleaseAssignment(ctx, assignment.ProjectID, assignment.ID, claimedBy)
 		if err != nil {
 			if errors.Is(err, cairnline.ErrConflict) || errors.Is(err, cairnline.ErrNotFound) {
@@ -201,6 +229,16 @@ func (h *Handler) startManualProjectAssignmentWithCairnlineAuthority(
 
 	var recorded projectwork.Assignment
 	err = h.withCairnlineEmbeddedService(ctx, func(service *cairnline.Service) error {
+		lock := h.projectMutationGate.assignmentLock(assignment.ProjectID)
+		lock.Lock()
+		defer lock.Unlock()
+		current, err := service.GetAssignment(ctx, assignment.ProjectID, assignment.ID)
+		if err != nil {
+			return err
+		}
+		if current.Status != cairnline.AssignmentClaimed || !matchesHostAssignment(current, claimed) {
+			return cairnline.ErrConflict
+		}
 		started, updateErr := service.UpdateAssignmentStatus(ctx, assignment.ProjectID, assignment.ID, cairnline.AssignmentRunning, cairnline.ExecutionRef{})
 		if updateErr != nil {
 			return updateErr
@@ -211,7 +249,7 @@ func (h *Handler) startManualProjectAssignmentWithCairnlineAuthority(
 	if err != nil {
 		if claimedOK {
 			cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			h.releaseProjectAssignmentStartInCairnlineAuthority(cleanupCtx, assignment, claimedBy)
+			h.releaseProjectAssignmentStartInCairnlineAuthority(cleanupCtx, claimed, claimedBy)
 			cancel()
 		}
 		return assignment, err

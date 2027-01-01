@@ -266,6 +266,9 @@ describe("projectAssignmentViewModels", () => {
     expect(view.status).toBe("awaiting_approval");
     expect(view.blockingSignal).toBe("awaiting_approval");
     expect(view.bucket).toBe("blocked");
+    expect(
+      toProjectActivityItemViewModel({ ...item, blocking_signal: "claim_expired" }).bucket,
+    ).toBe("blocked");
     expect(view.startedAt).toBe("2026-01-01T00:00:00Z");
     expect(view.finishedAt).toBe("2026-01-01T00:03:00Z");
   });
