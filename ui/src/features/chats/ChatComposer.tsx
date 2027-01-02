@@ -174,6 +174,7 @@ export type ChatComposerProps = {
   imageAttachmentsDisabledReason: string;
   attachmentSelectionScopeKey: string;
   selectedModelIssue: SelectedModelIssue | null;
+  onUseSuggestedModel: () => void;
   chatDiagnostic: ReturnType<typeof describeGatewayError>;
 
   // Hecate-chat config view.
@@ -1200,10 +1201,7 @@ export function ChatComposer(props: ChatComposerProps) {
             issue={selectedModelIssue}
             disabled={composerRouteControlsDisabled}
             onOpenProviders={() => onNavigate?.("connections")}
-            onUseSuggestedModel={(model) => {
-              chatActions.selectProviderRoute("auto");
-              onHecateModelChange(model);
-            }}
+            onUseSuggestedModel={props.onUseSuggestedModel}
           />
         </div>
       )}
@@ -1899,10 +1897,7 @@ export function ChatComposer(props: ChatComposerProps) {
                   issue={selectedModelIssue}
                   disabled={composerRouteControlsDisabled}
                   onOpenProviders={() => onNavigate?.("connections")}
-                  onUseSuggestedModel={(model) => {
-                    chatActions.selectProviderRoute("auto");
-                    onHecateModelChange(model);
-                  }}
+                  onUseSuggestedModel={props.onUseSuggestedModel}
                 />
               )}
             </div>
@@ -2322,7 +2317,7 @@ export function SelectedModelReadinessNotice({
   compact?: boolean;
   disabled?: boolean;
   onOpenProviders?: () => void;
-  onUseSuggestedModel?: (model: string) => void;
+  onUseSuggestedModel?: () => void;
 }) {
   return (
     <div
@@ -2342,6 +2337,7 @@ export function SelectedModelReadinessNotice({
             display: "flex",
             alignItems: "flex-start",
             justifyContent: "space-between",
+            flexWrap: "wrap",
             gap: 12,
           }}
         >
@@ -2361,15 +2357,15 @@ export function SelectedModelReadinessNotice({
               Open Connections
             </button>
           )}
-          {issue.suggestedModel && onUseSuggestedModel && (
+          {issue.suggestion && onUseSuggestedModel && (
             <button
               className="btn btn-primary btn-sm"
               type="button"
               disabled={disabled}
-              onClick={() => onUseSuggestedModel(issue.suggestedModel!)}
-              style={{ flexShrink: 0 }}
+              onClick={onUseSuggestedModel}
+              style={{ whiteSpace: "normal", overflowWrap: "anywhere", height: "auto" }}
             >
-              Use {issue.suggestedModel}
+              {issue.suggestion.label}
             </button>
           )}
         </div>
@@ -2401,17 +2397,6 @@ export function SelectedModelReadinessNotice({
               <li key={step}>{step}</li>
             ))}
           </ul>
-          {issue.suggestedModel && onUseSuggestedModel && (
-            <button
-              className="btn btn-primary btn-sm"
-              type="button"
-              disabled={disabled}
-              onClick={() => onUseSuggestedModel(issue.suggestedModel!)}
-              style={{ marginTop: 10 }}
-            >
-              Use {issue.suggestedModel}
-            </button>
-          )}
         </>
       ) : (
         <ul

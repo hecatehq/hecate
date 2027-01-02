@@ -300,7 +300,7 @@ func defaultErrorAction(code string) string {
 	case errCodeAgentSessionBusy:
 		return "Open the backing task, resolve the pending approval, or stop the run before sending another message."
 	case errCodeModelCapability:
-		return "Send as direct model chat, or choose a model that reports tool-calling support."
+		return "Choose a model that supports tools or check its capabilities in Connections."
 	case errCodeImageCapability:
 		return "Choose a model that reports image-input support, or remove the images."
 	case errCodeImageTurnBusy:

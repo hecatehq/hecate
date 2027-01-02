@@ -69,7 +69,7 @@ describe("humanizeChatError", () => {
       "Choose a workspace before using Hecate Chat tools or a coding agent.",
     );
     expect(humanizeChatError("model does not support tools")).toBe(
-      "This model is not marked as tool-capable. Hecate will send directly; choose a tool-capable model for task-backed Chat turns.",
+      "Tool support is not confirmed for this model. Choose a model that supports tools or check its capabilities in Connections.",
     );
     expect(
       humanizeChatError('route request: no provider supports explicit model "gpt-5.4-mini"'),

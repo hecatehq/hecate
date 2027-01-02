@@ -43,7 +43,7 @@ export function humanizeChatError(raw: string): string {
       raw,
     )
   ) {
-    return "This model is not marked as tool-capable. Hecate will send directly; choose a tool-capable model for task-backed Chat turns.";
+    return "Tool support is not confirmed for this model. Choose a model that supports tools or check its capabilities in Connections.";
   }
   const explicitModel = raw.match(/no provider supports explicit model ["“]?([^"”]+)["”]?/i);
   if (explicitModel) {

@@ -715,9 +715,11 @@ Each section has exactly one job: orient, inspect, compare, edit, or confirm. If
   discovered-model count, health, blocked-by, last-error, and repair steps.
   The empty-state "compact" version may be shorter, but it must still include
   discovered-model count and at least a short remediation list; don't reduce it
-  to a dead-end warning. If the backend provides a suggested replacement model,
-  expose it as an action that switches to the suggested provider/model pair
-  explicitly; don't silently widen a stale route back to a hidden fallback.
+  to a dead-end warning. Treat suggested model IDs as hints. Offer only a
+  different, ready model on a configured route with tool support and any
+  required image input. Name the provider and model before switching, select
+  that exact pair on confirmation and never auto-send or widen to Auto.
+  Always leave a path to Connections for blocked models.
 - Chat send blockers should flow through `resolveChatSetupRepairState` in
   `ui/src/lib/chat-setup-readiness.ts`. Keep the empty state, composer notice,
   and disabled-send copy aligned there instead of adding one-off branches to

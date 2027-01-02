@@ -62,7 +62,7 @@ type Props = {
   quickLocalError: string;
   quickAddingProviders: boolean;
   onOpenProviders: () => void;
-  onUseSuggestedModel: (model: string) => void;
+  onUseSuggestedModel: () => void;
   onChooseWorkspace: () => void;
   onOpenProject: () => void;
   onOpenAgentSetup: (adapterID?: string) => void;
@@ -245,7 +245,7 @@ export function ChatEmptyState({
         onOpenProviders();
         return;
       case "use_suggested_model":
-        if (emptyRepairAction.suggestedModel) onUseSuggestedModel(emptyRepairAction.suggestedModel);
+        onUseSuggestedModel();
         return;
       case "choose_workspace":
         onChooseWorkspace();
@@ -272,12 +272,7 @@ export function ChatEmptyState({
         <AgentSetupHints adapters={agentAdapters} selectedID={selectedAgent?.id} />
       )}
       {isHecateChat && selectedModelIssue && (
-        <SelectedModelReadinessNotice
-          issue={selectedModelIssue}
-          compact
-          disabled={modelMutationDisabled}
-          onUseSuggestedModel={onUseSuggestedModel}
-        />
+        <SelectedModelReadinessNotice issue={selectedModelIssue} compact />
       )}
       {(emptyRepairAction ||
         modelRouteUnavailable ||
@@ -298,22 +293,31 @@ export function ChatEmptyState({
               disabled={modelMutationDisabled && emptyRepairAction.action === "use_suggested_model"}
               onClick={runEmptyRepairAction}
               type="button"
-              style={{ display: "flex", alignItems: "center", gap: 4 }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 4,
+                whiteSpace: "normal",
+                overflowWrap: "anywhere",
+                height: "auto",
+              }}
             >
               <Icon d={repairActionIcon(emptyRepairAction)} size={13} />{" "}
               {emptyRepairAction.actionLabel}
             </button>
           )}
-          {!emptyRepairAction && (modelRouteUnavailable || selectedModelIssue) && isHecateChat && (
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={onOpenProviders}
-              type="button"
-              style={{ display: "flex", alignItems: "center", gap: 4 }}
-            >
-              <Icon d={Icons.connections} size={13} /> Open Connections
-            </button>
-          )}
+          {(!emptyRepairAction || emptyRepairAction.action === "use_suggested_model") &&
+            (modelRouteUnavailable || selectedModelIssue) &&
+            isHecateChat && (
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={onOpenProviders}
+                type="button"
+                style={{ display: "flex", alignItems: "center", gap: 4 }}
+              >
+                <Icon d={Icons.connections} size={13} /> Open Connections
+              </button>
+            )}
         </div>
       )}
       {providerSetup}

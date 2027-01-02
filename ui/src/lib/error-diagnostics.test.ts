@@ -5,9 +5,10 @@ import { describeGatewayError, formatErrorCode } from "./error-diagnostics";
 describe("describeGatewayError", () => {
   it("labels stable Hecate Chat error contracts", () => {
     expect(describeGatewayError("chat.agent_session_busy")?.title).toBe("Chat is still working");
-    expect(describeGatewayError("chat.model_capability_required")?.title).toBe(
-      "Tools unavailable for this model",
-    );
+    expect(describeGatewayError("chat.model_capability_required")).toMatchObject({
+      title: "Tools unavailable for this model",
+      action: "Choose a model that supports tools or check its capabilities in Connections.",
+    });
     expect(describeGatewayError("chat.text_context_too_large")).toMatchObject({
       title: "Text attachments exceed model context",
       action: expect.stringContaining("Turn Tools on"),

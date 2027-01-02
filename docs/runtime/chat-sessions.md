@@ -749,7 +749,10 @@ payloads.
 
 The empty state, composer notice and disabled-send copy share a readiness
 check. Follow the suggested action to open **Connections**, choose a workspace,
-use a suggested model or open setup for a coding agent. You don't need to
+use a suggested model or open setup for a coding agent. A model replacement
+names the specific provider it will select. The model must be ready, support
+tools and, if the draft contains an image, accept image input. Changing the
+selection does not send the draft or switch to Auto. You don't need to
 choose a folder for a model-backed Hecate conversation.
 
 Connections owns the provider repair workflow that backs those chat actions.

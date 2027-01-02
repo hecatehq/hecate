@@ -4088,120 +4088,74 @@ test("configured provider with no models shows troubleshooting, not detected-pro
   await expect(page.getByRole("button", { name: "Add Ollama" })).toHaveCount(0);
 });
 
-test("selected-model readiness can switch to the backend-suggested fallback model", async ({
-  page,
-}) => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-  await mockGatewayAPIs(page, {
-    settingsConfig: {
-      providers: [
+for (const backup of [false, true]) {
+  test(`blocked teammate model repairs via ${backup ? "an explicit route" : "Connections"} without sending`, async ({
+    page,
+  }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const settings = MOCK_SETTINGS_CONFIG_WITH_PROVIDERS;
+    const providers = settings.providers
+      .filter((p) => p.id === "anthropic" || (backup && p.id === "openai"))
+      .map((p) => ({ ...p, credential_configured: p.id === "openai" }));
+    const state = await mockGatewayAPIs(page, {
+      settingsConfig: { ...settings, providers },
+      existingChat: legacyChat({
+        teammate: { id: "personal", name: "Hecate" },
+        workspace_mode: "persistent",
+        messages: [{ id: "prior", role: "user", content: "Earlier message", status: "completed" }],
+      }),
+      models: [
         {
-          id: "anthropic",
-          name: "Anthropic",
-          preset_id: "anthropic",
-          kind: "cloud",
-          protocol: "anthropic",
-          base_url: "https://api.anthropic.com/v1",
-          enabled: true,
-          credential_configured: false,
+          id: "claude-sonnet-4-6",
+          owned_by: "anthropic",
+          metadata: {
+            provider: "anthropic",
+            provider_kind: "cloud",
+            readiness: {
+              ready: false,
+              reason: "credential_missing",
+              message: "Anthropic needs credentials.",
+              suggested_models: ["claude-sonnet-4-6"],
+            },
+          },
         },
-        {
-          id: "openai",
-          name: "OpenAI",
-          preset_id: "openai",
-          kind: "cloud",
-          protocol: "openai",
-          base_url: "https://api.openai.com/v1",
-          enabled: true,
-          credential_configured: true,
-        },
-      ],
-      tenants: [],
-      api_keys: [],
-      policy_rules: [],
-    },
-  });
-  await page.route("/v1/models*", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        object: "list",
-        data: [
-          {
-            id: "claude-sonnet-4-6",
-            owned_by: "anthropic",
-            metadata: {
-              provider: "anthropic",
-              provider_kind: "cloud",
-              readiness: {
-                ready: false,
-                status: "blocked",
-                reason: "credential_missing",
-                message: "Anthropic needs credentials before this model can route.",
-                operator_action: "Add an Anthropic API key, or use a routable fallback.",
-                suggested_models: ["gpt-4o-mini"],
+        ...(backup
+          ? [
+              {
+                id: "gpt-4o-mini",
+                owned_by: "openai",
+                metadata: {
+                  provider: "openai",
+                  provider_kind: "cloud",
+                  readiness: { ready: true },
+                  capabilities: { tool_calling: "basic" },
+                },
               },
-            },
-          },
-          {
-            id: "gpt-4o-mini",
-            owned_by: "openai",
-            metadata: {
-              provider: "openai",
-              provider_kind: "cloud",
-              capabilities: { tool_calling: "basic", streaming: true, source: "provider" },
-            },
-          },
-        ],
-      }),
-    }),
-  );
-  await page.route("/hecate/v1/providers/status*", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        object: "provider_status",
-        data: [
-          {
-            name: "anthropic",
-            kind: "cloud",
-            healthy: true,
-            status: "healthy",
-            models: ["claude-sonnet-4-6"],
-            model_count: 1,
-            routing_ready: false,
-            routing_blocked_reason: "credential_missing",
-          },
-          {
-            name: "openai",
-            kind: "cloud",
-            healthy: true,
-            status: "healthy",
-            models: ["gpt-4o-mini"],
-            model_count: 1,
-            routing_ready: true,
-          },
-        ],
-      }),
-    }),
-  );
-  await page.addInitScript(() => {
-    window.localStorage.setItem("hecate.chatToolsEnabled", "false");
-    window.localStorage.setItem("hecate.providerFilter", "auto");
-    window.localStorage.setItem("hecate.model", "claude-sonnet-4-6");
+            ]
+          : []),
+      ],
+    });
+    await page.goto("/teammates?chat=legacy-chat");
+    const message = page.getByRole("textbox", { name: "Message", exact: true });
+    await message.fill("Keep this draft");
+    const send = page.getByRole("button", { name: "Send message" });
+    await expect(send).toBeDisabled();
+    await expect(page.getByRole("button", { name: /^Use claude-sonnet/ })).toHaveCount(0);
+    if (backup) {
+      await page.getByRole("button", { name: "Use gpt-4o-mini via OpenAI" }).click();
+      await expect(page.getByRole("button", { name: /provider picker/i })).toContainText("OpenAI");
+      await expect(page.getByRole("button", { name: /model picker/i })).toContainText(
+        "gpt-4o-mini",
+      );
+      await expect(message).toHaveValue("Keep this draft");
+      await expect(send).toBeEnabled();
+    } else {
+      await page.getByRole("button", { name: "Open Connections", exact: true }).click();
+      await expect(page).toHaveURL(/\/connections/);
+    }
+    expect(state.chatMessagePayloads).toEqual([]);
   });
-
-  await page.goto("/");
-  await page.waitForSelector(".hecate-activitybar");
-  await page.getByRole("button", { name: "New conversation", exact: true }).click();
-
-  await chooseComposerModel(page, "gpt-4o-mini");
-  await expect(page.getByRole("button", { name: /model picker/i })).toContainText("gpt-4o-mini");
-  await page.locator("textarea").fill("hello");
-  await expect(page.locator("button[type='submit']")).toBeEnabled();
-});
+}
 
 // External-agent approval happy path. Seeds an active session with one
 // pending approval, then exercises the operator path: catch-up refetch
