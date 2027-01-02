@@ -1,7 +1,7 @@
 import type { ModelRecord } from "../types/model";
 import type { ConfiguredProviderRecord, ProviderRecord } from "../types/provider";
-import { toolCallingSupportsTaskMode } from "./chat-setup-readiness";
-import { providerAliasesForKey, providerDisplayName, providerKeyMatches } from "./provider-utils";
+import { matchingModelRoutes, toolCallingSupportsTaskMode } from "./chat-setup-readiness";
+import { providerDisplayName } from "./provider-utils";
 
 export type LocalProviderIssue = {
   provider: string;
@@ -52,9 +52,14 @@ function replacementRoute(
 ): SelectedModelIssue["suggestion"] {
   let best: SelectedModelIssue["suggestion"];
   let rank = hints.length + 1;
+  const seen = new Set<string>();
   for (const { id, metadata } of models) {
     const readiness = metadata?.readiness;
     if (!id.trim() || id.trim().toLowerCase() === model.trim().toLowerCase()) continue;
+    // The runtime resolves the first case-insensitive match per instance.
+    const key = `${metadata?.provider}\0${id.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     if (!readiness?.ready || readiness.routing_ready === false) continue;
     if (!toolCallingSupportsTaskMode(metadata?.capabilities?.tool_calling)) continue;
     if (needsImage && metadata?.capabilities?.image_input !== "supported") continue;
@@ -104,31 +109,20 @@ export function buildSelectedModelIssue({
   if (!model) {
     return null;
   }
-  const matchingModels = selectableModels.filter((entry) => entry.id === model);
-  const providerAliases = providerAliasesForKey(providerFilter, configuredProviders);
-  if (runtimeProvider?.name) {
-    providerAliases.add(runtimeProvider.name.toLowerCase());
-  }
-  const providerMatches =
-    providerFilter === "auto"
-      ? matchingModels
-      : matchingModels.filter((entry) =>
-          providerKeyMatches(entry.metadata?.provider, providerAliases),
-        );
-  const readinessCandidates =
-    providerMatches.length > 0
-      ? providerMatches
-      : matchingModels.filter((entry) => !entry.metadata?.provider);
-  if (readinessCandidates.length > 0) {
-    const readyCandidate = readinessCandidates.find(
-      (entry) =>
-        entry.metadata?.readiness?.ready !== false &&
-        entry.metadata?.readiness?.routing_ready !== false,
-    );
-    if (readyCandidate) {
-      return null;
-    }
-    const readiness = readinessCandidates[0]?.metadata?.readiness;
+  const routes = matchingModelRoutes({
+    models: selectableModels,
+    providerFilter,
+    model,
+    configuredProviders,
+  });
+  const candidates = routes.length
+    ? routes
+    : selectableModels.filter((entry) => entry.id === model && !entry.metadata?.provider);
+  if (candidates.length) {
+    // A configured default is a picker placeholder, not a readiness signal.
+    const observed = candidates.flatMap((entry) => entry.metadata?.readiness ?? []);
+    if (observed.some((row) => row.ready && row.routing_ready !== false)) return null;
+    const readiness = observed[0];
     if (readiness) {
       const providerLabel =
         providerFilter === "auto"
@@ -173,8 +167,6 @@ export function buildSelectedModelIssue({
         steps,
       };
     }
-  }
-  if (matchingModels.length > 0 && providerFilter === "auto") {
     return null;
   }
 

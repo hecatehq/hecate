@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { modelSelectionSupportsTaskMode } from "./chat-setup-readiness";
 import { buildLocalProviderIssue, buildSelectedModelIssue } from "./provider-issues";
 
 describe("buildLocalProviderIssue", () => {
@@ -37,6 +38,56 @@ describe("buildLocalProviderIssue", () => {
 });
 
 describe("buildSelectedModelIssue", () => {
+  it("uses the exact provider before an alias for both readiness and teammate tools", () => {
+    const config = {
+      id: "openai-dev",
+      name: "Dev",
+      preset_id: "openai",
+      kind: "cloud",
+      protocol: "openai",
+      base_url: "",
+      credential_configured: true,
+    };
+    const alias = {
+      id: "COMMON",
+      owned_by: "openai",
+      metadata: {
+        provider: "openai",
+        capabilities: { tool_calling: "none" },
+        readiness: { ready: true },
+      },
+    };
+    const exact = {
+      id: "common",
+      owned_by: "openai-dev",
+      metadata: {
+        provider: "openai-dev",
+        capabilities: { tool_calling: "basic" },
+        readiness: { ready: true },
+      },
+    };
+    const blocked = { ...exact, metadata: { ...exact.metadata, readiness: { ready: false } } };
+    const input = { model: "common", providerFilter: "openai-dev", configuredProviders: [config] };
+    expect(modelSelectionSupportsTaskMode({ ...input, models: [alias, exact] })).toBe(true);
+    expect(
+      modelSelectionSupportsTaskMode({ ...input, providerFilter: "auto", models: [alias, exact] }),
+    ).toBe(false);
+    expect(buildSelectedModelIssue({ ...input, selectableModels: [alias, blocked] })?.title).toBe(
+      "Selected model is not ready",
+    );
+    const placeholder = {
+      ...alias,
+      metadata: { provider: "openai", discovery_source: "configured_default" },
+    };
+    expect(
+      buildSelectedModelIssue({
+        ...input,
+        providerFilter: "auto",
+        selectableModels: [placeholder, blocked],
+      })?.title,
+    ).toBe("Selected model is not ready");
+  });
+
   it("returns null when the selected model is discovered", () => {
     const issue = buildSelectedModelIssue({
       model: "llama3.1:8b",
@@ -165,6 +216,15 @@ describe("buildSelectedModelIssue", () => {
       label: "Use text-only via Backup",
     });
     expect(buildSelectedModelIssue({ ...input, needsImage: true })?.suggestion).toBeUndefined();
+    expect(
+      buildSelectedModelIssue({
+        ...input,
+        visibleModels: [
+          { ...ok, id: "TEXT-ONLY", metadata: { ...ok.metadata, capabilities: {} } },
+          ok,
+        ],
+      })?.suggestion,
+    ).toBeUndefined();
     expect(
       buildSelectedModelIssue({
         ...input,
