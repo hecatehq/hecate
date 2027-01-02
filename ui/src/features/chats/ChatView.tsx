@@ -707,6 +707,10 @@ function ChatWorkspace({
       : chatAgentOption(newChatAgentID, state.agentAdapters).label
     : selectedProviderName;
   const latestChatUsage = isAgentChat ? findLatestAgentUsage(state.activeChatSession) : null;
+  const pendingAttachments = chat.state.pendingChatAttachments;
+  const pendingAttachmentsRequireImageInput = pendingAttachments.some(
+    (attachment) => pendingChatAttachmentKind(attachment) === "image",
+  );
   const selectedModelIssue =
     isHecateChat &&
     !loadingTeammateModel &&
@@ -718,6 +722,9 @@ function ChatWorkspace({
           model: state.model,
           providerFilter: state.providerFilter,
           selectableModels,
+          visibleModels: derived.visibleModels,
+          runtimeProviders: state.providers,
+          needsImage: pendingAttachmentsRequireImageInput,
           configuredProvider: selectedConfiguredProvider,
           configuredProviders,
           runtimeProvider: selectedRuntimeProvider,
@@ -821,7 +828,6 @@ function ChatWorkspace({
   const externalAgentModelRequired = externalAgentRequiresModelSelection(
     externalAgentConfigOptions,
   );
-  const pendingAttachments = chat.state.pendingChatAttachments;
   const draftHecateReadyForComposer =
     isHecateChat &&
     !needsRoster &&
@@ -1011,9 +1017,6 @@ function ChatWorkspace({
   const attachmentModeAllowed = isExternalAgentChat
     ? externalAgentAttachmentsReady
     : isHecateChat && state.chatTarget === "agent";
-  const pendingAttachmentsRequireImageInput = pendingAttachments.some(
-    (attachment) => pendingChatAttachmentKind(attachment) === "image",
-  );
   const imageAttachmentsEnabled =
     isExternalAgentChat || selectedImageInputCapability === "supported";
   const selectedModeAcceptsAttachments =
@@ -1051,6 +1054,13 @@ function ChatWorkspace({
   function handleHecateModelChange(model: string) {
     if (blockForWorkspaceDiscard()) return;
     actions.setModel(model);
+  }
+
+  function handleSuggestedRoute() {
+    const route = selectedModelIssue?.suggestion;
+    if (!route || blockForWorkspaceDiscard()) return;
+    actions.setProviderFilter(route.provider);
+    actions.setModel(route.model);
   }
 
   const sendDisabled =
@@ -2060,11 +2070,7 @@ function ChatWorkspace({
                         setProviderSetup("local");
                       }
                     }}
-                    onUseSuggestedModel={(model) => {
-                      if (blockForWorkspaceDiscard()) return;
-                      actions.setProviderFilter("auto");
-                      actions.setModel(model);
-                    }}
+                    onUseSuggestedModel={handleSuggestedRoute}
                     onChooseWorkspace={() => void chooseWorkspace()}
                     onOpenProject={() => {
                       if (canOpenProject())
@@ -2290,7 +2296,8 @@ function ChatWorkspace({
                 imageAttachmentsEnabled={imageAttachmentsEnabled}
                 imageAttachmentsDisabledReason={imageAttachmentsDisabledReason}
                 attachmentSelectionScopeKey={attachmentSelectionScopeKey}
-                selectedModelIssue={selectedModelIssue}
+                selectedModelIssue={visibleMessages.length ? selectedModelIssue : null}
+                onUseSuggestedModel={handleSuggestedRoute}
                 chatDiagnostic={chatDiagnostic}
                 hecateAgentModelLocked={hecateAgentModelLocked}
                 loadingTeammateModel={loadingTeammateModel}

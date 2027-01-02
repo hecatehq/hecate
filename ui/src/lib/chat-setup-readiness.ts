@@ -30,7 +30,6 @@ export type ChatSetupRepairState = {
   action: ChatSetupRepairAction;
   actionLabel: string;
   tone: "amber" | "red";
-  suggestedModel?: string;
 };
 
 export function resolveChatSetupRepairState({
@@ -142,12 +141,9 @@ export function resolveChatSetupRepairState({
       kind: "selected_model_not_ready",
       title: selectedModelIssue.title,
       message: selectedModelIssue.message,
-      action: selectedModelIssue.suggestedModel ? "use_suggested_model" : "open_connections",
-      actionLabel: selectedModelIssue.suggestedModel
-        ? `Use ${selectedModelIssue.suggestedModel}`
-        : "Open Connections",
+      action: selectedModelIssue.suggestion ? "use_suggested_model" : "open_connections",
+      actionLabel: selectedModelIssue.suggestion?.label ?? "Open Connections",
       tone: "amber",
-      suggestedModel: selectedModelIssue.suggestedModel,
     };
   }
 

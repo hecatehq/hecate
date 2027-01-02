@@ -1,5 +1,6 @@
 import type { ModelRecord } from "../types/model";
 import type { ConfiguredProviderRecord, ProviderRecord } from "../types/provider";
+import { toolCallingSupportsTaskMode } from "./chat-setup-readiness";
 import { providerAliasesForKey, providerDisplayName, providerKeyMatches } from "./provider-utils";
 
 export type LocalProviderIssue = {
@@ -14,7 +15,7 @@ export type SelectedModelIssue = {
   message: string;
   providerLabel: string;
   model: string;
-  suggestedModel?: string;
+  suggestion?: { provider: string; model: string; label: string };
   details: Array<{ label: string; value: string }>;
   steps: string[];
 };
@@ -39,10 +40,53 @@ export function buildLocalProviderIssue(provider: ProviderRecord): LocalProvider
   return issue;
 }
 
+// The gateway's suggestion IDs are hints, not permission to change providers.
+// Check the actual picker catalog and keep the exact provider for confirmation.
+function replacementRoute(
+  model: string,
+  models: ModelRecord[],
+  configured: ConfiguredProviderRecord[],
+  providers: ProviderRecord[],
+  needsImage: boolean,
+  hints: string[] = [],
+): SelectedModelIssue["suggestion"] {
+  let best: SelectedModelIssue["suggestion"];
+  let rank = hints.length + 1;
+  for (const { id, metadata } of models) {
+    const readiness = metadata?.readiness;
+    if (!id.trim() || id.trim().toLowerCase() === model.trim().toLowerCase()) continue;
+    if (!readiness?.ready || readiness.routing_ready === false) continue;
+    if (!toolCallingSupportsTaskMode(metadata?.capabilities?.tool_calling)) continue;
+    if (needsImage && metadata?.capabilities?.image_input !== "supported") continue;
+    // A provider family alias can also be the name of an unsaved runtime.
+    // Only the catalog's exact instance can vouch for this model.
+    const provider = metadata?.provider;
+    if (!provider || provider === "auto") continue;
+    const connection = configured.find((entry) => entry.id === provider);
+    if (!connection || (connection.kind === "cloud" && !connection.credential_configured)) continue;
+    const runtime = providers.find((entry) => entry.name === provider);
+    if (runtime?.routing_ready === false || runtime?.credential_ready === false) continue;
+    const index = hints.indexOf(id);
+    const priority = index < 0 ? hints.length : index;
+    if (priority >= rank) continue;
+    rank = priority;
+    best = {
+      provider,
+      model: id,
+      label: `Use ${id} via ${providerDisplayName(provider, configured)}`,
+    };
+    if (rank === 0) break;
+  }
+  return best;
+}
+
 export function buildSelectedModelIssue({
   model,
   providerFilter,
   selectableModels,
+  visibleModels = selectableModels,
+  runtimeProviders = [],
+  needsImage = false,
   configuredProvider,
   configuredProviders = configuredProvider ? [configuredProvider] : [],
   runtimeProvider,
@@ -50,6 +94,9 @@ export function buildSelectedModelIssue({
   model: string;
   providerFilter: string;
   selectableModels: ModelRecord[];
+  visibleModels?: ModelRecord[];
+  runtimeProviders?: ProviderRecord[];
+  needsImage?: boolean;
   configuredProvider?: ConfiguredProviderRecord;
   configuredProviders?: ConfiguredProviderRecord[];
   runtimeProvider?: ProviderRecord;
@@ -74,7 +121,9 @@ export function buildSelectedModelIssue({
       : matchingModels.filter((entry) => !entry.metadata?.provider);
   if (readinessCandidates.length > 0) {
     const readyCandidate = readinessCandidates.find(
-      (entry) => entry.metadata?.readiness?.ready !== false,
+      (entry) =>
+        entry.metadata?.readiness?.ready !== false &&
+        entry.metadata?.readiness?.routing_ready !== false,
     );
     if (readyCandidate) {
       return null;
@@ -101,25 +150,25 @@ export function buildSelectedModelIssue({
       if (readiness.provider_blocked_reason) {
         details.push({ label: "Blocked by", value: readiness.provider_blocked_reason });
       }
-      if (readiness.suggested_models?.length) {
-        details.push({
-          label: "Try instead",
-          value: readiness.suggested_models.slice(0, 3).join(", "),
-        });
-      }
+      const suggestion = replacementRoute(
+        model,
+        visibleModels,
+        configuredProviders,
+        runtimeProviders,
+        needsImage,
+        readiness.suggested_models,
+      );
       const steps = [
         readiness.operator_action ||
-          "Open Connections to inspect readiness and repair the blocked dependency.",
-        readiness.suggested_models?.length
-          ? `Try ${readiness.suggested_models[0]} from the model picker.`
-          : "Refresh Connections after changing credentials, health, or local model availability.",
-      ].filter(Boolean);
+          "Check the provider’s credentials and model availability in Connections.",
+        "Refresh Connections after making changes.",
+      ];
       return {
         title: "Selected model is not ready",
         message: readiness.message || `The selected model "${model}" is not routable right now.`,
         providerLabel,
         model,
-        suggestedModel: readiness.suggested_models?.[0],
+        suggestion,
         details,
         steps,
       };

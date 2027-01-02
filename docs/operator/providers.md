@@ -130,8 +130,9 @@ The result is shown on the model row and in the model metadata:
 
 - **Tool support verified** — the previously unknown model is eligible for Hecate
   Chat's task-backed tools-on turns.
-- **No tool support** — the provider explicitly rejected the tool schema;
-  normal direct model chat remains available.
+- **No tool support** — the provider explicitly rejected the tool schema.
+  Choose another model for teammate work. Only legacy conversations without
+  a teammate can continue without tools.
 - **Tool support not confirmed** — authentication, policy, network, rate-limit,
   timeout, or other inconclusive outcomes leave the model unknown. Repair the
   route or provider state and try again later.
@@ -456,13 +457,18 @@ details disclosure.
 For stale selected models, Hecate Chat returns
 `422 model_not_configured` with the same readiness vocabulary: the selected
 provider/model, a stable reason such as `provider_missing`,
-`provider_not_ready`, or `model_not_discovered`, suggested replacement models,
+`provider_not_ready`, or `model_not_discovered`, optional replacement models,
 and an `operator_action` that can be shown directly in the UI. Provider identity
 resolves by exact canonical runtime name, then a unique normalized canonical
 name, then a unique stable alias. Alias collisions return
 `422 provider_ambiguous`; readiness reports `provider_ambiguous` without
 catalog-order suggestions. Disabled and zero-model providers still participate
 in identity resolution even though they contribute no `/v1/models` rows.
+
+If a selected route is blocked, **Open Connections** to repair it. Teammates
+may also offer **Use _model_ via _provider_** when another configured model
+is ready and supports tools. Check the named provider before switching:
+your next message will use that connection. Choosing it does not send the draft.
 
 Route reports in the trace inspector reuse the same readiness vocabulary when
 they explain why a provider/model candidate was skipped.

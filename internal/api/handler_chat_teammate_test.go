@@ -355,9 +355,15 @@ func TestChatTeammate_RejectsDirectAndSourceWorkspaceTurnsBeforeCommit(t *testin
 	c.mustRequestStatus(409, "PATCH", path+"/settings", `{"workspace_mode":"in_place"}`)
 	c.mustRequestStatus(400, "POST", path+"/messages", `{"content":"direct","tools_enabled":false}`)
 	c.mustRequestStatus(400, "POST", path+"/messages", fmt.Sprintf(`{"content":"use this folder","workspace":%q}`, t.TempDir()))
-	rejected := c.mustRequestStatus(422, "POST", path+"/messages", `{"content":"no fallback","model":"text-only"}`)
-	if !strings.Contains(rejected.Body.String(), errCodeModelCapability) {
-		t.Fatalf("missing model capability error: %s", rejected.Body.String())
+	rejected := mustRequestJSONStatus[struct {
+		Error struct {
+			Type           string `json:"type"`
+			OperatorAction string `json:"operator_action"`
+		} `json:"error"`
+	}](c, 422, "POST", path+"/messages", `{"content":"no fallback","model":"text-only"}`).Error
+	if rejected.Type != errCodeModelCapability || !strings.Contains(rejected.OperatorAction, "Connections") ||
+		strings.Contains(rejected.OperatorAction, "direct model chat") {
+		t.Fatalf("expected tool-capable model guidance for teammate conversation: %+v", rejected)
 	}
 	stored := mustRequestJSON[ChatSessionResponse](c, "GET", path, "").Data
 	if stored.WorkspaceMode != chat.WorkspaceModePersistent || stored.Model != session.Model {

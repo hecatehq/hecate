@@ -61,7 +61,11 @@ describe("resolveChatSetupRepairState", () => {
         message: "Anthropic needs credentials.",
         providerLabel: "Anthropic",
         model: "claude-sonnet-4-6",
-        suggestedModel: "gpt-4o-mini",
+        suggestion: {
+          model: "gpt-4o-mini",
+          provider: "openai",
+          label: "Use gpt-4o-mini via OpenAI",
+        },
         details: [],
         steps: [],
       },
@@ -70,8 +74,7 @@ describe("resolveChatSetupRepairState", () => {
     expect(repair).toMatchObject({
       kind: "selected_model_not_ready",
       action: "use_suggested_model",
-      actionLabel: "Use gpt-4o-mini",
-      suggestedModel: "gpt-4o-mini",
+      actionLabel: "Use gpt-4o-mini via OpenAI",
     });
   });
 
@@ -84,7 +87,6 @@ describe("resolveChatSetupRepairState", () => {
         message: "No routable provider reports mistral.",
         providerLabel: "Ollama",
         model: "mistral",
-        suggestedModel: "",
         details: [],
         steps: [],
       },
@@ -94,7 +96,6 @@ describe("resolveChatSetupRepairState", () => {
       kind: "selected_model_not_ready",
       action: "open_connections",
       actionLabel: "Open Connections",
-      suggestedModel: "",
     });
   });
 

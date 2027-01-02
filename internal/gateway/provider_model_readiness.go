@@ -88,6 +88,9 @@ func providerModelReadiness(entries []catalog.Entry, provider, model string) Pro
 		out.Message = "No model is selected."
 		out.OperatorAction = "Choose a discovered model before sending a chat message."
 		out.SuggestedModels = suggestedModels(providerEntries)
+		if len(out.SuggestedModels) == 0 {
+			out.OperatorAction = "Open Connections to check provider setup and refresh model discovery."
+		}
 		return out
 	}
 	if provider != "" {
@@ -96,8 +99,7 @@ func providerModelReadiness(entries []catalog.Entry, provider, model string) Pro
 		}
 		out.Reason = "provider_missing"
 		out.Message = fmt.Sprintf("Provider %q is not configured.", provider)
-		out.OperatorAction = "Choose Auto routing, select a configured provider, or add this provider in Connections."
-		out.SuggestedModels = suggestedModels(entries)
+		out.OperatorAction = "Select a configured provider or add this provider in Connections."
 		return out
 	}
 
@@ -135,7 +137,7 @@ func providerModelReadiness(entries []catalog.Entry, provider, model string) Pro
 	out.Provider = "auto"
 	out.Reason = "model_not_discovered"
 	out.Message = fmt.Sprintf("No routable provider reports model %q.", model)
-	out.OperatorAction = "Pick one of the discovered models, refresh provider discovery, or load this model in a local provider."
+	out.OperatorAction = "Open Connections to refresh model discovery or check that this model is available."
 	out.SuggestedModels = suggestedModels(entries)
 	return out
 }
@@ -152,7 +154,6 @@ func providerModelReadinessForEntry(entry catalog.Entry, provider, model string)
 		out.Message = fmt.Sprintf("Provider %q is not routable for model %q.", entry.Name, model)
 		out.OperatorAction = providerModelReadinessOperatorAction(entry, reason, model)
 		out.ProviderBlockedReason = reason
-		out.SuggestedModels = suggestedModels([]catalog.Entry{entry})
 		return out
 	}
 	out.RoutingReady = true
@@ -181,6 +182,9 @@ func providerModelAvailable(entry catalog.Entry, model string) bool {
 func suggestedModels(entries []catalog.Entry) []string {
 	out := make([]string, 0, 8)
 	for _, entry := range entries {
+		if !providerRoutingReady(entry) {
+			continue
+		}
 		out = appendUniqueStrings(out, entry.Models...)
 		if len(out) >= 5 {
 			break
@@ -227,11 +231,11 @@ func appendUniqueStrings(out []string, values ...string) []string {
 func providerModelReadinessOperatorAction(entry catalog.Entry, reason, model string) string {
 	switch reason {
 	case "provider_disabled":
-		return "Enable this provider or choose Auto routing."
+		return "Review this provider’s setup in Connections or choose another configured provider."
 	case "credential_missing":
-		return "Add or rotate this provider's API key, then retry this model."
+		return "Add or rotate this provider's API key in Connections, then retry this model."
 	case "provider_rate_limited":
-		return "Wait for cooldown, switch provider, or choose Auto routing."
+		return "Wait for this provider's rate limit to reset before retrying."
 	case "circuit_open", "provider_unhealthy":
 		return "Inspect provider health, fix the upstream issue, then refresh provider status."
 	case "no_models":

@@ -448,6 +448,8 @@ func TestProviderModelReadiness(t *testing.T) {
 			wantReason:          "model_not_discovered",
 			wantMatchedProvider: "ollama",
 			wantStatus:          "blocked",
+			wantSuggestions:     true,
+			rejectSuggestion:    "dogfood-model",
 		},
 		{
 			name:                "explicit provider blocked before model use",
@@ -458,7 +460,26 @@ func TestProviderModelReadiness(t *testing.T) {
 			wantMatchedProvider: "anthropic",
 			wantBlockedReason:   "credential_missing",
 			wantStatus:          "blocked",
+			wantActionContains:  "Connections",
+		},
+		{
+			name:               "no model selected on blocked provider",
+			provider:           "anthropic",
+			wantProvider:       "anthropic",
+			wantReason:         "model_required",
+			wantStatus:         "blocked",
+			wantActionContains: "Connections",
+		},
+		{
+			name:                "auto skips blocked model when suggesting alternatives",
+			model:               "claude-sonnet-4-5",
+			wantProvider:        "auto",
+			wantReason:          "provider_not_ready",
+			wantMatchedProvider: "anthropic",
+			wantBlockedReason:   "credential_missing",
+			wantStatus:          "blocked",
 			wantSuggestions:     true,
+			rejectSuggestion:    "claude-sonnet-4-5",
 		},
 		{
 			name:               "missing provider",
@@ -534,11 +555,8 @@ func TestProviderModelReadiness(t *testing.T) {
 			if tt.wantActionContains != "" && !strings.Contains(got.OperatorAction, tt.wantActionContains) {
 				t.Fatalf("operator_action = %q, want substring %q", got.OperatorAction, tt.wantActionContains)
 			}
-			if got.Ready && len(got.SuggestedModels) > 0 {
-				t.Fatalf("suggested_models = %#v for ready response, want none", got.SuggestedModels)
-			}
-			if tt.wantSuggestions && len(got.SuggestedModels) == 0 {
-				t.Fatalf("suggested_models is empty, want repair suggestions")
+			if (len(got.SuggestedModels) > 0) != tt.wantSuggestions {
+				t.Fatalf("suggested_models = %#v, want suggestions: %v", got.SuggestedModels, tt.wantSuggestions)
 			}
 			for _, suggestion := range got.SuggestedModels {
 				if strings.EqualFold(suggestion, tt.rejectSuggestion) {

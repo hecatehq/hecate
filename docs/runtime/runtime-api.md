@@ -2000,9 +2000,9 @@ GET /v1/models
 
 `capabilities.tool_calling` is one of `unknown`, `none`, `basic`, or
 `parallel`. Task-backed Hecate Chat requires a known tool-capable value
-(`basic` or `parallel`). When tools are on but the selected model is
-`unknown` or `none`, the operator UI keeps normal chat available by sending the
-turn as direct model chat and showing a compact capability hint. Local/custom
+(`basic` or `parallel`). When the selected model is `unknown` or `none`,
+teammates require a different model or confirmed tool support. Only legacy
+conversations without a teammate can fall back to direct model chat. Local/custom
 OpenAI-compatible providers often report `unknown`; Ollama models are enriched
 from the native `/api/show` capability list when available. Tool usage is a
 per-chat setting; model capability metadata is observed from provider/catalog
@@ -2073,7 +2073,10 @@ routability from model names alone: a model can appear in discovery while its
 provider is credential-blocked, circuit-open, disabled, or otherwise not
 routable. When `ready=false`, show `message` and `operator_action` directly and
 use `reason`, `provider_status`, `provider_blocked_reason`, and
-`suggested_models` for compact diagnostics.
+`suggested_models` for compact diagnostics. Suggestions are optional model
+IDs from routable providers within the requested scope. A blocked or missing
+explicit provider offers none. They do not guarantee tool or image support
+and do not authorize a provider change.
 
 ### `POST /hecate/v1/model-capabilities/tool-probes`
 
@@ -7784,25 +7787,25 @@ do not imply any action. This field never authorizes execution or retry.
 
 Chat execution errors:
 
-| Status | `error.type`                                    | Meaning                                                                                                                                                                                     |
-| ------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `400`  | `chat.workspace_required`                       | Task-backed Hecate Chat turns and External Agent sessions need a selected workspace path before the first turn.                                                                             |
-| `400`  | `chat.model_required`                           | Hecate Chat needs an explicit selected model before direct model or task-backed turns, or an External Agent adapter requires a launch model before session start.                           |
-| `400`  | `chat.agent_id_invalid`                         | The requested session owner is not `hecate` and does not match a registered external-agent adapter.                                                                                         |
-| `400`  | `chat.execution_mode_invalid`                   | The requested turn execution mode is not one of `hecate_task` or `external_agent`.                                                                                                          |
-| `400`  | `chat.runtime_mismatch`                         | The request tried to run a turn through a runtime that does not match the existing session type.                                                                                            |
-| `400`  | `chat.adapter_not_found`                        | The selected external-agent adapter is not registered.                                                                                                                                      |
-| `410`  | `chat.adapter_not_found`                        | A saved conversation belongs to an agent outside the runtime catalog. Clear selection and keep its local prompts unsent.                                                                    |
-| `409`  | `agent_adapter.executable_trust_required`       | The selected External Agent app has a measured identity but no matching approval for this runtime host.                                                                                     |
-| `409`  | `agent_adapter.executable_identity_changed`     | The selected app changed after approval and must be reviewed and approved again.                                                                                                            |
-| `503`  | `agent_adapter.executable_identity_unavailable` | Hecate could not measure the app identity at the process-start boundary.                                                                                                                    |
-| `409`  | `conflict`                                      | An External Agent turn cannot acquire workspace-writer admission because an overlapping destructive workspace operation currently owns the process-local closure.                           |
-| `409`  | `chat.agent_session_busy`                       | The backing Task Run is queued, running, or awaiting approval. Resolve or cancel that Run before sending another prompt, even for tools-off Turns in the same Chat.                         |
-| `409`  | `chat.session_stopping`                         | The session is still cancelling or closing; retry after it settles.                                                                                                                         |
-| `409`  | `chat.session_not_running`                      | A stop request was issued when no Chat Turn was active.                                                                                                                                     |
-| `422`  | `model_not_configured`                          | The selected model is not currently reported by the selected provider. Choose a discovered model or refresh/fix provider discovery.                                                         |
-| `422`  | `provider_ambiguous`                            | The supplied provider alias matches multiple configured providers. Choose the provider by its canonical runtime name or remove the conflicting alias.                                       |
-| `422`  | `chat.model_capability_required`                | A task-backed Hecate Chat turn was explicitly requested, but the selected model is not known to support tools. Continue with direct model chat or choose a model that reports tool support. |
+| Status | `error.type`                                    | Meaning                                                                                                                                                             |
+| ------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | `chat.workspace_required`                       | Task-backed Hecate Chat turns and External Agent sessions need a selected workspace path before the first turn.                                                     |
+| `400`  | `chat.model_required`                           | Hecate Chat needs an explicit selected model before direct model or task-backed turns, or an External Agent adapter requires a launch model before session start.   |
+| `400`  | `chat.agent_id_invalid`                         | The requested session owner is not `hecate` and does not match a registered external-agent adapter.                                                                 |
+| `400`  | `chat.execution_mode_invalid`                   | The requested turn execution mode is not one of `hecate_task` or `external_agent`.                                                                                  |
+| `400`  | `chat.runtime_mismatch`                         | The request tried to run a turn through a runtime that does not match the existing session type.                                                                    |
+| `400`  | `chat.adapter_not_found`                        | The selected external-agent adapter is not registered.                                                                                                              |
+| `410`  | `chat.adapter_not_found`                        | A saved conversation belongs to an agent outside the runtime catalog. Clear selection and keep its local prompts unsent.                                            |
+| `409`  | `agent_adapter.executable_trust_required`       | The selected External Agent app has a measured identity but no matching approval for this runtime host.                                                             |
+| `409`  | `agent_adapter.executable_identity_changed`     | The selected app changed after approval and must be reviewed and approved again.                                                                                    |
+| `503`  | `agent_adapter.executable_identity_unavailable` | Hecate could not measure the app identity at the process-start boundary.                                                                                            |
+| `409`  | `conflict`                                      | An External Agent turn cannot acquire workspace-writer admission because an overlapping destructive workspace operation currently owns the process-local closure.   |
+| `409`  | `chat.agent_session_busy`                       | The backing Task Run is queued, running, or awaiting approval. Resolve or cancel that Run before sending another prompt, even for tools-off Turns in the same Chat. |
+| `409`  | `chat.session_stopping`                         | The session is still cancelling or closing; retry after it settles.                                                                                                 |
+| `409`  | `chat.session_not_running`                      | A stop request was issued when no Chat Turn was active.                                                                                                             |
+| `422`  | `model_not_configured`                          | The selected model is not currently reported by the selected provider. Choose a discovered model or refresh/fix provider discovery.                                 |
+| `422`  | `provider_ambiguous`                            | The supplied provider alias matches multiple configured providers. Choose the provider by its canonical runtime name or remove the conflicting alias.               |
+| `422`  | `chat.model_capability_required`                | The selected model is not known to support tools. Choose a tool-capable model or check its capabilities in Connections. Teammate conversations require tools.       |
 
 Client note: browser/operator clients may queue a prompt locally when they
 receive or predict `chat.agent_session_busy`, but the server still

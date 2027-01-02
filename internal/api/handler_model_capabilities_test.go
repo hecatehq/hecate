@@ -35,6 +35,27 @@ func TestModelsExposeCapabilityPayloads(t *testing.T) {
 	}
 }
 
+func TestModelsBlockedProviderHasNoSuggestedModels(t *testing.T) {
+	t.Parallel()
+
+	handler := newTestHTTPHandler(quietLogger(), &fakeProvider{
+		name:       "openai",
+		credential: providers.CredentialStateMissing,
+		capabilities: providers.Capabilities{
+			Name: "openai", Kind: providers.KindCloud, DefaultModel: "gpt-4o-mini",
+			Models: []string{"gpt-4o-mini"},
+		},
+	})
+	models := mustRequestJSON[OpenAIModelsResponse](newAPITestClient(t, handler), http.MethodGet, "/v1/models", "")
+	readiness := modelReadinessFromModels(t, models, "gpt-4o-mini")
+	if readiness["ready"] != false || readiness["provider_blocked_reason"] != "credential_missing" {
+		t.Fatalf("readiness = %#v, want missing credential", readiness)
+	}
+	if _, ok := readiness["suggested_models"]; ok {
+		t.Fatalf("blocked provider suggested its own model: %#v", readiness)
+	}
+}
+
 func TestModelsExposeProviderDiscoveredCapabilityPayloads(t *testing.T) {
 	t.Parallel()
 

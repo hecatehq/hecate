@@ -105,7 +105,86 @@ describe("buildSelectedModelIssue", () => {
       ]),
     );
     expect(issue?.steps.join(" ")).toContain("Add or rotate this provider's API key");
-    expect(issue?.suggestedModel).toBe("gpt-4o-mini");
+    // Older gateways can suggest an ID absent from this catalog.
+    expect(issue?.suggestion).toBeUndefined();
+    expect(JSON.stringify(issue)).not.toContain("gpt-4o-mini");
+  });
+
+  it("only offers a different, configured, ready tool route compatible with the draft", () => {
+    const connection = {
+      id: "local",
+      name: "Local",
+      kind: "local",
+      protocol: "openai",
+      base_url: "",
+      credential_configured: false,
+    };
+    const blocked = {
+      id: "unavailable",
+      owned_by: "local",
+      metadata: {
+        provider: "local",
+        capabilities: { tool_calling: "basic" },
+        readiness: {
+          ready: false,
+          suggested_models: ["unavailable", "unknown", "broken", "text-only"],
+        },
+      },
+    };
+    const ok = {
+      id: "text-only",
+      owned_by: "backup",
+      metadata: {
+        provider: "backup",
+        readiness: { ready: true },
+        capabilities: { tool_calling: "basic" },
+      },
+    };
+    const input = {
+      model: blocked.id,
+      providerFilter: "local",
+      selectableModels: [blocked],
+      configuredProviders: [connection, { ...connection, id: "backup", name: "Backup" }],
+      visibleModels: [
+        blocked,
+        { ...ok, id: "UNAVAILABLE" },
+        { ...ok, id: "unknown", metadata: { ...ok.metadata, capabilities: {} } },
+        {
+          ...ok,
+          id: "broken",
+          metadata: { ...ok.metadata, readiness: { ready: true, routing_ready: false } },
+        },
+        { ...ok, id: "no-status", metadata: { ...ok.metadata, readiness: undefined } },
+        { ...ok, id: "unsaved", metadata: { ...ok.metadata, provider: "other" } },
+        ok,
+      ],
+    };
+    expect(buildSelectedModelIssue(input)?.suggestion).toEqual({
+      model: "text-only",
+      provider: "backup",
+      label: "Use text-only via Backup",
+    });
+    expect(buildSelectedModelIssue({ ...input, needsImage: true })?.suggestion).toBeUndefined();
+    expect(
+      buildSelectedModelIssue({
+        ...input,
+        configuredProviders: [connection, { ...connection, id: "backup-dev", preset_id: "backup" }],
+      })?.suggestion,
+    ).toBeUndefined();
+    expect(
+      buildSelectedModelIssue({
+        ...input,
+        runtimeProviders: [
+          { name: "backup", kind: "local", healthy: false, status: "down", routing_ready: false },
+        ],
+      })?.suggestion,
+    ).toBeUndefined();
+    expect(
+      buildSelectedModelIssue({
+        ...input,
+        configuredProviders: [connection, { ...connection, id: "backup", kind: "cloud" }],
+      })?.suggestion,
+    ).toBeUndefined();
   });
 
   it("explains a stale local model selection", () => {

@@ -60,7 +60,7 @@ const diagnostics: Record<string, GatewayErrorDiagnostic> = {
   },
   "chat.model_capability_required": {
     title: "Tools unavailable for this model",
-    action: "Send as direct model chat, or choose a model that reports tool-calling support.",
+    action: "Choose a model that supports tools or check its capabilities in Connections.",
     tone: "warning",
   },
   "chat.text_context_too_large": {
@@ -86,7 +86,7 @@ const diagnostics: Record<string, GatewayErrorDiagnostic> = {
   },
   "chat.execution_mode_invalid": {
     title: "Unsupported chat mode",
-    action: "Use direct model chat, Hecate tools, or a coding agent.",
+    action: "Choose a tool-capable model or a configured coding agent.",
     tone: "warning",
   },
   "chat.adapter_not_found": {

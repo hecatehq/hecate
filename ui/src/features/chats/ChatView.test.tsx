@@ -4618,7 +4618,7 @@ describe("ChatView input", () => {
   });
 
   it.each([false, true])(
-    "scopes the backend-suggested model repair to Stop ownership (stopping: %s)",
+    "pins the ready provider on repair and respects Stop ownership (stopping: %s)",
     async (chatCancelling) => {
       const setModel = vi.fn();
       const setProviderFilter = vi.fn();
@@ -4653,6 +4653,14 @@ describe("ChatView input", () => {
                 base_url: "https://api.anthropic.com/v1",
                 credential_configured: false,
               },
+              {
+                id: "openai",
+                name: "OpenAI",
+                kind: "cloud",
+                protocol: "openai",
+                base_url: "https://api.openai.com/v1",
+                credential_configured: true,
+              },
             ],
             policy_rules: [],
             events: [],
@@ -4669,14 +4677,19 @@ describe("ChatView input", () => {
                   status: "blocked",
                   reason: "credential_missing",
                   message: "Anthropic needs credentials before this model can route.",
-                  suggested_models: ["gpt-4o-mini"],
+                  suggested_models: ["claude-sonnet-4-6"],
                 },
               },
             },
             {
               id: "gpt-4o-mini",
               owned_by: "openai",
-              metadata: { provider: "openai", provider_kind: "cloud" },
+              metadata: {
+                provider: "openai",
+                provider_kind: "cloud",
+                readiness: { ready: true },
+                capabilities: { tool_calling: "basic" },
+              },
             },
           ],
         },
@@ -4687,13 +4700,11 @@ describe("ChatView input", () => {
       setProviderFilter.mockClear();
 
       const user = userEvent.setup();
-      const repairs = screen.getAllByRole("button", { name: "Use gpt-4o-mini" });
-      expect(repairs.every((repair) => (repair as HTMLButtonElement).disabled)).toBe(
-        chatCancelling,
-      );
-      await user.click(repairs[0]);
-      expect(setProviderFilter.mock.calls).toEqual(chatCancelling ? [] : [["auto"]]);
-      expect(setModel.mock.calls).toEqual(chatCancelling ? [] : [[""], ["gpt-4o-mini"]]);
+      const repair = screen.getByRole("button", { name: "Use gpt-4o-mini via OpenAI" });
+      expect((repair as HTMLButtonElement).disabled).toBe(chatCancelling);
+      await user.click(repair);
+      expect(setProviderFilter.mock.calls).toEqual(chatCancelling ? [] : [["openai"]]);
+      expect(setModel.mock.calls.at(-1)).toEqual(chatCancelling ? undefined : ["gpt-4o-mini"]);
     },
   );
 
