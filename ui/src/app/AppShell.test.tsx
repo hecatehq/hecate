@@ -405,6 +405,66 @@ describe("ConsoleShell loading state", () => {
   });
 });
 
+describe("ConsoleShell temporary storage", () => {
+  function renderShell(backend: string | null, access: "local" | "remote" | "unknown" = "local") {
+    const state = createRuntimeConsoleFixture({
+      settingsConfig: backend ? { backend, providers: [], policy_rules: [], events: [] } : null,
+      sessionInfo:
+        access === "remote"
+          ? {
+              role: "operator",
+              runtime_host: createRuntimeHostFixture({
+                runtime_mode: "remote_runtime",
+                operator_access: "remote_supervision",
+                local_only_actions_available: false,
+              }),
+              remote_identity: {
+                actor_id: "actor_1",
+                org_id: "org_1",
+                project_id: "project_1",
+                runtime_id: "runtime_1",
+              },
+            }
+          : access === "local"
+            ? { role: "operator", runtime_host: createRuntimeHostFixture() }
+            : null,
+    });
+    render(
+      withRuntimeConsole(<ConsoleShell activeWorkspace="tasks" onSelectWorkspace={() => {}} />, {
+        state,
+        actions: createRuntimeConsoleActions(),
+      }),
+    );
+  }
+
+  it.each([null, "sqlite", "postgres", "unknown"])(
+    "does not assume temporary storage for backend %s",
+    (backend) => {
+      renderShell(backend);
+      expect(screen.queryByRole("group", { name: "Temporary storage" })).toBeNull();
+    },
+  );
+
+  it("explains how to keep future work without claiming to migrate current records", () => {
+    renderShell("memory");
+    const warning = screen.getByRole("group", { name: "Temporary storage" });
+    expect(warning).toHaveTextContent("Copy anything you need before the runtime stops.");
+    expect(warning).toHaveTextContent(
+      "To keep future work in SQLite, remove HECATE_BACKEND=memory",
+    );
+  });
+
+  it.each(["remote", "unknown"] as const)(
+    "directs %s operators to the host owner instead of a local setting",
+    (access) => {
+      renderShell("memory", access);
+      const warning = screen.getByRole("group", { name: "Temporary storage" });
+      expect(warning).toHaveTextContent("Ask the runtime owner");
+      expect(warning).not.toHaveTextContent("HECATE_BACKEND");
+    },
+  );
+});
+
 // The macOS overlay titlebar is intentionally an empty deep drag surface.
 // Hecate puts its one interactive desktop updater control in the status bar
 // on all hosts, so titlebar drag behavior never depends on updater state.

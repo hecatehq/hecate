@@ -788,7 +788,7 @@ html[data-tauri-os="macos"] .hecate-shell {
   }
 }
 
-/* Persistent error banner (fatal/connection errors only) */
+/* Persistent workspace banners */
 .page-banner {
   display: flex;
   justify-content: space-between;
@@ -810,6 +810,45 @@ html[data-tauri-os="macos"] .hecate-shell {
   border-color: color-mix(in srgb, var(--amber) 42%, var(--border));
   background: color-mix(in srgb, var(--amber) 10%, var(--bg1));
   color: var(--amber);
+}
+
+.page-banner--storage {
+  display: block;
+  padding: 0;
+  max-height: 40%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-color: var(--amber-border);
+  background: var(--amber-bg);
+  color: var(--t1);
+  font-family: var(--font-sans);
+}
+
+.page-banner--storage summary {
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.page-banner--storage summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.page-banner--storage p {
+  margin: 0 12px 8px;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .page-banner--storage summary {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 520px) and (max-height: 640px) {
+  /* Keep Send within reach when a long draft and file previews share a short screen. */
+  .page-banner--storage ~ .console-content .chat-composer-message {
+    max-height: min(25vh, 4lh);
+  }
 }
 
 /* Toast notifications */
