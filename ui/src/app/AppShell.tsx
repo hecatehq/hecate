@@ -26,6 +26,7 @@ import type { ChatUsageRecord, NewTeammateChat } from "../types/chat";
 import type { TeammateReview } from "../types/approval-inbox";
 import { TeammateChoices } from "../features/chats/ChatTeammatePicker";
 import { projectDefaultWorkspace } from "../lib/project-workspace";
+import { localAppHostID } from "../lib/runtime-utils";
 import { DesktopUpdateCenter } from "../features/shared/DesktopUpdateControl";
 import { Icons } from "../features/shared/Icons";
 import { Modal } from "../features/shared/Overlays";
@@ -829,6 +830,25 @@ function AuthenticatedShell({
         <main className="hecate-content">
           {runtime.state.error && (
             <div className="page-banner page-banner--error">{runtime.state.error}</div>
+          )}
+          {settings.state.config?.backend === "memory" && (
+            <details className="page-banner page-banner--storage" aria-label="Temporary storage">
+              <summary>
+                <strong>Temporary storage:</strong> Hecate loses teammates, conversations and tasks
+                on restart.
+              </summary>
+              <p>
+                Copy anything you need before the runtime stops.{" "}
+                {localAppHostID(runtime.state.sessionInfo) ? (
+                  <>
+                    To keep future work in SQLite, remove <code>HECATE_BACKEND=memory</code> from
+                    the runtime environment.
+                  </>
+                ) : (
+                  "Ask the runtime owner to enable persistent storage for future work."
+                )}
+              </p>
+            </details>
           )}
           {chatWorkspaceDiscardPending && (
             <div aria-live="polite" className="page-banner page-banner--pending" role="status">

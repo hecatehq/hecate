@@ -28,6 +28,24 @@ test("status bar shows configured provider count and model count", async ({ page
   await expect(bar).toContainText("models");
 });
 
+test("keeps the temporary storage warning visible across workspaces on a narrow phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const warning = page.getByRole("group", { name: "Temporary storage" });
+  const summary = warning.locator("summary");
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await expect(summary).toContainText("loses teammates, conversations and tasks on restart");
+  await summary.press("Enter");
+  await expect(warning.getByText("HECATE_BACKEND=memory")).toBeInViewport({ ratio: 1 });
+  expect(await warning.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await summary.press("Space");
+  await expect(warning.getByText("HECATE_BACKEND=memory")).toBeHidden();
+  await page.getByRole("link", { name: "Tasks", exact: true }).click();
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(summary).toBeInViewport({ ratio: 1 });
+});
+
 test("adapts shell chrome for a phone viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("/healthz", (route) =>

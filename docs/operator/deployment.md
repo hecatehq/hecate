@@ -473,10 +473,14 @@ With no backend configured, `hecate serve` stores its SQLite database at
 directory private and start from the same directory when using relative paths.
 An explicit `HECATE_SQLITE_PATH` always wins.
 
-**Upgrading from an older example** — check your environment for
-`HECATE_BACKEND=memory`. Remove that line for persistence on future runs.
-Save any work you need before stopping the old process. In-memory records
-cannot be recovered after exit. Existing explicit `HECATE_BACKEND=sqlite`
+**Temporary storage** — if you see this warning above the workspace, the
+runtime keeps teammates, conversations and Tasks in memory. Copy anything
+you need before stopping it. Switching to SQLite does not migrate those records.
+For future runs, remove `HECATE_BACKEND=memory` from the runtime environment
+(including any older `.env` file your launcher loads). For a remote runtime,
+ask its owner to configure persistent storage.
+
+Existing explicit `HECATE_BACKEND=sqlite`
 installations without a path keep using `.data/hecate.db` even with a custom
 data directory. Pin the current database path before changing either setting.
 
