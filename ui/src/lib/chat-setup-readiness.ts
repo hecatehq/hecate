@@ -255,20 +255,32 @@ type ModelSelection = {
   configuredProviders: ConfiguredProviderRecord[];
 };
 
-function matchingModels({ models, providerFilter, model, configuredProviders }: ModelSelection) {
+export function matchingModelRoutes({
+  models,
+  providerFilter,
+  model,
+  configuredProviders,
+}: ModelSelection) {
   // Model resolution uses EqualFold: Auto must include case variants even
   // when the picker displayed the spelling from just one provider.
   const modelID = model.trim().toLowerCase();
   if (!modelID) return [];
-  const providerAliases = providerAliasesForSelection(providerFilter, configuredProviders);
-  return models.filter((entry) => {
-    if (entry.id.toLowerCase() !== modelID) return false;
-    return !providerAliases || providerKeyMatches(entry.metadata?.provider, providerAliases);
-  });
+  const matches = models.filter((entry) => entry.id.toLowerCase() === modelID);
+  if (!providerFilter || providerFilter === "auto") return matches;
+  // Match modelapp.resolveProviderModel: prefer the exact instance before
+  // considering any legacy family or display-name aliases.
+  const exact = matches.find(
+    (entry) =>
+      entry.metadata?.provider === providerFilter &&
+      entry.metadata.discovery_source !== "configured_default",
+  );
+  if (exact) return [exact];
+  const aliases = providerAliasesForKey(providerFilter, configuredProviders);
+  return matches.filter((entry) => providerKeyMatches(entry.metadata?.provider, aliases));
 }
 
 function routableModels(selection: ModelSelection) {
-  return matchingModels(selection).filter((entry) => {
+  return matchingModelRoutes(selection).filter((entry) => {
     const readiness = entry.metadata?.readiness;
     return !readiness || (readiness.ready && readiness.routing_ready !== false);
   });
@@ -295,7 +307,7 @@ export function modelSelectionSupportsTaskMode(selection: ModelSelection): boole
 }
 
 export function modelSelectionHasNoToolCalling(selection: ModelSelection): boolean {
-  const matches = matchingModels(selection);
+  const matches = matchingModelRoutes(selection);
   if (matches.length === 0) return false;
   return matches.every(
     (entry) => !toolCallingSupportsTaskMode(entry.metadata?.capabilities?.tool_calling),
@@ -324,12 +336,4 @@ export function modelSelectionImageInputCapability(
 export function normalizeImageInputCapability(value?: string): ImageInputCapability {
   if (value === "supported" || value === "none") return value;
   return "unknown";
-}
-
-function providerAliasesForSelection(
-  providerFilter: ProviderFilter,
-  configuredProviders: ConfiguredProviderRecord[],
-): Set<string> | null {
-  if (!providerFilter || providerFilter === "auto") return null;
-  return providerAliasesForKey(providerFilter, configuredProviders);
 }
